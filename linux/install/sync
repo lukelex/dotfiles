@@ -112,6 +112,7 @@ fi
 
 if [ "$PACKAGES_ONLY" -eq 0 ]; then
   bash "$install_dir/wifi-owner" "$@"
+  python3 "$install_dir/opencode-voice-settings.py" "$DOTFILES/linux/config/opencode/voice-settings.json"
 fi
 
 if ! is_server && [ "$PACKAGES_ONLY" -eq 0 ]; then

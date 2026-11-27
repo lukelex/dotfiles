@@ -7,6 +7,7 @@
   ],
 
   // Local Whisper dictation for the terminal UI (F9 to start/stop recording).
+  // The installer merges voice-settings.json into the plugin's own settings file.
   "plugins": ["@juliuskb/opencode-voice@0.0.9"],
 
   "provider": {
