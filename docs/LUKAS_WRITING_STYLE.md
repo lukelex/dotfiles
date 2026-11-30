@@ -125,6 +125,18 @@ The examples in this section are newly written illustrations, **not quotations**
 
 Keep it local and actionable. A long preamble about maintainability isn't needed.
 
+### PR review comments
+
+Write like you're leaving a quick note to a teammate. Open with a concrete question or request when it fits: “Can we match the Settings limit here?” or “Can we check the ID we actually generate?” Use a direct statement when a question would make a required fix sound optional.
+
+Describe what someone would actually see, then suggest the smallest useful change. Use contractions and everyday words. Keep severity and file references when the review asks for them, but keep the comment itself conversational. Vary the openings so every comment doesn't sound the same.
+
+Examples of the preferred tone:
+
+> A CSV with `10` padding digits imports fine, but once you open that type in Settings, Save is disabled even if you're just trying to rename it. Can we stick to `1–9` and test both sides of the cutoff?
+
+> We already have a spec that imports a type and then a document of that type. Let's give the type `4` padding digits in the CSV and check that the document ends up with `SOP-0001`.
+
 ### Explaining a design boundary
 
 > I want these separate because they answer different questions.
