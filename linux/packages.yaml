@@ -135,8 +135,8 @@ onboarding:
         - '${root}/linux/install/onboarding'
         - verify
     - id: skills
-      title: Install remote grill skills
-      description: Fetch the optional grill-me and grilling bundle. A network failure here does not block core maintenance; retry this stage or defer it.
+      title: Install remote engineering and grill skills
+      description: Fetch the optional engineering skills along with grill-me and grilling. A network failure here does not block core maintenance; retry this stage or defer it.
       optional: true
       action:
         - bash

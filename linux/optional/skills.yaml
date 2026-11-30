@@ -11,5 +11,6 @@ resources:
       paths:
         - skills/productivity/grill-me
         - skills/productivity/grilling
+        - skills/engineering
         - LICENSE
       target: $HOME/.local/share/dotpkg/opencode-skills
