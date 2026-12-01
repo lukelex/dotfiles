@@ -1,7 +1,11 @@
 #compdef kmonad-device-manager
-# From lukelex/kmonad-device-manager v1.2.1 (MIT; see LICENSE).
+# From lukelex/kmonad-device-manager v1.3.0 (MIT; see LICENSE).
 
 _kmonad-device-manager() {
+  if (( $words[(I)devices] )); then
+    _arguments '--tree[show USB interface tree]' '--json[emit machine-readable JSON]'
+    return
+  fi
   _arguments \
     '(-h --help)'{-h,--help}'[show usage]' \
     '--json[emit machine-readable JSON]' \

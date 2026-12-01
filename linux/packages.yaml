@@ -345,9 +345,9 @@ profiles:
         kmonad-device-manager:
           source: github
           repo: lukelex/kmonad-device-manager
-          ref: v1.2.1
-          archive: kmonad-device-manager-1.2.1-linux-amd64.tar.gz
-          sha256: 29dbe463d91d8262e0714604ad2bb1fe1e32e8ac220f0ae7fc7a4be779ba9ed4
+          ref: v1.3.0
+          archive: kmonad-device-manager-1.3.0-linux-amd64.tar.gz
+          sha256: bdc5fa44d7c75c9cfa874dc27469fb337860059d4061bf17cb058b3b1fc3352a
           files:
             - source: kmonad-device-manager
               target: $HOME/.local/bin/kmonad-device-manager
