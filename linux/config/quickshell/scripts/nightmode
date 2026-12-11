@@ -33,6 +33,10 @@ case $1 in
   off)
     systemctl --user stop gammastep 2>/dev/null || true
     command -v gammastep &>/dev/null && gammastep -x 2>/dev/null || true
+    state_file="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles/night-mode-last-off"
+    mkdir -p "$(dirname "$state_file")"
+    date +%s > "$state_file"
+    dismiss_sunset_offer
     ;;
   toggle)
     if [[ "$(is_active)" == active ]]; then

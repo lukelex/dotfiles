@@ -6,6 +6,7 @@ source "$HOME/dotfiles/linux/variables.env"
 
 cache_file="${XDG_CACHE_HOME:-$HOME/.cache}/weather/current.json"
 state_file="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles/night-mode-sunset-notified"
+last_off_file="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles/night-mode-last-off"
 notification_id_file="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/night-mode-sunset-notification-id"
 
 night_is_active() {
@@ -47,7 +48,20 @@ done
 night_is_active || exit 0
 [[ "$("$DOTFILES/linux/config/quickshell/scripts/nightmode" get 2>/dev/null)" == false ]] || exit 0
 
+sunrise=$(jq -er '.sys.sunrise | numbers | floor' "$cache_file") || exit 0
 sunset=$(jq -er '.sys.sunset | numbers | floor' "$cache_file") || exit 0
+now=$(date +%s)
+night_start=$sunset
+if (( now < sunrise )); then
+  # The weather cache describes today's sunset; before dawn this night began yesterday.
+  night_start=$(date -d "$(date -d "@$sunset" '+%F %T') yesterday" +%s)
+fi
+if [[ -r $last_off_file ]]; then
+  last_off=$(< "$last_off_file")
+  if [[ $last_off =~ ^[0-9]+$ ]] && (( last_off >= night_start && last_off <= now )); then
+    exit 0
+  fi
+fi
 if [[ -r $state_file ]] && [[ $(< "$state_file") == "$sunset" ]]; then
   exit 0
 fi
