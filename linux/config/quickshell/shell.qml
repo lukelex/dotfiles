@@ -25,6 +25,7 @@ Scope {
   OptionalModule { id: webcamLoader; module: "WebcamService.qml" }
   OptionalModule { id: headsets; module: "HeadsetService.qml" }
   OptionalModule { id: openEffects; module: "OpenEffectsService.qml" }
+  OptionalModule { id: timezone; module: "TimezoneService.qml" }
 
   Bar {
     id: bar
@@ -34,5 +35,6 @@ Scope {
     webcamService: webcamLoader.item
     headsetService: headsets.item
     openEffectsService: openEffects.item
+    timezoneService: timezone.item
   }
 }

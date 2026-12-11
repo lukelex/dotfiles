@@ -22,6 +22,7 @@ Scope {
   required property var headsetService
   required property var webcamService
   required property var openEffectsService
+  required property var timezoneService
   readonly property bool notificationCenterOpen: notificationCenterTarget !== null && notificationCenterTarget.visible
   readonly property bool controlCenterVisible: Object.values(root.panelsByScreen).some(panel => panel?.controlCenter?.visible)
   onControlCenterVisibleChanged: {
@@ -782,6 +783,13 @@ Scope {
       readonly property var audioOutputCenter: audioLoader.item
       readonly property var controlCenter: controlLoader.item
       readonly property var todayCenter: todayLoader.item
+
+      TimezoneSuggestion {
+        controller: root
+        panel: panel
+        service: root.timezoneService
+        active: panel.modelData === Quickshell.screens[0]
+      }
 
       Timer {
         id: controlHoverTimer

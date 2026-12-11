@@ -1,0 +1,147 @@
+pragma ComponentBehavior: Bound
+
+import QtCore
+import QtQml
+import Quickshell
+import Quickshell.Io
+
+QtObject {
+  id: service
+
+  property string suggestedZone: ""
+  property string currentZone: ""
+  property string error: ""
+  property bool applying: false
+  readonly property string helper: Quickshell.env("HOME") + "/.config/quickshell/scripts/timezone-suggestion"
+
+  // Machine-local history, not a portable clock preference.
+  readonly property Settings history: Settings {
+    id: historySettings
+    location: "file://" + Quickshell.env("HOME") + "/.local/state/dotfiles/timezone-suggestions.conf"
+    property string declined: "{}"
+  }
+
+  function suppressed(zone: string): bool {
+    try {
+      const entries = JSON.parse(historySettings.declined)
+      return entries !== null && typeof entries === "object"
+        && Object.prototype.hasOwnProperty.call(entries, zone) && entries[zone] > Date.now()
+    } catch (e) {
+      return false
+    }
+  }
+
+  function reject(): void {
+    const zone = service.suggestedZone
+    if (!zone || service.applying)
+      return
+    let declined = {}
+    try {
+      const entries = JSON.parse(historySettings.declined)
+      if (entries !== null && typeof entries === "object" && !Array.isArray(entries))
+        declined = entries
+    } catch (e) {}
+    const now = new Date()
+    const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + (8 - now.getDay()) % 7)
+    // On Monday, retry next Monday rather than immediately reoffering.
+    if (monday.getTime() <= now.getTime())
+      monday.setDate(monday.getDate() + 7)
+    declined[zone] = monday.getTime()
+    historySettings.declined = JSON.stringify(declined)
+    service.suggestedZone = ""
+    service.error = ""
+  }
+
+  function check(): void {
+    if (checkRunner.running || service.applying)
+      return
+    checkRunner.running = true
+  }
+
+  function accept(): void {
+    if (!service.suggestedZone || service.applying || checkRunner.running || applyRunner.running)
+      return
+    service.error = ""
+    service.applying = true
+    applyRunner.command = ["timeout", "--kill-after=2s", "60s", service.helper,
+      "apply", service.suggestedZone, service.currentZone]
+    applyRunner.running = true
+  }
+
+  function result(text: string): var {
+    try { return JSON.parse(text) } catch (e) { return {} }
+  }
+
+  readonly property Process checkProcess: Process {
+    id: checkRunner
+    command: ["timeout", "--kill-after=2s", "25s", service.helper, "check"]
+    stdout: StdioCollector { id: checkOutput }
+    onExited: (code, status) => {
+      const result = code === 0 && status === 0 ? service.result(checkOutput.text) : {}
+      if (result.safe === false) {
+        service.suggestedZone = ""
+        service.error = ""
+      } else if (result.safe === true && result.zone && result.current) {
+        service.currentZone = result.current
+        const candidate = result.zone !== result.current && !service.suppressed(result.zone) ? result.zone : ""
+        service.suggestedZone = candidate
+        if (!candidate)
+          service.error = ""
+      } else {
+        service.suggestedZone = ""
+        service.error = ""
+      }
+    }
+  }
+
+  readonly property Process safetyProcess: Process {
+    id: safetyProcess
+    command: ["timeout", "--kill-after=2s", "15s", service.helper, "safe"]
+    stdout: StdioCollector { id: safetyOutput }
+    onExited: (code, status) => {
+      const result = code === 0 && status === 0 ? service.result(safetyOutput.text) : {}
+      if (result.safe !== true) {
+        service.suggestedZone = ""
+        service.error = ""
+      }
+    }
+  }
+
+  readonly property Process applyProcess: Process {
+    id: applyRunner
+    stdout: StdioCollector { id: applyOutput }
+    onExited: (code, status) => {
+      service.applying = false
+      const result = code === 0 && status === 0 ? service.result(applyOutput.text) : {}
+      if (result.safe === false) {
+        service.suggestedZone = ""
+        service.error = ""
+      } else if (result.applied) {
+        service.suggestedZone = ""
+        service.error = ""
+        service.currentZone = result.applied
+      } else {
+        service.error = result.error || "Could not change the timezone. Try again."
+      }
+    }
+  }
+
+  readonly property Timer checkTimer: Timer {
+    interval: 20 * 60 * 1000
+    repeat: true
+    running: true
+    onTriggered: service.check()
+  }
+
+  readonly property Timer safetyTimer: Timer {
+    interval: 10000
+    repeat: true
+    running: !!service.suggestedZone
+    onTriggered: {
+      if (!safetyProcess.running)
+        safetyProcess.running = true
+    }
+  }
+
+  Component.onCompleted: service.check()
+}
