@@ -1,0 +1,36 @@
+#!/usr/bin/bash
+
+set -Eeuo pipefail
+
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/common.sh" "$@"
+source "$INSTALL_DIR/managed-paths.sh" "$@"
+
+[ "$PACKAGES_ONLY" -eq 0 ] || exit 0
+
+run sudo visudo -cf "$DOTFILES/linux/config/sudoers.d/fan-control"
+if ! getent group fan-control >/dev/null; then
+  run sudo groupadd --system fan-control
+fi
+run sudo usermod -aG fan-control "$USER"
+
+# These must be root-owned copies: a passwordless privileged command must
+# never execute a script through a user-writable dotfiles symlink.
+install_copy "$DOTFILES/linux/system/fan-control" /usr/local/bin/u_fan
+[ "$path_conflicts" -eq 0 ] || exit 1
+run sudo chown root:root /usr/local/bin/u_fan
+run sudo chmod 0755 /usr/local/bin/u_fan
+
+install_copy "$DOTFILES/linux/config/sudoers.d/fan-control" /etc/sudoers.d/fan-control
+[ "$path_conflicts" -eq 0 ] || exit 1
+run sudo chown root:root /etc/sudoers.d/fan-control
+run sudo chmod 0440 /etc/sudoers.d/fan-control
+if [ -e /proc/acpi/ibm/fan ]; then
+  install_copy "$DOTFILES/linux/config/modprobe.d/thinkpad-fan.conf" /etc/modprobe.d/thinkpad-fan.conf
+  [ "$path_conflicts" -eq 0 ] || exit 1
+  run sudo chown root:root /etc/modprobe.d/thinkpad-fan.conf
+  run sudo chmod 0644 /etc/modprobe.d/thinkpad-fan.conf
+  run sudo mkinitcpio -P
+fi
+if [ "$DRY_RUN" -eq 0 ]; then
+  printf 'Fan command installed. Log in again for group membership; on ThinkPads, reboot to load fan_control=1.\n'
+fi

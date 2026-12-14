@@ -1,0 +1,1 @@
+%fan-control ALL=(root) NOPASSWD: /usr/local/bin/u_fan auto, /usr/local/bin/u_fan max, /usr/local/bin/u_fan full

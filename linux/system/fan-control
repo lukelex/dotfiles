@@ -1,0 +1,33 @@
+#!/usr/bin/bash
+
+set -Eeuo pipefail
+
+if [ "$#" -ne 1 ]; then
+  printf 'Usage: u_fan auto|max|full\n' >&2
+  exit 2
+fi
+case "$1" in
+  auto) level=auto ;;
+  max) level=7 ;;
+  full) level=full-speed ;;
+  *) printf 'Unknown fan profile: %s\n' "$1" >&2; exit 2 ;;
+esac
+
+if [ ! -e /proc/acpi/ibm/fan ]; then
+  printf 'Fan control is unavailable on this system: no supported ThinkPad fan interface found.\n' >&2
+  exit 1
+fi
+if [ -r /sys/module/thinkpad_acpi/parameters/fan_control ] &&
+  [ "$(< /sys/module/thinkpad_acpi/parameters/fan_control)" != Y ]; then
+  printf 'Manual fan control is disabled. Run the fan-control installer and reboot.\n' >&2
+  exit 1
+fi
+
+if [ "$EUID" -ne 0 ]; then
+  exec /usr/bin/sudo -n -- /usr/local/bin/u_fan "$1"
+fi
+
+if ! printf 'level %s\n' "$level" > /proc/acpi/ibm/fan; then
+  printf 'Unable to apply fan profile %s: the firmware or driver may not support this mode.\n' "$1" >&2
+  exit 1
+fi
