@@ -163,7 +163,7 @@ fi
   original = {"version": 1, "current": {"selections": {"hyprland": True}},
               "unknown": "preserve", "managed": {"packages": ["vim"], "configs": [mapping, "other:target"],
               "services": ["user:openeffectsd.service", "user:xautolock.service", "user:other.service"],
-              "remote_bundles": {"grill-me": bundle, "other": copy.deepcopy(bundle)}},
+               "remote_bundles": {"other": copy.deepcopy(bundle)}},
               "service_tracking": {"user:openeffectsd.service": {"fingerprint": "abc"}}}
   put(core, json.dumps(original))
   before = core.read_bytes()
@@ -194,26 +194,42 @@ fi
   assert journal.is_symlink()
   journal.unlink()
   put(core, before.decode())
+  legacy_skills = {"version": 1, "managed": {"remote_bundles": {"grill-me": bundle, "unrelated": bundle}}}
+  put(skills, json.dumps(legacy_skills))
+  skills_before = skills.read_bytes()
   result = run("optional-state.py", "--dry-run", ok=False)
-  assert result.returncode == 3 and core.read_bytes() == before and not skills.exists()
+  assert result.returncode == 3 and core.read_bytes() == before and skills.read_bytes() == skills_before
   with open(str(core) + ".lock", "w") as lock:
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     run("optional-state.py", ok=False)
-  put(skills, json.dumps({"version": 1, "managed": {"remote_bundles": {"grill-me": bundle | {"commit": "b" * 40}}}}))
+  conflict = copy.deepcopy(original)
+  conflict["managed"]["remote_bundles"]["grill-me"] = bundle | {"commit": "b" * 40}
+  put(core, json.dumps(conflict))
+  conflict_bytes = core.read_bytes()
   run("optional-state.py", ok=False)
-  assert core.read_bytes() == before
-  put(skills, json.dumps({"version": 1, "managed": {"remote_bundles": {"grill-me": bundle}}}))
+  assert core.read_bytes() == conflict_bytes and skills.read_bytes() == skills_before
+  put(core, before.decode())
   run("optional-state.py")
   after = json.loads(core.read_text())
   assert after["managed"]["configs"] == ["other:target"]
   assert after["managed"]["services"] == ["user:other.service"]
   assert after["managed"]["packages"] == ["vim"] and after["unknown"] == "preserve"
-  assert set(after["managed"]["remote_bundles"]) == {"other"}
+  assert after["managed"]["remote_bundles"] == {"grill-me": bundle, "other": bundle}
   assert json.loads(effects.read_text())["managed"]["configs"] == [mapping]
-  assert json.loads(skills.read_text())["managed"]["remote_bundles"]["grill-me"] == bundle
+  assert json.loads(skills.read_text())["managed"]["remote_bundles"] == {"unrelated": bundle}
   assert next(state_root.glob("optional-state-backup-*/0-dotpkg.yaml")).read_bytes() == before
   stable = core.read_bytes(), skills.read_bytes(), effects.read_bytes()
   run("optional-state.py")
   assert stable == (core.read_bytes(), skills.read_bytes(), effects.read_bytes())
+  # An interrupted transfer can leave identical records in both files.
+  put(skills, skills_before.decode())
+  run("optional-state.py")
+  assert stable == (core.read_bytes(), skills.read_bytes(), effects.read_bytes())
+  # The optional installer could have been run before the core state existed.
+  core.unlink()
+  put(skills, skills_before.decode())
+  run("optional-state.py")
+  assert json.loads(core.read_text())["managed"]["remote_bundles"] == {"grill-me": bundle}
+  assert skills.read_bytes() == stable[1]
 
 print("Installer reliability: ok")

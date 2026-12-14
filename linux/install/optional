@@ -4,11 +4,12 @@ set -Eeuo pipefail
 install_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 stage="${1:-}"
 case "$stage" in
-  skills|effects) shift ;;
-  *) printf 'Usage: linux/install/optional skills|effects [--dry-run] [--replace] [--restart-services] [--server]\n'; exit 2 ;;
+  effects) shift ;;
+  skills) printf 'OpenCode skills now install through linux/install/sync.\n' >&2; exit 2 ;;
+  *) printf 'Usage: linux/install/optional effects [--dry-run] [--replace] [--restart-services]\n'; exit 2 ;;
 esac
 source "$install_dir/common.sh" "$@"
-if [ "$stage" = effects ] && is_server; then
+if is_server; then
   printf 'OpenEffects requires the desktop profile.\n' >&2
   exit 2
 fi
@@ -23,10 +24,8 @@ if [ "$status" -eq 3 ] && [ "$DRY_RUN" -eq 1 ]; then exit 0; fi
 [ "$status" -eq 0 ] || exit "$status"
 binary="${DOTPKG_BIN:-}"
 [ -n "$binary" ] || binary="$("$install_dir/dotpkg" --binary-path)"
-if [ "$stage" = effects ]; then
-  bash "$install_dir/openeffects-state" "$@"
-  bash "$install_dir/openeffects" "$@"
-fi
+bash "$install_dir/openeffects-state" "$@"
+bash "$install_dir/openeffects" "$@"
 args=(sync --manifest "$DOTFILES/linux/optional/$stage.yaml"
   --state-file "${XDG_CONFIG_HOME:-$HOME/.config}/dotpkg/optional-$stage/state.yaml"
   --profile "$INSTALL_PROFILE" --resources --root "$DOTFILES")
@@ -35,7 +34,7 @@ args=(sync --manifest "$DOTFILES/linux/optional/$stage.yaml"
 selections="$(mktemp)"
 trap 'rm -f "$selections"' EXIT
 printf '{"extras":false,"hyprland":false,"i3":false}\n' > "$selections"
-is_server || args+=(--selections "$selections" --require-selections)
+args+=(--selections "$selections" --require-selections)
 [ "$DRY_RUN" -eq 0 ] || args+=(--dry-run)
 [ "${DOTPKG_YES:-0}" != 1 ] || args+=(--yes)
 for arg in "$@"; do

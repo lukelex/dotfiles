@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Transfer only known optional ownership records before core reconciliation.
+"""Transfer only known ownership records between core and optional state.
 
 dotpkg v1 state has no ownership-transfer command. Match its advisory locks,
 retain complete backups, write destinations durably before removing the source,
@@ -57,9 +57,9 @@ def transfer(core, skills, effects):
   services = managed.get("services", [])
   if RETIRED_SERVICE in services:
     services.remove(RETIRED_SERVICE)
-  bundles = managed.get("remote_bundles", {})
+  bundles = skills["managed"].get("remote_bundles", {})
   if "grill-me" in bundles:
-    target = skills["managed"].setdefault("remote_bundles", {})
+    target = managed.setdefault("remote_bundles", {})
     if "grill-me" in target and target["grill-me"] != bundles["grill-me"]:
       raise ValueError("Conflicting grill-me ownership; preserve both state files and resolve before retrying")
     target["grill-me"] = bundles.pop("grill-me")
@@ -123,7 +123,7 @@ def main():
   root = Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config"))) / "dotpkg"
   paths = [root / "state.yaml", root / "optional-skills" / "state.yaml", root / "optional-effects" / "state.yaml"]
   check_recovery(paths)
-  if not paths[0].exists():
+  if not any(path.exists() for path in paths[:2]):
     return 0
   with contextlib.ExitStack() as stack:
     if not preview:
@@ -141,7 +141,7 @@ def main():
     if originals == updated:
       return 0
     if preview:
-      print("Optional ownership migration required; no state was changed. Run python3 linux/install/optional-state.py explicitly, then retry. If migration reports conflicting state, retain both files and inspect the conflict before proceeding; do not run direct dotpkg sync/clean against the core manifest yet.")
+      print("Resource ownership migration required; no state was changed. Run python3 linux/install/optional-state.py explicitly, then retry. If migration reports conflicting state, retain both files and inspect the conflict before proceeding; do not run direct dotpkg sync/clean against the core manifest yet.")
       return 3
     backup = Path(tempfile.mkdtemp(prefix="optional-state-backup-", dir=root))
     for index, path in enumerate(paths):
@@ -159,7 +159,7 @@ def main():
     print(f"Optional ownership backup retained: {backup}")
     # Never drop ownership before its new owner has been saved. If interrupted,
     # identical records are safe to transfer again on the next wrapper run.
-    for index in (1, 2, 0):
+    for index in (2, 0, 1):
       if originals[index] != updated[index]:
         write(paths[index], updated[index])
     return 0

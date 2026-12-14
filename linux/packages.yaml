@@ -84,7 +84,7 @@ onboarding:
     - id: packages
       title: Install packages and reconcile resources
       description: >-
-        Bootstrap yay if needed, install selected packages, reconcile config links, group membership and services, and install desktop helper links. Package tools and sudo temporarily use the terminal for their prompts.
+        Bootstrap yay if needed, install selected packages, reconcile config links, OpenCode skills, group membership and services, and install desktop helper links. Package tools and sudo temporarily use the terminal for their prompts.
       packages_only: true
       action:
         - bash
@@ -134,17 +134,6 @@ onboarding:
         - bash
         - '${root}/linux/install/onboarding'
         - verify
-    - id: skills
-      title: Install remote engineering and grill skills
-      description: Fetch the optional engineering skills along with grill-me and grilling. A network failure here does not block core maintenance; retry this stage or defer it.
-      optional: true
-      action:
-        - bash
-        - '${root}/linux/install/onboarding'
-        - skills
-      interactive: true
-      log_output: true
-      instructions: Press a to install or update the bundle, or d to defer. Retry independently with linux/install/optional skills.
     - id: effects
       title: Install OpenEffects
       description: Install checksum-verified native camera packages, then reconcile their config and user service. Completed steps are retained if a later step fails.
@@ -554,6 +543,15 @@ profiles:
             system:
               - sshd
 resources:
+  remote_bundles:
+    - name: grill-me
+      repository: mattpocock/skills
+      paths:
+        - skills/productivity/grill-me
+        - skills/productivity/grilling
+        - skills/engineering
+        - LICENSE
+      target: $HOME/.local/share/dotpkg/opencode-skills
   configs:
     - source: linux/config/session/dotfiles-idle.service
       target: $XDG_CONFIG_HOME/systemd/user/dotfiles-idle.service

@@ -20,10 +20,12 @@ printf '%s\n' "${0##*/}" >> "$TEST_LOG"
 if [ "${0##*/}" = openeffects ]; then exit "${TEST_PACKAGE_FAIL:-0}"; fi
 EOF
 done
-bash "$temporary/linux/install/optional" skills --server --dry-run
-grep -Fxq "$temporary/linux/optional/skills.yaml" "$TEST_LOG"
-grep -Fxq "$XDG_CONFIG_HOME/dotpkg/optional-skills/state.yaml" "$TEST_LOG"
-if grep -q 'openeffects' "$TEST_LOG"; then exit 1; fi
+if bash "$temporary/linux/install/optional" skills --server --dry-run > "$temporary/error" 2>&1; then
+  echo 'Expected the retired skills stage to point to core sync' >&2
+  exit 1
+fi
+grep -q 'skills now install through linux/install/sync' "$temporary/error"
+[ ! -e "$TEST_LOG" ]
 [ ! -e "$XDG_CONFIG_HOME" ]
 : > "$TEST_LOG"
 bash "$temporary/linux/install/optional" effects --replace --restart-services
@@ -38,14 +40,14 @@ if TEST_PACKAGE_FAIL=1 bash "$temporary/linux/install/optional" effects > "$temp
 fi
 if grep -Fxq sync "$TEST_LOG"; then exit 1; fi
 grep -q 'completed steps are retained' "$temporary/error"
-if TEST_DOTPKG_FAIL=1 bash "$temporary/linux/install/optional" skills --server > "$temporary/error" 2>&1; then
+if TEST_DOTPKG_FAIL=1 bash "$temporary/linux/install/optional" effects > "$temporary/error" 2>&1; then
   echo 'Expected optional resource failure' >&2
   exit 1
 fi
-grep -q 'Retry: linux/install/optional skills' "$temporary/error"
+grep -q 'Retry: linux/install/optional effects' "$temporary/error"
 if grep -q 'stage completed' "$temporary/error"; then exit 1; fi
 
-# Core maintenance must not invoke either optional installer.
+# Core maintenance must not invoke the OpenEffects installer.
 for helper in preflight bootstrap-yay kmonad-device-manager wifi-owner binaries; do
   printf '#!/bin/bash\nexit 0\n' > "$temporary/linux/install/$helper"
 done
@@ -53,5 +55,5 @@ for helper in openeffects openeffects-state; do
   printf '#!/bin/bash\necho "unexpected optional call" >&2\nexit 99\n' > "$temporary/linux/install/$helper"
 done
 bash "$temporary/linux/install/sync"
-"$repo_root/linux/install/yq" -e '.resources.remote_bundles == null and ([.resources.services[].name] | contains(["openeffectsd.service"]) | not)' "$repo_root/linux/packages.yaml" >/dev/null
+"$repo_root/linux/install/yq" -e '([.resources.services[].name] | contains(["openeffectsd.service"]) | not)' "$repo_root/linux/packages.yaml" >/dev/null
 printf 'Optional stage isolation and failure recovery: ok\n'

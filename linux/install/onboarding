@@ -83,7 +83,7 @@ case "$operation" in
     fi
     exec "$install_dir/sync" "${args[@]}" "$@"
     ;;
-  skills|effects)
+  effects)
     exec bash "$install_dir/optional" "$operation" "${args[@]}"
     ;;
   system|icons|post|verify)

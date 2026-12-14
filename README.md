@@ -76,7 +76,7 @@ server, or choose a profile in the wizard. For a specific machine:
 ./linux/install/all --host <name>
 ```
 
-The installer uses the system-installed `dotpkg` found on `PATH`. Install or
+The installer uses `dotpkg` v0.20.0 or newer from `PATH`. Install or
 update it before running the scripts; they do not download a separate version.
 For local development, build the frontend and supply it explicitly:
 
@@ -188,31 +188,31 @@ and refuse to sleep if locking fails. Lid-close and system-initiated sleep use
 hypridle or xss-lock delay inhibitors: their delay is bounded by logind and is
 not a guaranteed veto of sleep when locking fails.
 
-### Optional maintenance stages
+### Optional OpenEffects maintenance
 
-Remote grill skills and OpenEffects have independent wizard stages and commands:
+OpenEffects has a separate optional wizard stage and command:
 
 ```sh
-./linux/install/optional skills
 ./linux/install/optional effects
 ```
 
-Both accept `--dry-run`, `--replace`, and `--restart-services`; skills also accepts
-`--server`. Core `sync` does not fetch or update either optional component.
-Their manifests are in `linux/optional/`, with separate dotpkg ownership state
-under `$XDG_CONFIG_HOME/dotpkg/optional-{skills,effects}/state.yaml`.
+It accepts `--dry-run`, `--replace`, and `--restart-services`. Core `sync` does not
+install or update OpenEffects. Its manifest is `linux/optional/effects.yaml`, with
+separate dotpkg ownership state under `$XDG_CONFIG_HOME/dotpkg/optional-effects/state.yaml`.
 OpenEffects native packages remain owned by pacman. Errors are visible and
-completed steps are retained: rerun the failed optional command to retry.
-Deferring an optional stage leaves an existing installation in place.
+completed steps are retained: rerun the command to retry. Deferring the stage
+leaves an existing installation in place.
 
-**Existing installations:** run the installer wrappers before using direct
-`dotpkg sync` or `clean` with the changed core manifest. They refuse to proceed
-when legacy optional ownership needs migration. Explicitly run
-`python3 linux/install/optional-state.py` to transfer those records under dotpkg's
-state locks, preserving full state backups in `dotpkg/optional-state-backup-*`.
-Destinations are saved before source
-records are removed, so an interrupted transfer can be retried without losing
-ownership. Conflicting destination records stop migration for inspection.
+### Migrating resource ownership on existing installations
+
+The installer wrappers check for legacy ownership before syncing. If prompted,
+run `python3 linux/install/optional-state.py` once before using the installer or
+running `dotpkg sync` or `clean` directly. It moves any previously installed
+OpenCode skills bundle into core state and legacy OpenEffects resources into
+optional state, without moving or removing installed files. It saves full state
+backups in `dotpkg/optional-state-backup-*` and transfers records under dotpkg's
+state locks. An interrupted transfer can be retried without losing ownership.
+Conflicting records stop migration for inspection.
 Migration also refuses any `state.yaml.journal.yaml` beside the core or optional
 state files. Review and resolve recovery with `dotpkg recover --state-file PATH`
 and the matching manifest before retrying, even if the journal says completed.
@@ -239,19 +239,18 @@ Hyprland screenshots use Satty for editing. The original capture is saved to
 `~/screenshots` first and retained if the editor is unavailable, cancelled, or
 fails; clipboard failures also leave the saved capture intact.
 
-OpenCode's global config is linked by dotpkg on desktop and server profiles.
-It loads repository skills from `~/dotfiles/.opencode/skills` and declares a
-remote file bundle for `skills/productivity/grill-me`, `skills/productivity/grilling`, and `LICENSE` from
-`mattpocock/skills`. dotpkg copies those requested paths into
-`~/.local/share/dotpkg/opencode-skills` without running them. Invoke the skill
-with `@grill-me`. Each `linux/install/optional skills` checks the upstream default
-branch and updates the managed directory only if its commit or content changed;
-an optional 40-character `commit` in `resources.remote_bundles` freezes it.
-An unavailable upstream fails that optional stage without blocking core `sync`.
-On existing machines, run
-`./linux/install/optional skills` to install or update the bundle. Keep the vendored
-copies until the managed installation is verified, then remove them to avoid
-duplicate skill IDs. Use dotpkg v0.18.0 or newer for this bundle.
+### OpenCode skills
+
+Normal desktop and server syncs link OpenCode's global config and install
+`grill-me`, `grilling`, the engineering skills, and `LICENSE` from
+`mattpocock/skills`. The bundle lives in `~/.local/share/dotpkg/opencode-skills`;
+OpenCode also loads local skills from `~/dotfiles/.opencode/skills`. Invoke the
+upstream skill explicitly with `@grill-me`.
+
+Full sync checks the upstream default branch and updates the bundle when its
+commit or content changes. An optional 40-character `commit` in
+`resources.remote_bundles` pins it. The bundle requires GitHub access during
+full sync. `--packages-only` skips the bundle and the OpenCode config links.
 
 ### Keyboard device manager
 

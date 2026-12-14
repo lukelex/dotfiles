@@ -31,8 +31,8 @@ for arg in "$@"; do
 done
 
 source "$install_dir/common.sh" "$@"
-# Removing optional declarations without explicitly moving their ownership
-# would make dotpkg delete their installed resources during reconciliation.
+# Move legacy ownership before reconciliation so dotpkg can manage resources
+# at their existing targets.
 migration_status=0
 python3 "$install_dir/optional-state.py" --check || migration_status=$?
 if [ "$migration_status" -eq 3 ] && [ "$DRY_RUN" -eq 1 ]; then exit 0; fi
