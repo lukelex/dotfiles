@@ -1,3 +1,5 @@
+local rg_opts = "--column --line-number --no-heading --color=always --smart-case --max-columns=4096 --fixed-strings"
+
 return {
   "ibhagwan/fzf-lua",
   lazy = false,
@@ -24,7 +26,12 @@ return {
     },
     {
       "<leader>gw",
-      function() FzfLua.grep_cword() end,
+      function()
+        local word = vim.fn.expand("<cword>")
+        if word ~= "" then
+          FzfLua.grep({ search = word, no_esc = true, rg_opts = rg_opts .. " --word-regexp -e" })
+        end
+      end,
       desc = "Grep Word",
       noremap = true,
     },
@@ -92,7 +99,7 @@ return {
     fzf.setup({
       grep = {
         prompt = "Grep (literal)> ",
-        rg_opts = "--column --line-number --no-heading --color=always --smart-case --max-columns=4096 --fixed-strings -e",
+        rg_opts = rg_opts .. " -e",
         actions = {
           ["ctrl-r"] = {
             fn = function(_, opts)
