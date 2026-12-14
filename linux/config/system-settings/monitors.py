@@ -430,6 +430,7 @@ def confirm(token, keep):
       raise ValueError('The applied layout did not match the draft; restored the previous layout')
     write_json(RUNTIME / 'hold', pending['topology'])
     (RUNTIME / 'pending').unlink(missing_ok=True)
+    return current
 
 
 def guard(token):
@@ -626,11 +627,13 @@ def ensure_autorandr_block():
     raise ValueError('Existing autorandr block hook needs integration with the dotfiles monitor block hook')
 
 
-def postswitch(name):
+def postswitch(reason, name='', outputs=None):
   if SESSION == 'x11':
     hook = HERE.parent / 'autorandr/postswitch'
+    count = '' if outputs is None else str(sum(o['enabled'] for o in outputs))
     try:
-      command([str(hook)], env=dict(os.environ, AUTORANDR_CURRENT_PROFILE=name))
+      command([str(hook)], env=dict(os.environ, AUTORANDR_CURRENT_PROFILE=name,
+        DOTFILES_MONITOR_SWITCH=reason, DOTFILES_MONITOR_DISPLAY_COUNT=count))
     except (OSError, RuntimeError) as error:
       write_json(RUNTIME / 'automation-error', 'Layout applied; postswitch hook failed: ' + str(error))
 
@@ -716,19 +719,20 @@ def watch(defer=False):
                 if child.poll() is not None:
                   raise RuntimeError('kanshi failed to start; check saved monitor profiles')
               else:
-                matches = []
-                for p in profiles:
+                for profile in profiles:
                   try:
-                    matches.append(resolve(p['outputs'], connected))
+                    outputs = resolve(profile['outputs'], connected)
                   except ValueError:
-                    pass
-                if matches and not layout_equal(matches[0], connected):
-                  apply_layout(matches[0])
-                  postswitch('automatic')
-                elif connected and not any(o['enabled'] for o in connected):
-                  fallback = clean(connected)
-                  fallback[0].update(enabled=True, x=0, y=0, scale=1, rotation='normal')
-                  apply_layout(fallback)
+                    continue
+                  if not layout_equal(outputs, connected):
+                    apply_layout(outputs)
+                    postswitch('automatic', profile['name'], outputs)
+                  break
+                else:
+                  if connected and not any(o['enabled'] for o in connected):
+                    fallback = clean(connected)
+                    fallback[0].update(enabled=True, x=0, y=0, scale=1, rotation='normal')
+                    apply_layout(fallback)
               previous = signature
             previous_probe = probe
       except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
@@ -772,8 +776,8 @@ def main():
   elif args.command == 'apply':
     print(json.dumps(trial(json.loads(args.value))))
   elif args.command in ('keep', 'revert'):
-    confirm(args.value, args.command == 'keep')
-    postswitch('manual')
+    outputs = confirm(args.value, args.command == 'keep')
+    postswitch(args.command, outputs=outputs)
   elif args.command == 'guard':
     guard(args.value)
   elif args.command == 'save':

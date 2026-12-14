@@ -6,7 +6,26 @@ source "$HOME/dotfiles/linux/variables.env"
 
 u_wallpaper load &> /dev/null
 
+profile=${AUTORANDR_CURRENT_PROFILE:-}
+title="Display layout updated"
+if [[ -n "$profile" ]]; then
+  title="$profile layout active"
+fi
+
+case ${DOTFILES_MONITOR_SWITCH:-automatic} in
+  keep) detail="Kept your changes" ;;
+  revert) title="Display layout restored"; detail="Returned to the previous layout" ;;
+  *) detail="Switched automatically" ;;
+esac
+
+count=${DOTFILES_MONITOR_DISPLAY_COUNT:-}
+if [[ "$count" == 1 ]]; then
+  detail+=" · 1 display"
+elif [[ "$count" =~ ^([2-9]|[1-9][0-9]+)$ ]]; then
+  detail+=" · $count displays"
+fi
+
 notify-send -a System \
             -i "$LUCIDE_PATH/monitor.svg" \
             -h string:wired-tag:system \
-            "\"$AUTORANDR_CURRENT_PROFILE\""
+            -- "$title" "$detail"

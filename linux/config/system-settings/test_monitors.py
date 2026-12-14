@@ -219,7 +219,7 @@ class MonitorTests(unittest.TestCase):
     pending = dict(token='abc', monotonicDeadline=time.monotonic() + 20, before=m.clean([output()]), after=m.clean([output()]), topology=m.topology([output()]))
     m.write_json(m.RUNTIME / 'pending', pending)
     with patch.object(m, 'discover', return_value=[output()]), patch.object(m, 'apply_layout') as apply:
-      m.confirm('abc', True)
+      self.assertEqual(m.confirm('abc', True), [output()])
       apply.assert_not_called()
     self.assertEqual(m.read_state('hold'), pending['topology'])
     self.assertEqual(m.load()['profiles'], [])
@@ -287,6 +287,16 @@ class MonitorTests(unittest.TestCase):
     self.enterContext(patch.object(m, 'postswitch'))
     self.enterContext(patch.object(m.time, 'sleep', side_effect=[None, None, KeyboardInterrupt]))
 
+  def test_postswitch_passes_profile_reason_and_enabled_display_count(self):
+    with patch.object(m, 'command') as command:
+      m.postswitch('automatic', 'Desk', [output(), dict(output(), enabled=False)])
+      args, = command.call_args.args
+      self.assertEqual(m.Path(args[0]).name, 'postswitch')
+      env = command.call_args.kwargs['env']
+      self.assertEqual(env['AUTORANDR_CURRENT_PROFILE'], 'Desk')
+      self.assertEqual(env['DOTFILES_MONITOR_SWITCH'], 'automatic')
+      self.assertEqual(env['DOTFILES_MONITOR_DISPLAY_COUNT'], '1')
+
   def test_watcher_applies_once_and_avoids_native_queries_when_hardware_is_unchanged(self):
     self.watcher_context()
     m.save_profile(dict(name='Desk', session='x11', preferred=True, outputs=m.clean([output(mode='2560x1440')])))
@@ -296,6 +306,7 @@ class MonitorTests(unittest.TestCase):
       self.assertEqual(discover.call_count, 1)
       self.assertEqual(apply.call_count, 1)
       self.assertEqual(apply.call_args.args[0][0]['mode'], '2560x1440')
+      m.postswitch.assert_called_once_with('automatic', 'Desk', apply.call_args.args[0])
 
   def test_kept_manual_layout_is_held_until_hardware_changes(self):
     self.watcher_context()
