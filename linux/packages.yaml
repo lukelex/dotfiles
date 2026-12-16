@@ -498,6 +498,7 @@ profiles:
         xdotool:
         xfce4-power-manager:
         xorg-server:
+        xorg-setxkbmap:
         xorg-xinit:
         xorg-xkill:
         xorg-xinput:

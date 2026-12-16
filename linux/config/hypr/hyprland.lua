@@ -40,6 +40,7 @@ hl.gesture({
 hl.config({
   input = {
     kb_layout = "us",
+    kb_variant = "mac",
     repeat_rate = 35,
     repeat_delay = 300,
     follow_mouse = 2,

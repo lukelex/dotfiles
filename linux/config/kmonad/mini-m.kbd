@@ -23,6 +23,16 @@
   ply (tap-macro KeyPlayPause)
   nxt (tap-macro KeyNextSong)
   prv (tap-macro KeyPreviousSong)
+  ;; us(mac): release the accent chord before typing the vowel.
+  til (around ralt n)
+  cir (around ralt i)
+  acu (around ralt e)
+  gra (around ralt grv)
+  ced (around ralt c)
+  aae (around ralt ')
+  osl (around ralt o)
+  rng (around ralt a)
+
   hue (tap-macro H u E h U e H u E)
 )
 
@@ -46,9 +56,9 @@
 
 (deflayer utilities
   _        _    _    _    _    _    _    _    _    _    _    _    _
-  _        _    _    _    _    _    _    _    _    _    _    _    _    _     _    _    _
-  _        _    _    æ    _    _    _    _    _    ø    _    _    _    _     _    _    _
-  _        å    _    _    _    _    @hue _    _    _    _    _    _
-  _        _    _    _    _    _    _    _    _    _    _    _                    _
+  @til     _    _    _    _    _    @cir _    _    _    _    _    _    _    _    _    _
+  _        _    _    @aae _    _    _    _    _    @osl _    _    _    _    _    _    _
+  _        @rng _    _    _    @gra @hue _    _    _    _    @acu _
+  _        _    _    @ced _    _    _    _    _    _    _    _    _
   _        _    _              _              _    _    _    _               _    _    _
 )
