@@ -60,8 +60,8 @@ test('DND suppresses popup and sound but still captures history', () => {
 
 function resolver(appLookup = null, env = {}, options = {}) {
   const service = {
-    iconFileCache: {},
-    iconFilePending: {},
+    iconFileCache: new Map(),
+    iconFilePending: new Set(),
     iconFileQueue: [],
     iconRevision: 0,
     live: options.live || {},
@@ -93,6 +93,25 @@ function multipleFunctions(names) {
   }
   return service;
 }
+
+test('icon work is bounded, deduplicated and evicts old misses alongside hits', () => {
+  const service = multipleFunctions(['requestIconFile', 'finishIconLookup', 'startIconLookup']);
+  Object.assign(service, {
+    iconFileCache: new Map(), iconFilePending: new Set(), iconFileQueue: [],
+    iconCacheLimit: 2, iconFileResolver: {}, iconFileLastLine: '', iconRevision: 0,
+  });
+  for (const name of ['a', 'a', 'b', 'c']) service.requestIconFile(name);
+  assert.deepEqual(service.iconFileQueue, ['a', 'b']);
+  service.finishIconLookup();
+  service.requestIconFile('a');
+  service.requestIconFile('c');
+  service.iconFileLastLine = '/icons/b.png';
+  service.finishIconLookup();
+  service.iconFileLastLine = '';
+  service.finishIconLookup();
+  assert.deepEqual([...service.iconFileCache], [['b', 'file:///icons/b.png'], ['c', '']]);
+  assert.equal(service.iconFilePending.size, 0);
+});
 
 function displayBody(record) {
   const service = {};

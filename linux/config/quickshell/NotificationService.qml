@@ -113,8 +113,10 @@ QtObject {
   // (e.g. a freshly shipped desktop entry icon) are invisible to Quickshell.iconPath()
   // until a restart. A filesystem search runs outside the QML thread and stays correct
   // for the shell's whole lifetime; results are cached by icon name.
-  property var iconFileCache: ({})
-  property var iconFilePending: ({})
+  // Four possible icon names per history record, plus popups and visible app rows.
+  readonly property int iconCacheLimit: historyLimit * 4 + 128
+  property var iconFileCache: new Map()
+  property var iconFilePending: new Set()
   property var iconFileQueue: []
   property int iconRevision: 0
   readonly property string iconLookupScript:
@@ -1509,9 +1511,10 @@ QtObject {
 
   function requestIconFile(name) {
     const key = String(name)
-    if (!key || key in service.iconFileCache || key in service.iconFilePending)
+    if (!key || service.iconFileCache.has(key) || service.iconFilePending.has(key)
+        || service.iconFilePending.size >= service.iconCacheLimit)
       return
-    service.iconFilePending[key] = true
+    service.iconFilePending.add(key)
     service.iconFileQueue = service.iconFileQueue.concat([key])
     if (!service.iconFileResolver.running)
       service.startIconLookup()
@@ -1521,7 +1524,7 @@ QtObject {
     const name = service.iconFileQueue.length > 0 ? service.iconFileQueue[0] : ""
     if (!name)
       return
-    service.iconFileResolver.command = ["sh", "-c", service.iconLookupScript, "icons", name]
+    service.iconFileResolver.command = ["timeout", "--kill-after=1s", "3s", "sh", "-c", service.iconLookupScript, "icons", name]
     service.iconFileResolver.running = true
   }
 
@@ -1530,8 +1533,11 @@ QtObject {
     service.iconFileQueue = service.iconFileQueue.slice(1)
     if (name) {
       const path = service.iconFileLastLine.trim()
-      service.iconFileCache[name] = path ? "file://" + path : ""
-      delete service.iconFilePending[name]
+      const cache = service.iconFileCache
+      if (cache.size >= service.iconCacheLimit)
+        cache.delete(cache.keys().next().value)
+      cache.set(name, path ? "file://" + path : "")
+      service.iconFilePending.delete(name)
       service.iconRevision++
     }
     if (service.iconFileQueue.length > 0)
@@ -1558,8 +1564,8 @@ QtObject {
       return ""
     if (/^(file|image|qrc):/.test(source) || source.startsWith("/"))
       return source
-    if (Object.prototype.hasOwnProperty.call(service.iconFileCache, source))
-      return service.iconFileCache[source]
+    if (service.iconFileCache.has(source))
+      return service.iconFileCache.get(source)
     const themed = Quickshell.iconPath(source, true)
     if (themed)
       return themed

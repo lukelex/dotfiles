@@ -449,6 +449,7 @@ Scope {
           anchors.fill: parent
           anchors.margins: 8
           fillMode: Image.PreserveAspectFit
+          sourceSize: Qt.size(Math.ceil(width * Screen.devicePixelRatio), Math.ceil(height * Screen.devicePixelRatio))
           source: card.icon.kind === "image" ? card.icon.source : ""
           visible: card.icon.kind === "image"
         }
@@ -679,6 +680,7 @@ Scope {
           anchors.fill: parent
           anchors.margins: 7
           fillMode: Image.PreserveAspectFit
+          sourceSize: Qt.size(Math.ceil(width * Screen.devicePixelRatio), Math.ceil(height * Screen.devicePixelRatio))
           source: notificationGroup.icon.kind === "image" ? notificationGroup.icon.source : ""
           visible: notificationGroup.icon.kind === "image"
         }

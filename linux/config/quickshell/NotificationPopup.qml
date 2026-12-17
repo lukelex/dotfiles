@@ -372,6 +372,7 @@ PopupWindow {
         anchors.fill: parent
         anchors.margins: 8
         fillMode: Image.PreserveAspectFit
+        sourceSize: Qt.size(Math.ceil(width * Screen.devicePixelRatio), Math.ceil(height * Screen.devicePixelRatio))
         source: toast.icon.kind === "image" ? toast.icon.source : ""
         visible: toast.icon.kind === "image"
       }
