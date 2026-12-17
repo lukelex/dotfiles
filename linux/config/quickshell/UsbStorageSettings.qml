@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 
-import Quickshell
 import QtQuick
 import QtQuick.Layouts
 
@@ -9,9 +8,49 @@ ColumnLayout {
   required property var controller
   required property var preferences
   required property bool pageActive
-  readonly property UsbStorageService service: UsbStorageService { visible: page.pageActive }
-  signal disclosureToggled()
+  required property Flickable viewport
+  readonly property UsbStorageService service: UsbStorageService {
+    visible: page.pageActive
+    onChanging: state => page.rememberPosition(state)
+  }
   spacing: 16
+
+  function rememberPosition(state) {
+    if (!pageActive || !viewport || viewport.moving) return
+    const paths = new Set(state.fstabMounts.map(mount => mount.target))
+    for (const disk of state.devices)
+      for (const volume of disk.volumes) paths.add(volume.path)
+    const groups = []
+    for (let i = 0; i < drives.count; ++i)
+      groups.push(drives.itemAt(i).rows)
+    groups.push(mounts)
+    for (const group of groups) {
+      for (let i = 0; i < group.count; ++i) {
+        const row = group.itemAt(i)
+        if (!row || !paths.has(row.entry.path || row.entry.target)) continue
+        const y = row.mapToItem(viewport, 0, 0).y
+        if (y + row.height <= 0 || y >= viewport.height) continue
+        restore.row = row
+        restore.offset = y
+        restore.startY = viewport.contentY
+        restore.restart()
+        return
+      }
+    }
+  }
+  Timer {
+    id: restore
+    property Item row
+    property real offset
+    property real startY
+    interval: 16
+    onTriggered: {
+      const view = page.viewport
+      if (!row || !page.pageActive || view.moving || view.contentY !== startY) return
+      const delta = row.mapToItem(view, 0, 0).y - offset
+      view.contentY = Math.max(view.originY, Math.min(view.originY + view.contentHeight - view.height, startY + delta))
+    }
+  }
 
   component Label: Text {
     color: page.controller.controlPrimaryText
@@ -32,12 +71,13 @@ ColumnLayout {
       controller: page.controller
       text: "Automatically mount USB drives"
       checked: page.service.automount
-      enabled: !page.service.busy && page.preferences.ready && !page.preferences.busy
+      enabled: page.service.ready && !page.service.busy && page.preferences.ready && !page.preferences.busy
       description: "When off, new drives stay unmounted. Turning it on also mounts connected drives that are currently unmounted."
       onClicked: page.service.run("automount")
     }
     Label {
       Layout.fillWidth: true
+      visible: page.service.ready
       text: page.service.automount ? "Automatic mounting is on." : "Automatic mounting is off. Mounted drives stay mounted until you unmount them."
       color: page.controller.controlSecondaryText
     }
@@ -50,47 +90,52 @@ ColumnLayout {
     iconName: "hard-drive"
     Label {
       Layout.fillWidth: true
-      visible: page.service.devices.length === 0
+      visible: page.service.ready && page.service.devices.length === 0
       text: "No USB storage devices connected."
       color: page.controller.controlSecondaryText
     }
-    Repeater {
-      model: page.service.devices
+    StorageRows {
+      id: drives
+      key: "id"
+      entries: page.service.devices
       delegate: ColumnLayout {
         id: driveRow
-        required property var modelData
+        required property var entry
+        readonly property alias rows: volumes
         required property int index
         Layout.fillWidth: true
         spacing: 8
         Rectangle { Layout.fillWidth: true; implicitHeight: 1; visible: driveRow.index > 0; color: page.controller.controlSurfaceBorder }
-        Label { Layout.fillWidth: true; text: driveRow.modelData.name; font.bold: true }
+        Label { Layout.fillWidth: true; text: driveRow.entry.name; font.bold: true }
         Label {
           Layout.fillWidth: true
-          text: page.formatSize(driveRow.modelData.size) + " · " + (driveRow.modelData.volumes.length ? driveRow.modelData.volumes.length + (driveRow.modelData.volumes.length === 1 ? " volume" : " volumes") : "No mountable volumes")
+          text: page.formatSize(driveRow.entry.size) + " · " + (driveRow.entry.volumes.length ? driveRow.entry.volumes.length + (driveRow.entry.volumes.length === 1 ? " volume" : " volumes") : "No mountable volumes")
           color: page.controller.controlSecondaryText
         }
-        Repeater {
-          model: driveRow.modelData.volumes
+        StorageRows {
+          id: volumes
+          key: "path"
+          entries: driveRow.entry.volumes
           delegate: RowLayout {
             id: volumeRow
-            required property var modelData
+            required property var entry
             Layout.fillWidth: true
             spacing: 8
             ColumnLayout {
               Layout.fillWidth: true
-              Label { Layout.fillWidth: true; text: volumeRow.modelData.name }
+              Label { Layout.fillWidth: true; text: volumeRow.entry.name }
               Label {
                 Layout.fillWidth: true
-                text: volumeRow.modelData.mounts.length ? volumeRow.modelData.mounts.join(", ") : volumeRow.modelData.filesystem + " · Not mounted"
+                text: volumeRow.entry.mounts.length ? volumeRow.entry.mounts.join(", ") : volumeRow.entry.filesystem + " · Not mounted"
                 color: page.controller.controlSecondaryText
                 elide: Text.ElideMiddle
               }
             }
             Button {
-              text: volumeRow.modelData.mounts.length ? "Unmount safely" : "Mount"
+              text: volumeRow.entry.mounts.length ? "Unmount safely" : "Mount"
               enabled: !page.service.busy
-              description: text + " " + volumeRow.modelData.name
-              onClicked: page.service.run(volumeRow.modelData.mounts.length ? "unmount" : "mount", volumeRow.modelData.path)
+              description: text + " " + volumeRow.entry.name
+              onClicked: page.service.run(volumeRow.entry.mounts.length ? "unmount" : "mount", volumeRow.entry.path)
             }
           }
         }
@@ -109,11 +154,13 @@ ColumnLayout {
       text: "Currently mounted filesystems configured in fstab. System mounts are omitted."
       color: page.controller.controlSecondaryText
     }
-    Repeater {
-      model: page.service.fstabMounts
+    StorageRows {
+      id: mounts
+      key: "target"
+      entries: page.service.fstabMounts
       delegate: ColumnLayout {
         id: fstabRow
-        required property var modelData
+        required property var entry
         required property int index
         Layout.fillWidth: true
         spacing: 8
@@ -123,10 +170,10 @@ ColumnLayout {
           spacing: 8
           ColumnLayout {
             Layout.fillWidth: true
-            Label { Layout.fillWidth: true; text: fstabRow.modelData.target; font.bold: true }
+            Label { Layout.fillWidth: true; text: fstabRow.entry.target; font.bold: true }
             Label {
               Layout.fillWidth: true
-              text: fstabRow.modelData.source + " · " + fstabRow.modelData.filesystem
+              text: fstabRow.entry.source + " · " + fstabRow.entry.filesystem
               color: page.controller.controlSecondaryText
               elide: Text.ElideMiddle
             }
@@ -134,8 +181,8 @@ ColumnLayout {
           Button {
             text: "Unmount safely"
             enabled: !page.service.busy
-            description: "Unmount " + fstabRow.modelData.target + " safely"
-            onClicked: page.service.run("unmount-fstab", fstabRow.modelData.target)
+            description: "Unmount " + fstabRow.entry.target + " safely"
+            onClicked: page.service.run("unmount-fstab", fstabRow.entry.target)
           }
         }
       }

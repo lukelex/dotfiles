@@ -674,7 +674,8 @@ FloatingWindow {
           visible: window.section === "storage" && status === Loader.Ready
           initialProperties: () => ({
             controller: window.controller, preferences: window.controller.preferences,
-            pageActive: Qt.binding(() => window.visible && window.section === "storage")
+            pageActive: Qt.binding(() => window.visible && window.section === "storage"),
+            viewport: preferenceScroll.flickable
           })
         }
         SettingsSubsection {
