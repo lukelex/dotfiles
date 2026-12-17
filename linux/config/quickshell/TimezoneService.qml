@@ -12,7 +12,7 @@ QtObject {
   property string currentZone: ""
   property string error: ""
   property bool applying: false
-  readonly property string helper: Quickshell.env("HOME") + "/.config/quickshell/scripts/timezone-suggestion"
+  readonly property string helper: Quickshell.shellPath("scripts/timezone-suggestion.py")
 
   // Machine-local history, not a portable clock preference.
   readonly property Settings history: Settings {

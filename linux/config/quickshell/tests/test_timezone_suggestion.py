@@ -1,4 +1,3 @@
-import importlib.machinery
 import importlib.util
 import io
 import json
@@ -7,11 +6,10 @@ import unittest
 from unittest import mock
 
 
-HELPER = pathlib.Path(__file__).resolve().parents[1] / "scripts/timezone-suggestion"
-loader = importlib.machinery.SourceFileLoader("timezone_suggestion", str(HELPER))
-spec = importlib.util.spec_from_loader(loader.name, loader)
+HELPER = pathlib.Path(__file__).resolve().parents[1] / "scripts/timezone-suggestion.py"
+spec = importlib.util.spec_from_file_location("timezone_suggestion", HELPER)
 timezone = importlib.util.module_from_spec(spec)
-loader.exec_module(timezone)
+spec.loader.exec_module(timezone)
 
 
 class TimezoneSuggestionTests(unittest.TestCase):
