@@ -7,6 +7,7 @@ QtObject {
   property bool available: false
   property bool bypass: false
   property bool pending: false
+  property bool waitingForQuery: false
   property string error: ""
   property bool targetBypass: false
   readonly property string description: error || (pending ? "OpenEffects: applying…"
@@ -20,13 +21,35 @@ QtObject {
   }
 
   function toggle() {
-    if (!available || pending || query.running)
+    if (!available || pending)
       return
     error = ""
-    targetBypass = !bypass
     pending = true
+    waitingForQuery = query.running
+    if (!waitingForQuery)
+      startToggle()
+  }
+
+  function startToggle() {
+    targetBypass = !bypass
     action.command = ["timeout", "--kill-after=1s", "5s", "openeffectsctl", "passthrough", targetBypass ? "--on" : "--off"]
     action.running = true
+  }
+
+  function finishQuery(state) {
+    available = state === "passthrough off (effects active)" || state === "passthrough on (all effects bypassed)"
+    if (available)
+      bypass = state === "passthrough on (all effects bypassed)"
+    if (waitingForQuery) {
+      waitingForQuery = false
+      if (available) {
+        startToggle()
+        return
+      }
+    }
+    if (pending && (!available || bypass !== targetBypass))
+      error = "OpenEffects: could not confirm effects toggle"
+    pending = false
   }
 
   Component.onCompleted: refresh()
@@ -44,15 +67,7 @@ QtObject {
     command: ["timeout", "--kill-after=1s", "5s", "openeffectsctl", "passthrough"]
     stdout: StdioCollector { id: output }
     stderr: StdioCollector {}
-    onExited: (exitCode) => {
-      const state = output.text.trim()
-      service.available = exitCode === 0 && (state === "passthrough off (effects active)" || state === "passthrough on (all effects bypassed)")
-      if (service.available)
-        service.bypass = state === "passthrough on (all effects bypassed)"
-      if (service.pending && (!service.available || service.bypass !== service.targetBypass))
-        service.error = "OpenEffects: could not confirm effects toggle"
-      service.pending = false
-    }
+    onExited: (code, status) => service.finishQuery(code === 0 && status === 0 ? output.text.trim() : "")
   }
 
   property Process action: Process {
