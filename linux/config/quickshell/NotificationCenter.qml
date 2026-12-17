@@ -547,7 +547,8 @@ Scope {
     required property var service
 
     property var records: group.records
-    readonly property bool grouped: recordModel.count > 1
+    property bool grouped: records.length > 1
+    property var expandedText: new Set()
     readonly property var icon: recordModel.count > 0 ? service.iconFor(recordModel.get(0).notification) : ({ kind: "lucide", source: "bell" })
     readonly property var latest: recordModel.count > 0 ? recordModel.get(0).notification : null
     readonly property bool expanded: popup.expandedGroupKey === group.key
@@ -577,6 +578,8 @@ Scope {
         notificationGroup.headerDismissOffset = 0
         groupHeader.opacity = 1
       }
+      // Decide before insertion so even the first row of a collapsed group stays cheap.
+      notificationGroup.grouped = records.length > 1
       popup.reconcileModel(recordModel, records, "notification", "id")
     }
 
@@ -780,7 +783,8 @@ Scope {
 
       Repeater {
         id: historyCards
-        model: recordModel
+        model: !notificationGroup.grouped || notificationGroup.expanded
+          || notificationGroup.revealProgress > 0 || keepDismissal.running ? recordModel : null
 
         delegate: NotificationCard {
           id: historyCard
@@ -794,6 +798,12 @@ Scope {
           groupDismissOffset: 0
           opacity: !notificationGroup.grouped || notificationGroup.expanded ? 1 : 0
           record: notification
+          Component.onCompleted: expanded = notificationGroup.expandedText.has(record.id)
+          onExpandedChanged: {
+            if (expanded) notificationGroup.expandedText.add(record.id)
+            else notificationGroup.expandedText.delete(record.id)
+          }
+          onDismissingChanged: if (dismissing && !popup.reducedMotion) keepDismissal.restart()
           service: notificationGroup.service
           width: cardList.width
 
@@ -807,6 +817,9 @@ Scope {
         }
       }
     }
+
+    // An individual card may still be leaving when its group finishes collapsing.
+    Timer { id: keepDismissal; interval: 300 }
 
     function dismissGroup() {
       if (notificationGroup.dismissing)
