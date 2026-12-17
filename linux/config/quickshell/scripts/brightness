@@ -6,8 +6,16 @@ set -eu
 
 scripts="$HOME/dotfiles/linux/scripts"
 
-if "$scripts/monitors" brightness if 2>/dev/null | grep -qx true; then
-  exec "$scripts/monitors" brightness "$@"
+source "$scripts/monitors"
+buses=$(displays)
+if [[ -n $buses ]]; then
+  if [[ $1 == set ]]; then
+    set_all "$2" quiet "$buses"
+  fi
+  current_average "$buses"
+else
+  if [[ $1 == set ]]; then
+    "$scripts/backlight" set "$2"
+  fi
+  exec "$scripts/backlight" get
 fi
-
-exec "$scripts/backlight" "$@"

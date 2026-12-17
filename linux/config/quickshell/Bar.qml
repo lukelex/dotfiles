@@ -407,7 +407,8 @@ Scope {
 
   function refreshControlStatus() {
     if (!root.controlCenterVisible) return
-    brightnessStatus.running = true
+    if (!root.brightnessBusy)
+      brightnessStatus.running = true
     nightStatus.running = true
   }
 
@@ -501,7 +502,6 @@ Scope {
 
     brightnessSet.value = Math.round(value)
     brightnessSet.running = true
-    root.notificationService?.showOsd("Brightness", value, "sun")
   }
 
   function lockScreen() {
@@ -548,7 +548,12 @@ Scope {
   StatusProbe {
     id: brightnessStatus
     probeCommand: [root.quickshellScripts + "/brightness", "get"]
-    onSampled: text => root.brightness = root.readPercentage(text)
+    onSampled: text => {
+      if (!root.brightnessBusy && !brightnessStatus.obsolete)
+        root.brightness = root.readPercentage(text)
+      brightnessStatus.obsolete = false
+    }
+    property bool obsolete: false
   }
   StatusProbe {
     id: nightStatus
@@ -612,8 +617,18 @@ Scope {
   Process {
     id: brightnessSet
     property int value: 0
-    command: [root.quickshellScripts + "/brightness", "set", value.toString()]
-    onExited: root.refreshControlStatus()
+    command: ["timeout", "--kill-after=1s", "10s", root.quickshellScripts + "/brightness", "set", value.toString()]
+    stdout: StdioCollector { id: appliedBrightness }
+    onExited: (code, status) => {
+      brightnessStatus.obsolete = brightnessStatus.running
+      const actual = root.readPercentage(appliedBrightness.text)
+      if (code === 0 && status === 0 && Number.isFinite(actual)) {
+        root.brightness = actual
+        root.notificationService?.showOsd("Brightness", actual, "sun")
+      } else {
+        root.brightness = NaN
+      }
+    }
   }
 
   Process {

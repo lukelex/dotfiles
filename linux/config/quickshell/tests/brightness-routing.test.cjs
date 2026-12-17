@@ -11,21 +11,34 @@ function run(external, args) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'quickshell-brightness-'));
   const scripts = path.join(home, 'dotfiles', 'linux', 'scripts');
   fs.mkdirSync(scripts, { recursive: true });
-  fs.writeFileSync(path.join(scripts, 'monitors'), `#!/usr/bin/bash\nif [[ "$2" == if ]]; then printf '%s\\n' "${external}"; else printf 'monitor:%s\\n' "$*"; fi\n`);
-  fs.writeFileSync(path.join(scripts, 'backlight'), '#!/usr/bin/bash\nprintf \'backlight:%s\\n\' "$*"\n');
-  fs.chmodSync(path.join(scripts, 'monitors'), 0o755);
+  fs.copyFileSync(path.resolve(__dirname, '../../../scripts/monitors'), path.join(scripts, 'monitors'));
+  fs.writeFileSync(path.join(scripts, '../variables.env'), 'LUCIDE_PATH=/icons\n');
+  fs.writeFileSync(path.join(scripts, 'ddcutil'), `#!/usr/bin/bash
+echo "$*" >> "$HOME/calls"
+case "$1 $2" in
+  "detect ") ${external ? "printf 'Display 1\\nI2C bus: /dev/i2c-3\\n'" : ':'} ;;
+  *setvcp) [[ $4 == 60 ]] ;;
+  *getvcp) echo 'current value = 59' ;;
+esac
+`, { mode: 0o755 });
+  fs.writeFileSync(path.join(scripts, 'notify-send'), '#!/usr/bin/bash\necho notify >> "$HOME/calls"\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(scripts, 'backlight'), '#!/usr/bin/bash\necho "backlight:$*" >> "$HOME/calls"\necho 42\n');
   fs.chmodSync(path.join(scripts, 'backlight'), 0o755);
   try {
-    return execFileSync(helper, args, { encoding: 'utf8', env: { ...process.env, HOME: home } }).trim();
+    const value = execFileSync(helper, args, { encoding: 'utf8', env: {
+      HOME: home, XDG_RUNTIME_DIR: home, PATH: `${scripts}:/usr/bin`,
+    } }).trim();
+    return [value, ...fs.readFileSync(path.join(home, 'calls'), 'utf8').trim().split('\n')];
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
   }
 }
 
 test('brightness helper uses DDC controls when an external display is available', () => {
-  assert.equal(run('true', ['set', '60']), 'monitor:brightness set 60');
+  assert.deepEqual(run(true, ['set', '60']), ['59', 'detect', '--bus=3 setvcp 10 60', '--bus=3 getvcp 10']);
+  assert.throws(() => run(true, ['set', '61']));
 });
 
 test('brightness helper falls back to the internal backlight without an external display', () => {
-  assert.equal(run('false', ['get']), 'backlight:get');
+  assert.deepEqual(run(false, ['get']), ['42', 'detect', 'backlight:get']);
 });

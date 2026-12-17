@@ -43,7 +43,7 @@ setvcp() { # bus value
 
 current_average() {
   local buses total=0 count=0
-  buses=$(displays)
+  buses=${1-$(displays)}
   [[ -n "$buses" ]] || { echo -1; return; }
   while IFS= read -r bus; do
     [[ -n "$bus" ]] || continue
@@ -76,7 +76,7 @@ set_all_unlocked() { # value
     if setvcp "$bus" "$1"; then
       applied=true
     fi
-  done <<< "$(displays)"
+  done <<< "$2"
   [[ "$applied" == true ]]
 }
 
@@ -87,11 +87,13 @@ set_all() { # value [quiet]
   mkdir -p "$lock_dir"
   if (
     flock -n 9 || exit 75
-    set_all_unlocked "$value"
+    set_all_unlocked "$value" "${3-$(displays)}"
   ) 9> "$lock_dir/u_monitors_set.lock"; then
     if [[ "$quiet" != quiet ]]; then
       show "$value"
     fi
+  else
+    return 1
   fi
 }
 
@@ -106,6 +108,8 @@ clamp_value() { # value -> 0..100
 usage() {
   echo "Usage: u_monitors brightness {if|get|set <0-100>|inc|dec|reset|list|xrandr}" >&2
 }
+
+[[ ${BASH_SOURCE[0]} == "$0" ]] || return 0
 
 case ${1:-} in
   brightness|display)
@@ -124,7 +128,7 @@ case ${2:-} in
       usage
       exit 2
     fi
-    set_all "$3"
+    set_all "$3" "${4:-}"
     ;;
   inc)  set_all "$(( $(current_average) + 5 ))" ;;
   dec)  set_all "$(( $(current_average) - 5 ))" ;;
