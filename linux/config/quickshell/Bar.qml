@@ -58,9 +58,12 @@ Scope {
     })
   }
 
-  function closeDateTime() {
-    if (root.todayCenterTarget)
-      root.todayCenterTarget.requestClose()
+  function closeOtherCenters(destination = null) {
+    for (const center of [root.notificationCenterTarget, root.todayCenterTarget,
+        root.connectivityTarget, root.bluetoothTarget, root.audioOutputTarget]) {
+      if (center && center !== destination)
+        center.requestClose()
+    }
   }
 
   readonly property var connectivity: networkLoader.item
@@ -79,23 +82,6 @@ Scope {
     id: bluetoothLoader
     module: "BluetoothService.qml"
     initialProperties: () => ({ preferences: root.preferences })
-  }
-
-  function closeBluetooth() {
-    if (root.bluetoothTarget)
-      root.bluetoothTarget.requestClose()
-  }
-
-  function closeConnectivity(includeBluetooth = true) {
-    if (root.connectivityTarget)
-      root.connectivityTarget.requestClose()
-    if (includeBluetooth)
-      root.closeBluetooth()
-  }
-
-  function closeAudioOutput() {
-    if (root.audioOutputTarget)
-      root.audioOutputTarget.requestClose()
   }
 
   function focusedPanel() {
@@ -437,10 +423,7 @@ Scope {
 
   function openSystemSettings(targetScreen, section = "") {
     if (!root.systemSettings) return
-    root.closeNotifications()
-    root.closeConnectivity()
-    root.closeAudioOutput()
-    root.closeDateTime()
+    root.closeOtherCenters()
     for (const name of Object.keys(root.panelsByScreen))
       root.panelsByScreen[name]?.closeControlCenter()
     const panel = root.focusedPanel()
@@ -461,11 +444,6 @@ Scope {
     module: "SystemSettings.qml"
     initialProperties: () => ({ controller: root, service: Qt.binding(() => root.notificationService),
       connectivity: Qt.binding(() => root.connectivity), bluetooth: Qt.binding(() => root.bluetooth) })
-  }
-
-  function closeNotifications() {
-    if (root.notificationCenterTarget)
-      root.notificationCenterTarget.requestClose()
   }
 
   function toggleDoNotDisturb() {
@@ -825,77 +803,47 @@ Scope {
           panel.showNotifications(true)
       }
 
-      function showNotifications(pin = false) {
-        if (!notificationCenter) return
+      function prepareOpen(destination) {
+        if (!destination) return false
         panel.cancelHoverClose()
-        if (root.notificationCenterTarget !== notificationCenter)
-          root.closeNotifications()
+        root.closeOtherCenters(destination)
+        // Control Center has its own hover timer on each screen.
+        if (destination !== controlCenter)
+          controlCenter?.requestClose()
+        return true
+      }
+
+      function showNotifications(pin = false) {
+        if (!panel.prepareOpen(notificationCenter)) return
         root.notificationCenterTarget = notificationCenter
-        root.closeConnectivity()
-        root.closeAudioOutput()
-        root.closeDateTime()
-        controlCenter?.requestClose()
         notificationCenter.requestOpen(pin)
       }
 
       function openDateTime(pin = false) {
-        if (!todayCenter) return
-        panel.cancelHoverClose()
-        root.closeConnectivity()
-        root.closeAudioOutput()
-        if (root.todayCenterTarget !== todayCenter)
-          root.closeDateTime()
+        if (!panel.prepareOpen(todayCenter)) return
         root.todayCenterTarget = todayCenter
-        controlCenter?.requestClose()
-        root.closeNotifications()
         todayCenter.requestOpen(pin)
       }
 
       function openConnectivity(pin = false) {
-        panel.cancelHoverClose()
-        root.closeBluetooth()
-        root.closeAudioOutput()
-        if (root.connectivityTarget !== connectivityCenter)
-          root.closeConnectivity()
+        if (!panel.prepareOpen(connectivityCenter)) return
         root.connectivityTarget = connectivityCenter
-        controlCenter?.requestClose()
-        root.closeNotifications()
-        root.closeDateTime()
         connectivityCenter.requestOpen(pin)
       }
 
       function openBluetooth(pin = false) {
-        panel.cancelHoverClose()
-        root.closeConnectivity(false)
-        root.closeAudioOutput()
-        root.closeDateTime()
-        root.closeNotifications()
-        controlCenter?.requestClose()
-        if (root.bluetoothTarget !== bluetoothCenter)
-          root.closeBluetooth()
+        if (!panel.prepareOpen(bluetoothCenter)) return
         root.bluetoothTarget = bluetoothCenter
         bluetoothCenter.requestOpen(pin)
       }
 
       function openControlCenter() {
-        if (!controlCenter) return
-        root.closeConnectivity()
-        root.closeDateTime()
-        root.closeAudioOutput()
-        root.closeNotifications()
-        controlCenter.requestOpen()
-        panel.cancelHoverClose()
+        if (panel.prepareOpen(controlCenter))
+          controlCenter.requestOpen()
       }
 
       function openAudioOutput(pin = false) {
-        if (!audioOutputCenter) return
-        panel.cancelHoverClose()
-        root.closeConnectivity()
-        root.closeDateTime()
-        controlCenter?.requestClose()
-        root.closeNotifications()
-        if (root.audioOutputTarget !== audioOutputCenter)
-          root.closeAudioOutput()
+        if (!panel.prepareOpen(audioOutputCenter)) return
         root.audioOutputTarget = audioOutputCenter
         audioOutputCenter.requestOpen(pin)
       }

@@ -19,51 +19,58 @@ test('Bluetooth has its own bar target and independent hover/click/close lifecyc
   assert.match(bar, /trafficMonitoringEnabled: Qt\.binding\(\(\) => root.connectivityTarget !== null && root.connectivityTarget.visible/);
 });
 
-test('opening Bluetooth closes other panels and routes to the current screen instance', () => {
-  const calls = [];
-  const bluetoothCenter = { requestOpen: pin => calls.push(['bluetooth', pin]) };
-  const root = { bluetoothTarget: null };
-  for (const method of ['cancelHoverClose', 'closeConnectivity', 'closeAudioOutput', 'closeDateTime', 'closeNotifications', 'closeBluetooth'])
-    root[method] = (...args) => calls.push([method, ...args]);
-  const match = bar.match(/      function openBluetooth\(pin = false\) \{([^]*?)\n      \}/);
-  assert.ok(match);
-  vm.runInNewContext(`(function(pin) { ${match[1]} })(true)`, {
-    root, panel: { cancelHoverClose() {} }, bluetoothCenter, controlCenter: { requestClose: () => calls.push(['control']) },
-  });
-  assert.equal(root.bluetoothTarget, bluetoothCenter);
-  assert.ok(calls.some(c => c[0] === 'closeConnectivity' && c[1] === false));
-  assert.deepEqual(calls.at(-1), ['bluetooth', true]);
-});
+const routes = [
+  ['showNotifications', 'notificationCenter', 'notificationCenterTarget'],
+  ['openDateTime', 'todayCenter', 'todayCenterTarget'],
+  ['openConnectivity', 'connectivityCenter', 'connectivityTarget'],
+  ['openBluetooth', 'bluetoothCenter', 'bluetoothTarget'],
+  ['openAudioOutput', 'audioOutputCenter', 'audioOutputTarget'],
+];
 
-test('closing network siblings also closes Bluetooth unless explicitly excluded', () => {
-  const calls = [];
-  const root = { connectivityTarget: { requestClose: () => calls.push('network') }, closeBluetooth: () => calls.push('bluetooth') };
-  const match = bar.match(/  function closeConnectivity\(includeBluetooth = true\) \{([^]*?)\n  \}/);
-  assert.ok(match);
-  const close = vm.runInNewContext(`(function(includeBluetooth = true) { ${match[1]} })`, { root });
-  close();
-  assert.deepEqual(calls, ['network', 'bluetooth']);
-  calls.length = 0;
-  close(false);
-  assert.deepEqual(calls, ['network']);
-});
-
-test('network and Bluetooth can still open when Control Center failed to load', () => {
-  for (const [method, target] of [['openConnectivity', 'connectivity'], ['openBluetooth', 'bluetooth']]) {
-    const root = {};
-    for (const name of ['cancelHoverClose', 'closeBluetooth', 'closeConnectivity', 'closeAudioOutput', 'closeDateTime', 'closeNotifications'])
-      root[name] = () => {};
-    const opened = [];
-    const center = { requestOpen: pin => opened.push(pin) };
-    const body = bar.match(new RegExp(`      function ${method}\\(pin = false\\) \\{([^]*?)\\n      \\}`))[1];
-    const open = vm.runInNewContext(`(function(pin = false) { ${body} })`, {
-      root, panel: { cancelHoverClose() {} }, controlCenter: null, [`${target}Center`]: center,
-    });
-    open();
-    open(true);
-    assert.deepEqual(opened, [false, true]);
-    assert.equal(root[`${target}Target`], center);
+function screen(root, calls, controlCenter) {
+  const panel = { cancelHoverClose: () => calls.push('cancel') };
+  const context = vm.createContext({ root, panel, controlCenter });
+  function load(name) {
+    const indent = name === 'closeOtherCenters' ? '  ' : '      ';
+    const match = bar.match(new RegExp(`^${indent}function ${name}\\([^]*?\\n${indent}\\}`, 'm'));
+    return vm.runInContext(`(${match[0]})`, context);
   }
+  root.closeOtherCenters = load('closeOtherCenters');
+  panel.prepareOpen = load('prepareOpen');
+  panel.openControlCenter = load('openControlCenter');
+  for (const [method, name] of routes) {
+    context[name] = { requestOpen: pin => calls.push([name, pin]), requestClose: () => calls.push(name) };
+    panel[method] = load(method);
+  }
+  return context;
+}
+
+for (const [method, name, target] of routes) {
+  test(`${name} hands off across screens and promotes a preview without closing itself`, () => {
+    const calls = [];
+    const root = {};
+    const first = screen(root, calls, null);
+    const second = screen(root, calls, { requestClose: () => calls.push('control') });
+    first.panel[method]();
+    assert.deepEqual(calls.splice(0), ['cancel', [name, false]]);
+    second.panel[method]();
+    assert.deepEqual(calls.splice(0), ['cancel', name, 'control', [name, false]]);
+    second.panel[method](true);
+    assert.deepEqual(calls, ['cancel', 'control', [name, true]]);
+    assert.equal(root[target], second[name]);
+  });
+}
+
+test('unavailable panels leave siblings alone and Control Center dismisses all targets', () => {
+  const calls = [];
+  const root = {};
+  const s = screen(root, calls, { requestOpen: () => calls.push('control') });
+  for (const [, name, target] of routes) root[target] = s[name];
+  s.audioOutputCenter = null;
+  s.panel.openAudioOutput();
+  assert.deepEqual(calls, []);
+  s.panel.openControlCenter();
+  assert.deepEqual(calls, ['cancel', ...routes.map(([, name]) => name), 'control']);
 });
 
 test('Bluetooth-only presentation excludes network controls and network side effects', () => {

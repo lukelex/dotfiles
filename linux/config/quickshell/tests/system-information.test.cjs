@@ -14,8 +14,7 @@ test('generic opening resets the destination while contextual shortcuts retain t
   const end = source.indexOf('\n  }', start) + 4;
   const settings = { section: 'audio', open() {} };
   const root = {
-    cancelHoverClose() {}, closeNotifications() {}, closeConnectivity() {},
-    closeAudioOutput() {}, closeDateTime() {},
+    closeOtherCenters() {},
     panelsByScreen: {}, systemSettings: settings, focusedPanel() { return null; }
   };
   const routing = vm.createContext({ root, systemSettings: settings });
