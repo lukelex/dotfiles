@@ -287,7 +287,7 @@ test('i3 keeps the user\'s own layout binds and adds no cycle binding or poke', 
 test('i3 layout sync uses a quiet get_tree poll instead of poked binds', () => {
   assert.match(
     source,
-    /Timer \{\n\s+id: i3LayoutPoll\n\s+interval: 1000\n\s+repeat: true\n\s+running: !root\.hyprlandSession\n\s+onTriggered: root\.refreshI3Layout\(\)\n\s+\}/,
+    /Timer \{\n\s+id: i3LayoutPoll\n\s+interval: 10000\n\s+repeat: true\n\s+running: !root\.hyprlandSession\n\s+onTriggered: root\.refreshI3Layout\(\)\n\s+\}/,
   );
 });
 

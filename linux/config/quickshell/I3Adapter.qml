@@ -41,8 +41,6 @@ Scope {
     function onRawEvent(event) {
       if (root.hyprlandSession || !event)
         return
-      // i3 emits workspace events on focus changes; layout toggles do not, so
-      // the binding pokes the bar through refreshLayout.
       if (event.type === "workspace")
         root.refreshI3Layout()
     }
@@ -51,8 +49,17 @@ Scope {
   // I3.rawEvent only receives workspace/output events; the mode and binding
   // subscriptions need their own listener.
   I3IpcListener {
-    subscriptions: root.hyprlandSession ? [] : ["mode", "binding"]
+    subscriptions: root.hyprlandSession ? [] : ["mode", "binding", "window"]
     onIpcEvent: event => {
+      if (event.type === "window") {
+        try {
+          if (["focus", "move", "floating", "close"].includes(JSON.parse(event.data).change))
+            focusRefresh.start()
+        } catch (error) {
+          console.warn("Invalid i3 window event:", error)
+        }
+        return
+      }
       root.handleI3ModeEvent(event)
       root.handleI3BindingEvent(event)
     }
@@ -80,9 +87,7 @@ Scope {
     }
   }
 
-  // i3 fires the binding event the moment a configured keybinding starts
-  // running — long before the get_tree poll notices the new layout — so the
-  // OSD can flash immediately instead of waiting up to a second.
+  // Predict only certain outcomes; always confirm layout commands with i3.
   function handleI3BindingEvent(event) {
     if (root.hyprlandSession || !event || event.type !== "binding")
       return
@@ -94,10 +99,10 @@ Scope {
       if (typeof command !== "string")
         return
       const predicted = root.layoutFromBindingCommand(command)
-      if (predicted) {
+      if (predicted)
         root.controller.maybeShowLayoutOsd(predicted)
+      if (/^(layout|split)\s/.test(command.trim()))
         root.refreshI3Layout()
-      }
     } catch (error) {
       console.warn("Invalid i3 binding event:", error)
     }
@@ -140,8 +145,12 @@ Scope {
   }
 
   function refreshI3Layout() {
-    if (root.hyprlandSession || i3LayoutQuery.running)
+    if (root.hyprlandSession)
       return
+    if (i3LayoutQuery.running) {
+      i3LayoutQuery.refreshPending = true
+      return
+    }
     root.i3LayoutRevision++
     i3LayoutQuery.revision = root.i3LayoutRevision
     i3LayoutQuery.running = true
@@ -195,19 +204,29 @@ Scope {
     id: i3LayoutQuery
 
     property int revision: 0
+    property bool refreshPending: false
+    onExited: {
+      if (refreshPending) {
+        refreshPending = false
+        focusRefresh.start()
+      }
+    }
     command: ["i3-msg", "-t", "get_tree"]
     stdout: StdioCollector {
       onStreamFinished: root.applyI3Layout(text, i3LayoutQuery.revision)
     }
   }
 
-  // i3 emits no layout event, so the icon is kept in sync with the user's own
-  // binds by a quiet poll; the binding event above only flashes the OSD early
-  // and re-queries. The poke and workspace events only speed up Hyprland and
-  // focus changes.
+  Timer {
+    id: focusRefresh
+    interval: 50
+    onTriggered: root.refreshI3Layout()
+  }
+
+  // External IPC commands can change layout without any corresponding event.
   Timer {
     id: i3LayoutPoll
-    interval: 1000
+    interval: 10000
     repeat: true
     running: !root.hyprlandSession
     onTriggered: root.refreshI3Layout()

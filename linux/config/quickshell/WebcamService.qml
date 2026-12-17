@@ -69,12 +69,18 @@ QtObject {
 
   // Direct V4L2 users (including browsers on X11) do not appear in PipeWire.
   readonly property Process directAccess: Process {
-    command: ["timeout", "--kill-after=1s", "4s", "python3", Quickshell.env("HOME") + "/dotfiles/linux/config/quickshell/scripts/webcam-status.py"]
+    command: ["python3", Quickshell.shellPath("scripts/webcam-status.py")]
     running: true
-    stdout: StdioCollector {
-      onStreamFinished: {
+    onExited: {
+      service.directMonitorReady = false
+      service.directUsage = []
+      service.retry.restart()
+    }
+    stdout: SplitParser {
+      onRead: line => {
+        service.watchdog.restart()
         try {
-          const usage = JSON.parse(this.text)
+          const usage = JSON.parse(line)
           service.directMonitorReady = Array.isArray(usage)
           service.directUsage = Array.isArray(usage)
             ? usage.filter(entry => entry && typeof entry.name === "string" && entry.name.length > 0
@@ -87,13 +93,23 @@ QtObject {
     }
   }
 
-  readonly property Timer poll: Timer {
+  readonly property Timer retry: Timer {
     interval: 1000
+    onTriggered: service.directAccess.running = true
+  }
+
+  // Each sample is a heartbeat, including when no camera is connected.
+  readonly property Timer watchdog: Timer {
+    interval: 5000
     running: true
     repeat: true
     onTriggered: {
-      if (!service.directAccess.running)
-        service.directAccess.running = true
+      service.directMonitorReady = false
+      service.directUsage = []
+      if (service.directAccess.running)
+        service.directAccess.signal(9)
+      else
+        service.retry.restart()
     }
   }
 }

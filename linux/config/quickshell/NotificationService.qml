@@ -22,6 +22,9 @@ QtObject {
   readonly property string historyIdPrefix: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2)
   property int historyIdSequence: 0
   property int liveRevision: 0
+  // Replacements update deadlines later in the same delivery callback.
+  onLiveRevisionChanged: Qt.callLater(service.scheduleExpiry)
+  onHoveredChanged: Qt.callLater(service.scheduleExpiry)
   property var liveDeadlines: ({})
   property var osd: null
   property var tagMap: ({})
@@ -280,14 +283,33 @@ QtObject {
     onNotification: n => service.handleNotification(n)
   }
 
-  property Timer expiryTimer: Timer {
-    id: expiryTimer
-    interval: 500
+  function scheduleExpiry() {
+    let next = Infinity
+    for (const id of Object.keys(service.liveDeadlines)) {
+      const deadline = service.liveDeadlines[id]
+      if (deadline > 0 && !service.hovered[id])
+        next = Math.min(next, deadline)
+    }
+    service.expiryTimer.stop()
+    if (Number.isFinite(next)) {
+      service.expiryTimer.interval = Math.max(1, Math.min(2147483647, next - Date.now()))
+      service.expiryTimer.start()
+    }
+  }
+
+  property Timer ageTimer: Timer {
+    interval: 1000
     repeat: true
-    running: true
+    triggeredOnStart: true
+    running: service.historyBeingRead || service.popup.length > 0
+    onTriggered: service.now = Date.now()
+  }
+
+  property Timer expiryTimer: Timer {
     onTriggered: {
       service.now = Date.now()
       service.expireDue()
+      service.scheduleExpiry()
     }
   }
 
@@ -300,7 +322,11 @@ QtObject {
 
   property SystemClock scheduleClock: SystemClock {
     precision: SystemClock.Minutes
-    onDateChanged: service.refreshDndSchedule()
+    onDateChanged: {
+      service.refreshDndSchedule()
+      // Reconcile wall-clock deadlines after suspend or a clock change.
+      if (service.expiryTimer.running) service.scheduleExpiry()
+    }
   }
 
   property Timer osdTimer: Timer {
@@ -1191,6 +1217,8 @@ QtObject {
   }
 
   function setHovered(id, enabled) {
+    if (!!service.hovered[id] === enabled)
+      return
     if (service.hovered[id] && !enabled && service.live[id] && service.liveDeadlines[id] > 0) {
       const notification = service.live[id]
       const duration = notification.expireTimeout > 0
@@ -1202,7 +1230,9 @@ QtObject {
       if (record)
         record.expiresAt = deadline
     }
-    service.hovered[id] = enabled
+    const hovered = Object.assign({}, service.hovered)
+    hovered[id] = enabled
+    service.hovered = hovered
   }
 
   function setRecordsHovered(records, enabled) {

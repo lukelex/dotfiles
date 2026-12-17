@@ -58,7 +58,7 @@ function serviceForTest(settings = { historyJson: '[]', githubSeenJson: '[]', do
     const functionSource = name === 'bluetoothConnectedBody' ? match[0].replace('): string', ')') : match[0];
     service[name] = vm.runInContext(`(${functionSource})`, context);
   }
-  for (const name of ['clearHistoryWithUndo', 'undoClearHistory']) {
+  for (const name of ['clearHistoryWithUndo', 'undoClearHistory', 'scheduleExpiry']) {
     const match = source.match(new RegExp(`  function ${name}\\([^]*?\\n  \\}`));
     service[name] = vm.runInContext(`(${match[0]})`, context);
   }
@@ -66,6 +66,25 @@ function serviceForTest(settings = { historyJson: '[]', githubSeenJson: '[]', do
   service.refreshBluetoothNotificationBatteries = vm.runInContext(`(${retry[0]})`, context);
   return { service, removed, settings, Bluetooth };
 }
+
+test('expiry sleeps without eligible deadlines and tracks replacements and hover', () => {
+  const { service } = serviceForTest();
+  const timer = service.expiryTimer = {
+    start() { this.running = true; }, stop() { this.running = false; },
+  };
+  const now = Date.now();
+  service.liveDeadlines = { sticky: 0, reading: now - 1, later: now + 30000 };
+  service.hovered.reading = true;
+  service.scheduleExpiry();
+  assert.ok(timer.running && timer.interval > 29000 && timer.interval <= 30000);
+  service.liveDeadlines.later = 0;
+  service.scheduleExpiry();
+  assert.equal(timer.running, false);
+  service.hovered.reading = false;
+  service.scheduleExpiry();
+  assert.equal(timer.interval, 1);
+  assert.equal(timer.running, true);
+});
 
 test('clear undo restores sanitized history without native actions, popups or later arrivals being lost', () => {
   const { service } = serviceForTest();

@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import time
 
 
 def usage(sysfs=Path("/sys/class/video4linux"), proc=Path("/proc")):
@@ -84,5 +85,12 @@ def in_use(sysfs=Path("/sys/class/video4linux"), proc=Path("/proc")):
   return bool(applications(sysfs, proc))
 
 
+def observe():
+  while True:
+    start = time.monotonic()
+    print(json.dumps(usage()), flush=True)
+    time.sleep(max(0, 1 - (time.monotonic() - start)))
+
+
 if __name__ == "__main__":
-  print(json.dumps(usage()))
+  observe()
