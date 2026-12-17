@@ -571,8 +571,7 @@ Scope {
       NumberAnimation { duration: popup.reducedMotion ? 0 : 180; easing.type: Easing.OutCubic }
     }
 
-    Component.onCompleted: syncRecords(notificationGroup.records)
-
+    // syncHistory populates both new and surviving groups after reconciliation.
     function syncRecords(records) {
       if (notificationGroup.dismissing && !groupDismissTimer.running) {
         notificationGroup.dismissing = false
@@ -1006,7 +1005,7 @@ Scope {
     popup.closePending = false
     closeAnim.stop()
     if (!popup.visible && !popup.promotionPending) {
-      content.opacity = 0
+      content.opacity = popup.reducedMotion ? 1 : 0.3
       content.y = popup.reducedMotion ? 0 : 10
     }
     if (pin || popup.pinned) {
@@ -1147,13 +1146,16 @@ Scope {
 
   ParallelAnimation {
     id: openAnim
-    OpacityAnimator {
+    // Keep animation state on the item when its native window changes.
+    NumberAnimation {
+      property: "opacity"
       target: content
       to: 1
       duration: popup.reducedMotion ? 0 : Design.motion.enter
       easing.type: Easing.OutCubic
     }
-    YAnimator {
+    NumberAnimation {
+      property: "y"
       target: content
       to: 0
       duration: popup.reducedMotion ? 0 : Design.motion.enter
@@ -1163,13 +1165,15 @@ Scope {
 
   ParallelAnimation {
     id: closeAnim
-    OpacityAnimator {
+    NumberAnimation {
+      property: "opacity"
       target: content
       to: 0
       duration: popup.reducedMotion ? 0 : Design.motion.exit
       easing.type: Easing.InCubic
     }
-    YAnimator {
+    NumberAnimation {
+      property: "y"
       target: content
       to: 6
       duration: popup.reducedMotion ? 0 : Design.motion.exit
