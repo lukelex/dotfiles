@@ -4,6 +4,22 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync, spawn } = require('node:child_process');
 const { test } = require('node:test');
+const vm = require('node:vm');
+
+const source = fs.readFileSync(path.resolve(__dirname, '../SystemPreferences.qml'), 'utf8');
+function load(name, context = {}) {
+  const match = source.match(new RegExp(`  function ${name}\\([^]*?\\n  \\}`));
+  return vm.runInNewContext(`(${match[0]})`, context);
+}
+
+test('only night light changes reconfigure Gammastep', () => {
+  const needsApply = load('needsApply');
+  for (const key of ['brightnessStep', 'lockBrightness', 'osdDurationMs', 'linkBrightness'])
+    assert.equal(needsApply('display', {}, { [key]: 1 }), false, key);
+  for (const key of ['dayTemperature', 'nightTemperature', 'latitude', 'longitude'])
+    assert.equal(needsApply('display', {}, { [key]: 0 }), true, key);
+  assert.equal(needsApply('idle', {}, { x11LockSeconds: 600 }), true);
+});
 
 const directory = path.resolve(__dirname, '../../system-settings');
 const helper = path.join(directory, 'settings.py');

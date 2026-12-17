@@ -59,6 +59,13 @@ QtObject {
     runNext()
   }
 
+  function needsApply(section, previous, next) {
+    if (section === "display")
+      return ["dayTemperature", "nightTemperature", "latitude", "longitude"]
+        .some(key => previous[key] !== next[key])
+    return JSON.stringify(previous) !== JSON.stringify(next)
+  }
+
   function setMany(changes) {
     if (!ready || Object.keys(changes).length === 0)
       return
@@ -106,7 +113,7 @@ QtObject {
           preferences.data = result.data
           preferences.ready = true
           for (const section of ["display", "idle", "input"]) {
-            if ((initial && section === "input") || (!initial && JSON.stringify(previous[section]) !== JSON.stringify(result.data[section])))
+            if (initial ? section === "input" : preferences.needsApply(section, previous[section], result.data[section]))
               preferences.queue.push(["apply", section])
           }
           if (Quickshell.env("XDG_SESSION_TYPE") === "x11" && preferences.x11Input.keys.length > 0
