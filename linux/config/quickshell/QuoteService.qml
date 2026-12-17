@@ -12,6 +12,9 @@ QtObject {
   readonly property string date: _snapshot.date || ""
   readonly property bool stale: available && date !== Qt.formatDate(new Date(_now * 1000), "yyyy-MM-dd")
   readonly property string error: _failure
+  property bool panelVisible: false
+  readonly property int retryAfter: Math.max(0, Math.ceil(_lastAttempt + 60 - _now))
+  onPanelVisibleChanged: service._now = Date.now() / 1000
   property bool loading: false
   property var _snapshot: ({})
   property string _failure: ""
@@ -48,16 +51,24 @@ QtObject {
   readonly property string _quoteScript: Quickshell.env("HOME") + "/dotfiles/linux/scripts/lock-quote"
   readonly property Process _process: Process {
     command: [service._quoteScript]
-    stdout: StdioCollector {
-      onStreamFinished: service._accept(this.text)
-    }
+    stdout: StdioCollector { id: output }
     onExited: (exitCode, exitStatus) => {
+      if (!service.loading) return
       service._now = Date.now() / 1000
-      if (exitCode !== 0 || exitStatus !== 0) {
+      if (exitCode === 0 && exitStatus === 0)
+        service._accept(output.text)
+      else {
         service._failure = "Quote unavailable."
         service.loading = false
       }
     }
+  }
+
+  readonly property Timer _countdown: Timer {
+    interval: 1000
+    running: service.panelVisible && !service.loading && !!service.error && service.retryAfter > 0
+    repeat: true
+    onTriggered: service._now = Date.now() / 1000
   }
 
   function _refreshDelay() {

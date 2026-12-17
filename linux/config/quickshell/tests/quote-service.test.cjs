@@ -82,7 +82,11 @@ test('midnight scheduling respects DST and failed rollover retries respect coold
 test('quote clock sleeps until its deadline and stops during requests', () => {
   assert.match(source, /interval: service\._refreshDelay\(\)/);
   assert.match(source, /running: service\._lastAttempt > 0 && !service\.loading/);
-  assert.doesNotMatch(source, /interval: 1000/);
+  const countdown = source.match(/_countdown: Timer \{[^]*?running: (.*)/)[1];
+  const service = { panelVisible: true, loading: false, error: 'Failed', retryAfter: 5 };
+  assert.equal(vm.runInNewContext(countdown, { service }), true);
+  for (const change of [{ panelVisible: false }, { loading: true }, { error: '' }, { retryAfter: 0 }])
+    assert.equal(vm.runInNewContext(countdown, { service: { ...service, ...change } }), false);
 });
 
 test('quote service rejects unsafe or malformed quote data', () => {

@@ -50,7 +50,13 @@ Scope {
       panelVisible: Qt.binding(() => root.todayCenterTarget !== null && root.todayCenterTarget.visible)
     })
   }
-  OptionalModule { id: quoteLoader; module: "QuoteService.qml" }
+  OptionalModule {
+    id: quoteLoader
+    module: "QuoteService.qml"
+    initialProperties: () => ({
+      panelVisible: Qt.binding(() => root.todayCenterTarget !== null && root.todayCenterTarget.visible)
+    })
+  }
 
   function closeDateTime() {
     if (root.todayCenterTarget)

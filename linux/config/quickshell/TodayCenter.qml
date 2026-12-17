@@ -806,7 +806,7 @@ Scope {
 
                 Label {
                   width: parent.width
-                  text: popup.quote.loading ? "Loading quote..." : popup.quote.available ? "\u201c" + popup.quote.quote + "\u201d" : "No quote available"
+                  text: popup.quote.available ? "\u201c" + popup.quote.quote + "\u201d" : popup.quote.loading ? "Loading quote..." : "No quote available"
                   wrapMode: Text.Wrap
                   elide: Text.ElideNone
                   horizontalAlignment: Text.AlignRight
@@ -822,9 +822,9 @@ Scope {
                 }
                 Action {
                   anchors.right: parent.right
-                  text: popup.quote.loading ? "Refreshing..." : "Retry"
-                  enabled: !popup.quote.loading
-                  visible: !popup.quote.available || popup.quote.error !== ""
+                  text: popup.quote.loading ? "Refreshing..." : popup.quote.retryAfter > 0 ? "Retry in " + popup.quote.retryAfter + "s" : "Retry"
+                  enabled: !popup.quote.loading && popup.quote.retryAfter === 0
+                  visible: popup.quote.loading || !popup.quote.available || popup.quote.error !== ""
                   onClicked: {
                     popup.requestOpen(true)
                     popup.quote.refresh(true)
