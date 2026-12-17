@@ -70,20 +70,65 @@ def apply(preferences):
       command('set-prop', device['id'], prop, *values)
 
 
+def pointer_changed(devices):
+  # XI2.h: XISlavePointer; flags are per device, not per event.
+  return any(device.use == 3 and device.flags for device in devices)
+
+
 def watch():
-  # Subscribe only to device topology, never to key or pointer activity.
-  import gi
-  gi.require_version('Gdk', '3.0')
-  from gi.repository import Gdk, GLib
+  # Subscribe only to XI_HierarchyChanged. libXi is already required by xinput.
+  from ctypes import (CDLL, POINTER, Structure, Union, byref, c_int, c_ubyte,
+                      c_uint, c_ulong, c_void_p)
 
-  def changed(seat, device):
-    if device.get_source() != Gdk.InputSource.KEYBOARD:
-      print('changed', flush=True)
+  class Mask(Structure):
+    _fields_ = [('device', c_int), ('length', c_int), ('bits', POINTER(c_ubyte))]
 
-  for seat in Gdk.Display.get_default().list_seats():
-    seat.connect('device-added', changed)
-    seat.connect('device-removed', changed)
-  GLib.MainLoop().run()
+  class Device(Structure):
+    _fields_ = [(key, c_int) for key in ('id', 'attachment', 'use', 'enabled', 'flags')]
+
+  # XGenericEventCookie and XIHierarchyEvent share the header through evtype.
+  header = [('type', c_int), ('serial', c_ulong), ('sent', c_int), ('display', c_void_p),
+            ('extension', c_int), ('evtype', c_int)]
+
+  class Hierarchy(Structure):
+    _fields_ = header + [('time', c_ulong), ('flags', c_int), ('count', c_int), ('info', POINTER(Device))]
+
+  class Cookie(Structure):
+    _fields_ = header + [('cookie', c_uint), ('data', POINTER(Hierarchy))]
+
+  class Event(Union):
+    _fields_ = [('cookie', Cookie), ('pad', c_ulong * 24)]  # XEvent, Xlib.h
+
+  x = CDLL('libX11.so.6')
+  xi = CDLL('libXi.so.6')
+  x.XOpenDisplay.restype = c_void_p
+  x.XDefaultRootWindow.restype = c_ulong
+  display = c_void_p(x.XOpenDisplay(None))
+  opcode, first, error = c_int(), c_int(), c_int()
+  if not display or not x.XQueryExtension(display, b'XInputExtension', byref(opcode), byref(first), byref(error)):
+    raise RuntimeError('XInput unavailable')
+  major, minor = c_int(2), c_int(0)
+  if xi.XIQueryVersion(display, byref(major), byref(minor)) or major.value < 2:
+    raise RuntimeError('XInput 2 unavailable')
+  hierarchy = 11
+  bits = (c_ubyte * 2)(0, 1 << (hierarchy - 8))
+  mask = Mask(0, len(bits), bits)  # XIAllDevices
+  root = c_ulong(x.XDefaultRootWindow(display))
+  if xi.XISelectEvents(display, root, byref(mask), 1):
+    raise RuntimeError('Cannot watch XInput devices')
+  event = Event()
+  while True:
+    x.XNextEvent(display, byref(event))
+    cookie = event.cookie
+    if cookie.type != 35 or cookie.extension != opcode.value or cookie.evtype != hierarchy:
+      continue
+    if x.XGetEventData(display, byref(cookie)):
+      try:
+        change = cookie.data.contents
+        if pointer_changed(change.info[:change.count]):
+          print('changed', flush=True)
+      finally:
+        x.XFreeEventData(display, byref(cookie))
 
 
 if __name__ == '__main__':

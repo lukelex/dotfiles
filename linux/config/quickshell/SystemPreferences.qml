@@ -18,7 +18,7 @@ QtObject {
 
   readonly property bool x11: Quickshell.env("XDG_SESSION_TYPE") === "x11"
   property Process inputEvents: Process {
-    command: ["env", "GDK_BACKEND=x11", "python3", Quickshell.env("HOME") + "/dotfiles/linux/config/system-settings/x11_input.py"]
+    command: ["python3", "-S", Quickshell.env("HOME") + "/dotfiles/linux/config/system-settings/x11_input.py"]
     running: preferences.x11
     stdout: SplitParser {
       onRead: line => {

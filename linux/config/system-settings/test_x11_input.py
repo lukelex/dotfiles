@@ -20,21 +20,12 @@ TRACKPAD = MOUSE + '''
 
 class InputTests(unittest.TestCase):
   def test_watcher_only_reports_pointing_device_topology(self):
-    repository = Mock()
-    seat = Mock()
-    repository.Gdk.Display.get_default.return_value.list_seats.return_value = [seat]
-    with patch.dict('sys.modules', {'gi': Mock(), 'gi.repository': repository}), patch('builtins.print') as emit:
-      x11_input.watch()
-      listeners = dict(call.args for call in seat.connect.call_args_list)
-      self.assertEqual(set(listeners), {'device-added', 'device-removed'})
-      device = Mock()
-      device.get_source.return_value = repository.Gdk.InputSource.KEYBOARD
-      listeners['device-added'](seat, device)
-      emit.assert_not_called()
-      device.get_source.return_value = repository.Gdk.InputSource.MOUSE
-      for listener in listeners.values():
-        listener(seat, device)
-      self.assertEqual(emit.call_count, 2)
+    keyboard = Mock(use=4, flags=4)
+    pointer = Mock(use=3, flags=0)
+    self.assertFalse(x11_input.pointer_changed([keyboard, pointer]))
+    for flag in (4, 8, 16, 32, 64, 128):
+      pointer.flags = flag
+      self.assertTrue(x11_input.pointer_changed([keyboard, pointer]))
 
   def command(self, *args):
     if args == ('list', '--short'):
