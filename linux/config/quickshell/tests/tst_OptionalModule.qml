@@ -8,6 +8,22 @@ TestCase {
   when: windowShown
   visible: true
   property int reading: 12
+  OptionalModule {
+    id: lazy
+    active: false
+    module: healthy.module
+    initialProperties: () => ({ reading: Qt.binding(() => testCase.reading) })
+  }
+
+  function test_reopen() {
+    for (let i = 0; i < 2; ++i) {
+      compare(lazy.item, null)
+      lazy.active = true
+      tryCompare(lazy, "status", Loader.Ready)
+      compare(lazy.implicitWidth, reading)
+      lazy.active = false
+    }
+  }
 
   Row {
     id: row

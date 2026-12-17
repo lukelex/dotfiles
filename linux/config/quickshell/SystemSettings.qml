@@ -16,12 +16,15 @@ FloatingWindow {
   required property var bluetooth
   readonly property var monitors: monitorLoader.item?.monitorService ?? null
   property string section: "system"
+  // Keep visited stateful pages alive for drafts, device actions and display rollback.
+  property var visited: []
   readonly property bool displayPage: section === "monitors" || section === "display"
   readonly property string sidebarSection: displayPage ? "monitors" : section
   property string connectivityAnchor: "networks"
   property bool connectivityAdvanced: false
   readonly property bool wifiDiscoveryActive: visible && section === "connectivity"
   onSectionChanged: {
+    if (!visited.includes(section)) visited = visited.concat([section])
     connectivityAnchor = "networks"
     connectivityAdvanced = false
   }
@@ -425,7 +428,7 @@ FloatingWindow {
           }
         }
       Loader {
-        active: !!window.service
+        active: window.visible && window.section === "notifications" && !!window.service
         sourceComponent: Component { NotificationsPage {} }
         visible: window.section === "notifications"
         Layout.fillWidth: true
@@ -435,13 +438,17 @@ FloatingWindow {
         visible: window.section === "notifications" && !window.service
         text: "Notifications unavailable"
       }
-      PreferencesPage {
-        visible: !["system", "notifications", "monitors"].includes(window.section)
+      Loader {
+        readonly property bool selected: !["system", "notifications", "monitors"].includes(window.section)
+        visible: selected
+        active: selected || window.visited.includes("storage") || window.visited.includes("bluetooth")
+        sourceComponent: Component { PreferencesPage {} }
         Layout.fillWidth: true
         Layout.fillHeight: true
       }
       OptionalModule {
         id: monitorLoader
+        active: window.visited.includes("monitors")
         module: "MonitorSettings.qml"
         initialProperties: () => ({ settingsWindow: window })
         visible: window.section === "monitors" && status === Loader.Ready
@@ -450,6 +457,7 @@ FloatingWindow {
       }
       OptionalModule {
         module: "SystemInformation.qml"
+        active: window.visible && window.section === "system"
         visible: window.section === "system" && status === Loader.Ready
         Layout.fillWidth: true
         Layout.fillHeight: true
@@ -621,7 +629,7 @@ FloatingWindow {
         OptionalModule {
           id: mixerControls
           module: "SoundMixerControls.qml"
-          active: !!window.controller.audioService?.mixer
+          active: window.visible && window.section === "audio" && !!window.controller.audioService?.mixer
           visible: window.section === "audio" && status === Loader.Ready
           Layout.fillWidth: true
           initialProperties: () => ({
@@ -660,7 +668,7 @@ FloatingWindow {
           id: wifiSettingsLoader
           module: "WifiSettings.qml"
           Layout.fillWidth: true
-          active: !!window.connectivity
+          active: window.visible && window.section === "connectivity" && !!window.connectivity
           visible: window.section === "connectivity" && status === Loader.Ready
           initialProperties: () => ({ controller: window.controller, service: Qt.binding(() => window.connectivity) })
           Connections {
@@ -670,6 +678,7 @@ FloatingWindow {
         }
         OptionalModule {
           module: "UsbStorageSettings.qml"
+          active: window.visited.includes("storage")
           Layout.fillWidth: true
           visible: window.section === "storage" && status === Loader.Ready
           initialProperties: () => ({
@@ -727,7 +736,7 @@ FloatingWindow {
           id: bluetoothSettingsLoader
           module: "BluetoothSettings.qml"
           Layout.fillWidth: true
-          active: !!window.bluetooth
+          active: window.visited.includes("bluetooth") && !!window.bluetooth
           visible: window.section === "bluetooth" && status === Loader.Ready
           initialProperties: () => ({ controller: window.controller, service: Qt.binding(() => window.bluetooth),
             active: Qt.binding(() => window.visible && window.section === "bluetooth") })
