@@ -1,5 +1,5 @@
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import x11_input
 
@@ -19,6 +19,23 @@ TRACKPAD = MOUSE + '''
 
 
 class InputTests(unittest.TestCase):
+  def test_watcher_only_reports_pointing_device_topology(self):
+    repository = Mock()
+    seat = Mock()
+    repository.Gdk.Display.get_default.return_value.list_seats.return_value = [seat]
+    with patch.dict('sys.modules', {'gi': Mock(), 'gi.repository': repository}), patch('builtins.print') as emit:
+      x11_input.watch()
+      listeners = dict(call.args for call in seat.connect.call_args_list)
+      self.assertEqual(set(listeners), {'device-added', 'device-removed'})
+      device = Mock()
+      device.get_source.return_value = repository.Gdk.InputSource.KEYBOARD
+      listeners['device-added'](seat, device)
+      emit.assert_not_called()
+      device.get_source.return_value = repository.Gdk.InputSource.MOUSE
+      for listener in listeners.values():
+        listener(seat, device)
+      self.assertEqual(emit.call_count, 2)
+
   def command(self, *args):
     if args == ('list', '--short'):
       return 'Mouse id=10 [slave pointer (2)]\nTrackpad id=11 [slave pointer (2)]\nKeyboard id=12 [slave keyboard (3)]'

@@ -16,23 +16,51 @@ QtObject {
   property bool busy: false
   property var x11Input: ({ devices: [], keys: [], error: "Detecting X11 pointing devices…" })
 
-  // Re-enumerate after hotplug; never retain device IDs in portable preferences.
+  readonly property bool x11: Quickshell.env("XDG_SESSION_TYPE") === "x11"
+  property Process inputEvents: Process {
+    command: ["env", "GDK_BACKEND=x11", "python3", Quickshell.env("HOME") + "/dotfiles/linux/config/system-settings/x11_input.py"]
+    running: preferences.x11
+    stdout: SplitParser {
+      onRead: line => {
+        if (line === "changed") preferences.hotplug.restart()
+      }
+    }
+  }
+  // Reconnecting quickly can reuse both the device ID and the kernel path.
+  property Timer hotplug: Timer {
+    interval: 250
+    onTriggered: {
+      if (preferences.inputReader.running) {
+        preferences.hotplug.restart()
+        return
+      }
+      preferences.inputReader.reconnected = true
+      preferences.inputReader.running = true
+    }
+  }
   property Timer inputRefresh: Timer {
-    interval: 10000
-    running: Quickshell.env("XDG_SESSION_TYPE") === "x11"
+    interval: preferences.inputEvents.running ? 60000 : 10000
+    running: preferences.x11
     repeat: true
     triggeredOnStart: true
-    onTriggered: { if (!preferences.inputReader.running) preferences.inputReader.running = true }
+    onTriggered: {
+      if (!preferences.inputReader.running && !preferences.hotplug.running) {
+        preferences.inputReader.reconnected = false
+        preferences.inputReader.running = true
+      }
+    }
   }
   property Process inputReader: Process {
-    command: ["python3", preferences.helper, "describe-input"]
+    property bool reconnected: false
+    command: ["timeout", "--kill-after=1s", "15s", "python3", preferences.helper, "describe-input"]
     stdout: StdioCollector {
       onStreamFinished: {
         try {
           const result = JSON.parse(text)
           const changed = JSON.stringify(result.devices) !== JSON.stringify(preferences.x11Input.devices)
           preferences.x11Input = result
-          if (changed && preferences.ready && result.keys.length > 0) {
+          if ((changed || preferences.inputReader.reconnected) && preferences.ready && result.keys.length > 0
+              && !preferences.hotplug.running && !preferences.queue.some(command => command[0] === "apply-x11-input")) {
             preferences.queue.push(["apply-x11-input"])
             preferences.runNext()
           }
@@ -122,7 +150,7 @@ QtObject {
             if (initial ? section === "input" : preferences.needsApply(section, previous[section], result.data[section]))
               preferences.queue.push(["apply", section])
           }
-          if (Quickshell.env("XDG_SESSION_TYPE") === "x11" && preferences.x11Input.keys.length > 0
+          if (preferences.x11 && preferences.x11Input.keys.length > 0
               && (initial || JSON.stringify(previous.input) !== JSON.stringify(result.data.input)))
             preferences.queue.push(["apply-x11-input"])
         } catch (_) {

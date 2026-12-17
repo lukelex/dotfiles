@@ -54,9 +54,10 @@ the managed launchers now use preferences.json instead.
 On i3/X11, install `xorg-xinput` and `xf86-input-libinput` for mouse/trackpad
 configuration. The combined Keyboard, Mouse & Trackpad page shows properties
 supported by connected libinput devices. Mouse and trackpad scrolling are
-independent; pointer speed and acceleration apply to both. Quickshell checks
-device topology every 10 seconds and reapplies saved settings on startup and
-after reconnects. Device IDs remain runtime-only. Without Quickshell, run
+independent; pointer speed and acceleration apply to both. Quickshell listens
+for GDK device changes and reconciles once a minute (every 10 seconds if the
+listener is unavailable). It reapplies saved settings on startup and after
+reconnects. Device IDs remain runtime-only. Without Quickshell, run
 `python3 linux/config/system-settings/settings.py apply-x11-input` explicitly.
 
 ## Scope

@@ -68,3 +68,23 @@ def apply(preferences):
       else:
         values = [str(int(value)) if isinstance(value, bool) else str(value)]
       command('set-prop', device['id'], prop, *values)
+
+
+def watch():
+  # Subscribe only to device topology, never to key or pointer activity.
+  import gi
+  gi.require_version('Gdk', '3.0')
+  from gi.repository import Gdk, GLib
+
+  def changed(seat, device):
+    if device.get_source() != Gdk.InputSource.KEYBOARD:
+      print('changed', flush=True)
+
+  for seat in Gdk.Display.get_default().list_seats():
+    seat.connect('device-added', changed)
+    seat.connect('device-removed', changed)
+  GLib.MainLoop().run()
+
+
+if __name__ == '__main__':
+  watch()
