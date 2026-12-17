@@ -25,6 +25,7 @@ function fixture() {
       },
     },
     sections: { implicitHeight: 200 },
+    controls: { acquire() {} },
     openAnim: animation(), closeAnim: animation(), closeTimer: { stop() {}, restart() {} },
     Qt: { callLater(callback, ...args) { later.push(() => callback(...args)); } },
   });

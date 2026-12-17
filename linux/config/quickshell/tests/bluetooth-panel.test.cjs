@@ -29,7 +29,8 @@ const routes = [
 
 function screen(root, calls, controlCenter) {
   const panel = { cancelHoverClose: () => calls.push('cancel') };
-  const context = vm.createContext({ root, panel, controlCenter });
+  const loader = { acquire() {} };
+  const context = vm.createContext({ root, panel, controlCenter, audioLoader: loader, todayLoader: loader, controlLoader: loader });
   function load(name) {
     const indent = name === 'closeOtherCenters' ? '  ' : '      ';
     const match = bar.match(new RegExp(`^${indent}function ${name}\\([^]*?\\n${indent}\\}`, 'm'));

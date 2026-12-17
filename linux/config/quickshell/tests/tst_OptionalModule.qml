@@ -8,6 +8,31 @@ TestCase {
   when: windowShown
   visible: true
   property int reading: 12
+  PanelLoader {
+    id: panel
+    idleInterval: 40
+    module: "data:text/plain," + encodeURIComponent("import QtQuick\nQtObject { property bool visible: true; property bool promotionPending: false }")
+  }
+
+  function test_panelLifetime() {
+    compare(panel.item, null)
+    panel.acquire()
+    tryCompare(panel, "status", Loader.Ready)
+    const first = panel.center
+    first.promotionPending = true
+    first.visible = false
+    wait(80)
+    compare(panel.center, first)
+    first.promotionPending = false
+    first.visible = true
+    wait(80)
+    compare(panel.center, first)
+    first.visible = false
+    tryCompare(panel, "item", null)
+    panel.acquire()
+    tryCompare(panel, "status", Loader.Ready)
+    verify(panel.center.visible)
+  }
   OptionalModule {
     id: lazy
     active: false

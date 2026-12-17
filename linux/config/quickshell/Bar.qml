@@ -820,6 +820,7 @@ Scope {
       }
 
       function openDateTime(pin = false) {
+        todayLoader.acquire()
         if (!panel.prepareOpen(todayCenter)) return
         root.todayCenterTarget = todayCenter
         todayCenter.requestOpen(pin)
@@ -838,11 +839,13 @@ Scope {
       }
 
       function openControlCenter() {
+        controlLoader.acquire()
         if (panel.prepareOpen(controlCenter))
           controlCenter.requestOpen()
       }
 
       function openAudioOutput(pin = false) {
+        audioLoader.acquire()
         if (!panel.prepareOpen(audioOutputCenter)) return
         root.audioOutputTarget = audioOutputCenter
         audioOutputCenter.requestOpen(pin)
@@ -863,9 +866,10 @@ Scope {
         service: root.bluetooth
       }
 
-      OptionalModule {
+      PanelLoader {
         id: audioLoader
-        active: !!root.audioService
+        available: !!root.audioService
+        onReleasing: center => { if (root.audioOutputTarget === center) root.audioOutputTarget = null }
         module: "AudioOutputCenter.qml"
         initialProperties: () => ({ controller: root, panel, service: Qt.binding(() => root.audioService), trigger: volumeWidget })
       }
@@ -888,7 +892,7 @@ Scope {
           top: true
         }
 
-      OptionalModule {
+      PanelLoader {
         id: controlLoader
         module: "ControlCenter.qml"
         initialProperties: () => ({ controller: root, panel })
@@ -913,8 +917,14 @@ Scope {
         initialProperties: () => ({ controller: root, panel, service: Qt.binding(() => root.notificationService) })
       }
 
-      OptionalModule {
+      PanelLoader {
         id: todayLoader
+        property string playerKey: ""
+        onLoaded: item.selectedMediaPlayerKey = playerKey
+        onReleasing: center => {
+          playerKey = center.selectedMediaPlayerKey
+          if (root.todayCenterTarget === center) root.todayCenterTarget = null
+        }
         module: "TodayCenter.qml"
         initialProperties: () => ({
           controller: root, panel,
@@ -1519,7 +1529,7 @@ Scope {
 
         LucideIcon {
           height: root.barFontSize
-          visible: !!panel.controlCenter
+          visible: controlLoader.status !== Loader.Error
           source: root.icon("sliders")
           width: root.barFontSize
           color: root.foreground

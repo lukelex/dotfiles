@@ -42,6 +42,7 @@ Scope {
   function requestOpen(pin = false) {
     if (!pin && popup.closing && popup.pinned)
       return
+    controls.acquire()
     popup.cancelClose()
     closeAnim.stop()
     popup.closing = false
@@ -348,10 +349,11 @@ Scope {
         visible: !popup.service || controls.status === Loader.Error
         text: popup.bluetoothOnly ? "Bluetooth controls unavailable" : "Network controls unavailable"
       }
-      OptionalModule {
+      PanelLoader {
         id: controls
         width: parent.width
-        active: !!popup.service
+        center: popup
+        available: !!popup.service
         module: popup.bluetoothOnly ? "BluetoothControls.qml" : "NetworkControls.qml"
         initialProperties: () => ({ popup, closeButtonItem: closeButton })
       }
