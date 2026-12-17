@@ -373,7 +373,7 @@ PopupWindow {
     popup.closePending = false
     closeAnim.stop()
     if (!popup.visible) {
-      content.opacity = 0
+      content.opacity = Design.motion.entryOpacity
       content.y = 10
       popup.visible = true
     }

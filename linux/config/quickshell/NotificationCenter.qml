@@ -1005,7 +1005,7 @@ Scope {
     popup.closePending = false
     closeAnim.stop()
     if (!popup.visible && !popup.promotionPending) {
-      content.opacity = popup.reducedMotion ? 1 : 0.3
+      content.opacity = popup.reducedMotion ? 1 : Design.motion.entryOpacity
       content.y = popup.reducedMotion ? 0 : 10
     }
     if (pin || popup.pinned) {

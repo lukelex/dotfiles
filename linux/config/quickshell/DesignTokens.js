@@ -18,7 +18,7 @@ var icon = Object.freeze({ header: 16, section: 20 })
 var panel = Object.freeze({ gap: 12, padding: 16, headerHeight: 32, width: 432 })
 var notification = Object.freeze({ width: 396, radius: 18 })
 var osd = Object.freeze({ width: 216, height: 172, offset: 64, padding: 22, iconWell: 66, icon: 34, track: 8 })
-var motion = Object.freeze({ enter: 160, exit: 120, tooltipDelay: 500 })
+var motion = Object.freeze({ enter: 160, exit: 120, entryOpacity: 0.3, tooltipDelay: 500 })
 
 function barMetrics(compact) {
   return { height: compact ? 34 : 40, fontSize: compact ? 16 : 18 }

@@ -118,7 +118,7 @@ Scope {
       popup.promotionPending = false
       popup.promotionSnapshot = null
       popup.promotionWindow = null
-      content.opacity = 0
+      content.opacity = Design.motion.entryOpacity
       content.y = 10
     }
   }
@@ -389,7 +389,7 @@ Scope {
     parent: pinnedPopup.visible ? pinnedPopup.contentItem : preview.contentItem
     width: popup.width
     height: popup.height
-    opacity: 0
+    opacity: Design.motion.entryOpacity
     y: 10
     focus: popup.pinned
     Keys.onEscapePressed: function(event) {

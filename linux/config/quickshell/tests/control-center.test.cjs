@@ -34,11 +34,11 @@ test('opening a hidden Control Center initializes the entry animation', () => {
   const popup = { visible: false, closePending: false };
   const content = { opacity: 1, y: 0 };
   loadFunction('ControlCenter.qml', 'requestOpen', {
-    popup, content,
+    popup, content, Design: { motion: { entryOpacity: 0.3 } },
     closeAnim: { running: false, stop() {} }, openAnim: { start() {} },
   })();
   assert.equal(popup.visible, true);
-  assert.deepEqual(content, { opacity: 0, y: 10 });
+  assert.deepEqual(content, { opacity: 0.3, y: 10 });
 });
 
 test('brightness ignores duplicate changes while the previous command is applying', () => {

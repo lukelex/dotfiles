@@ -10,6 +10,7 @@ function fixture() {
   const later = [];
   const animation = () => ({ running: false, stop() { this.running = false; }, start() { this.running = true; } });
   const context = vm.createContext({
+    Design: { motion: { entryOpacity: 0.3 } },
     popup: { pinned: false, closePending: false, promotionPending: false, promotionSnapshot: null, pinRequest: 0 },
     preview: { visible: false, contentItem: { Window: { window: { raise() {} } } } },
     pinnedPopup: { visible: false },
