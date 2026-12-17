@@ -11,6 +11,12 @@ before typing the vowel. Shift the vowel for uppercase.
 | `G` | à |
 | `C` | ç (Shift for Ç) |
 | `A`, `E`, `O` | å æ ø |
+| `T` | `(╯°益°)╯彡┻━┻` |
+| `M` | `¯\_(ツ)_/¯` |
+| `H` | `HuEhUeHuE` |
+
+The table flip and shrug require an application that accepts `Ctrl+Shift+U`
+followed by a hexadecimal code point and Space. Neither macro presses Enter.
 
 Both profiles emit AltGr combinations for XKB `us(mac)`. i3 and Hyprland
 select that layout at login. Ordinary quotes and backticks stay literal.

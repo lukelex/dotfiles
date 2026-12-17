@@ -33,6 +33,14 @@
   osl (around ralt o)
   rng (around ralt a)
 
+  ;; Linux Unicode input: Ctrl+Shift+U, hex code point, Space.
+  ;; (╯°益°)╯彡┻━┻
+  flp (tap-macro
+    S-9 C-S-u 2 5 6 f spc C-S-u b 0 spc C-S-u 7 6 c a spc C-S-u b 0 spc S-0
+    C-S-u 2 5 6 f spc C-S-u 5 f 6 1 spc
+    C-S-u 2 5 3 b spc C-S-u 2 5 0 1 spc C-S-u 2 5 3 b spc)
+  ;; ¯\_(ツ)_/¯
+  meh (tap-macro C-S-u a f spc \ S-- S-9 C-S-u 3 0 c 4 spc S-0 S-- / C-S-u a f spc)
   hue (tap-macro H u E h U e H u E)
 )
 
@@ -57,8 +65,8 @@
 (deflayer utilities
   _        _    _    _    _    _    _    _    _    _    _    _    _
   @til     _    _    _    _    _    @cir _    _    _    _    _    _    _    _    _    _
-  _        _    _    @aae _    _    _    _    _    @osl _    _    _    _    _    _    _
+  _        _    _    @aae _    @flp _    _    _    @osl _    _    _    _    _    _    _
   _        @rng _    _    _    @gra @hue _    _    _    _    @acu _
-  _        _    _    @ced _    _    _    _    _    _    _    _    _
+  _        _    _    @ced _    _    _    @meh _    _    _    _    _
   _        _    _              _              _    _    _    _               _    _    _
 )
