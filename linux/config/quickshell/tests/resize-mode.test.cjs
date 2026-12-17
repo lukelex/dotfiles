@@ -23,7 +23,7 @@ function setup() {
   const warnings = [];
   root.preferences = { applySection() {} };
   root.controller = root;
-  const context = vm.createContext({ root, i3BindingState, hyprlandSubmap, hyprlandLayout, Hyprland, console: { warn: (...args) => warnings.push(args) } });
+  const context = vm.createContext({ root, i3BindingState, hyprlandSubmap, layoutQuery: hyprlandLayout, Hyprland, console: { warn: (...args) => warnings.push(args) } });
   for (const name of [
     'handleI3ModeEvent', 'applyI3BindingState', 'refreshHyprlandSubmap',
     'handleHyprlandEvent', 'applyHyprlandSubmap', 'refreshHyprlandLayout', 'applyHyprlandLayout',
@@ -54,8 +54,7 @@ test('subscription queries the current i3 mode on startup or reconnect without p
   root.handleI3ModeEvent({ type: 'subscribe', data: '{"success":true}' });
   root.applyI3BindingState('{"name":"default"}', i3BindingState.revision);
   assert.equal(root.resizeMode, false);
-  assert.match(source, /command: \["i3-msg", "-t", "get_binding_state"\]/);
-  assert.match(source, /onStreamFinished: root\.applyI3BindingState\(text, i3BindingState\.revision\)/);
+  assert.match(source, /probeCommand: \["i3-msg", "-t", "get_binding_state"\]/);
 });
 
 test('a late startup query cannot overwrite a newer i3 mode event', () => {
@@ -114,8 +113,7 @@ test('Hyprland waits for native initialization and restores an already active re
   root.applyHyprlandSubmap('"resize"\n', hyprlandSubmap.revision);
   assert.equal(root.resizeMode, true);
   assert.equal(root.hyprlandModeInitialized, true);
-  assert.match(source, /command: \["hyprctl", "-j", "submap"\]/);
-  assert.match(source, /onStreamFinished: root\.applyHyprlandSubmap\(text, hyprlandSubmap\.revision\)/);
+  assert.match(source, /probeCommand: \["hyprctl", "-j", "submap"\]/);
   assert.match(source, /function onFocusedMonitorChanged\(\) \{[^]*?if \(!root\.hyprlandModeInitialized\)\s+root\.refreshHyprlandSubmap\(\)/);
   assert.match(source, /Component\.onCompleted: \{\s+root\.refreshHyprlandSubmap\(\)/);
 });

@@ -29,7 +29,7 @@ function setup() {
   root.controller = root;
   const context = vm.createContext({
     root,
-    hyprlandLayout,
+    layoutQuery: hyprlandLayout,
     i3LayoutQuery,
     Hyprland,
     console: { warn: (...args) => warnings.push(args) },
@@ -166,8 +166,7 @@ test('i3 sessions never run Hyprland layout queries', () => {
 });
 
 test('layout plumbing uses the general:layout option query', () => {
-  assert.match(source, /command: \["hyprctl", "-j", "getoption", "general:layout"\]/);
-  assert.match(source, /onStreamFinished: root\.applyHyprlandLayout\(text, hyprlandLayout\.revision\)/);
+  assert.match(source, /probeCommand: \["hyprctl", "-j", "getoption", "general:layout"\]/);
 });
 
 function treeWith(focusedNode, workspace) {

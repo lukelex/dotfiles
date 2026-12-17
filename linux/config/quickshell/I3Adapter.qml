@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Quickshell
-import Quickshell.Io
 import Quickshell.I3
 
 Scope {
@@ -134,13 +133,13 @@ Scope {
     }
   }
 
-  Process {
+  StatusProbe {
     id: i3BindingState
 
     property int revision: 0
-    command: ["i3-msg", "-t", "get_binding_state"]
-    stdout: StdioCollector {
-      onStreamFinished: root.applyI3BindingState(text, i3BindingState.revision)
+    probeCommand: ["i3-msg", "-t", "get_binding_state"]
+    onSampled: text => {
+      if (text) root.applyI3BindingState(text, i3BindingState.revision)
     }
   }
 
@@ -200,20 +199,18 @@ Scope {
     return container && container.layout ? container.layout : ""
   }
 
-  Process {
+  StatusProbe {
     id: i3LayoutQuery
 
     property int revision: 0
     property bool refreshPending: false
-    onExited: {
+    probeCommand: ["i3-msg", "-t", "get_tree"]
+    onSampled: text => {
       if (refreshPending) {
         refreshPending = false
         focusRefresh.start()
-      }
-    }
-    command: ["i3-msg", "-t", "get_tree"]
-    stdout: StdioCollector {
-      onStreamFinished: root.applyI3Layout(text, i3LayoutQuery.revision)
+      } else if (text)
+        root.applyI3Layout(text, i3LayoutQuery.revision)
     }
   }
 

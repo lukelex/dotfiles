@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Quickshell
-import Quickshell.Io
 import Quickshell.Hyprland
 
 Scope {
@@ -71,24 +70,24 @@ Scope {
     }
   }
 
-  Process {
+  StatusProbe {
     id: hyprlandSubmap
 
     property int revision: 0
-    command: ["hyprctl", "-j", "submap"]
-    stdout: StdioCollector {
-      onStreamFinished: root.applyHyprlandSubmap(text, hyprlandSubmap.revision)
+    probeCommand: ["hyprctl", "-j", "submap"]
+    onSampled: text => {
+      if (text) root.applyHyprlandSubmap(text, hyprlandSubmap.revision)
     }
   }
 
   function refreshHyprlandLayout() {
     // Like the submap query, wait for the first focused monitor, which arrives
     // after native IPC initialization; config reloads and the IPC handler retry.
-    if (!root.hyprlandSession || !Hyprland.focusedMonitor || hyprlandLayout.running)
+    if (!root.hyprlandSession || !Hyprland.focusedMonitor || layoutQuery.running)
       return
     root.layoutRevision++
-    hyprlandLayout.revision = root.layoutRevision
-    hyprlandLayout.running = true
+    layoutQuery.revision = root.layoutRevision
+    layoutQuery.running = true
   }
 
   function applyHyprlandLayout(data, revision) {
@@ -108,13 +107,13 @@ Scope {
     }
   }
 
-  Process {
-    id: hyprlandLayout
+  StatusProbe {
+    id: layoutQuery
 
     property int revision: 0
-    command: ["hyprctl", "-j", "getoption", "general:layout"]
-    stdout: StdioCollector {
-      onStreamFinished: root.applyHyprlandLayout(text, hyprlandLayout.revision)
+    probeCommand: ["hyprctl", "-j", "getoption", "general:layout"]
+    onSampled: text => {
+      if (text) root.applyHyprlandLayout(text, layoutQuery.revision)
     }
   }
 

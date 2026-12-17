@@ -606,7 +606,7 @@ Scope {
 
   Process {
     id: nightModeToggle
-    command: [root.quickshellScripts + "/nightmode", "toggle"]
+    command: ["timeout", "--kill-after=1s", "10s", root.quickshellScripts + "/nightmode", "toggle"]
     onExited: {
       if (root.controlCenterVisible) nightStatus.running = true
     }
@@ -636,7 +636,7 @@ Scope {
 
   Process {
     id: keepAwakeProcess
-    command: ["sh", "-c", root.keepAwake
+    command: ["timeout", "--kill-after=1s", "4s", "sh", "-c", root.keepAwake
       ? "xautolock -disable; xset s off -dpms"
       : "xautolock -enable; xset s on +dpms; xset dpms " + root.preferences.value("idle.x11ScreenOffSeconds", 1200) + " 0 0"]
   }
@@ -650,7 +650,7 @@ Scope {
 
   Process {
     id: themeToggle
-    command: ["u_theme", "toggle"]
+    command: ["timeout", "--kill-after=1s", "15s", "u_theme", "toggle"]
   }
 
   Process {

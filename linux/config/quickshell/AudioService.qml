@@ -483,15 +483,16 @@ QtObject {
   }
 
   property Process listOutputsProcess: Process {
-    command: ["sh", "-c", "pactl -f json list sinks && printf '\\n__QUICKSHELL_DEFAULT_SINK__\\n' && pactl get-default-sink && printf '\\n__QUICKSHELL_INPUTS__\\n' && pactl -f json list sources && printf '\\n__QUICKSHELL_DEFAULT_SOURCE__\\n' && { pactl get-default-source 2>/dev/null || true; }"]
-    stdout: StdioCollector {
-      onStreamFinished: service._accept(this.text)
+    command: ["timeout", "--kill-after=1s", "4s", "sh", "-c", "pactl -f json list sinks && printf '\\n__QUICKSHELL_DEFAULT_SINK__\\n' && pactl get-default-sink && printf '\\n__QUICKSHELL_INPUTS__\\n' && pactl -f json list sources && printf '\\n__QUICKSHELL_DEFAULT_SOURCE__\\n' && { pactl get-default-source 2>/dev/null || true; }"]
+    stdout: StdioCollector { id: devicesOutput }
+    onExited: (code, status) => {
+      if (code === 0 && status === 0) service._accept(devicesOutput.text)
+      service._finishRefresh(code || status)
     }
-    onExited: (exitCode) => service._finishRefresh(exitCode)
   }
 
   property Process setOutputProcess: Process {
-    command: [Quickshell.shellPath("scripts/audio-switch"), "sink", service._requestedSink]
+    command: ["timeout", "--kill-after=1s", "4s", Quickshell.shellPath("scripts/audio-switch"), "sink", service._requestedSink]
     onExited: (exitCode) => {
       const requestedSink = service._requestedSink
       if (exitCode === 2)
@@ -506,7 +507,7 @@ QtObject {
   }
 
   property Process setInputProcess: Process {
-    command: [Quickshell.shellPath("scripts/audio-switch"), "source", service._requestedSource]
+    command: ["timeout", "--kill-after=1s", "4s", Quickshell.shellPath("scripts/audio-switch"), "source", service._requestedSource]
     onExited: (exitCode) => {
       service._settingInput = false
       const requestedSource = service._requestedSource

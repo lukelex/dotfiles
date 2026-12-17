@@ -115,21 +115,19 @@ Scope {
 
   Process {
     id: powerProfileNext
-    command: ["u_performance-profile", "next"]
+    command: ["timeout", "--kill-after=1s", "5s", "u_performance-profile", "next"]
     onExited: fallbackProfileStatus.running = true
   }
 
-  Process {
+  StatusProbe {
     id: fallbackProfileStatus
-    command: ["sh", "-c", "printf '%s\\n' \"$(u_performance-profile if 2>/dev/null)\" \"$(u_performance-profile get 2>/dev/null)\""]
+    probeCommand: ["sh", "-c", "printf '%s\\n' \"$(u_performance-profile if 2>/dev/null)\" \"$(u_performance-profile get 2>/dev/null)\""]
     running: !root.nativePowerProfilesAvailable
-    stdout: StdioCollector {
-      onStreamFinished: {
-        const output = this.text.trim().split("\n")
-        if (!root.nativePowerProfilesAvailable) {
-          root.powerProfileAvailable = output[0] === "true"
-          root.powerProfile = output[1] || ""
-        }
+    onSampled: text => {
+      if (!root.nativePowerProfilesAvailable) {
+        const output = text.trim().split("\n")
+        root.powerProfileAvailable = output[0] === "true"
+        root.powerProfile = output[1] || ""
       }
     }
   }
@@ -145,16 +143,14 @@ Scope {
     }
   }
 
-  Process {
+  StatusProbe {
     id: nativePowerProfilesCheck
-    command: ["sh", "-c", "busctl --system --no-pager list 2>/dev/null | grep -q '^org\\.freedesktop\\.UPower\\.PowerProfiles[[:space:]]' && printf true || printf false"]
+    probeCommand: ["sh", "-c", "busctl --system --no-pager list 2>/dev/null | grep -q '^org\\.freedesktop\\.UPower\\.PowerProfiles[[:space:]]' && printf true || printf false"]
     running: true
-    stdout: StdioCollector {
-      onStreamFinished: {
-        root.nativePowerProfilesAvailable = this.text.trim() === "true"
-        root.powerProfileAvailable = root.powerProfileAvailable || root.nativePowerProfilesAvailable
-        root.syncPowerProfile()
-      }
+    onSampled: text => {
+      root.nativePowerProfilesAvailable = text.trim() === "true"
+      root.powerProfileAvailable = root.powerProfileAvailable || root.nativePowerProfilesAvailable
+      root.syncPowerProfile()
     }
   }
 
