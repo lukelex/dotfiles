@@ -863,7 +863,9 @@ Scope {
 
             Image {
               anchors.fill: parent
-              source: popup.activeMediaPlayer ? popup.activeMediaPlayer.trackArtUrl : ""
+              source: popup.visible && popup.activeMediaPlayer ? popup.activeMediaPlayer.trackArtUrl : ""
+              sourceSize: Qt.size(Math.ceil(width * Screen.devicePixelRatio), Math.ceil(height * Screen.devicePixelRatio))
+              cache: false
               fillMode: Image.PreserveAspectCrop
               asynchronous: true
               visible: status === Image.Ready
@@ -1078,7 +1080,9 @@ Scope {
                       Image {
                         id: inactiveArt
                         anchors.fill: parent
-                        source: inactivePlayerButton.modelData.trackArtUrl || ""
+                        source: popup.visible ? inactivePlayerButton.modelData.trackArtUrl || "" : ""
+                        sourceSize: Qt.size(Math.ceil(width * Screen.devicePixelRatio), Math.ceil(height * Screen.devicePixelRatio))
+                        cache: false
                         fillMode: Image.PreserveAspectCrop
                         asynchronous: true
                         visible: status === Image.Ready
