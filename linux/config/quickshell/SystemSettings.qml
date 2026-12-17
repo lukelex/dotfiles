@@ -940,125 +940,140 @@ FloatingWindow {
     Layout.fillWidth: true
     spacing: 6
     enabled: window.controller.preferences.ready && !window.controller.preferences.busy
-    Toggle {
+    Loader {
       Layout.fillWidth: true
-      visible: preferenceRow.modelData.kind === "boolean"
-      text: preferenceRow.modelData.label
-      checked: preferenceRow.currentValue === true
-      description: preferenceRow.modelData.key === "desktop.hoverPreviews"
-        ? "Calendar, connectivity, audio, reviews and Control Center. Notification history and privacy indicators remain available on hover."
-        : preferenceRow.modelData.key === "display.linkBrightness" ? "When setting laptop brightness, also set keyboard and DDC-capable external displays to the same percentage. Enabling this does not immediately change any device."
-        : preferenceRow.modelData.key === "connectivity.bluetoothBatteryAlerts" ? "Warn once per device below the selected threshold. Disconnecting or recovering above the threshold rearms alerts; existing notification policies still apply."
-        : window.section === "lockScreen" ? "Changes apply on the next lock. Hiding a widget removes its label or image and stops its helper from running. Authentication, date/time and explicit locking are unchanged."
-        : window.section === "connectivity" ? "Only offers a stronger saved network on the same adapter. Clicking Switch rechecks your current preferences and network availability." : ""
-      onClicked: window.controller.preferences.setValue(preferenceRow.modelData.key, !preferenceRow.currentValue)
+      active: preferenceRow.modelData.kind === "boolean"
+      visible: active
+      focus: true
+      sourceComponent: Toggle {
+        text: preferenceRow.modelData.label
+        checked: preferenceRow.currentValue === true
+        description: preferenceRow.modelData.key === "desktop.hoverPreviews"
+          ? "Calendar, connectivity, audio, reviews and Control Center. Notification history and privacy indicators remain available on hover."
+          : preferenceRow.modelData.key === "display.linkBrightness" ? "When setting laptop brightness, also set keyboard and DDC-capable external displays to the same percentage. Enabling this does not immediately change any device."
+          : preferenceRow.modelData.key === "connectivity.bluetoothBatteryAlerts" ? "Warn once per device below the selected threshold. Disconnecting or recovering above the threshold rearms alerts; existing notification policies still apply."
+          : window.section === "lockScreen" ? "Changes apply on the next lock. Hiding a widget removes its label or image and stops its helper from running. Authentication, date/time and explicit locking are unchanged."
+          : window.section === "connectivity" ? "Only offers a stronger saved network on the same adapter. Clicking Switch rechecks your current preferences and network availability." : ""
+        onClicked: window.controller.preferences.setValue(preferenceRow.modelData.key, !preferenceRow.currentValue)
+      }
     }
-    GridLayout {
-      id: fieldLayout
+    Loader {
       Layout.fillWidth: true
-      visible: preferenceRow.modelData.kind !== "boolean"
-      readonly property real editorWidth: preferenceRow.modelData.kind === "choice"
-        ? Math.max(140, ...preferenceChoice.model.map(entry => fieldMetrics.advanceWidth(entry.label) + 56))
-        : preferenceRow.modelData.kind === "number"
+      active: preferenceRow.modelData.kind !== "boolean"
+      visible: active
+      focus: true
+      sourceComponent: GridLayout {
+        id: fieldLayout
+        readonly property real editorWidth: preferenceRow.modelData.kind === "choice"
+          ? Math.max(140, ...preferenceRow.modelData.values.map(value => fieldMetrics.advanceWidth(labelFor(value)) + 56))
+          : preferenceRow.modelData.kind === "number"
           ? Math.max(100, ...preferenceRow.modelData.values.map(value => fieldMetrics.advanceWidth(String(value)) + 28))
           : Math.max(180, fieldMetrics.advanceWidth(String(preferenceRow.currentValue)) + 28)
-      readonly property bool inlineEditor: width >= fieldMetrics.advanceWidth(preferenceRow.modelData.label) + editorWidth + 16
-      columns: inlineEditor ? 2 : 1
-      columnSpacing: 16
-      rowSpacing: 6
-      FontMetrics {
-        id: fieldMetrics
-        font.family: window.controller.fontFamily
-        font.pixelSize: 12
-      }
-    Label {
-      Layout.fillWidth: true
-      text: preferenceRow.modelData.label
-    }
-    Choice {
-      id: preferenceChoice
-      Layout.fillWidth: !fieldLayout.inlineEditor
-      Layout.preferredWidth: fieldLayout.inlineEditor ? fieldLayout.editorWidth : -1
-      Layout.alignment: Qt.AlignRight
-      visible: preferenceRow.modelData.kind === "choice"
-      model: preferenceRow.modelData.values.map(value => {
-        const labels = {
-          automatic: "Automatic (IP location)", fixed: "Fixed city",
-          metric: "Celsius · metres/second", imperial: "Fahrenheit · miles/hour",
-          flat: "Off (flat)", adaptive: "Adaptive", comfortable: "Comfortable", compact: "Compact",
-          random: "Random from folder", restore: "Restore saved image",
-          "24": "24-hour", "12": "12-hour", "0": "Sunday", "1": "Monday"
+        readonly property bool inlineEditor: width >= fieldMetrics.advanceWidth(preferenceRow.modelData.label) + editorWidth + 16
+        columns: inlineEditor ? 2 : 1
+        columnSpacing: 16
+        rowSpacing: 6
+        FontMetrics {
+          id: fieldMetrics
+          font.family: window.controller.fontFamily
+          font.pixelSize: 12
         }
-        const label = preferenceRow.modelData.key === "clock.dateFormat"
-          ? Qt.formatDate(new Date(), String(value)) : labels[String(value)] || String(value)
-        return { label: label, value: value }
-      })
-      selectedValue: preferenceRow.currentValue
-      Accessible.name: preferenceRow.modelData.label
-      onChosen: value => window.controller.preferences.setValue(preferenceRow.modelData.key, value)
-    }
-    SettingsTextField {
-      id: preferenceInput
-      controller: window.controller
-      Layout.fillWidth: !fieldLayout.inlineEditor
-      Layout.preferredWidth: fieldLayout.inlineEditor ? fieldLayout.editorWidth : -1
-      Layout.alignment: Qt.AlignRight
-      visible: ["text", "number"].includes(preferenceRow.modelData.kind)
-      text: String(preferenceRow.currentValue)
-      color: window.controller.controlPrimaryText
-      selectionColor: window.controller.controlActive
-      selectedTextColor: window.controller.controlPrimaryText
-      font.family: window.controller.fontFamily
-      font.pixelSize: 12
-      Accessible.name: preferenceRow.modelData.label
-      onEditingFinished: {
-        const value = preferenceRow.modelData.kind === "number" ? Number(text) : text.trim()
-        if (value !== preferenceRow.currentValue)
-          window.controller.preferences.setValue(preferenceRow.modelData.key, value)
-        text = Qt.binding(() => String(preferenceRow.currentValue))
+        Label {
+          Layout.fillWidth: true
+          text: preferenceRow.modelData.label
+        }
+        function labelFor(value) {
+          const labels = {
+            automatic: "Automatic (IP location)", fixed: "Fixed city",
+            metric: "Celsius · metres/second", imperial: "Fahrenheit · miles/hour",
+            flat: "Off (flat)", adaptive: "Adaptive", comfortable: "Comfortable", compact: "Compact",
+            random: "Random from folder", restore: "Restore saved image",
+            "24": "24-hour", "12": "12-hour", "0": "Sunday", "1": "Monday"
+          }
+          return preferenceRow.modelData.key === "clock.dateFormat"
+            ? Qt.formatDate(new Date(), String(value)) : labels[String(value)] || String(value)
+        }
+        Loader {
+          Layout.fillWidth: !fieldLayout.inlineEditor
+          Layout.preferredWidth: fieldLayout.inlineEditor ? fieldLayout.editorWidth : -1
+          Layout.alignment: Qt.AlignRight
+          focus: true
+          sourceComponent: preferenceRow.modelData.kind === "choice" ? choiceEditor : textEditor
+        }
+        Component {
+          id: choiceEditor
+          Choice {
+            model: preferenceRow.modelData.values.map(value => ({ label: fieldLayout.labelFor(value), value }))
+            selectedValue: preferenceRow.currentValue
+            Accessible.name: preferenceRow.modelData.label
+            onChosen: value => window.controller.preferences.setValue(preferenceRow.modelData.key, value)
+          }
+        }
+        Component {
+          id: textEditor
+          SettingsTextField {
+            controller: window.controller
+            text: String(preferenceRow.currentValue)
+            color: window.controller.controlPrimaryText
+            selectionColor: window.controller.controlActive
+            selectedTextColor: window.controller.controlPrimaryText
+            font.family: window.controller.fontFamily
+            font.pixelSize: 12
+            Accessible.name: preferenceRow.modelData.label
+            onEditingFinished: {
+              const value = preferenceRow.modelData.kind === "number" ? Number(text) : text.trim()
+              if (value !== preferenceRow.currentValue)
+                window.controller.preferences.setValue(preferenceRow.modelData.key, value)
+              text = Qt.binding(() => String(preferenceRow.currentValue))
+            }
+          }
+        }
       }
     }
-    }
-    Controls.Slider {
-      id: temperatureSlider
+    Loader {
       Layout.fillWidth: true
-      visible: preferenceRow.modelData.key.endsWith("Temperature")
-      from: 2500
-      to: 10000
-      stepSize: 100
-      value: Number(preferenceRow.currentValue) || 2500
-      Accessible.name: preferenceRow.modelData.label
-      onPressedChanged: {
-        if (!pressed && visible && value !== preferenceRow.currentValue)
-          window.controller.preferences.setValue(preferenceRow.modelData.key, Math.round(value))
-      }
-      onMoved: {
-        if (!pressed && visible)
-          window.controller.preferences.setValue(preferenceRow.modelData.key, Math.round(value))
-      }
-      background: Rectangle {
-        x: temperatureSlider.leftPadding
-        y: temperatureSlider.topPadding + temperatureSlider.availableHeight / 2 - height / 2
-        width: temperatureSlider.availableWidth
-        height: 6
-        radius: 3
-        color: window.controller.controlSliderTrack
-        Rectangle {
-          width: temperatureSlider.visualPosition * parent.width
-          height: parent.height
+      active: preferenceRow.modelData.key.endsWith("Temperature")
+      visible: active
+      focus: true
+      sourceComponent: Controls.Slider {
+        id: temperatureSlider
+        from: 2500
+        to: 10000
+        stepSize: 100
+        value: Number(preferenceRow.currentValue) || 2500
+        Accessible.name: preferenceRow.modelData.label
+        onPressedChanged: {
+          if (!pressed && visible && value !== preferenceRow.currentValue)
+            window.controller.preferences.setValue(preferenceRow.modelData.key, Math.round(value))
+        }
+        onMoved: {
+          if (!pressed && visible)
+            window.controller.preferences.setValue(preferenceRow.modelData.key, Math.round(value))
+        }
+        background: Rectangle {
+          x: temperatureSlider.leftPadding
+          y: temperatureSlider.topPadding + temperatureSlider.availableHeight / 2 - height / 2
+          width: temperatureSlider.availableWidth
+          height: 6
           radius: 3
-          color: window.controller.controlActiveIcon
+          color: window.controller.controlSliderTrack
+          Rectangle {
+            width: temperatureSlider.visualPosition * parent.width
+            height: parent.height
+            radius: 3
+            color: window.controller.controlActiveIcon
+          }
         }
-      }
-      handle: Rectangle {
-        x: temperatureSlider.leftPadding + temperatureSlider.visualPosition * (temperatureSlider.availableWidth - width)
-        y: temperatureSlider.topPadding + temperatureSlider.availableHeight / 2 - height / 2
-        implicitWidth: 18
-        implicitHeight: 18
-        radius: 9
-        color: window.controller.controlPrimaryText
-        border.width: temperatureSlider.activeFocus ? 2 : 0
-        border.color: window.controller.controlActiveIcon
+        handle: Rectangle {
+          x: temperatureSlider.leftPadding + temperatureSlider.visualPosition * (temperatureSlider.availableWidth - width)
+          y: temperatureSlider.topPadding + temperatureSlider.availableHeight / 2 - height / 2
+          implicitWidth: 18
+          implicitHeight: 18
+          radius: 9
+          color: window.controller.controlPrimaryText
+          border.width: temperatureSlider.activeFocus ? 2 : 0
+          border.color: window.controller.controlActiveIcon
+        }
       }
     }
     PreferenceStatus { controller: window.controller; preferences: window.controller.preferences; keys: [preferenceRow.modelData.key] }
