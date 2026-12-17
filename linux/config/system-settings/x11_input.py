@@ -77,6 +77,8 @@ def pointer_changed(devices):
 
 def watch():
   # Subscribe only to XI_HierarchyChanged. libXi is already required by xinput.
+  import select
+  import sys
   from ctypes import (CDLL, POINTER, Structure, Union, byref, c_int, c_ubyte,
                       c_uint, c_ulong, c_void_p)
 
@@ -116,8 +118,18 @@ def watch():
   root = c_ulong(x.XDefaultRootWindow(display))
   if xi.XISelectEvents(display, root, byref(mask), 1):
     raise RuntimeError('Cannot watch XInput devices')
+  # A shell crash can close the pipe without terminating the listener. Watch
+  # for that even when no further device changes arrive.
+  output = sys.stdout.fileno()
+  poller = select.poll()
+  poller.register(output, 0)  # errors and hangups only
+  poller.register(x.XConnectionNumber(display), select.POLLIN)
   event = Event()
   while True:
+    if not x.XPending(display):
+      if any(fd == output for fd, _ in poller.poll()):
+        return
+      continue
     x.XNextEvent(display, byref(event))
     cookie = event.cookie
     if cookie.type != 35 or cookie.extension != opcode.value or cookie.evtype != hierarchy:
