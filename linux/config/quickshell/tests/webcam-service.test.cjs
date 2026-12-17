@@ -55,14 +55,14 @@ test('only active camera links or direct device access show the shared bar indic
 });
 
 test('webcam hints collect active app names from PipeWire and direct access', () => {
-  const collect = vm.runInNewContext(`(${source.match(/  function collectRecordingApplications\([^]*?\n  \}/)[0]})`, {
+  const collect = vm.runInNewContext(`(${source.match(/  function collectApplicationDevices\([^]*?\n  \}/)[0]})`, {
     service: { isCamera }, PwLinkState: { Active: 1 },
   });
   const link = (state, properties, type = 1, description = '') => ({
     state, source: { type, properties: { 'device.api': 'v4l2' } },
     target: { properties, description },
   });
-  assert.deepEqual(Array.from(collect([
+  const applicationDevices = collect([
     link(1, { 'application.name': 'Firefox' }),
     link(1, { 'application.name': 'Firefox' }),
     link(1, { 'application.process.binary': 'zoom' }),
@@ -70,7 +70,9 @@ test('webcam hints collect active app names from PipeWire and direct access', ()
     link(1, { 'application.name': 'Screen sharing' }, 2),
     link(1, {}, 1, 'Camera app'),
     link(1, {}),
-  ], ['Firefox', 'chromium'])), ['Camera app', 'Firefox', 'Unknown application', 'chromium', 'zoom'].sort((a, b) => a.localeCompare(b)));
+  ], ['Firefox', 'chromium'].map(name => ({ name, deviceName: 'Camera' })));
+  const names = vm.runInNewContext(source.match(/readonly property var recordingApplications: (.*)/)[1], { applicationDevices });
+  assert.deepEqual(Array.from(names), ['Camera app', 'Firefox', 'Unknown application', 'chromium', 'zoom'].sort((a, b) => a.localeCompare(b)));
 });
 
 test('both privacy icons show app hints and microphone clicks retain the sound picker', () => {

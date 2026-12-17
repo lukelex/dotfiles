@@ -36,7 +36,7 @@ function setup() {
   });
   for (const name of [
     'handleHyprlandEvent', 'refreshHyprlandLayout', 'applyHyprlandLayout', 'layoutIconFor',
-    'refreshI3Layout', 'applyI3Layout', 'i3FocusedNode', 'i3LayoutFromTree',
+    'refreshI3Layout', 'applyI3Layout', 'i3FocusedNode', 'i3LayoutForFocus',
     'layoutDisplayName', 'armLayoutOsd', 'maybeShowLayoutOsd',
     'handleI3BindingEvent', 'layoutFromBindingCommand',
   ]) {
@@ -189,7 +189,8 @@ test('i3 split container under the workspace reports its own layout, not the wor
       ],
     }],
   });
-  assert.equal(root.i3LayoutFromTree(JSON.stringify(tree)), 'splitv');
+  root.applyI3Layout(JSON.stringify(tree), 0);
+  assert.equal(root.i3Layout, 'splitv');
 });
 
 test('i3 window directly under a workspace uses that workspace layout', () => {
@@ -199,19 +200,23 @@ test('i3 window directly under a workspace uses that workspace layout', () => {
       { type: 'con', name: 'window', focused: true, layout: 'splith', nodes: [] },
     ],
   });
-  assert.equal(root.i3LayoutFromTree(JSON.stringify(tree)), 'splith');
+  root.applyI3Layout(JSON.stringify(tree), 0);
+  assert.equal(root.i3Layout, 'splith');
 });
 
 test('an empty focused i3 workspace uses its own layout', () => {
   const { root } = setup();
   const tree = treeWith(null, { type: 'workspace', name: '3', focused: true, layout: 'tabbed', nodes: [] });
-  assert.equal(root.i3LayoutFromTree(JSON.stringify(tree)), 'tabbed');
+  root.applyI3Layout(JSON.stringify(tree), 0);
+  assert.equal(root.i3Layout, 'tabbed');
 });
 
 test('an i3 tree without a focused node yields no layout', () => {
   const { root } = setup();
   const tree = treeWith(null, { type: 'workspace', name: '1', focused: false, layout: 'splith', nodes: [] });
-  assert.equal(root.i3LayoutFromTree(JSON.stringify(tree)), '');
+  root.i3Layout = 'tabbed';
+  root.applyI3Layout(JSON.stringify(tree), 0);
+  assert.equal(root.i3Layout, '');
 });
 
 test('i3 layout queries skip Hyprland sessions and deduplicate while running', () => {

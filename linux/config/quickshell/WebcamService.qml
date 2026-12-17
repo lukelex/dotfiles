@@ -14,9 +14,8 @@ QtObject {
   property bool directMonitorReady: false
   readonly property bool monitoringAvailable: Pipewire.ready && directMonitorReady
   property var directUsage: []
-  readonly property var directApplications: directUsage.map(entry => entry.name)
-  readonly property bool directInUse: directApplications.length > 0
-  readonly property var recordingApplications: service.collectRecordingApplications(service.cameraLinks, service.directApplications)
+  readonly property bool directInUse: directUsage.length > 0
+  readonly property var recordingApplications: Object.keys(applicationDevices).sort((left, right) => left.localeCompare(right))
   readonly property var applicationDevices: service.collectApplicationDevices(service.cameraLinks, service.directUsage)
 
   function collectApplicationDevices(groups, direct) {
@@ -47,19 +46,6 @@ QtObject {
     for (const [name, devices] of applications)
       details[name] = Array.from(devices.values()).sort().join("\n")
     return details
-  }
-
-  function collectRecordingApplications(groups, direct) {
-    const names = new Set(direct)
-    for (const group of groups) {
-      if (group.state !== PwLinkState.Active || !service.isCamera(group.source))
-        continue
-      const stream = group.target
-      const properties = stream.properties || {}
-      names.add(properties["application.name"] || properties["application.process.binary"]
-        || stream.description || stream.name || "Unknown application")
-    }
-    return Array.from(names).sort((left, right) => left.localeCompare(right))
   }
 
   function isCamera(node) {

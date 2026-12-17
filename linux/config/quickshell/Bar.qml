@@ -408,13 +408,6 @@ Scope {
     return "battery-full"
   }
 
-  function refreshControlStatus() {
-    if (!root.controlCenterVisible) return
-    if (!root.brightnessBusy)
-      brightnessStatus.running = true
-    nightStatus.running = true
-  }
-
   function sensorTemperature(sensors, chipPattern) {
     for (const chipName of Object.keys(sensors)) {
       if (!chipPattern.test(chipName))
@@ -614,7 +607,9 @@ Scope {
   Process {
     id: nightModeToggle
     command: [root.quickshellScripts + "/nightmode", "toggle"]
-    onExited: root.refreshControlStatus()
+    onExited: {
+      if (root.controlCenterVisible) nightStatus.running = true
+    }
   }
 
   Process {
@@ -744,7 +739,10 @@ Scope {
     running: root.controlCenterVisible
     triggeredOnStart: true
     repeat: true
-    onTriggered: root.refreshControlStatus()
+    onTriggered: {
+      if (!root.brightnessBusy) brightnessStatus.running = true
+      if (!nightModeToggle.running) nightStatus.running = true
+    }
   }
 
   IpcHandler {

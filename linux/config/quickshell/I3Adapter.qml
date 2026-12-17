@@ -153,7 +153,7 @@ Scope {
     try {
       const tree = JSON.parse(data)
       const focused = root.i3FocusedNode(tree, null)
-      const layout = root.i3LayoutFromTree(tree)
+      const layout = root.i3LayoutForFocus(focused)
       const focusId = focused && focused.node.id !== undefined ? String(focused.node.id) : ""
       const focusChanged = focusId !== root.i3LayoutFocusId
       const layoutChanged = layout !== root.i3Layout
@@ -182,9 +182,7 @@ Scope {
     return null
   }
 
-  function i3LayoutFromTree(data) {
-    const tree = typeof data === "string" ? JSON.parse(data) : data
-    const focused = root.i3FocusedNode(tree, null)
+  function i3LayoutForFocus(focused) {
     if (!focused)
       return ""
     // i3 applies layout to the container holding the focused one; an empty

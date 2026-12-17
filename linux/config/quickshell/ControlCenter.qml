@@ -814,9 +814,7 @@ PopupWindow {
   }
 
   onVisibleChanged: {
-    if (visible)
-      controller.refreshControlStatus()
-    else {
+    if (!visible) {
       openAnim.stop()
       closeAnim.stop()
       popup.closePending = false
