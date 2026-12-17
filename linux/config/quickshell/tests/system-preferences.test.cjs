@@ -12,6 +12,22 @@ function load(name, context = {}) {
   return vm.runInNewContext(`(${match[0]})`, context);
 }
 
+test('queued patches keep the latest values without crossing sections or explicit actions', () => {
+  const queue = [];
+  const setMany = load('setMany', { ready: true, queue, Qt: { callLater() {} }, preferences: {} });
+  setMany({ 'display.latitude': 5, 'display.longitude': 6 });
+  setMany({ 'display.latitude': 0 });
+  queue.push(['apply', 'display']);
+  setMany({ 'display.latitude': 10 });
+  setMany({ 'idle.x11LockSeconds': 900 });
+  assert.deepEqual(JSON.parse(JSON.stringify(queue)), [
+    ['patch', '{"display.latitude":0,"display.longitude":6}'],
+    ['apply', 'display'],
+    ['patch', '{"display.latitude":10}'],
+    ['patch', '{"idle.x11LockSeconds":900}'],
+  ]);
+});
+
 test('only night light changes reconfigure Gammastep', () => {
   const needsApply = load('needsApply');
   for (const key of ['brightnessStep', 'lockBrightness', 'osdDurationMs', 'linkBrightness'])

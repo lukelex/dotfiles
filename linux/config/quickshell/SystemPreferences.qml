@@ -69,8 +69,16 @@ QtObject {
   function setMany(changes) {
     if (!ready || Object.keys(changes).length === 0)
       return
-    queue.push(["patch", JSON.stringify(changes)])
-    runNext()
+    // Only combine adjacent edits within a section. An explicit apply is a barrier.
+    const last = queue[queue.length - 1]
+    const pending = last?.[0] === "patch" ? JSON.parse(last[1]) : null
+    const keys = Object.keys(changes)
+    const section = keys[0].split(".")[0]
+    if (pending && keys.concat(Object.keys(pending)).every(key => key.startsWith(section + ".")))
+      last[1] = JSON.stringify(Object.assign(pending, changes))
+    else
+      queue.push(["patch", JSON.stringify(changes)])
+    Qt.callLater(preferences.runNext)
   }
 
   function runNext() {
@@ -83,22 +91,20 @@ QtObject {
     writer.running = true
   }
 
-  function reload() {
-    if (!reader.running)
-      reader.running = true
-  }
-
+  property bool reloadPending: false
   property FileView watcher: FileView {
     path: preferences.path
     watchChanges: true
-    onFileChanged: {
-      reload()
-      preferences.reloadTimer.restart()
-    }
+    onFileChanged: preferences.reloadTimer.restart()
   }
   property Timer reloadTimer: Timer {
     interval: 100
-    onTriggered: preferences.reload()
+    onTriggered: {
+      if (preferences.reader.running || preferences.writer.running)
+        preferences.reloadPending = true
+      else
+        preferences.reader.running = true
+    }
   }
   property Process reader: Process {
     command: ["python3", preferences.helper, "describe"]
@@ -132,6 +138,11 @@ QtObject {
       }
     } }
     onExited: {
+      if (preferences.reloadPending) {
+        preferences.reloadPending = false
+        preferences.reader.running = true
+        return
+      }
       preferences.busy = false
       preferences.runNext()
     }
@@ -144,10 +155,16 @@ QtObject {
       }
     } }
     onExited: code => {
-      preferences.busy = false
       if (code === 0)
         preferences.error = ""
-      preferences.reload()
+      if (preferences.writer.command[2] === "patch" || preferences.reloadPending) {
+        preferences.reloadTimer.stop()
+        preferences.reloadPending = false
+        preferences.reader.running = true
+      } else {
+        preferences.busy = false
+        preferences.runNext()
+      }
     }
   }
 }
