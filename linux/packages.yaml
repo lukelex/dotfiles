@@ -218,13 +218,12 @@ common:
       bat:
       btop:
       docker:
-        groups:
-          - docker
-        services:
-          system:
-            - docker
       docker-buildx:
       docker-compose:
+      docker-rootless-extras:
+        services:
+          user:
+            - docker.socket
       downgrade:
       fd:
       fwupd:
