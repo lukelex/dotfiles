@@ -26,8 +26,11 @@ Scope {
   readonly property bool notificationCenterOpen: notificationCenterTarget !== null && notificationCenterTarget.visible
   readonly property bool controlCenterVisible: Object.values(root.panelsByScreen).some(panel => panel?.controlCenter?.visible)
   onControlCenterVisibleChanged: {
-    if (!controlCenterVisible)
-      previousCpuTotal = -1
+    if (!controlCenterVisible) {
+      applySystemSample("")
+      cpuTemperatureAvailable = false
+      gpuTemperatureAvailable = false
+    }
   }
   property var notificationCenterTarget: null
   property var todayCenterTarget: null
@@ -663,56 +666,48 @@ Scope {
     }
   }
 
-  Process {
+  StatusProbe {
     id: systemStatus
     // Keep a field for every source even when a file disappears between reads.
-    command: ["timeout", "--kill-after=1s", "4s", "sh", "-c",
-      "cpu=$(awk '/^cpu / { for (i=2;i<=NF;i++) total+=$i; print total, $5+$6; exit }' /proc/stat); "
+    // Guest ticks are already included in user and nice. Preserve integer precision.
+    probeCommand: ["sh", "-c",
+      "cpu=$(awk '/^cpu / && NF>=9 { for (i=2;i<=9;i++) total+=$i; printf \"%.0f %.0f\", total, $5+$6; exit }' /proc/stat); "
       + "mem=$(awk '/^MemTotal:/ { t=$2 } /^MemAvailable:/ { a=$2 } END { if (t && a!=\"\") print t,a }' /proc/meminfo); "
       + "load=$(awk '{ print $1 }' /proc/loadavg); gpu=absent; "
       + "for f in /sys/class/drm/card*/device/gpu_busy_percent; do [ -r \"$f\" ] && { read -r gpu < \"$f\"; break; }; done; "
       + "printf '%s\\n' \"$cpu\" \"$mem\" \"$load\" \"$gpu\""]
-    stdout: StdioCollector {
-      onStreamFinished: {
-        if (!root.controlCenterVisible) return
-        const output = this.text.split("\n")
-        const cpu = output[0]?.trim().split(/\s+/).map(Number)
-        const memory = output[1]?.trim().split(/\s+/).map(Number)
-        const load = output[2]?.trim() ? Number(output[2]) : NaN
-        const gpuUsage = root.readPercentage(output[3])
-        if (cpu?.length === 2 && cpu.every(Number.isFinite)) {
-          if (root.previousCpuTotal >= 0 && cpu[0] > root.previousCpuTotal) {
-            const totalDelta = cpu[0] - root.previousCpuTotal
-            const idleDelta = Math.max(0, cpu[1] - root.previousCpuIdle)
-            root.cpuUsage = Math.round(Math.max(0, Math.min(100, (1 - idleDelta / totalDelta) * 100)))
-          }
-          root.previousCpuTotal = cpu[0]
-          root.previousCpuIdle = cpu[1]
-        }
-
-        if (memory?.length === 2 && memory.every(Number.isFinite) && memory[0] > 0
-          && memory[1] >= 0 && memory[1] <= memory[0]) {
-          const used = Math.max(0, memory[0] - memory[1])
-          root.memoryPercentage = Math.round(used / memory[0] * 100)
-          root.memoryUsedGib = used / 1048576
-          root.memoryTotalGib = memory[0] / 1048576
-        }
-
-        if (Number.isFinite(load) && load >= 0)
-          root.loadAverage = load
-
-        if (Number.isFinite(gpuUsage))
-          root.gpuUsage = Math.round(gpuUsage)
-        else if (output[3] === "absent")
-          root.gpuUsage = NaN
-      }
+    onSampled: text => {
+      if (root.controlCenterVisible) root.applySystemSample(text)
     }
+  }
+
+  function applySystemSample(text) {
+    const output = text.split("\n")
+    const cpu = output[0].trim().split(/\s+/).map(Number)
+    const memory = output[1]?.trim().split(/\s+/).map(Number)
+    const load = output[2]?.trim() ? Number(output[2]) : NaN
+    const valid = cpu.length === 2 && cpu.every(Number.isSafeInteger) && cpu[0] >= cpu[1] && cpu[1] >= 0
+    const total = cpu[0] - root.previousCpuTotal
+    const idle = cpu[1] - root.previousCpuIdle
+    root.cpuUsage = valid && root.previousCpuTotal >= 0 && total > 0 && idle >= 0 && idle <= total
+      ? Math.round((1 - idle / total) * 100) : NaN
+    root.previousCpuTotal = valid ? cpu[0] : -1
+    root.previousCpuIdle = valid ? cpu[1] : -1
+
+    const hasMemory = memory?.length === 2 && memory.every(Number.isFinite)
+      && memory[0] > 0 && memory[1] >= 0 && memory[1] <= memory[0]
+    root.memoryTotalGib = hasMemory ? memory[0] / 1048576 : 0
+    root.memoryUsedGib = hasMemory ? (memory[0] - memory[1]) / 1048576 : 0
+    root.memoryPercentage = hasMemory ? Math.round(root.memoryUsedGib / root.memoryTotalGib * 100) : 0
+    root.loadAverage = Number.isFinite(load) && load >= 0 ? load : NaN
+    root.gpuUsage = Math.round(root.readPercentage(output[3]))
   }
 
   StatusProbe {
     id: temperatures
     probeCommand: ["sensors", "-j"]
     onSampled: text => {
+      if (!root.controlCenterVisible) return
       let sensors = {}
       try { sensors = JSON.parse(text) || {} } catch (_) {}
       const cpuTemperature = root.sensorTemperature(sensors, /^(k10temp|coretemp|zenpower|cpu_thermal)/i)

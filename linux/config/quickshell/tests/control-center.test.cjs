@@ -73,6 +73,22 @@ test('an unavailable brightness or GPU reading is distinct from an observed zero
   assert.equal(parse('42.5'), 42.5);
 });
 
+test('failed system samples clear stale readings and break the CPU baseline', () => {
+  const root = { previousCpuTotal: -1, readPercentage: loadFunction('Bar.qml', 'readPercentage', {}) };
+  const sample = loadFunction('Bar.qml', 'applySystemSample', { root });
+  sample('100 20\n200 50\n2\n0');
+  sample('200 40\n200 50\n2\n0');
+  assert.equal(root.cpuUsage, 80);
+  assert.equal(root.memoryPercentage, 75);
+  assert.equal(root.gpuUsage, 0);
+  sample('');
+  assert.equal(root.memoryTotalGib, 0);
+  assert.ok([root.cpuUsage, root.gpuUsage, root.loadAverage].every(Number.isNaN));
+  sample('300 60\n\n0\nabsent');
+  assert.ok(Number.isNaN(root.cpuUsage));
+  assert.equal(root.loadAverage, 0);
+});
+
 test('sensor temperature selection only accepts matching chips with usable readings', () => {
   const sensorTemperature = loadFunction('Bar.qml', 'sensorTemperature', {});
   const sensors = {
