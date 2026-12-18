@@ -18,6 +18,27 @@ function preferences(names, values = {}, globals = {}) {
   return { service, settings };
 }
 
+test('imported application policy suppresses matching popups without replaying them on re-enable', () => {
+  const values = { applications: [{ appName: ' Mail ', enabled: false }, { appName: 'Chat', sound: false }] };
+  const history = [{ appName: 'MAIL' }, { appName: 'Chat' }, { appName: 'Other' }];
+  const { service, settings } = preferences(['importPreferences', 'loadApplications', 'appKey'], {
+    history, pendingPopupRecords: history.slice(), refreshDndSchedule() {}, pruneHistory() {}, syncPopup() {}
+  }, {
+    preferences: { ready: true, data: { notifications: values } },
+    importedNotifications: '', importingPreferences: false, portableKeys: []
+  });
+  settings.sync = () => {};
+  service.importPreferences();
+  assert.equal(service.history[0].popupSuppressed, true);
+  assert.equal(service.history[1], history[1]);
+  assert.equal(service.history[2], history[2]);
+  assert.deepEqual(service.pendingPopupRecords, history.slice(1));
+  values.applications[0].enabled = true;
+  service.importPreferences();
+  assert.equal(service.history[0].popupSuppressed, true);
+  assert.deepEqual(service.pendingPopupRecords, history.slice(1));
+});
+
 test('reduced motion accepts only boolean preferences', () => {
   const { service, settings } = preferences(['setReduceMotion']);
   service.setReduceMotion(true);

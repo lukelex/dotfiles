@@ -223,12 +223,12 @@ QtObject {
     if (values.applications !== undefined) {
       settings.applicationsJson = JSON.stringify(values.applications)
       service.loadApplications()
-      service.history = service.history.map(record => {
-        const app = service.applications.find(entry => entry.key === service.appKey(record))
-        return app && !app.enabled ? Object.assign({}, record, { popupSuppressed: true }) : record
-      })
-      service.pendingPopupRecords = service.pendingPopupRecords.filter(record =>
-        !service.applications.some(entry => entry.key === service.appKey(record) && !entry.enabled))
+      const blocked = new Set(service.applications.filter(app => !app.enabled).map(app => app.key))
+      if (blocked.size) {
+        service.history = service.history.map(record => !record.popupSuppressed && blocked.has(service.appKey(record))
+          ? Object.assign({}, record, { popupSuppressed: true }) : record)
+        service.pendingPopupRecords = service.pendingPopupRecords.filter(record => !blocked.has(service.appKey(record)))
+      }
     }
     if (scheduleChanged)
       settings.dndOverrideUntil = 0
