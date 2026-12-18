@@ -241,6 +241,21 @@ test('power transitions and charging resets do not depend on readable warning pr
   assert.doesNotMatch(f.actions(), /Battery (low|critical)/);
 });
 
+test('incomplete battery samples neither rearm warnings nor report an empty battery', t => {
+  const f = fixture(t);
+  const script = path.resolve(__dirname, '../scripts/battery');
+  const marker = path.join(f.env.XDG_CACHE_HOME, 'battery-low-notified');
+  fs.mkdirSync(f.env.XDG_CACHE_HOME);
+  fs.writeFileSync(marker, '');
+  for (const [state, charge] of [['unknown', '20'], ['discharging', ''], ['discharging', '101']]) {
+    fs.writeFileSync(path.join(f.root, 'state'), state);
+    fs.writeFileSync(path.join(f.root, 'charge'), charge);
+    spawnSync('bash', [script, 'warn'], { env: f.env });
+    assert.equal(fs.existsSync(marker), true);
+    assert.equal(f.actions(), '');
+  }
+});
+
 test('battery preferences suppress individual levels and retain once-per-episode markers', t => {
   const f = fixture(t);
   f.data.power = { lowWarningEnabled: true, lowThreshold: 25, criticalWarningEnabled: true,
@@ -254,7 +269,7 @@ test('battery preferences suppress individual levels and retain once-per-episode
     assert.equal(result.status, 0, result.stderr);
   };
   const count = () => (f.actions().match(/^notify-send$/gm) || []).length;
-  warn(25); warn(25);
+  warn(25); warn(24.5);
   assert.equal(count(), 1);
   warn(20); warn(20); warn(10);
   assert.equal(count(), 2, 'disabled urgent warning does not fire');

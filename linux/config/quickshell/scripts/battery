@@ -155,17 +155,24 @@ show_battery() {
 }
 
 warn() {
-  local state
-  local charge
+  local state="" charge="" field value
+  while read -r field value; do
+    case "$field" in
+      state:) state=$value ;;
+      percentage:) charge=${value%\%} ;;
+    esac
+  done <<< "$stats"
 
-  state=$(get_state)
-  charge=$(get_percentage)
-
-  if [[ $state != discharging ]]; then
-    rm -f "$LOW_BATTERY_NOTIFICATION_FILE"
-    rm -rf "$BATTERY_NOTIFICATION_DIR"
-    return
-  fi
+  case "$state" in
+    charging|fully-charged|pending-charge)
+      rm -f "$LOW_BATTERY_NOTIFICATION_FILE"
+      rm -rf "$BATTERY_NOTIFICATION_DIR"
+      return ;;
+    discharging)
+      [[ $charge =~ ^(([0-9]|[1-9][0-9])([.][0-9]+)?|100([.]0+)?)$ ]] || return 1
+      charge=${charge%%.*} ;;
+    *) return ;;
+  esac
 
   local preferences LOW_BATTERY_THRESHOLD FIRST_CRITICAL_THRESHOLD
   local -a CRITICAL_BATTERY_THRESHOLDS
