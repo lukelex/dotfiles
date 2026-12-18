@@ -127,13 +127,22 @@ class AgentTests(unittest.TestCase):
     self.assertEqual(self.calls[-1][2], "StartDiscovery")
     self.assertEqual(self.timers[1][0], 60)
     self.complete("StartDiscovery")
-    self.assertEqual(self.agent.seen, [])  # Cached devices are not fresh sightings.
+    self.assertFalse(self.agent.seen)  # Cached devices are not fresh sightings.
     self.agent.changed(D, {module.DEVICE: {"Adapter": A, "RSSI": -50}})
-    self.assertEqual(self.agent.seen, [D])
+    self.assertEqual(self.events[-1]["seen"], [D])
     self.timers[1][1]()
     self.assertFalse(self.agent.scanning)
     self.assertEqual(self.calls[-1][2], "StopDiscovery")
-    self.assertEqual(self.agent.seen, [D])  # Results survive scan completion.
+    self.assertEqual(self.events[-1]["seen"], [D])  # Results survive scan completion.
+
+  def test_repeated_sightings_do_not_reorder_or_republish_devices(self):
+    self.request("scan")
+    self.complete("StartDiscovery")
+    other = D + "0"
+    for path in (other, D, other, D):
+      self.agent.changed(path, {module.DEVICE: {"Adapter": A, "RSSI": -50}})
+    snapshots = [event["seen"] for event in self.events if event["event"] == "scan"]
+    self.assertEqual(snapshots, [[], [other], [other, D]])
 
   def test_removing_battery_keeps_device_until_device_interface_disappears(self):
     self.request("scan")

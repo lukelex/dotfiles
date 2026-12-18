@@ -36,7 +36,8 @@ class Agent:
     self.scan_timer = None
     self.scan_adapters = set()
     self.scan_pending = 0
-    self.seen = []
+    # Preserve first-sighting order without scanning a list on every RSSI update.
+    self.seen = {}
     self.closed = False
 
   def result(self, request, error="", message=""):
@@ -193,7 +194,7 @@ class Agent:
     self.emit({"event": "prompt", "prompt": None})
 
   def scan_state(self):
-    self.emit({"event": "scan", "active": self.scanning, "seen": self.seen})
+    self.emit({"event": "scan", "active": self.scanning, "seen": list(self.seen)})
 
   def start_scan(self, request):
     if self.scanning or self.scan_pending:
@@ -208,7 +209,7 @@ class Agent:
     self.scanning = True
     self.scan_generation += 1
     generation = self.scan_generation
-    self.seen = []
+    self.seen.clear()
     self.scan_state()
     self.scan_timer = self.later(60, self.stop_scan)
     remaining = set(adapters)
@@ -259,7 +260,7 @@ class Agent:
   def changed(self, path, interfaces):
     self.objects.setdefault(path, {}).update(interfaces)
     if self.scanning and DEVICE in interfaces and path not in self.seen:
-      self.seen.append(path)
+      self.seen[path] = None
       self.scan_state()
 
   def removed(self, path, interfaces):
@@ -269,7 +270,7 @@ class Agent:
     if not remaining:
       self.objects.pop(path, None)
     if DEVICE in interfaces and path in self.seen:
-      self.seen.remove(path)
+      del self.seen[path]
       self.scan_state()
     if self.pending and self.pending["path"] == path and DEVICE in interfaces:
       if self.pending["action"] == "forget":
