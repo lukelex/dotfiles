@@ -774,6 +774,15 @@ QtObject {
   }
 
   function showOsd(summary, value, iconName, label, screenLabels = null) {
+    // Repeated keys at a limit extend visibility without updating every screen.
+    const current = service.osd
+    if (current && !current.id && !screenLabels && !current.osdScreenLabels
+        && current.summary === summary && current.value === value
+        && current.osdIconName === iconName && current.osdLabel === (label || "")) {
+      service.osdTimer.restart()
+      return
+    }
+
     // Internal overlays have no native delivery or history entry.
     service.replaceOsd({
       appIcon: iconName,

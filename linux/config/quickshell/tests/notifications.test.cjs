@@ -520,6 +520,22 @@ test('only the current OSD retains a native delivery across tags and internal ov
   assert.equal(service.history.length, 0);
 });
 
+test('repeated internal feedback extends visibility without hiding icon or screen label changes', () => {
+  const { service } = serviceForTest();
+  let starts = 0;
+  service.osdTimer.restart = () => starts++;
+  service.showOsd('Microphone', 0, 'mic');
+  const first = service.osd;
+  service.showOsd('Microphone', 0, 'mic');
+  assert.equal(service.osd, first);
+  assert.equal(starts, 2);
+  service.showOsd('Microphone', 0, 'mic-off');
+  assert.equal(service.osd.appIcon, 'mic-off');
+  service.showOsd('Monitor', 0, 'monitor', 'Display', { HDMI: '1' });
+  service.showOsd('Monitor', 0, 'monitor', 'Display', { HDMI: '2' });
+  assert.equal(service.osd.osdScreenLabels.HDMI, '2');
+});
+
 test('an in-place replacement uses only the deadline for its current presentation', () => {
   const { service } = serviceForTest();
   const item = nativeNotification(3, { appName: 'System', summary: 'Volume' });
