@@ -52,7 +52,7 @@ QtObject {
   }
   property Process inputReader: Process {
     property bool reconnected: false
-    command: ["timeout", "--kill-after=1s", "15s", "python3", preferences.helper, "describe-input"]
+    command: ["timeout", "--kill-after=1s", "15s", "python3", "-S", preferences.helper, "describe-input"]
     stdout: StdioCollector {
       onStreamFinished: {
         try {
@@ -135,7 +135,7 @@ QtObject {
     }
   }
   property Process reader: Process {
-    command: ["python3", preferences.helper, "describe"]
+    command: ["python3", "-S", preferences.helper, "describe"]
     running: true
     stdout: StdioCollector {
       onStreamFinished: {
