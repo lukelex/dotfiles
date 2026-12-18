@@ -49,7 +49,6 @@ function serviceForTest(settings = { historyJson: '[]', githubSeenJson: '[]', do
   const Bluetooth = { devices: { values: [] } };
   Object.defineProperty(service, "bluetoothDevices", { get: () => Bluetooth.devices.values });
   const context = vm.createContext({ service, Date, settings, NotificationDefaults, Bluetooth,
-    Quickshell: { iconPath: name => name },
     historyGroupTimer: { start() {} }, popupUpdateTimer: { start() {} },
     Qt: { callLater }, NotificationUrgency: { Critical: 2, Low: 0 },
   });

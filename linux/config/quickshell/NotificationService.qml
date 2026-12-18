@@ -54,7 +54,6 @@ QtObject {
     if (notificationSoundsMuted)
       service.notificationSound.running = false
   }
-  property int osdSequence: 0
   property var githubSeenIds: ({})
   property int githubSeenRevision: 0
   property var historyGroups: []
@@ -765,7 +764,7 @@ QtObject {
 
     // Only the current overlay has a timer. Retire displaced native deliveries
     // immediately, but keep the same delivery alive during in-place updates.
-    if (!previous || previous.id === record?.id)
+    if (!previous?.id || previous.id === record?.id)
       return
     const notification = service.live[previous.id]
     if (notification) {
@@ -775,23 +774,14 @@ QtObject {
   }
 
   function showOsd(summary, value, iconName, label, screenLabels = null) {
-    service.osdSequence++
+    // Internal overlays have no native delivery or history entry.
     service.replaceOsd({
-      id: "osd-" + service.osdSequence,
-      tag: "",
-      appName: "System",
-      appIcon: Quickshell.iconPath(iconName),
+      appIcon: iconName,
       osdIconName: iconName,
       osdLabel: label || "",
       osdScreenLabels: screenLabels,
-      image: "",
       summary: summary,
-      body: "",
-      urgency: "normal",
-      value: value,
-      actions: [],
-      time: Math.floor(Date.now() / 1000),
-      expiresAt: 0
+      value: value
     })
   }
 
