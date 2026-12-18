@@ -522,10 +522,9 @@ QtObject {
     delete service.live[id]
     delete service.liveDeadlines[id]
     delete service.hovered[id]
-    for (const nativeId of Object.keys(service.nativeIds)) {
-      if (service.nativeIds[nativeId] === id)
-        delete service.nativeIds[nativeId]
-    }
+    const nativeId = notification.id
+    if (service.nativeIds[nativeId] === id)
+      delete service.nativeIds[nativeId]
     for (const tag of Object.keys(service.tagMap)) {
       if (service.tagMap[tag] === notification)
         delete service.tagMap[tag]
