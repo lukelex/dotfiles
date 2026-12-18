@@ -25,7 +25,9 @@ Scope {
   property string selectedMediaPlayerKey: ""
   readonly property bool visible: preview.visible || pinnedPopup.visible
   readonly property date today: controller.currentDate
+  readonly property string todayKey: today.toDateString()
   property date displayedMonth: new Date(today.getFullYear(), today.getMonth(), 1, 12)
+  readonly property var days: popup.calendarDays()
   readonly property bool currentMonth: displayedMonth.getFullYear() === today.getFullYear() && displayedMonth.getMonth() === today.getMonth()
   readonly property real width: Math.max(1, Math.min(640, (panel.screen ? panel.screen.width : panel.width) - 24))
   readonly property bool stacked: width < 520
@@ -143,16 +145,13 @@ Scope {
     popup.resetMonth()
   }
 
-  function calendarDate(index) {
+  function calendarDays() {
     const year = popup.displayedMonth.getFullYear()
     const month = popup.displayedMonth.getMonth()
     const firstDay = popup.controller?.preferences?.value("clock.firstDay", 1) ?? 1
     const offset = (new Date(year, month, 1, 12).getDay() - firstDay + 7) % 7
-    return new Date(year, month, index - offset + 1, 12)
-  }
-
-  function isToday(date) {
-    return date.getFullYear() === popup.today.getFullYear() && date.getMonth() === popup.today.getMonth() && date.getDate() === popup.today.getDate()
+    // Use local noon for each civil day, including weeks that cross a DST change.
+    return Array.from({ length: 42 }, (_, index) => new Date(year, month, index - offset + 1, 12))
   }
 
   function forecastDate(value) {
@@ -581,8 +580,8 @@ Scope {
                   delegate: Item {
                     id: dayCell
                     required property int index
-                    readonly property date date: popup.calendarDate(index)
-                    readonly property bool today: popup.isToday(date)
+                    readonly property var date: popup.days[index]
+                    readonly property bool today: date.toDateString() === popup.todayKey
                     readonly property bool inMonth: date.getMonth() === popup.displayedMonth.getMonth()
                     width: calendar.width / 7
                     height: 30

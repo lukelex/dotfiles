@@ -154,14 +154,13 @@ test('MPRIS timeline needs valid position and duration, and only seeks when supp
 test('Monday-first calendar has 42 consecutive dates, including leap day and adjacent months', () => {
   const { popup } = fixture();
   popup.resetMonth();
-  const cells = Array.from({ length: 42 }, (_, i) => popup.calendarDate(i));
+  const cells = popup.calendarDays();
+  assert.equal(cells.length, 42);
   assert.equal(cells[0].getDay(), 1);
   assert.deepEqual(dateParts(cells[0]), [2024, 1, 29]);
   assert.deepEqual(dateParts(cells[41]), [2024, 3, 10]);
   assert.equal(cells.filter(date => date.getMonth() === 1).length, 29);
-  assert.equal(cells.filter(date => popup.isToday(date)).length, 1);
-  assert.equal(popup.isToday(new Date(2023, 1, 28, 12)), false);
-  assert.equal(popup.isToday(new Date(2024, 0, 29, 12)), false);
+  assert.equal(cells.filter(date => date.toDateString() === popup.today.toDateString()).length, 1);
   for (let i = 1; i < cells.length; i++) {
     const next = new Date(cells[i - 1]);
     next.setDate(next.getDate() + 1);
@@ -180,14 +179,14 @@ test('month navigation pins first and rolls over years without end-of-month over
   f.popup.changeMonth(-1);
   assert.deepEqual(dateParts(f.popup.displayedMonth), [2024, 12, 1]);
   f.popup.displayedMonth = new Date(2023, 1, 1, 12);
-  assert.equal(Array.from({ length: 42 }, (_, i) => f.popup.calendarDate(i)).filter(d => d.getMonth() === 1).length, 28);
+  assert.equal(f.popup.calendarDays().filter(d => d.getMonth() === 1).length, 28);
 });
 
 test('Sunday-first preference shifts the calendar grid without losing leap day', () => {
   const { popup } = fixture();
   popup.controller = { preferences: { value: () => 0 } };
   popup.resetMonth();
-  const cells = Array.from({ length: 42 }, (_, i) => popup.calendarDate(i));
+  const cells = popup.calendarDays();
   assert.equal(cells[0].getDay(), 0);
   assert.deepEqual(dateParts(cells[0]), [2024, 1, 28]);
   assert.equal(cells.filter(date => date.getMonth() === 1).length, 29);
