@@ -64,7 +64,7 @@ function resolver(appLookup = null, env = {}, options = {}) {
     iconFilePending: new Set(),
     iconRevision: 0,
     live: options.live || {},
-    requestIconFile: () => {},
+    requestIconFile: options.requestIconFile || (() => {}),
   };
   const context = vm.createContext({
     service,
@@ -183,6 +183,16 @@ test('explicit imagery wins over semantic fallbacks and is not recolored', () =>
     { kind: 'image', source: '/theme/custom-icon.svg' });
   assert.deepEqual(iconFor({ appName: 'System', summary: 'Bluetooth device connected', image: '/images/bluetooth.png' }),
     { kind: 'image', source: '/images/bluetooth.png' });
+});
+
+test('only reachable icon fallbacks enqueue filesystem searches', () => {
+  const requests = [];
+  const iconFor = resolver(null, {}, { requestIconFile: name => requests.push(name) });
+  iconFor({ appName: 'Microsoft Teams', appIcon: 'unused-app', image: 'unused-image' });
+  iconFor({ appIcon: '/icons/mail.svg', image: 'unused-image' });
+  assert.deepEqual(requests, []);
+  iconFor({ appIcon: '/icons/firefox.svg', image: 'sender-image' });
+  assert.deepEqual(requests, ['sender-image']);
 });
 
 test('notification image-provider URLs retain browser image precedence', () => {

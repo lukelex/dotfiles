@@ -1629,12 +1629,13 @@ QtObject {
     if (!record)
       return { kind: "lucide", source: "bell" }
 
-    const appIcon = service.usableAppIcon(record)
-    const image = service.usableImage(record)
     if (service.isTeamsNotification(record))
       return { kind: "image", source: "file://" + Quickshell.env("HOME") + "/dotfiles/linux/config/quickshell/assets/teams.svg" }
+
+    const appIcon = service.usableAppIcon(record)
     if (appIcon && !service.isBrowserIcon(record.appIcon))
       return service.iconDescriptor(appIcon)
+    const image = service.usableImage(record)
     if (image)
       return service.iconDescriptor(image)
 
@@ -1643,10 +1644,10 @@ QtObject {
       return { kind: "lucide", source: systemIcon }
 
     const desktopIcon = service.desktopEntryIcon(record.desktopEntry)
-    const namedApp = DesktopEntries.heuristicLookup(record.appName)
-    const namedAppIcon = namedApp ? service.resolveIcon(namedApp.icon) : ""
     if (desktopIcon)
       return service.iconDescriptor(desktopIcon)
+    const namedApp = DesktopEntries.heuristicLookup(record.appName)
+    const namedAppIcon = namedApp ? service.resolveIcon(namedApp.icon) : ""
     if (namedAppIcon)
       return service.iconDescriptor(namedAppIcon)
     if (appIcon)
