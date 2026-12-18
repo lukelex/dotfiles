@@ -1210,13 +1210,14 @@ QtObject {
     return true
   }
 
-  function dndIntervals(date) {
+  function dndIntervals(date, lastOffset) {
     const intervals = []
     if (!service.dndScheduleEnabled || service.dndStartMinutes === service.dndEndMinutes)
       return intervals
     const start = service.dndStartMinutes
     const end = service.dndEndMinutes
-    for (let offset = -1; offset <= 7; offset++) {
+    // Only overnight schedules can still be active from the previous day.
+    for (let offset = end < start ? -1 : 0; offset <= lastOffset; offset++) {
       const day = new Date(date.getFullYear(), date.getMonth(), date.getDate() + offset)
       const weekday = (day.getDay() + 6) % 7
       if (!(service.dndScheduleDays & (1 << weekday)))
@@ -1232,7 +1233,7 @@ QtObject {
   function nextDndBoundary(date) {
     const now = date.getTime()
     const future = []
-    for (const interval of service.dndIntervals(date)) {
+    for (const interval of service.dndIntervals(date, 7)) {
       if (interval.start > now)
         future.push(interval.start)
       if (interval.end > now)
@@ -1246,7 +1247,7 @@ QtObject {
       return
     const date = new Date()
     const now = date.getTime()
-    service.scheduledDndActive = service.dndIntervals(date).some(interval => now >= interval.start && now < interval.end)
+    service.scheduledDndActive = service.dndIntervals(date, 0).some(interval => now >= interval.start && now < interval.end)
     const overridden = service.dndScheduleEnabled && settings.dndOverrideUntil > now
     if (!overridden && settings.dndOverrideUntil !== 0)
       settings.dndOverrideUntil = 0
