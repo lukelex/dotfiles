@@ -2,15 +2,16 @@ import Quickshell.Io
 import Quickshell.Bluetooth
 import Quickshell.Services.UPower
 import QtQml
-import QtQml.Models
 
 QtObject {
   id: service
 
   property var usbDevices: []
-  property var devices: []
-  readonly property var bluetoothDevices: Bluetooth.devices.values
-  readonly property var powerDevices: UPower.devices.values
+  // Bind each source separately. The filters only read battery properties
+  // after confirming the device is a connected/present headset.
+  readonly property var bluetoothDevices: bluetoothHeadphones(Bluetooth.devices.values)
+  readonly property var powerDevices: powerHeadphones(UPower.devices.values)
+  readonly property var devices: mergeDevices(usbDevices, powerDevices, bluetoothDevices)
 
   // BlueZ identifies the device type; don't mistake other battery-powered
   // Bluetooth devices (mice, keyboards, speakers) for headphones.
@@ -54,50 +55,6 @@ QtObject {
       }
     }
     return result
-  }
-
-  function updateDevices() {
-    service.devices = service.mergeDevices(service.usbDevices,
-      service.powerHeadphones(service.powerDevices), service.bluetoothHeadphones(service.bluetoothDevices))
-  }
-
-  onBluetoothDevicesChanged: updateDevices()
-  onPowerDevicesChanged: updateDevices()
-
-  // Use the native model so a device list change doesn't rebuild every watcher.
-  property Instantiator bluetoothWatchers: Instantiator {
-    model: Bluetooth.devices
-    delegate: QtObject {
-      id: watcher
-      required property var modelData
-      readonly property Connections events: Connections {
-        target: watcher.modelData
-        function onConnectedChanged() { service.updateDevices() }
-        function onIconChanged() { service.updateDevices() }
-        function onNameChanged() { service.updateDevices() }
-        function onBatteryAvailableChanged() { service.updateDevices() }
-        function onBatteryChanged() { service.updateDevices() }
-      }
-      Component.onCompleted: service.updateDevices()
-    }
-  }
-
-  property Instantiator powerWatchers: Instantiator {
-    model: UPower.devices.values
-    delegate: QtObject {
-      id: powerWatcher
-      required property var modelData
-      readonly property Connections events: Connections {
-        target: powerWatcher.modelData
-        function onReadyChanged() { service.updateDevices() }
-        function onIsPresentChanged() { service.updateDevices() }
-        function onTypeChanged() { service.updateDevices() }
-        function onModelChanged() { service.updateDevices() }
-        function onPercentageChanged() { service.updateDevices() }
-        function onStateChanged() { service.updateDevices() }
-      }
-      Component.onCompleted: service.updateDevices()
-    }
   }
 
   // HeadsetControl's USB battery protocol is separate from Bluetooth/UPower.
@@ -146,7 +103,6 @@ QtObject {
     stderr: StdioCollector {}
     onExited: (exitCode) => {
       service.usbDevices = exitCode === 0 ? service.parseDevices(output.text) : []
-      service.updateDevices()
     }
   }
 }

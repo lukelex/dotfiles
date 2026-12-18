@@ -132,14 +132,13 @@ test('identically named physical headsets remain separate within and across sour
   assert.deepEqual(JSON.parse(JSON.stringify(merge([], [], bluetoothDevices))), bluetoothDevices);
 });
 
-test('native Bluetooth watchers update the shared snapshot as devices and readings change', () => {
-  assert.match(source, /bluetoothWatchers: Instantiator \{\s+model: Bluetooth\.devices\s*\n/);
-  assert.match(source, /onBluetoothDevicesChanged: updateDevices\(\)/);
-  for (const event of ['Connected', 'Icon', 'Name', 'BatteryAvailable', 'Battery'])
-    assert.match(source, new RegExp(`on${event}Changed\\(\\) \\{ service\\.updateDevices\\(\\) \\}`));
-  assert.match(source, /onPowerDevicesChanged: updateDevices\(\)/);
-  for (const event of ['Ready', 'IsPresent', 'Type', 'Model', 'Percentage', 'State'])
-    assert.match(source, new RegExp(`on${event}Changed\\(\\) \\{ service\\.updateDevices\\(\\) \\}`));
+test('non-headset updates do not become dependencies of the headset snapshot', () => {
+  const unexpected = () => assert.fail('unrelated battery was read');
+  assert.deepEqual(power([{ ready: true, isPresent: true, type: 2, get percentage() { unexpected(); } }]), []);
+  assert.deepEqual(bluetooth([
+    { connected: false, get icon() { unexpected(); } },
+    { connected: true, icon: 'input-mouse', get batteryAvailable() { unexpected(); } },
+  ]), []);
+  assert.doesNotMatch(source, /model:\s*(Bluetooth|UPower)\.devices\.values/);
   assert.match(source, /service\.usbDevices = exitCode === 0 \? service\.parseDevices\(output\.text\) : \[\]/);
-  assert.match(source, /service\.updateDevices\(\)\n\s+\}\n\s+\}/);
 });
