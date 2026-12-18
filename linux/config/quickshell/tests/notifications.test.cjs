@@ -697,6 +697,21 @@ test('non-Teams critical notifications remain critical', () => {
   assert.equal(service.effectiveUrgency(notification, 'critical'), 'critical');
 });
 
+test('hidden changes preserve popup groups but same-ID replacements publish new content', () => {
+  const { service, removed } = serviceForTest();
+  service.history = [record(1), record(2), record(3), record(4), record(5), record(6)];
+  for (const item of service.history) service.live[item.id] = {};
+  service.syncPopup();
+  const displayed = service.popupReversed;
+  delete service.live[6];
+  service.syncPopup();
+  assert.equal(service.popupReversed, displayed);
+  service.history[0] = { ...service.history[0], body: 'Updated' };
+  service.syncPopup();
+  assert.equal(service.popupReversed.at(-1).body, 'Updated');
+  assert.deepEqual(removed, []);
+});
+
 test('hover protects an overdue notification from a full burst', () => {
   const { service, removed } = serviceForTest();
   const reading = { ...record(1), expiresAt: Date.now() - 1000 };

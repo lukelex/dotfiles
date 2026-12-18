@@ -958,6 +958,11 @@ QtObject {
     const selected = pinned.concat(candidates.filter(record => !service.hovered[record.id]).slice(0, Math.max(0, service.popupLimit - pinned.length)))
     const nextPopup = candidates.filter(record => selected.includes(record))
 
+    // A replacement can keep its ID while changing content or actions.
+    if (previousPopup.length === nextPopup.length
+        && nextPopup.every((record, index) => previousPopup[index] === record))
+      return
+
     for (const record of previousPopup) {
       if (!nextPopup.some(entry => entry.id === record.id))
         service.popupRecordRemoved(record.id)
