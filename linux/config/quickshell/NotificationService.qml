@@ -116,8 +116,9 @@ QtObject {
   // Four possible icon names per history record, plus popups and visible app rows.
   readonly property int iconCacheLimit: historyLimit * 4 + 128
   property var iconFileCache: new Map()
-  property var iconFilePending: new Set()
-  property var iconFileQueue: []
+  // An insertion-ordered Set is also the FIFO. Mutating it in place keeps
+  // requests from invalidating the icon bindings that enqueue them.
+  readonly property var iconFilePending: new Set()
   property int iconRevision: 0
   readonly property string iconLookupScript:
     'name=$1\n' +
@@ -1515,13 +1516,12 @@ QtObject {
         || service.iconFilePending.size >= service.iconCacheLimit)
       return
     service.iconFilePending.add(key)
-    service.iconFileQueue = service.iconFileQueue.concat([key])
-    if (!service.iconFileResolver.running)
+    if (service.iconFilePending.size === 1)
       service.startIconLookup()
   }
 
   function startIconLookup() {
-    const name = service.iconFileQueue.length > 0 ? service.iconFileQueue[0] : ""
+    const name = service.iconFilePending.values().next().value
     if (!name)
       return
     service.iconFileResolver.command = ["timeout", "--kill-after=1s", "3s", "sh", "-c", service.iconLookupScript, "icons", name]
@@ -1529,19 +1529,17 @@ QtObject {
   }
 
   function finishIconLookup() {
-    const name = service.iconFileQueue.length > 0 ? service.iconFileQueue[0] : ""
-    service.iconFileQueue = service.iconFileQueue.slice(1)
-    if (name) {
-      const path = service.iconFileLastLine.trim()
-      const cache = service.iconFileCache
-      if (cache.size >= service.iconCacheLimit)
-        cache.delete(cache.keys().next().value)
-      cache.set(name, path ? "file://" + path : "")
-      service.iconFilePending.delete(name)
-      service.iconRevision++
-    }
-    if (service.iconFileQueue.length > 0)
+    const name = service.iconFilePending.values().next().value
+    if (!name) return
+    const path = service.iconFileLastLine.trim()
+    const cache = service.iconFileCache
+    if (cache.size >= service.iconCacheLimit)
+      cache.delete(cache.keys().next().value)
+    cache.set(name, path ? "file://" + path : "")
+    service.iconFilePending.delete(name)
+    if (service.iconFilePending.size)
       service.startIconLookup()
+    service.iconRevision++
   }
 
   function sanitizeRecord(record) {

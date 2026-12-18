@@ -62,7 +62,6 @@ function resolver(appLookup = null, env = {}, options = {}) {
   const service = {
     iconFileCache: new Map(),
     iconFilePending: new Set(),
-    iconFileQueue: [],
     iconRevision: 0,
     live: options.live || {},
     requestIconFile: () => {},
@@ -97,16 +96,19 @@ function multipleFunctions(names) {
 test('icon work is bounded, deduplicated and evicts old misses alongside hits', () => {
   const service = multipleFunctions(['requestIconFile', 'finishIconLookup', 'startIconLookup']);
   Object.assign(service, {
-    iconFileCache: new Map(), iconFilePending: new Set(), iconFileQueue: [],
+    iconFileCache: new Map(), iconFilePending: new Set(),
     iconCacheLimit: 2, iconFileResolver: {}, iconFileLastLine: '', iconRevision: 0,
   });
   for (const name of ['a', 'a', 'b', 'c']) service.requestIconFile(name);
-  assert.deepEqual(service.iconFileQueue, ['a', 'b']);
+  assert.deepEqual([...service.iconFilePending], ['a', 'b']);
+  assert.equal(service.iconFileResolver.command.at(-1), 'a');
   service.finishIconLookup();
+  assert.equal(service.iconFileResolver.command.at(-1), 'b');
   service.requestIconFile('a');
   service.requestIconFile('c');
   service.iconFileLastLine = '/icons/b.png';
   service.finishIconLookup();
+  assert.equal(service.iconFileResolver.command.at(-1), 'c');
   service.iconFileLastLine = '';
   service.finishIconLookup();
   assert.deepEqual([...service.iconFileCache], [['b', 'file:///icons/b.png'], ['c', '']]);
