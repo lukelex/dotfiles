@@ -1,0 +1,40 @@
+#!/usr/bin/bash
+
+# Keep all four lines even when individual readings are unavailable.
+# Guest times are already counted in user and nice.
+if read -r -a ticks < /proc/stat && [[ ${ticks[0]} == cpu && ${#ticks[@]} -ge 9 ]]; then
+  total=0
+  for tick in "${ticks[@]:1:8}"; do
+    if [[ ! $tick =~ ^[0-9]+$ ]]; then
+      total=
+      break
+    fi
+    total=$((total + 10#$tick))
+  done
+  if [[ -n $total ]]; then
+    printf '%s %s' "$total" "$((10#${ticks[4]} + 10#${ticks[5]}))"
+  fi
+fi
+printf '\n'
+
+memory=
+available=
+while read -r key value _; do
+  case $key in
+    MemTotal:) memory=$value ;;
+    MemAvailable:) available=$value ;;
+  esac
+  [[ -n $memory && -n $available ]] && break
+done < /proc/meminfo
+printf '%s %s\n' "$memory" "$available"
+
+read -r load _ < /proc/loadavg || load=
+printf '%s\n' "$load"
+
+for file in /sys/class/drm/card*/device/gpu_busy_percent; do
+  if [[ -r $file ]] && read -r gpu < "$file"; then
+    printf '%s\n' "$gpu"
+    exit 0
+  fi
+done
+printf 'absent\n'

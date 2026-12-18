@@ -668,14 +668,7 @@ Scope {
 
   StatusProbe {
     id: systemStatus
-    // Keep a field for every source even when a file disappears between reads.
-    // Guest ticks are already included in user and nice. Preserve integer precision.
-    probeCommand: ["sh", "-c",
-      "cpu=$(awk '/^cpu / && NF>=9 { for (i=2;i<=9;i++) total+=$i; printf \"%.0f %.0f\", total, $5+$6; exit }' /proc/stat); "
-      + "mem=$(awk '/^MemTotal:/ { t=$2 } /^MemAvailable:/ { a=$2 } END { if (t && a!=\"\") print t,a }' /proc/meminfo); "
-      + "load=$(awk '{ print $1 }' /proc/loadavg); gpu=absent; "
-      + "for f in /sys/class/drm/card*/device/gpu_busy_percent; do [ -r \"$f\" ] && { read -r gpu < \"$f\"; break; }; done; "
-      + "printf '%s\\n' \"$cpu\" \"$mem\" \"$load\" \"$gpu\""]
+    probeCommand: [root.quickshellScripts + "/system-status"]
     onSampled: text => {
       if (root.controlCenterVisible) root.applySystemSample(text)
     }

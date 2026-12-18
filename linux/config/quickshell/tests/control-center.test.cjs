@@ -2,6 +2,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { execFileSync } = require('node:child_process');
+const os = require('node:os');
 const { test } = require('node:test');
 
 function loadFunction(file, name, globals) {
@@ -83,6 +85,24 @@ test('idle status distinguishes missing observations from an empty inhibitor lis
   assert.equal(format(parse('[{"what":"sleep:idle"}]')), 'Idle lock: 125 s · inhibitor active');
   for (const text of ['', 'null', '[{}]', '[{"what":""}]'])
     assert.match(format(parse(text)), /inhibitors unavailable/);
+});
+
+test('system probe excludes guest ticks and keeps fields aligned on partial reads', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'system-status-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const script = fs.readFileSync(path.join(__dirname, '../scripts/system-status'), 'utf8')
+    .replaceAll('/proc/', './').replace('/sys/class/drm/', './');
+  const sample = () => execFileSync('bash', ['-c', script], { cwd: dir, encoding: 'utf8' })
+    .trimEnd().split('\n').map(line => line.trim());
+  fs.writeFileSync(path.join(dir, 'stat'), 'cpu 5000000000 2 3 4 5 6 7 8 99 100\ncpu0 1 2 3\n');
+  fs.writeFileSync(path.join(dir, 'meminfo'), 'MemTotal: 1024 kB\nMemAvailable: 0 kB\n');
+  fs.writeFileSync(path.join(dir, 'loadavg'), '0.42 0.25 0.12 1/100 123\n');
+  assert.deepEqual(sample(), ['5000000035 9', '1024 0', '0.42', 'absent']);
+  fs.writeFileSync(path.join(dir, 'stat'), 'cpu 1 2 3 4 5 bad 7 8\n');
+  fs.writeFileSync(path.join(dir, 'meminfo'), '');
+  fs.mkdirSync(path.join(dir, 'card1/device'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'card1/device/gpu_busy_percent'), '0\n');
+  assert.deepEqual(sample(), ['', '', '0.42', '0']);
 });
 
 test('failed system samples clear stale readings and break the CPU baseline', () => {
