@@ -232,52 +232,61 @@ ColumnLayout {
             enabled: manager.ready && !manager.pendingPath && row.target !== null && (row.target?.adapter?.enabled || false)
             onClicked: manager.run(row.connected ? "disconnect" : row.paired ? "connect" : "pair", row.identity)
           }
-          Button {
-            visible: row.busy && manager.pendingAction === "pair" && !row.prompting
-            text: "Cancel pairing"
-            onClicked: manager.cancelPair()
+          Loader {
+            active: row.busy && manager.pendingAction === "pair" && !row.prompting
+            visible: active
+            sourceComponent: Button {
+              text: "Cancel pairing"
+              onClicked: manager.cancelPair()
+            }
           }
-          Button {
-            id: more
-            visible: row.paired
-            iconName: "ellipsis"
-            quiet: true
-            description: "Manage " + row.deviceName
-            enabled: manager.ready && !manager.pendingPath
-            onClicked: manageMenu.popup()
-            Controls.Menu {
-              id: manageMenu
-              y: more.height
-              width: 180
-              background: Rectangle { radius: 10; color: page.controller.controlSurface; border.color: page.controller.controlSurfaceBorder }
-              Controls.MenuItem {
-                id: forgetItem
-                text: "Forget device…"
-                onTriggered: { row.confirmForget = true; page.disclosureToggled() }
-                contentItem: Label { text: forgetItem.text }
-                background: Rectangle { radius: 8; color: forgetItem.highlighted ? page.controller.controlHover : "transparent" }
+          Loader {
+            active: row.paired
+            visible: active
+            sourceComponent: Button {
+              id: more
+              iconName: "ellipsis"
+              quiet: true
+              description: "Manage " + row.deviceName
+              enabled: manager.ready && !manager.pendingPath
+              onClicked: manageMenu.popup()
+              Controls.Menu {
+                id: manageMenu
+                y: more.height
+                width: 180
+                background: Rectangle { radius: 10; color: page.controller.controlSurface; border.color: page.controller.controlSurfaceBorder }
+                Controls.MenuItem {
+                  id: forgetItem
+                  text: "Forget device…"
+                  onTriggered: { row.confirmForget = true; page.disclosureToggled() }
+                  contentItem: Label { text: forgetItem.text }
+                  background: Rectangle { radius: 8; color: forgetItem.highlighted ? page.controller.controlHover : "transparent" }
+                }
               }
             }
           }
         }
       }
     }
-    ColumnLayout {
+    Loader {
       Layout.fillWidth: true
-      visible: row.confirmForget
-      Label {
-        Layout.fillWidth: true
-        text: "Forget " + row.deviceName + "? This removes its pairing and disconnects it. You will need to pair again to reconnect."
-      }
-      Flow {
-        Layout.fillWidth: true
-        spacing: 8
-        Button {
-          text: "Forget device"
-          enabled: manager.ready && !manager.pendingPath && row.target !== null
-          onClicked: { const path = row.identity; row.confirmForget = false; manager.run("forget", path) }
+      active: row.confirmForget
+      visible: active
+      sourceComponent: ColumnLayout {
+        Label {
+          Layout.fillWidth: true
+          text: "Forget " + row.deviceName + "? This removes its pairing and disconnects it. You will need to pair again to reconnect."
         }
-        Button { text: "Cancel"; onClicked: row.confirmForget = false }
+        Flow {
+          Layout.fillWidth: true
+          spacing: 8
+          Button {
+            text: "Forget device"
+            enabled: manager.ready && !manager.pendingPath && row.target !== null
+            onClicked: { const path = row.identity; row.confirmForget = false; manager.run("forget", path) }
+          }
+          Button { text: "Cancel"; onClicked: row.confirmForget = false }
+        }
       }
     }
     Loader {
