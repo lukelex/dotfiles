@@ -117,3 +117,29 @@ test('fresh VPN state reflects active country when there is no unapplied destina
   service.applyStatus('Status: Connected\nCountry: United States', 0, 0);
   assert.equal(service.selectedLocation, 'United_States');
 });
+
+test('empty country and city fields do not consume the following status line', () => {
+  const { service } = setup();
+  service.applyStatus('Status: Connected\nCountry: \nCity: Stockholm', 0, 0);
+  assert.equal(service.location, '');
+  assert.equal(service.selectedLocation, '');
+  service.applyStatus('Status: Connected\nCountry: Sweden\nCity:\nTransfer: 12 MB', 0, 0);
+  assert.equal(service.location, 'Sweden');
+  assert.equal(service.selectedLocation, 'Sweden');
+});
+
+test('ambiguous status and diagnostic text cannot confirm a VPN action', () => {
+  const { service, action } = setup();
+  service.connectLocation('Sweden');
+  action.running = false;
+  service.finishAction(0, '');
+  for (const output of ['', 'Status:\nConnected', 'Status: Connected\nStatus: Disconnected']) {
+    service.applyStatus(output, 0, service.generation, 'Status: Connected\nCountry: Sweden');
+    assert.equal(service.state, 'unknown');
+    assert.equal(service.pending, true);
+  }
+  service.applyStatus('', 1, service.generation, 'Permission denied');
+  assert.match(service.statusError, /permission denied/);
+  service.applyStatus('Status: Connected\nCountry: Sweden', 0, service.generation);
+  assert.equal(service.pending, false);
+});

@@ -78,24 +78,27 @@ QtObject {
     service.destinationEdited = true
   }
 
-  function applyStatus(text, exitCode, requestGeneration) {
+  function applyStatus(text, exitCode, requestGeneration, diagnostics = "") {
     if (requestGeneration !== service.generation)
       return
     const output = service.clean(text)
-    const match = output.match(/^Status:\s*(Connected|Disconnected|Connecting|Disconnecting)\s*$/im)
+    // Only an unambiguous stdout record can confirm a pending action.
+    const statuses = output.match(/^Status:.*$/gim)
+    const match = statuses?.length === 1 && statuses[0].match(/^Status:\s*(Connected|Disconnected|Connecting|Disconnecting)\s*$/i)
     if (exitCode !== 0 || !match) {
       service.state = "unknown"
       service.location = ""
       service.country = ""
-      service.statusError = service.failureMessage(output, exitCode)
+      service.statusError = service.failureMessage(output + "\n" + diagnostics, exitCode)
       return
     }
     service.state = match[1].toLowerCase()
     service.statusError = ""
-    const country = output.match(/^Country:\s*(.+)$/im)
-    const city = output.match(/^City:\s*(.+)$/im)
+    const country = output.match(/^Country:(.*)$/im)
+    const city = output.match(/^City:(.*)$/im)
     service.country = service.connected && country ? country[1].trim() : ""
-    service.location = service.country + (service.country && city ? " / " + city[1].trim() : "")
+    const cityName = city ? city[1].trim() : ""
+    service.location = service.country + (service.country && cityName ? " / " + cityName : "")
     if (service.pending && !action.running
         && service.connected === service.requestedConnected
         && (service.state === "connected" || service.state === "disconnected")
@@ -169,8 +172,8 @@ QtObject {
     command: ["env", "LC_ALL=C", "timeout", "--kill-after=2s", "10s", "nordvpn", "status"]
     stdout: StdioCollector { id: statusOutput }
     stderr: StdioCollector { id: statusErrors }
-    onExited: exitCode => {
-      service.applyStatus(statusOutput.text + "\n" + statusErrors.text, exitCode, generation)
+    onExited: (exitCode, exitStatus) => {
+      service.applyStatus(statusOutput.text, exitCode || exitStatus, generation, statusErrors.text)
       if (generation !== service.generation)
         Qt.callLater(service.refresh)
     }
