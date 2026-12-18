@@ -1,14 +1,10 @@
 #!/usr/bin/env python3
 """Portable desktop preferences. No dependencies; stdout is machine-readable JSON."""
-import argparse
-import fcntl
 import json
 import os
 from pathlib import Path
 import subprocess
 import sys
-import tempfile
-import x11_input
 
 DIRECTORY = Path(__file__).resolve().parent
 PREFERENCES = Path(os.environ.get("DOTFILES_PREFERENCES", DIRECTORY / "preferences.json"))
@@ -149,6 +145,8 @@ def load():
 
 
 def atomic_write(path, text):
+  import tempfile
+
   path.parent.mkdir(parents=True, exist_ok=True)
   fd, name = tempfile.mkstemp(dir=path.parent, prefix='.' + path.name)
   try:
@@ -164,6 +162,8 @@ def atomic_write(path, text):
 
 
 def update(changes):
+  import fcntl
+
   if not isinstance(changes, dict) or not all(isinstance(key, str) and key.count('.') == 1 for key in changes):
     raise ValueError('patch must be an object with section.key names')
   # One lock across read/merge/validate/rename prevents simultaneous UI/CLI edits losing keys.
@@ -257,6 +257,8 @@ def apply(data, section):
 
 
 def main():
+  import argparse
+
   parser = argparse.ArgumentParser(description=__doc__)
   parser.add_argument('command', choices=['get', 'describe', 'describe-input', 'apply-x11-input', 'set', 'patch', 'validate', 'apply', 'run-idle', 'run-night-light'])
   parser.add_argument('key', nargs='?')
@@ -264,8 +266,10 @@ def main():
   args = parser.parse_args()
   data = load()
   if args.command == 'describe-input':
+    import x11_input
     print(json.dumps(x11_input.describe()))
   elif args.command == 'apply-x11-input':
+    import x11_input
     if os.environ.get('XDG_SESSION_TYPE') != 'x11':
       raise ValueError('X11 input requires an X11 session')
     x11_input.apply(data['input'])
