@@ -1,5 +1,5 @@
 import QtQuick
-import Qt5Compat.GraphicalEffects
+import QtQuick.Controls.impl
 
 Item {
   id: root
@@ -10,16 +10,11 @@ Item {
   implicitHeight: 18
   implicitWidth: 18
 
-  Image {
-    id: image
-
+  // Tint the SVG at rasterization size instead of allocating an effect per icon.
+  ColorImage {
     anchors.fill: parent
     source: root.source
-  }
-
-  ColorOverlay {
-    anchors.fill: parent
+    sourceSize: Qt.size(root.width, root.height)
     color: root.color
-    source: image
   }
 }
