@@ -103,6 +103,21 @@ test('does not infer disk usage from missing or invalid free space', () => {
   }
 });
 
+test('invalid capacities never produce a percentage or a misleading usage bar', () => {
+  const info = normalize([
+    { type: 'Memory', result: { used: -2, total: 4 } },
+    { type: 'Disk', result: [{ mountpoint: '/', bytes: { used: 7, total: 4 } }] },
+    // The aggregate would look valid even though one device is impossible.
+    { type: 'Swap', result: [{ used: 1, total: 0 }, { used: 2, total: 8 }] },
+  ]);
+  const metrics = info.groups.flatMap(group => group.rows).filter(r => ['Memory', 'Swap', '/'].includes(r.label));
+  assert.equal(metrics.length, 3);
+  for (const metric of metrics) {
+    assert.equal(metric.value, 'Unavailable');
+    assert.equal(metric.usage, -1);
+  }
+});
+
 test('handles missing modules, zero swap and legacy versus per-device swap', () => {
   assert.throws(() => normalize(null));
   assert.throws(() => normalize([{ type: 'OS', error: 'failed' }]));

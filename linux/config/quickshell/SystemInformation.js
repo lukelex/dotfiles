@@ -17,14 +17,14 @@ function normalize(data) {
   const object = type => result(type) || {};
   const list = type => Array.isArray(result(type)) ? result(type) : [];
   const row = (icon, label, value) => ({ icon, label, value: value || "Unavailable", usage: -1 });
-  const metric = (icon, label, used, total) => ({
-    icon, label,
-    value: Number.isFinite(used) && Number.isFinite(total) && total > 0
-      ? bytes(used) + " / " + bytes(total) + " · " + Math.round(used / total * 100) + "%"
-      : total === 0 ? "None" : "Unavailable",
-    usage: Number.isFinite(used) && Number.isFinite(total) && total > 0
-      ? Math.max(0, Math.min(1, used / total)) : -1
-  });
+  const validCapacity = (used, total) => Number.isFinite(used) && Number.isFinite(total)
+    && used >= 0 && used <= total;
+  const metric = (icon, label, used, total) => {
+    if (!validCapacity(used, total)) return row(icon, label, "Unavailable");
+    if (total === 0) return row(icon, label, "None");
+    const usage = used / total;
+    return { icon, label, usage, value: bytes(used) + " / " + bytes(total) + " · " + Math.round(usage * 100) + "%" };
+  };
   const title = object("Title"), host = object("Host"), os = object("OS");
   const cpu = object("CPU"), kernel = object("Kernel"), wm = object("WM");
   const memory = object("Memory"), packages = object("Packages");
@@ -35,9 +35,10 @@ function normalize(data) {
     hardware.push(row("monitor", "Graphics", [gpu.name, gpu.type, gpu.driver].filter(Boolean).join(" · ")));
   hardware.push(metric("memory-stick", "Memory", memory.used, memory.total));
   const swap = result("Swap");
-  const swaps = Array.isArray(swap) ? swap : swap ? [swap] : [];
-  hardware.push(metric("memory-stick", "Swap", swaps.length ? swaps.reduce((n, s) => n + s.used, 0) : undefined,
-    swaps.length ? swaps.reduce((n, s) => n + s.total, 0) : Array.isArray(swap) ? 0 : undefined));
+  const swaps = Array.isArray(swap) ? swap : [swap];
+  hardware.push(swaps.every(s => validCapacity(s?.used, s?.total))
+    ? metric("memory-stick", "Swap", swaps.reduce((n, s) => n + s.used, 0), swaps.reduce((n, s) => n + s.total, 0))
+    : row("memory-stick", "Swap", "Unavailable"));
 
   // Btrfs subvolumes report the same underlying capacity. Show it only once.
   const disks = new Map();
