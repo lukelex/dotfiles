@@ -794,7 +794,7 @@ Scope {
         controller: root
         panel: panel
         service: root.timezoneService
-        active: panel.modelData === Quickshell.screens[0]
+        primary: panel.modelData === Quickshell.screens[0]
       }
 
       Timer {

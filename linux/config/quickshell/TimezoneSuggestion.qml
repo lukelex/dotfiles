@@ -4,17 +4,18 @@ import Quickshell
 import QtQuick
 import QtQuick.Controls.Basic as Controls
 
-Scope {
+LazyLoader {
   id: suggestion
   required property var controller
   required property var panel
   required property var service
-  required property bool active
+  required property bool primary
+  active: primary && !!service?.suggestedZone
   readonly property int popupWidth: Math.max(1, Math.min(370, (panel.screen ? panel.screen.width : panel.width) - 24))
 
   PopupWindow {
     id: window
-    visible: suggestion.active && !!suggestion.service?.suggestedZone
+    visible: true
     anchor.window: suggestion.panel
     anchor.rect.x: Math.max(0, (suggestion.panel.width - suggestion.popupWidth) / 2)
     anchor.rect.y: suggestion.panel.height + 12
