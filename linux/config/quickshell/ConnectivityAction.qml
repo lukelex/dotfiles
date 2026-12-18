@@ -56,10 +56,12 @@ Rectangle {
     anchors.verticalCenter: parent.verticalCenter
     spacing: 3
 
-    HoverHandler { id: labelHover }
+    // Switches only cover the trailing button. Other actions have a full-row
+    // MouseArea above the labels, so use its hover state for the hint.
+    HoverHandler { id: labelHover; enabled: action.radioSwitch }
     ConnectivityHint {
       host: action.host
-      visible: action.host.visible && (labelHover.hovered || action.activeFocus)
+      visible: action.host.visible && (action.activeFocus || (action.radioSwitch ? labelHover.hovered : area.containsMouse))
       text: action.detail
     }
 
