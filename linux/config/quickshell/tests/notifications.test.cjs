@@ -49,6 +49,7 @@ function serviceForTest(settings = { historyJson: '[]', githubSeenJson: '[]', do
   const Bluetooth = { devices: { values: [] } };
   Object.defineProperty(service, "bluetoothDevices", { get: () => Bluetooth.devices.values });
   const context = vm.createContext({ service, Date, settings, NotificationDefaults, Bluetooth,
+    Quickshell: { iconPath: name => name },
     historyGroupTimer: { start() {} }, popupUpdateTimer: { start() {} },
     Qt: { callLater }, NotificationUrgency: { Critical: 2, Low: 0 },
   });
@@ -58,7 +59,7 @@ function serviceForTest(settings = { historyJson: '[]', githubSeenJson: '[]', do
     const functionSource = name === 'bluetoothConnectedBody' ? match[0].replace('): string', ')') : match[0];
     service[name] = vm.runInContext(`(${functionSource})`, context);
   }
-  for (const name of ['clearHistoryWithUndo', 'undoClearHistory', 'scheduleExpiry']) {
+  for (const name of ['clearHistoryWithUndo', 'undoClearHistory', 'scheduleExpiry', 'replaceOsd', 'showOsd']) {
     const match = source.match(new RegExp(`  function ${name}\\([^]*?\\n  \\}`));
     service[name] = vm.runInContext(`(${match[0]})`, context);
   }
@@ -499,6 +500,42 @@ test('active replacements keep their history ID, but reuse after closure gets a 
   assert.equal(service.live[newId], newer);
   service.dismissRecords([{ id: originalId }]);
   assert.equal(newer.dismissals, 0);
+});
+
+test('only the current OSD retains a native delivery across tags and internal overlays', () => {
+  const { service } = serviceForTest();
+  const first = nativeNotification(1, { appName: 'System', summary: 'Volume', hints: { 'wired-tag': 'volume' } });
+  const next = nativeNotification(2, { appName: 'System', summary: 'Brightness' });
+  service.handleNotification(first);
+  service.handleNotification(first);
+  assert.equal(first.expirations, 0);
+  service.handleNotification(next);
+  assert.equal(first.expirations, 1);
+  assert.equal(service.tagMap.volume, undefined);
+  assert.equal(service.nativeIds[1], undefined);
+  assert.equal(service.live[service.osd.id], next);
+  service.showOsd('Layout', 0, 'maximize', 'Tabbed');
+  assert.equal(next.expirations, 1);
+  assert.equal(service.osd.summary, 'Layout');
+  assert.equal(Object.keys(service.live).length, 0);
+  assert.equal(service.history.length, 0);
+});
+
+test('an in-place replacement uses only the deadline for its current presentation', () => {
+  const { service } = serviceForTest();
+  const item = nativeNotification(3, { appName: 'System', summary: 'Volume' });
+  service.handleNotification(item);
+  const id = service.osd.id;
+  item.summary = 'Other';
+  service.handleNotification(item);
+  assert.equal(service.osd, null);
+  assert.ok(service.liveDeadlines[id] > 0);
+  item.summary = 'Volume';
+  service.handleNotification(item);
+  assert.equal(service.liveDeadlines[id], undefined);
+  service.replaceOsd(null);
+  assert.equal(item.expirations, 1);
+  assert.equal(service.live[id], undefined);
 });
 
 test('tag replacement and tagged OSD dismissal resolve runtime IDs without persisting them', () => {

@@ -336,19 +336,7 @@ QtObject {
     id: osdTimer
 
     interval: service.preferences ? service.preferences.value("display.osdDurationMs", 1500) : 1500
-    onTriggered: {
-      if (!service.osd)
-        return
-
-      const record = service.osd
-      const notification = service.live[record.id]
-      if (notification)
-        notification.expire()
-      service.releaseLive(record.id, notification)
-      if (record.tag && service.tagMap[record.tag] === notification)
-        delete service.tagMap[record.tag]
-      service.osd = null
-    }
+    onTriggered: service.replaceOsd(null)
   }
 
   Component.onCompleted: {
@@ -615,9 +603,15 @@ QtObject {
 
     const record = service.buildRecord(notification, tag, value, id)
     if (service.isSystemOsd(record)) {
-      service.osd = record
-      service.osdTimer.restart()
+      delete service.liveDeadlines[id]
+      service.replaceOsd(record)
       return
+    }
+
+    // An in-place replacement can turn the OSD into an ordinary notification.
+    if (service.osd?.id === id) {
+      service.osdTimer.stop()
+      service.osd = null
     }
 
     const application = service.trackApplication(record)
@@ -763,9 +757,26 @@ QtObject {
     return record.appName === "System" && ["Brightness", "Volume", "Microphone"].includes(record.summary)
   }
 
+  function replaceOsd(record) {
+    const previous = service.osd
+    service.osd = record
+    if (record)
+      service.osdTimer.restart()
+
+    // Only the current overlay has a timer. Retire displaced native deliveries
+    // immediately, but keep the same delivery alive during in-place updates.
+    if (!previous || previous.id === record?.id)
+      return
+    const notification = service.live[previous.id]
+    if (notification) {
+      service.releaseLive(previous.id, notification)
+      notification.expire()
+    }
+  }
+
   function showOsd(summary, value, iconName, label, screenLabels = null) {
     service.osdSequence++
-    service.osd = {
+    service.replaceOsd({
       id: "osd-" + service.osdSequence,
       tag: "",
       appName: "System",
@@ -781,8 +792,7 @@ QtObject {
       actions: [],
       time: Math.floor(Date.now() / 1000),
       expiresAt: 0
-    }
-    service.osdTimer.restart()
+    })
   }
 
   function buildRecord(notification, tag, value, id) {
