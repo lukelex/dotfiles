@@ -1,8 +1,50 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
+const { spawnSync } = require('node:child_process');
 const path = require('node:path');
 const vm = require('node:vm');
 const { test } = require('node:test');
+
+function inventory(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'storage-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const config = path.resolve(__dirname, '../../system-settings');
+  const file = path.join(dir, 'preferences.json');
+  const data = JSON.parse(fs.readFileSync(path.join(config, 'preferences.json')));
+  data.storage.usbAutomount = true;
+  fs.writeFileSync(file, JSON.stringify(data));
+  const env = { ...process.env, PATH: `${dir}:/usr/bin:/bin`, XDG_RUNTIME_DIR: dir,
+    DOTFILES_PREFERENCES: file, FSTAB: '{"filesystems":[]}', MOUNTS: '{"filesystems":[]}' };
+  fs.writeFileSync(path.join(dir, 'lsblk'), `#!/bin/sh
+echo '{"blockdevices":[{"type":"disk","name":"fixture","tran":"usb","path":"/dev/example","children":[{"type":"part","path":"/dev/example1"}]}]}'
+`, { mode: 0o755 });
+  fs.writeFileSync(path.join(dir, 'findmnt'), `#!/bin/sh
+if [ "$1" = --fstab ]; then
+  if [ -n "$FAIL" ]; then printf '%s' "$FAIL" >&2; exit 1; fi
+  if [ -z "$FSTAB" ]; then exit 1; fi
+  echo "$FSTAB"
+else
+  touch "$XDG_RUNTIME_DIR/queried"
+  echo "$MOUNTS"
+fi
+`, { mode: 0o755 });
+  const run = (...args) => spawnSync('python3', ['-B', path.join(config, 'usb-storage.py'), ...args],
+    { env, encoding: 'utf8', timeout: 5000 });
+  return { run, file, data, env, queried: () => fs.existsSync(path.join(dir, 'queried')) };
+}
+
+test('storage uses validated preferences and updates only the automount key', t => {
+  const { run, file, data } = inventory(t);
+  assert.equal(JSON.parse(run('snapshot').stdout).automount, true);
+  assert.equal(run('automount', 'off').status, 0);
+  data.storage.usbAutomount = false;
+  assert.deepEqual(JSON.parse(fs.readFileSync(file)), data);
+  assert.equal(JSON.parse(run('snapshot').stdout).automount, false);
+  data.storage.usbAutomount = 'false';
+  fs.writeFileSync(file, JSON.stringify(data));
+  assert.equal(run('snapshot').status, 1);
+});
 
 test('a snapshot started before an action never restores old mounts or messages', () => {
   const source = fs.readFileSync(path.resolve(__dirname, '../UsbStorageService.qml'), 'utf8');

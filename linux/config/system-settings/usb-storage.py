@@ -8,8 +8,8 @@ import subprocess
 import sys
 import time
 
-DIRECTORY = Path(__file__).resolve().parent
-SETTINGS = DIRECTORY / "settings.py"
+import settings
+
 RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / f"dotfiles-usb-storage-{os.getuid()}"
 PIDFILE = RUNTIME.with_suffix(".pid")
 
@@ -19,8 +19,7 @@ def run(args, timeout=15):
 
 
 def automount_preference():
-  data = json.loads(run([sys.executable, str(SETTINGS), "get"]).stdout)
-  return bool(data["storage"]["usbAutomount"])
+  return settings.load()["storage"]["usbAutomount"]
 
 
 def pid():
@@ -107,7 +106,7 @@ def main():
     return
   if action == "automount":
     enabled = sys.argv[2] == "on"
-    run([sys.executable, str(SETTINGS), "set", "storage.usbAutomount", "true" if enabled else "false"])
+    settings.update({"storage.usbAutomount": enabled})
     if enabled:
       start_automount()
       # Enabling applies to devices already connected as well as future arrivals.
@@ -133,6 +132,6 @@ def main():
 if __name__ == "__main__":
   try:
     main()
-  except (OSError, ValueError, subprocess.SubprocessError, KeyError, json.JSONDecodeError) as error:
+  except (OSError, ValueError, TypeError, subprocess.SubprocessError, KeyError) as error:
     print(str(error), file=sys.stderr)
     raise SystemExit(1)
