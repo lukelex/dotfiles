@@ -326,7 +326,7 @@ function serviceForTest() {
   return service;
 }
 
-test('background weather checks sleep until expiry or cooldown; seconds tick only while visible', () => {
+test('weather wakes at expiry even when the retry cooldown extends past it', () => {
   const s = serviceForTest();
   s._now = now;
   s._lastAttempt = now - 100;
@@ -341,6 +341,10 @@ test('background weather checks sleep until expiry or cooldown; seconds tick onl
   s._snapshot = { forecastUpdatedAt: s._now, locationUpdatedAt: s._now };
   s._lastAttempt = s._now;
   assert.equal(s._refreshDelay(), 1200000, 'fresh snapshots sleep twenty minutes');
+  s._snapshot.forecastUpdatedAt = s._now - 1190;
+  assert.equal(s._refreshDelay(), 10000, 'the stale label appears before retry is allowed');
+  s._now += 10;
+  assert.equal(s._refreshDelay(), 50000, 'wait out the remaining cooldown');
   assert.match(source, /interval: service\._refreshDelay\(\)/);
   assert.match(source, /running: service\._lastAttempt > 0 && !service\.loading/);
   assert.match(source, /interval: 1000\s+running: service\.panelVisible/);

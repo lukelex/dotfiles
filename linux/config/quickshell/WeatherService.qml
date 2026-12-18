@@ -127,7 +127,8 @@ QtObject {
     const oldest = Math.min(service.updatedAt, service._snapshot.forecastUpdatedAt || 0,
       service._snapshot.locationUpdatedAt || 0)
     const expiry = Math.min(oldest + 1200, service._lastAttempt + 1200)
-    const deadline = Math.max(expiry, service._lastAttempt + 60)
+    // Mark the snapshot stale at expiry even when another fetch must wait.
+    const deadline = expiry > service._now ? expiry : service._lastAttempt + 60
     return Math.max(1, Math.ceil((deadline - service._now) * 1000))
   }
 
@@ -139,9 +140,10 @@ QtObject {
     onTriggered: service._tick()
   }
 
-  readonly property Timer _visibleClock: Timer {
+  readonly property Timer _countdown: Timer {
     interval: 1000
-    running: service.panelVisible
+    running: service.panelVisible && !service.loading && service.retryAfter > 0
+      && (!service.available || service.stale || !!service.error)
     repeat: true
     onTriggered: service._now = Date.now() / 1000
   }
