@@ -1018,9 +1018,29 @@ Scope {
               property bool ready: false
               property int transitionTick: root.workspaceTransition
 
+              // Move the painted ghost as a texture instead of redrawing its
+              // outline and eyes for every frame of the bounce.
+              transform: [
+                Scale {
+                  origin.x: marker.width / 2
+                  origin.y: marker.height / 2
+                  xScale: marker.ghostScaleX
+                  yScale: marker.ghostScaleY
+                },
+                Translate { y: marker.ghostOffsetY }
+              ]
+
+              function resetGhost() {
+                ghostAnimation.stop()
+                ghostOffsetY = 0
+                ghostScaleX = 1
+                ghostScaleY = 1
+              }
+
               Component.onCompleted: ready = true
               onActiveChanged: {
                 if (marker.active && marker.ready) {
+                  marker.resetGhost()
                   biteAnimation.restart()
                   root.workspaceTransition++
                 }
@@ -1031,19 +1051,12 @@ Scope {
                 requestPaint()
               }
               onFullChanged: {
-                if (!marker.full) {
-                  ghostAnimation.stop()
-                  marker.ghostOffsetY = 0
-                  marker.ghostScaleX = 1
-                  marker.ghostScaleY = 1
-                }
+                if (!marker.full)
+                  marker.resetGhost()
                 requestPaint()
               }
               onUrgentChanged: requestPaint()
               onMouthAngleChanged: requestPaint()
-              onGhostOffsetYChanged: requestPaint()
-              onGhostScaleXChanged: requestPaint()
-              onGhostScaleYChanged: requestPaint()
               onTransitionTickChanged: {
                 if (marker.ready && marker.full && !marker.active)
                   ghostAnimation.restart()
@@ -1058,11 +1071,6 @@ Scope {
                 context.fillStyle = marker.urgent ? root.urgent : root.foreground
 
                 if (ghost) {
-                  context.save()
-                  context.translate(centerX, centerY + marker.ghostOffsetY)
-                  context.scale(marker.ghostScaleX, marker.ghostScaleY)
-                  context.translate(-centerX, -centerY)
-
                   context.beginPath()
                   context.moveTo(4, 18)
                   context.lineTo(4, 10)
@@ -1083,7 +1091,6 @@ Scope {
                   context.arc(centerX - 3, centerY - 1, 2, 0, Math.PI * 2)
                   context.arc(centerX + 3, centerY - 1, 2, 0, Math.PI * 2)
                   context.fill()
-                  context.restore()
                 }
 
                 if (marker.active) {
