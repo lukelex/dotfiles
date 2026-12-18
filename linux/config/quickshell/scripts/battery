@@ -174,18 +174,19 @@ warn() {
     *) return ;;
   esac
 
-  local preferences LOW_BATTERY_THRESHOLD FIRST_CRITICAL_THRESHOLD
-  local -a CRITICAL_BATTERY_THRESHOLDS
-  preferences=$(python3 "$(dirname "$(readlink -f "$0")")/../../system-settings/settings.py" get power) || return 1
-  LOW_BATTERY_THRESHOLD=$(jq -r '.lowThreshold' <<< "$preferences")
-  mapfile -t CRITICAL_BATTERY_THRESHOLDS < <(jq -r '[
+  local preferences policy low_enabled low_threshold critical_threshold enabled
+  local -a thresholds
+  preferences=$(python3 -S "$(dirname "$(readlink -f "$0")")/../../system-settings/settings.py" get power) || return 1
+  policy=$(jq -r '[
+    .lowWarningEnabled, .lowThreshold, .criticalThreshold,
     (if .criticalWarningEnabled then .criticalThreshold else empty end),
     (if .urgentWarningEnabled then .urgentThreshold else empty end),
     (if .finalWarningEnabled then .finalThreshold else empty end)
-  ] | .[]' <<< "$preferences")
-  FIRST_CRITICAL_THRESHOLD=$(jq -r '.criticalThreshold' <<< "$preferences")
+  ] | @tsv' <<< "$preferences") || return 1
+  read -r low_enabled low_threshold critical_threshold enabled <<< "$policy"
+  read -ra thresholds <<< "$enabled"
 
-  if [[ $(jq -r '.lowWarningEnabled' <<< "$preferences") == true && $charge -le $LOW_BATTERY_THRESHOLD && $charge -gt $FIRST_CRITICAL_THRESHOLD ]]; then
+  if [[ $low_enabled == true && $charge -le $low_threshold && $charge -gt $critical_threshold ]]; then
     if [[ ! -e $LOW_BATTERY_NOTIFICATION_FILE ]]; then
       mkdir -p "$(dirname "$LOW_BATTERY_NOTIFICATION_FILE")"
       if can_lower_power_profile; then
@@ -206,9 +207,9 @@ warn() {
     fi
   fi
 
-  if [[ $charge -le $FIRST_CRITICAL_THRESHOLD ]]; then
+  if [[ $charge -le $critical_threshold ]]; then
     mkdir -p "$BATTERY_NOTIFICATION_DIR"
-    for threshold in "${CRITICAL_BATTERY_THRESHOLDS[@]}"; do
+    for threshold in "${thresholds[@]}"; do
       marker="$BATTERY_NOTIFICATION_DIR/$threshold"
       if [[ $charge -le $threshold && ! -e $marker ]]; then
         notify-send -u critical -t 86400000 -a System \
@@ -219,7 +220,7 @@ warn() {
         : > "$marker"
       fi
     done
-  elif [[ $charge -gt $LOW_BATTERY_THRESHOLD ]]; then
+  elif [[ $charge -gt $low_threshold ]]; then
     rm -f "$LOW_BATTERY_NOTIFICATION_FILE"
     rm -rf "$BATTERY_NOTIFICATION_DIR"
   fi
