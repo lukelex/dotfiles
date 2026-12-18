@@ -69,7 +69,7 @@ QtObject {
 
   // Direct V4L2 users (including browsers on X11) do not appear in PipeWire.
   readonly property Process directAccess: Process {
-    command: ["python3", Quickshell.shellPath("scripts/webcam-status.py")]
+    command: ["python3", "-S", Quickshell.shellPath("scripts/webcam-status.py")]
     running: true
     onExited: {
       service.directMonitorReady = false
@@ -77,8 +77,11 @@ QtObject {
       service.retry.restart()
     }
     stdout: SplitParser {
+      property string previous: ""
       onRead: line => {
         service.watchdog.restart()
+        if (service.directMonitorReady && line === previous) return
+        previous = line
         try {
           const usage = JSON.parse(line)
           service.directMonitorReady = Array.isArray(usage)

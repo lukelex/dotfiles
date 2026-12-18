@@ -3,10 +3,11 @@
 import json
 import os
 from pathlib import Path
+import select
 import time
 
 
-def usage(sysfs=Path("/sys/class/video4linux"), proc=Path("/proc")):
+def cameras(sysfs):
   devices = {}
   for node in sysfs.glob("video*"):
     try:
@@ -20,6 +21,14 @@ def usage(sysfs=Path("/sys/class/video4linux"), proc=Path("/proc")):
           devices[device] = device
     except OSError:
       continue
+  return devices
+
+
+def usage(sysfs=Path("/sys/class/video4linux"), proc=Path("/proc")):
+  return consumers(cameras(sysfs), proc)
+
+
+def consumers(devices, proc):
   if not devices:
     return []
 
@@ -89,11 +98,44 @@ def in_use(sysfs=Path("/sys/class/video4linux"), proc=Path("/proc")):
   return bool(applications(sysfs, proc))
 
 
+def samples(sysfs, proc, heartbeat=1):
+  # inotify watches the device inode without opening the camera. Register
+  # before scanning so changes during enumeration wake the next iteration.
+  from ctypes import CDLL
+  libc = CDLL(None)
+  fd = libc.inotify_init1(os.O_NONBLOCK | os.O_CLOEXEC)
+  previous = None
+  users = []
+  deadline = 0
+  changed = True
+  try:
+    while True:
+      start = time.monotonic()
+      devices = cameras(sysfs)
+      # IN_OPEN | IN_CLOSE_WRITE | IN_CLOSE_NOWRITE. Re-adding the same
+      # inode returns the same watch; replacing it gives a new watch ID.
+      watches = {path: libc.inotify_add_watch(fd, os.fsencode(path), 0x38)
+                 for path in devices} if fd >= 0 else {}
+      reliable = fd >= 0 and -1 not in watches.values()
+      if changed or not reliable or watches != previous or users or start >= deadline:
+        users = consumers(devices, proc)
+        deadline = start + 4 * heartbeat
+      previous = watches
+      yield users
+      delay = max(0, heartbeat - (time.monotonic() - start))
+      changed = bool(select.select([fd] if fd >= 0 else [], [], [], delay)[0])
+      if changed:
+        # Coalesce bursts and let open() finish installing its descriptor.
+        time.sleep(0.05)
+        os.read(fd, 65536)
+  finally:
+    if fd >= 0:
+      os.close(fd)
+
+
 def observe():
-  while True:
-    start = time.monotonic()
-    print(json.dumps(usage()), flush=True)
-    time.sleep(max(0, 1 - (time.monotonic() - start)))
+  for users in samples(Path("/sys/class/video4linux"), Path("/proc")):
+    print(json.dumps(users), flush=True)
 
 
 if __name__ == "__main__":

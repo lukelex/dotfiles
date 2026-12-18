@@ -116,6 +116,39 @@ test('microphone and webcam activity indicators lead the right-hand icon list', 
   assert.equal((widgets.match(/visible: root.webcamService\?.inUse/g) || []).length, 1);
 });
 
+test('camera observer skips idle scans but reconciles changes, lost watches and active consumers', () => {
+  const script = path.resolve(__dirname, '../scripts/webcam-status.py');
+  const result = spawnSync('python3', ['-S', '-c', `
+import runpy, tempfile
+from pathlib import Path
+from unittest.mock import Mock
+samples = runpy.run_path(${JSON.stringify(script)})['samples']
+with tempfile.TemporaryDirectory() as root:
+  device = Path(root) / 'camera'
+  device.touch()
+  scans = Mock(return_value=[])
+  samples.__globals__.update(cameras=lambda _: {str(device): 'Fixture'}, consumers=scans)
+  stream = samples(None, None, heartbeat=0.1)
+  assert next(stream) == []
+  assert next(stream) == [] and scans.call_count == 1
+  with device.open():
+    scans.return_value = ['viewer']
+    assert next(stream) == ['viewer'] and scans.call_count == 2
+    assert next(stream) == ['viewer'] and scans.call_count == 3
+  scans.return_value = []
+  assert next(stream) == [] and scans.call_count == 4
+  device.unlink()
+  next(stream)
+  next(stream)
+  assert scans.call_count == 6
+  device.touch()
+  next(stream)
+  assert scans.call_count == 7
+  stream.close()
+`], { encoding: 'utf8', timeout: 5000 });
+  assert.equal(result.status, 0, result.stderr);
+});
+
 test('direct access scanner handles idle, capture, metadata, unplug and process exit without opening devices', () => {
   const script = path.resolve(__dirname, '../scripts/webcam-status.py');
   const result = spawnSync('python3', ['-B', '-c', `
