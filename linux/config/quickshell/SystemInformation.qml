@@ -182,10 +182,13 @@ ColumnLayout {
         }
       }
       Repeater {
-        model: page.snapshot?.groups || []
+        // The groups and rows are read-only. Keep their controls when only
+        // values change; rebuild the affected list when its size changes.
+        model: page.snapshot?.groups.length ?? 0
         delegate: Rectangle {
           id: group
-          required property var modelData
+          required property int index
+          readonly property var dataGroup: page.snapshot.groups[index]
           Layout.fillWidth: true
           implicitHeight: groupContent.implicitHeight + 28
           radius: 18
@@ -201,20 +204,20 @@ ColumnLayout {
               LucideIcon {
                 Layout.preferredWidth: 20
                 Layout.preferredHeight: 20
-                source: page.controller.icon(group.modelData.icon)
+                source: page.controller.icon(group.dataGroup.icon)
                 color: page.controller.controlActiveIcon
               }
-              Label { text: group.modelData.title; font.pixelSize: 14; font.bold: true }
+              Label { text: group.dataGroup.title; font.pixelSize: 14; font.bold: true }
             }
             Repeater {
-              model: group.modelData.rows
+              model: group.dataGroup.rows.length
               delegate: ColumnLayout {
                 id: detail
-                required property var modelData
+                required property int index
                 Layout.fillWidth: true
                 spacing: 12
                 Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: page.controller.controlSurfaceBorder }
-                InfoRow { Layout.fillWidth: true; entry: detail.modelData }
+                InfoRow { Layout.fillWidth: true; entry: group.dataGroup.rows[detail.index] }
               }
             }
           }
