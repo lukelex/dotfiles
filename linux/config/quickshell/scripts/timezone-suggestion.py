@@ -6,9 +6,7 @@ import re
 import shutil
 import subprocess
 import sys
-import urllib.request
 from pathlib import Path
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 
 def command(*args, timeout=8):
@@ -41,6 +39,10 @@ def current_zone():
 
 
 def detected_zone():
+    # The frequent safety probe only checks local VPN state.
+    import urllib.request
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
     with urllib.request.urlopen("https://ipwho.is/", timeout=8) as response:
         body = response.read(65537)
     if len(body) > 65536:

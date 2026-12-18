@@ -62,7 +62,7 @@ class TimezoneSuggestionTests(unittest.TestCase):
     def test_bad_location_is_not_a_timezone(self):
         response = mock.MagicMock()
         response.__enter__.return_value = io.BytesIO(b'{"success": true, "timezone": {"id": "../etc/passwd"}}')
-        with mock.patch.object(timezone.urllib.request, "urlopen", return_value=response):
+        with mock.patch("urllib.request.urlopen", return_value=response):
             self.assertEqual(timezone.detected_zone(), "")
 
 
