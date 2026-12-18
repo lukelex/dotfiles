@@ -263,9 +263,12 @@ class Agent:
       self.scan_state()
 
   def removed(self, path, interfaces):
+    remaining = self.objects.get(path, {})
     for interface in interfaces:
-      self.objects.get(path, {}).pop(interface, None)
-    if path in self.seen:
+      remaining.pop(interface, None)
+    if not remaining:
+      self.objects.pop(path, None)
+    if DEVICE in interfaces and path in self.seen:
       self.seen.remove(path)
       self.scan_state()
     if self.pending and self.pending["path"] == path and DEVICE in interfaces:

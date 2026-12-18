@@ -135,6 +135,19 @@ class AgentTests(unittest.TestCase):
     self.assertEqual(self.calls[-1][2], "StopDiscovery")
     self.assertEqual(self.agent.seen, [D])  # Results survive scan completion.
 
+  def test_removing_battery_keeps_device_until_device_interface_disappears(self):
+    self.request("scan")
+    self.complete("StartDiscovery")
+    self.agent.changed(D, {module.DEVICE: {"Adapter": A}, "org.bluez.Battery1": {"Percentage": 80}})
+    before = len(self.events)
+    self.agent.removed(D, ["org.bluez.Battery1"])
+    self.assertEqual(len(self.events), before)
+    self.assertEqual(self.events[-1]["seen"], [D])
+    self.assertIn(module.DEVICE, self.agent.objects[D])
+    self.agent.removed(D, [module.DEVICE])
+    self.assertNotIn(D, self.agent.objects)
+    self.assertEqual(self.events[-1]["seen"], [])
+
   def test_late_discovery_start_is_released_after_close(self):
     self.request("scan")
     self.agent.close()
