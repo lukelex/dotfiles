@@ -177,6 +177,18 @@ test('weekday quiet hours cross midnight based on the start day, with exclusive 
   assert.equal(service.doNotDisturb, false);
 });
 
+test('weekend overrides cross a year boundary and end at the next applicable change', () => {
+  const { service, settings, advance } = schedule(new Date(2026, 11, 31, 23));
+  service.setDndSchedule(true, 1320, 480, 96);
+  service.setDoNotDisturb(true);
+  assert.equal(settings.dndOverrideUntil, new Date(2027, 0, 2, 22).getTime());
+  advance(new Date(2027, 0, 3, 1));
+  service.setDoNotDisturb(false);
+  assert.equal(settings.dndOverrideUntil, new Date(2027, 0, 3, 8).getTime());
+  advance(new Date(2027, 0, 3, 22));
+  assert.equal(service.doNotDisturb, true);
+});
+
 test('manual overrides survive refresh/reload and expire at the next boundary', () => {
   const { service, settings, advance } = schedule(new Date(2026, 9, 12, 23));
   service.setDndSchedule(true, 1320, 480, 127);

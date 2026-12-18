@@ -1216,30 +1216,36 @@ QtObject {
       return intervals
     const start = service.dndStartMinutes
     const end = service.dndEndMinutes
+    const year = date.getFullYear()
+    const month = date.getMonth()
+    const day = date.getDate()
+    const today = date.getDay()
     // Only overnight schedules can still be active from the previous day.
     for (let offset = end < start ? -1 : 0; offset <= lastOffset; offset++) {
-      const day = new Date(date.getFullYear(), date.getMonth(), date.getDate() + offset)
-      const weekday = (day.getDay() + 6) % 7
+      const weekday = (today + offset + 6) % 7
       if (!(service.dndScheduleDays & (1 << weekday)))
         continue
       // Local calendar dates handle DST and overnight intervals without assuming 24-hour days.
-      const from = new Date(day.getFullYear(), day.getMonth(), day.getDate(), Math.floor(start / 60), start % 60)
-      const to = new Date(day.getFullYear(), day.getMonth(), day.getDate() + (end < start ? 1 : 0), Math.floor(end / 60), end % 60)
-      intervals.push({ start: from.getTime(), end: to.getTime() })
+      const from = new Date(year, month, day + offset, Math.floor(start / 60), start % 60).getTime()
+      const to = new Date(year, month, day + offset + (end < start ? 1 : 0), Math.floor(end / 60), end % 60).getTime()
+      intervals.push({ start: from, end: to })
+      // A manual override needs at most the first future start.
+      if (from > date.getTime())
+        break
     }
     return intervals
   }
 
   function nextDndBoundary(date) {
     const now = date.getTime()
-    const future = []
+    let next = Infinity
     for (const interval of service.dndIntervals(date, 7)) {
       if (interval.start > now)
-        future.push(interval.start)
+        next = Math.min(next, interval.start)
       if (interval.end > now)
-        future.push(interval.end)
+        next = Math.min(next, interval.end)
     }
-    return future.length ? Math.min(...future) : 0
+    return Number.isFinite(next) ? next : 0
   }
 
   function refreshDndSchedule() {
