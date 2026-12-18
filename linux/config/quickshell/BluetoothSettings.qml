@@ -18,7 +18,12 @@ ColumnLayout {
   readonly property bool multipleAdapters: Bluetooth.adapters.values.length > 1
   readonly property bool someAdaptersOff: Bluetooth.adapters.values.some(adapter => !adapter.enabled)
   readonly property var known: Bluetooth.devices.values.filter(device => device.connected || device.paired || device.bonded)
-  readonly property var discovered: Bluetooth.devices.values.filter(device => !device.connected && !device.paired && !device.bonded && manager.seen.includes(device.dbusPath))
+  readonly property var discovered: {
+    if (!page.adding || !manager.seen.length) return []
+    const seen = new Set(manager.seen)
+    return Bluetooth.devices.values.filter(device => !device.connected && !device.paired
+      && !device.bonded && seen.has(device.dbusPath))
+  }
   readonly property bool resultHasRow: known.concat(discovered).some(device => device.dbusPath === manager.resultPath)
 
   BluetoothManager { id: manager; active: page.active }
@@ -29,19 +34,21 @@ ColumnLayout {
   function syncRows(model, devices) {
     const available = new Map(devices.map(device => [device.dbusPath, device]))
     for (let index = model.count - 1; index >= 0; index--) {
-      if (!available.has(model.get(index).identity)) model.remove(index)
-    }
-    for (let index = 0; index < model.count; index++) {
-      const identity = model.get(index).identity
-      if (model.get(index).device !== available.get(identity))
-        model.setProperty(index, "device", available.get(identity))
+      const record = model.get(index)
+      const identity = record.identity
+      const device = available.get(identity)
+      if (!device) {
+        model.remove(index)
+        continue
+      }
+      if (record.device !== device)
+        model.setProperty(index, "device", device)
       available.delete(identity)
     }
     for (const [identity, device] of available) model.append({ identity, device })
   }
   onKnownChanged: syncRows(knownRows, known)
   onDiscoveredChanged: syncRows(discoveredRows, discovered)
-  Component.onCompleted: { syncRows(knownRows, known); syncRows(discoveredRows, discovered) }
   onActiveChanged: { if (!active) adding = false }
 
   component Label: Text {
@@ -127,7 +134,7 @@ ColumnLayout {
     Button {
       text: "Add device…"
       enabled: manager.ready && page.service.bluetoothEnabled && !manager.pendingPath && !page.adding
-      onClicked: { page.adding = true; manager.scan(); page.disclosureToggled() }
+      onClicked: { manager.scan(); page.adding = true; page.disclosureToggled() }
     }
   }
 
