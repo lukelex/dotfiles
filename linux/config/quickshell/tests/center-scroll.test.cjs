@@ -34,6 +34,32 @@ test('model reconciliation preserves surviving rows on removal and arrival', () 
   assert.deepEqual(rows.map(row => row.notification.id), [4, 1, 3]);
 });
 
+test('group snapshots skip moved survivors but refresh same-ID actions and member order', () => {
+  const first = { id: 1, actions: ['old'] };
+  const second = { id: 2 };
+  const third = { id: 3 };
+  const before = [{ key: 'a', records: [first] }, { key: 'b', records: [second, third] }];
+  const rows = before.slice();
+  const writes = [];
+  const model = {
+    get count() { return rows.length; },
+    insert: (index, row) => rows.splice(index, 0, row.historyGroup),
+    move: (from, to, count) => rows.splice(to, 0, ...rows.splice(from, count)),
+    setProperty(index, role, value) { writes.push(value.key); rows[index] = value; },
+  };
+  const reconcile = loadFunction('reconcileModel');
+  const after = [{ key: 'c', records: [{ id: 4 }] }, { key: 'b', records: [second, third] },
+    { key: 'a', records: [{ id: 1, actions: ['new'] }] }];
+  reconcile(model, after, 'historyGroup', 'key', before);
+  assert.deepEqual(writes, ['a']);
+  assert.equal(rows[1], before[1]);
+  assert.deepEqual(rows[2].records[0].actions, ['new']);
+  const reordered = after.slice();
+  reordered[1] = { key: 'b', records: [third, second] };
+  reconcile(model, reordered, 'historyGroup', 'key', after);
+  assert.deepEqual(writes, ['a', 'b']);
+});
+
 test('surviving notification keeps its viewport offset after a removal', () => {
   const historyView = { originY: 0, contentY: 450, contentHeight: 1000, height: 400 };
   const popup = {

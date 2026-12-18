@@ -876,20 +876,35 @@ Scope {
   ListModel {
     id: centerModel
     dynamicRoles: true
+    onCountChanged: if (!count) popup.displayedGroups = []
   }
 
-  function reconcileModel(model, values, role, key) {
+  // Dynamic ListModel roles copy JS objects. Keep the original snapshots only
+  // while displayed so a same-ID replacement is distinguishable from a survivor.
+  property var displayedGroups: []
+
+  function reconcileModel(model, values, role, key, previousGroups = null) {
+    const rows = previousGroups?.slice()
     for (let index = 0; index < values.length; index++) {
       let existing = index
-      while (existing < model.count && model.get(existing)[role][key] !== values[index][key])
+      while (existing < model.count && (rows ? rows[existing] : model.get(existing)[role])[key] !== values[index][key])
         existing++
       if (existing === model.count) {
         const row = {}
         row[role] = values[index]
         model.insert(index, row)
+        if (rows) rows.splice(index, 0, values[index])
       } else {
-        if (existing !== index)
+        if (existing !== index) {
           model.move(existing, index, 1)
+          if (rows) rows.splice(index, 0, rows.splice(existing, 1)[0])
+        }
+        if (rows) {
+          const before = rows[index].records
+          const after = values[index].records
+          if (before.length === after.length && after.every((record, i) => record === before[i]))
+            continue
+        }
         model.setProperty(index, role, values[index])
       }
     }
@@ -926,17 +941,15 @@ Scope {
       popup.readingAnchor = anchor ? { id: anchor.id, offset: anchor.y - historyView.contentY } : null
 
     if (popup.expandedGroupKey) {
-      for (let index = 0; index < centerModel.count; index++) {
-        const previous = centerModel.get(index).historyGroup
-        if (previous.key !== popup.expandedGroupKey)
-          continue
+      const previous = popup.displayedGroups.find(group => group.key === popup.expandedGroupKey)
+      if (previous) {
         const members = new Set(previous.records.map(record => record.id))
         const next = groups.find(group => group.records.some(record => members.has(record.id)))
         popup.expandedGroupKey = next ? next.key : ""
-        break
       }
     }
-    popup.reconcileModel(centerModel, groups, "historyGroup", "key")
+    popup.reconcileModel(centerModel, groups, "historyGroup", "key", popup.displayedGroups)
+    popup.displayedGroups = groups
     historyView.forceLayout()
     Qt.callLater(popup.restoreReadingPosition)
     anchorRelease.restart()
