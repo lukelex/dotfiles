@@ -89,6 +89,19 @@ test('snapshot includes paused playback, recording, channels, ports and card mod
   assert.deepEqual(f.log(), [], 'snapshot never changes audio');
 });
 
+test('friendly labels retain the active display and fallback nickname without dropping connector choices', t => {
+  const f = fixture(t);
+  const sink = f.state.sinks[0];
+  sink.properties['node.nick'] = 'Fallback';
+  Object.assign(sink.ports[0], { type: 'HDMI', properties: { 'device.product.name': 'Display' } });
+  f.save();
+  const device = f.snapshot().devices[0];
+  assert.equal(device.labelData.properties['node.nick'], 'Fallback');
+  assert.equal(device.labelData.ports[0].properties['device.product.name'], 'Display');
+  assert.equal(device.labelData.ports[0].type, 'HDMI');
+  assert.equal(device.ports.length, 2);
+});
+
 test('a missing stream list is not an empty mixer', t => {
   const f = fixture(t);
   delete f.state['source-outputs'];

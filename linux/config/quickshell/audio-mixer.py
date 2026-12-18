@@ -52,6 +52,19 @@ def read_mixer():
   return raw
 
 
+def label_data(item):
+  # AudioService uses the active connector and two properties for friendly names.
+  active = item.get('active_port')
+  port = next((p for p in item.get('ports', []) if p['name'] == active), None)
+  label = {key: item.get(key) for key in ('name', 'description', 'active_port')}
+  label['properties'] = {'node.nick': (item.get('properties') or {}).get('node.nick')}
+  if port:
+    connector = {key: port.get(key) for key in ('name', 'description', 'type')}
+    connector['properties'] = {'device.product.name': (port.get('properties') or {}).get('device.product.name')}
+    label['ports'] = [connector]
+  return label
+
+
 def snapshot(raw):
   devices = []
   for kind in ('output', 'input'):
@@ -60,7 +73,7 @@ def snapshot(raw):
       monitor = kind == 'input' and (item.get('monitor_of_sink') not in (None, '', 4294967295)
         or item.get('name', '').endswith('.monitor'))
       device.update(description=('System audio — ' if monitor else '') + item.get('description', item['name']),
-        labelData={key: item.get(key) for key in ('name', 'description', 'properties', 'ports', 'active_port')},
+        labelData=None if monitor else label_data(item),
         monitor=monitor, activePort=item.get('active_port', ''),
         ports=[{'name': p['name'], 'description': p.get('description', p['name'])}
           for p in item.get('ports', []) if p.get('availability', 'unknown') not in ('not available', 'no')])
