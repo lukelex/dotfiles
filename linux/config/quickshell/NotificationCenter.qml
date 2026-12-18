@@ -628,14 +628,14 @@ Scope {
 
     readonly property Component headerContent: Item {
       id: header
-      readonly property var latest: recordModel.count > 0 ? recordModel.get(0).notification : null
+      readonly property var latest: notificationGroup.records[0] ?? null
       readonly property var icon: latest ? notificationGroup.service.iconFor(latest) : ({ kind: "lucide", source: "bell" })
 
       enabled: !notificationGroup.dismissing
       activeFocusOnTab: popup.pinned && enabled
       Accessible.role: Accessible.Button
       Accessible.name: (header.latest ? header.latest.appName : "") + "; "
-        + recordModel.count + " notifications; " + (notificationGroup.expanded ? "collapse" : "expand")
+        + notificationGroup.records.length + " notifications; " + (notificationGroup.expanded ? "collapse" : "expand")
       Accessible.onPressAction: notificationGroup.toggleExpanded()
       Keys.onSpacePressed: event => { if (!event.isAutoRepeat) notificationGroup.toggleExpanded() }
       Keys.onReturnPressed: event => { if (!event.isAutoRepeat) notificationGroup.toggleExpanded() }
@@ -735,7 +735,7 @@ Scope {
           maximumLineCount: 2
           textFormat: Text.PlainText
           text: (header.latest && header.latest.urgency === "critical" ? "Critical · " : "")
-            + recordModel.count + " notifications · " + popup.service.timeAgo(header.latest)
+            + notificationGroup.records.length + " notifications · " + popup.service.timeAgo(header.latest)
           Accessible.name: text + "; " + popup.service.exactTime(header.latest)
         }
       }
