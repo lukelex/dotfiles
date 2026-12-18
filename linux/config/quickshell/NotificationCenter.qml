@@ -925,11 +925,13 @@ Scope {
     if (!popup.readingAnchor || !survivingIds.has(popup.readingAnchor.id))
       popup.readingAnchor = anchor ? { id: anchor.id, offset: anchor.y - historyView.contentY } : null
 
-    for (let index = 0; index < centerModel.count; index++) {
-      const previous = centerModel.get(index).historyGroup
-      if (previous.key === popup.expandedGroupKey) {
-        const next = groups.find(group => group.records.some(record =>
-          previous.records.some(entry => entry.id === record.id)))
+    if (popup.expandedGroupKey) {
+      for (let index = 0; index < centerModel.count; index++) {
+        const previous = centerModel.get(index).historyGroup
+        if (previous.key !== popup.expandedGroupKey)
+          continue
+        const members = new Set(previous.records.map(record => record.id))
+        const next = groups.find(group => group.records.some(record => members.has(record.id)))
         popup.expandedGroupKey = next ? next.key : ""
         break
       }
