@@ -835,10 +835,15 @@ Scope {
           }
         }
 
-        Rectangle {
-          id: mediaSection
+        Loader {
           visible: popup.activeMediaPlayer !== null
+          active: popup.activeMediaPlayer !== null
           width: parent.width
+          sourceComponent: MediaSection {}
+        }
+
+        component MediaSection: Rectangle {
+          id: mediaSection
           readonly property bool narrow: width < 360
           readonly property int cardHeight: narrow ? 164 : 128
           height: cardHeight + (popup.inactiveMediaPlayers.length > 0 ? 60 : 0)
