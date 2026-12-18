@@ -121,7 +121,7 @@ Scope {
 
   StatusProbe {
     id: fallbackProfileStatus
-    probeCommand: ["sh", "-c", "printf '%s\\n' \"$(u_performance-profile if 2>/dev/null)\" \"$(u_performance-profile get 2>/dev/null)\""]
+    probeCommand: ["u_performance-profile", "status"]
     running: !root.nativePowerProfilesAvailable
     onSampled: text => {
       if (!root.nativePowerProfilesAvailable) {

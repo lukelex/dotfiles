@@ -6,28 +6,39 @@ CHOICES_FILE=/sys/firmware/acpi/platform_profile_choices
 
 usage() {
   cat >&2 <<'EOF'
-Usage: u_performance-profile {if|get|icon|list|next|prev|set <profile>}
+Usage: u_performance-profile {if|get|status|icon|list|next|prev|set <profile>}
 
 Run the system configuration installer and sign in again when the firmware
 control is not writable by the current user.
 EOF
 }
 
-profiles() {
+read_choices() {
   [[ -r "$CHOICES_FILE" ]] || return 1
-  tr ' ' '\n' < "$CHOICES_FILE" | tr -d '[]' | while IFS= read -r profile; do
-    [[ -n "$profile" ]] && printf '%s\n' "$profile"
-  done
+  local line
+  line=$(<"$CHOICES_FILE") || return 1
+  read -ra choices <<< "${line//[][]/}"
+  (( ${#choices[@]} > 0 ))
+}
+
+profiles() {
+  local -a choices
+  read_choices || return 1
+  printf '%s\n' "${choices[@]}"
 }
 
 available() {
+  local -a choices
   [[ -r "$PROFILE_FILE" ]] || return 1
-  [[ $(profiles | wc -l) -gt 1 ]]
+  read_choices && (( ${#choices[@]} > 1 ))
 }
 
 current() {
   [[ -r "$PROFILE_FILE" ]] || return 1
-  tr -d '\n' < "$PROFILE_FILE"
+  local value
+  value=$(<"$PROFILE_FILE") || return 1
+  [[ -n "$value" ]] || return 1
+  printf '%s' "$value"
 }
 
 icon() {
@@ -96,6 +107,11 @@ case ${1:-} in
     ;;
   get)
     current
+    ;;
+  status)
+    if available; then echo true; else echo false; fi
+    current
+    echo
     ;;
   icon)
     icon
