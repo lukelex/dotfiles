@@ -24,9 +24,11 @@ TestCase {
   }
   SignalSpy { id: clicks; target: action; signalName: "activated" }
 
+  function popupVisible() {
+    return action.Overlay.overlay.children.some(child => child.visible && child.width > 0)
+  }
+
   function test_labelHoverAndClick() {
-    const overlay = action.Overlay.overlay
-    const popupVisible = () => overlay.children.some(child => child.visible && child.width > 0)
     mouseMove(action, 50, 30)
     tryCompare(action, "color", Qt.color(test.controller.controlHover), 100)
     wait(150)
@@ -36,5 +38,19 @@ TestCase {
     compare(clicks.count, 1)
     mouseMove(test, 380, 220)
     tryVerify(() => !popupVisible())
+  }
+
+  function test_switchLabelShowsHintWithoutToggling() {
+    action.radioSwitch = true
+    clicks.clear()
+    mouseMove(action, 50, 30)
+    tryVerify(popupVisible, 1000)
+    mouseClick(action, 50, 30)
+    compare(clicks.count, 0)
+    mouseMove(action, 265, 30)
+    tryVerify(() => !popupVisible())
+    mouseClick(action, 265, 30)
+    compare(clicks.count, 1)
+    action.radioSwitch = false
   }
 }
