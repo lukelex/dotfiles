@@ -48,7 +48,10 @@ def detected_zone():
     if len(body) > 65536:
         return ""
     payload = json.loads(body)
-    zone = payload.get("timezone", {}).get("id", "") if payload.get("success") is True else ""
+    if not isinstance(payload, dict) or payload.get("success") is not True:
+        return ""
+    timezone = payload.get("timezone")
+    zone = timezone.get("id") if isinstance(timezone, dict) else None
     if not isinstance(zone, str) or not re.fullmatch(r"[A-Za-z0-9_+\-/]+", zone):
         return ""
     try:
@@ -62,6 +65,8 @@ def checked_zone():
     if not vpn_absent():
         return None
     zone = detected_zone()
+    if not zone:
+        return None
     # A VPN can connect while the HTTP request is running.
     return zone if vpn_absent() else None
 

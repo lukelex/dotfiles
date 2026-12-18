@@ -65,6 +65,19 @@ class TimezoneSuggestionTests(unittest.TestCase):
         with mock.patch("urllib.request.urlopen", return_value=response):
             self.assertEqual(timezone.detected_zone(), "")
 
+    def test_unusable_location_stops_before_rechecking_or_changing_the_clock(self):
+        for payload in (None, {"success": False}, {"success": True, "timezone": None},
+                        {"success": True, "timezone": {"id": []}}):
+            with (
+                self.subTest(payload=payload),
+                mock.patch("urllib.request.urlopen", return_value=io.BytesIO(json.dumps(payload).encode())),
+                mock.patch.object(timezone, "vpn_absent", return_value=True) as probe,
+                mock.patch.object(timezone, "command") as command,
+            ):
+                self.assertEqual(self.run_action("apply", "Europe/Oslo", "CET"), {"safe": False})
+                probe.assert_called_once_with()
+                command.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()
