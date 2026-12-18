@@ -59,7 +59,8 @@ QtObject {
   }
 
   function refresh() {
-    if (!service.installed || status.running)
+    // finishAction requests fresh status; earlier samples cannot confirm it.
+    if (!service.installed || action.running || status.running)
       return
     status.generation = service.generation
     status.running = true
@@ -191,7 +192,7 @@ QtObject {
   readonly property Timer _poll: Timer {
     interval: service.pending ? 2000 : 10000
     repeat: true
-    running: service.installed && (service.monitoring || service.pending)
+    running: service.installed && !action.running && (service.monitoring || service.pending)
     onTriggered: service.refresh()
   }
 

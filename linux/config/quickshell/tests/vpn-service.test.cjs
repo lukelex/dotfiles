@@ -42,6 +42,18 @@ test('VPN retains busy state after command exit until fresh requested state is c
   assert.equal(confirmationTimeout.running, false);
 });
 
+test('refreshes during a VPN command wait for the post-command status sample', () => {
+  const { service, action, status } = setup();
+  service.connectLocation('Sweden');
+  service.refresh();
+  assert.equal(status.running, false);
+  action.running = false;
+  service.finishAction(0, '');
+  assert.equal(status.running, true);
+  assert.equal(status.generation, service.generation);
+  assert.equal(service.pending, true);
+});
+
 test('VPN status errors remain unknown rather than disconnected and prevent blind toggles', () => {
   const { service, action } = setup();
   service.applyStatus('Cannot connect to daemon', 1, 0);
