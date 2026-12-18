@@ -57,28 +57,10 @@ Controls.AbstractButton {
     }
   }
 
-  Controls.ToolTip {
-    parent: button
-    x: button.width - implicitWidth
-    y: -implicitHeight - 6
-    delay: 500
-    padding: 8
+  NotificationHint {
+    controller: button.controller
     visible: button.enabled && button.description !== "" && (button.hovered || button.activeFocus)
     text: button.description
-    contentItem: Text {
-      text: button.description
-      textFormat: Text.PlainText
-      wrapMode: Text.Wrap
-      width: Math.min(280, implicitWidth)
-      color: button.controller.controlPrimaryText
-      font.family: button.controller.fontFamily
-      font.pixelSize: 11
-    }
-    background: Rectangle {
-      color: button.controller.controlSurface
-      border.color: button.controller.controlSurfaceBorder
-      radius: 7
-    }
   }
   HoverHandler { cursorShape: button.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor }
 }

@@ -90,26 +90,6 @@ Scope {
     }
   }
 
-  component Hint: Controls.ToolTip {
-    id: hint
-    delay: 500
-    padding: 8
-    implicitWidth: Math.min(300, popup.width - 32, contentItem.implicitWidth + 16)
-    contentItem: Text {
-      text: hint.text
-      textFormat: Text.PlainText
-      wrapMode: Text.Wrap
-      color: popup.controller.controlPrimaryText
-      font.family: popup.controller.fontFamily
-      font.pixelSize: 11
-    }
-    background: Rectangle {
-      color: popup.controller.controlSurface
-      border.color: popup.controller.controlSurfaceBorder
-      radius: 7
-    }
-  }
-
   component HeaderIconButton: NotificationButton {
     id: button
 
@@ -290,11 +270,10 @@ Scope {
             horizontalAlignment: Text.AlignRight
             Accessible.name: popup.service.exactTime(card.record)
             HoverHandler { id: timeHover }
-            Hint {
-              parent: timeLabel
-              x: timeLabel.width - implicitWidth
-              y: -implicitHeight - 6
-              text: popup.service.exactTime(card.record)
+            NotificationHint {
+              controller: card.controller
+              maximumWidth: Math.min(300, popup.width - 32)
+              text: timeLabel.Accessible.name
               visible: timeHover.hovered || timeLabel.activeFocus
             }
           }
