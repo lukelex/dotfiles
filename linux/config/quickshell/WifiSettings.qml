@@ -133,7 +133,7 @@ ColumnLayout {
     readonly property string identity: page.networkKey(network)
     spacing: 8
     enabled: network !== null
-    onNetworkChanged: { confirmForget = false; passphrase.clear() }
+    onNetworkChanged: confirmForget = false
     onVisibleChanged: { if (!visible) confirmForget = false }
 
     ConnectivityEntry {
@@ -180,7 +180,7 @@ ColumnLayout {
               Quickshell.execDetached(["nm-connection-editor"])
             else if (page.service.wifiNeedsPassphrase(row.network)) {
               page.pendingPassphraseNetwork = row.network
-              Qt.callLater(() => passphrase.forceActiveFocus())
+              Qt.callLater(credentials.focusPassword)
             } else
               page.service.connectDiscoveredNetwork(row.network, "")
           }
@@ -227,43 +227,48 @@ ColumnLayout {
       }
     }
 
-    ColumnLayout {
+    Loader {
+      id: credentials
+      signal focusPassword()
       Layout.fillWidth: true
-      visible: row.network !== null && page.pendingPassphraseNetwork === row.network
-      onVisibleChanged: { if (!visible) passphrase.clear() }
-      spacing: 8
-      SettingsTextField {
-        id: passphrase
-        controller: page.controller
-        Layout.fillWidth: true
-        placeholderText: "Wi-Fi password"
-        echoMode: TextInput.Password
-        color: page.controller.controlPrimaryText
-        selectionColor: page.controller.controlActive
-        selectedTextColor: page.controller.controlPrimaryText
-        font.family: page.controller.fontFamily
-        Accessible.name: "Password for " + row.details.name
-        onAccepted: { if (connectButton.enabled) connectButton.clicked() }
-      }
-      RowLayout {
-        Layout.fillWidth: true
-        Layout.alignment: Qt.AlignRight
-        Button {
-          text: "Cancel"
-          quiet: true
-          onClicked: { passphrase.clear(); page.pendingPassphraseNetwork = null }
+      active: row.network !== null && page.pendingPassphraseNetwork === row.network
+      visible: active
+      sourceComponent: ColumnLayout {
+        Connections {
+          target: credentials
+          function onFocusPassword() { if (credentials.active) passphrase.forceActiveFocus() }
         }
-        Button {
-          id: connectButton
-          text: "Connect"
-          description: "Connect to " + row.details.name
-          enabled: page.radioReady && !page.service.wifiConnecting && passphrase.text.length >= 8 && passphrase.text.length <= 63
-          onClicked: {
-            const secret = passphrase.text
-            passphrase.clear()
-            page.pendingPassphraseNetwork = null
-            page.beginAction(row.network)
-            page.service.connectDiscoveredNetwork(row.network, secret)
+        onVisibleChanged: { if (!visible) passphrase.clear() }
+        spacing: 8
+        SettingsTextField {
+          id: passphrase
+          controller: page.controller
+          Layout.fillWidth: true
+          placeholderText: "Wi-Fi password"
+          echoMode: TextInput.Password
+          Accessible.name: "Password for " + row.details.name
+          onAccepted: { if (connectButton.enabled) connectButton.clicked() }
+        }
+        RowLayout {
+          Layout.fillWidth: true
+          Layout.alignment: Qt.AlignRight
+          Button {
+            text: "Cancel"
+            quiet: true
+            onClicked: { passphrase.clear(); page.pendingPassphraseNetwork = null }
+          }
+          Button {
+            id: connectButton
+            text: "Connect"
+            description: "Connect to " + row.details.name
+            enabled: page.radioReady && !page.service.wifiConnecting && passphrase.text.length >= 8 && passphrase.text.length <= 63
+            onClicked: {
+              const secret = passphrase.text
+              passphrase.clear()
+              page.pendingPassphraseNetwork = null
+              page.beginAction(row.network)
+              page.service.connectDiscoveredNetwork(row.network, secret)
+            }
           }
         }
       }
