@@ -1014,7 +1014,8 @@ Scope {
               property real ghostScaleY: 1
               property bool active: workspaceItem.selected
               property bool full: workspaceItem.occupied
-              property bool urgent: !!workspaceItem.workspace && workspaceItem.workspace.urgent
+              readonly property color foreground: root.foreground
+              readonly property color outline: workspaceItem.workspace?.urgent ? root.urgent : foreground
               property bool ready: false
               property int transitionTick: root.workspaceTransition
 
@@ -1055,7 +1056,8 @@ Scope {
                   marker.resetGhost()
                 requestPaint()
               }
-              onUrgentChanged: requestPaint()
+              onForegroundChanged: requestPaint()
+              onOutlineChanged: requestPaint()
               onMouthAngleChanged: requestPaint()
               onTransitionTickChanged: {
                 if (marker.ready && marker.full && !marker.active)
@@ -1068,7 +1070,6 @@ Scope {
                 const ghost = marker.full && !marker.active
 
                 context.clearRect(0, 0, width, height)
-                context.fillStyle = marker.urgent ? root.urgent : root.foreground
 
                 if (ghost) {
                   context.beginPath()
@@ -1083,10 +1084,10 @@ Scope {
                   context.lineTo(6.7, 15)
                   context.closePath()
                   context.lineWidth = 2
-                  context.strokeStyle = marker.urgent ? root.urgent : root.foreground
+                  context.strokeStyle = marker.outline
                   context.stroke()
 
-                  context.fillStyle = root.foreground
+                  context.fillStyle = marker.foreground
                   context.beginPath()
                   context.arc(centerX - 3, centerY - 1, 2, 0, Math.PI * 2)
                   context.arc(centerX + 3, centerY - 1, 2, 0, Math.PI * 2)
@@ -1099,15 +1100,15 @@ Scope {
                   context.arc(centerX, centerY, 8, marker.mouthAngle, Math.PI * 2 - marker.mouthAngle)
                   context.closePath()
                   context.lineWidth = 2
-                  context.strokeStyle = marker.urgent ? root.urgent : root.foreground
+                  context.strokeStyle = marker.outline
                   context.stroke()
 
-                  context.fillStyle = root.foreground
+                  context.fillStyle = marker.foreground
                   context.beginPath()
                   context.arc(centerX - 2, centerY - 3, 1, 0, Math.PI * 2)
                   context.fill()
                 } else if (!marker.full) {
-                  context.fillStyle = marker.urgent ? root.urgent : root.foreground
+                  context.fillStyle = marker.outline
                   context.beginPath()
                   context.arc(centerX, centerY, 3, 0, Math.PI * 2)
                   context.fill()
