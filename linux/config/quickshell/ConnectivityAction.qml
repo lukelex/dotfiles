@@ -99,7 +99,7 @@ Rectangle {
     spacing: 2
 
     Repeater {
-      model: ["upload", "download"]
+      model: action.showTraffic ? ["upload", "download"] : []
       delegate: Row {
         id: trafficRate
         required property string modelData
