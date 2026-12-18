@@ -558,8 +558,6 @@ Scope {
 
     property var records: group.records
     property bool grouped: records.length > 1
-    readonly property var icon: recordModel.count > 0 ? service.iconFor(recordModel.get(0).notification) : ({ kind: "lucide", source: "bell" })
-    readonly property var latest: recordModel.count > 0 ? recordModel.get(0).notification : null
     readonly property bool expanded: popup.expandedGroupKey === group.key
     property real revealProgress: expanded ? 1 : 0
     property bool dismissing: false
@@ -573,7 +571,7 @@ Scope {
 
     clip: true
     // Give ListView a nonzero estimate until the column's first layout pass.
-    height: grouped ? groupHeader.height + (cardList.height + 8) * revealProgress : cardList.height || groupHeader.height
+    height: grouped ? groupHeader.height + (cardList.height + 8) * revealProgress : cardList.height || 78
     width: parent.width
 
     Behavior on revealProgress {
@@ -641,22 +639,29 @@ Scope {
       easing.type: Easing.OutCubic
     }
 
-    Item {
+    Loader {
       id: groupHeader
+      active: notificationGroup.grouped
+      width: parent.width
+      sourceComponent: notificationGroup.headerContent
+      transform: Translate { x: notificationGroup.headerDismissOffset }
+    }
+
+    readonly property Component headerContent: Item {
+      id: header
+      readonly property var latest: recordModel.count > 0 ? recordModel.get(0).notification : null
+      readonly property var icon: latest ? notificationGroup.service.iconFor(latest) : ({ kind: "lucide", source: "bell" })
 
       enabled: !notificationGroup.dismissing
-      activeFocusOnTab: popup.pinned && notificationGroup.grouped && enabled
+      activeFocusOnTab: popup.pinned && enabled
       Accessible.role: Accessible.Button
-      Accessible.name: (notificationGroup.latest ? notificationGroup.latest.appName : "") + "; "
+      Accessible.name: (header.latest ? header.latest.appName : "") + "; "
         + recordModel.count + " notifications; " + (notificationGroup.expanded ? "collapse" : "expand")
       Accessible.onPressAction: notificationGroup.toggleExpanded()
       Keys.onSpacePressed: event => { if (!event.isAutoRepeat) notificationGroup.toggleExpanded() }
       Keys.onReturnPressed: event => { if (!event.isAutoRepeat) notificationGroup.toggleExpanded() }
       Keys.onEnterPressed: event => { if (!event.isAutoRepeat) notificationGroup.toggleExpanded() }
-      height: Math.max(78, groupText.implicitHeight + 24)
-      transform: Translate { x: notificationGroup.headerDismissOffset }
-      visible: notificationGroup.grouped
-      width: parent.width
+      implicitHeight: Math.max(78, groupText.implicitHeight + 24)
 
       MouseArea {
         anchors.fill: parent
@@ -673,7 +678,7 @@ Scope {
 
       Rectangle {
         anchors.fill: parent
-        border.color: groupHeader.activeFocus ? notificationGroup.controller.controlActiveIcon : notificationGroup.controller.controlSurfaceBorder
+        border.color: header.activeFocus ? notificationGroup.controller.controlActiveIcon : notificationGroup.controller.controlSurfaceBorder
         border.width: 1
         color: notificationGroup.controller.controlSurface
         radius: 16
@@ -695,16 +700,16 @@ Scope {
           anchors.margins: 7
           fillMode: Image.PreserveAspectFit
           sourceSize: Qt.size(Math.ceil(width * Screen.devicePixelRatio), Math.ceil(height * Screen.devicePixelRatio))
-          source: notificationGroup.icon.kind === "image" ? notificationGroup.icon.source : ""
-          visible: notificationGroup.icon.kind === "image"
+          source: header.icon.kind === "image" ? header.icon.source : ""
+          visible: header.icon.kind === "image"
         }
 
         LucideIcon {
           anchors.centerIn: parent
           color: notificationGroup.controller.controlPrimaryText
           height: 18
-          source: notificationGroup.icon.kind === "lucide" ? notificationGroup.controller.icon(notificationGroup.icon.source) : ""
-          visible: notificationGroup.icon.kind === "lucide"
+          source: header.icon.kind === "lucide" ? notificationGroup.controller.icon(header.icon.source) : ""
+          visible: header.icon.kind === "lucide"
           width: 18
         }
       }
@@ -725,7 +730,7 @@ Scope {
           elide: Text.ElideRight
           font.family: notificationGroup.controller.fontFamily
           font.pixelSize: 12
-          text: recordModel.count > 0 ? recordModel.get(0).notification.appName : ""
+          text: header.latest ? header.latest.appName : ""
           textFormat: Text.PlainText
           width: parent.width
         }
@@ -735,7 +740,7 @@ Scope {
           elide: Text.ElideRight
           font.family: notificationGroup.controller.fontFamily
           font.pixelSize: 11
-          text: notificationGroup.latest ? (notificationGroup.latest.summary || notificationGroup.service.displayBody(notificationGroup.latest)) : ""
+          text: header.latest ? (header.latest.summary || notificationGroup.service.displayBody(header.latest)) : ""
           textFormat: Text.PlainText
           width: parent.width
         }
@@ -750,9 +755,9 @@ Scope {
           wrapMode: Text.Wrap
           maximumLineCount: 2
           textFormat: Text.PlainText
-          text: (notificationGroup.latest && notificationGroup.latest.urgency === "critical" ? "Critical · " : "")
-            + recordModel.count + " notifications · " + popup.service.timeAgo(notificationGroup.latest)
-          Accessible.name: text + "; " + popup.service.exactTime(notificationGroup.latest)
+          text: (header.latest && header.latest.urgency === "critical" ? "Critical · " : "")
+            + recordModel.count + " notifications · " + popup.service.timeAgo(header.latest)
+          Accessible.name: text + "; " + popup.service.exactTime(header.latest)
         }
       }
 
