@@ -46,6 +46,23 @@ test('an empty fstab preserves USB volumes but a failed read rejects the snapsho
   assert.equal(failed.stdout, '');
 });
 
+test('only eligible fstab targets need a live mount lookup, excluding autofs placeholders', t => {
+  const { run, env, queried } = inventory(t);
+  const entries = [{ target: '/' }, { target: '/var/lib' }, { target: '/tmp', fstype: 'tmpfs' }];
+  env.FSTAB = JSON.stringify({ filesystems: entries });
+  assert.deepEqual(JSON.parse(run('snapshot').stdout).fstabMounts, []);
+  assert.equal(queried(), false);
+  entries.push({ target: '/mnt/share' }, { target: '/mnt/idle' }, { target: '/mnt/offline' });
+  env.FSTAB = JSON.stringify({ filesystems: entries });
+  env.MOUNTS = JSON.stringify({ filesystems: [
+    { target: '/mnt/share', source: 'server:/share', fstype: 'nfs' },
+    { target: '/mnt/idle', fstype: 'autofs' }, { target: '/mnt/unlisted', fstype: 'ext4' },
+  ] });
+  assert.deepEqual(JSON.parse(run('snapshot').stdout).fstabMounts,
+    [{ target: '/mnt/share', source: 'server:/share', filesystem: 'nfs' }]);
+  assert.equal(queried(), true);
+});
+
 test('storage uses validated preferences and updates only the automount key', t => {
   const { run, file, data } = inventory(t);
   assert.equal(JSON.parse(run('snapshot').stdout).automount, true);

@@ -63,7 +63,32 @@ def configured_mounts():
   if result.returncode == 1 and not result.stdout and not result.stderr:
     return []
   result.check_returncode()
-  return json.loads(result.stdout)["filesystems"]
+  system_roots = ("/boot", "/efi", "/home", "/usr", "/var", "/etc", "/opt")
+  excluded = {"swap", "none", "proc", "sysfs", "tmpfs", "devtmpfs", "cgroup", "cgroup2", "overlay"}
+  entries = []
+  for entry in json.loads(result.stdout)["filesystems"]:
+    target = entry.get("target")
+    if not target or target == "/" or entry.get("fstype") in excluded:
+      continue
+    if not any(target == root or target.startswith(root + "/") for root in system_roots):
+      entries.append(entry)
+  return entries
+
+
+def active_mounts():
+  configured = configured_mounts()
+  if not configured:
+    return []
+  result = run(["findmnt", "--list", "--json", "--output", "SOURCE,TARGET,FSTYPE"])
+  mounted = {m["target"]: m for m in json.loads(result.stdout)["filesystems"] if m.get("fstype") != "autofs"}
+  mounts = []
+  for entry in configured:
+    target = entry["target"]
+    active = mounted.get(target)
+    if active:
+      mounts.append({"source": active.get("source") or entry.get("source", "Unknown source"),
+        "target": target, "filesystem": active.get("fstype") or entry.get("fstype", "")})
+  return mounts
 
 
 def snapshot():
@@ -81,29 +106,7 @@ def snapshot():
         "filesystem": part.get("fstype") or "Unknown format", "size": part.get("size") or 0, "mounts": mounts})
     devices.append({"id": disk.get("path", disk.get("name")), "name": disk.get("label") or disk.get("name") or "USB drive",
       "size": disk.get("size") or 0, "volumes": volumes})
-  fstab = configured_mounts()
-  mounted = {}
-
-  def index_mounts(entries):
-    for entry in entries:
-      if entry.get("fstype") != "autofs":
-        mounted[entry.get("target")] = entry
-      index_mounts(entry.get("children", []))
-
-  index_mounts(json.loads(run(["findmnt", "--json", "--output", "SOURCE,TARGET,FSTYPE"]).stdout).get("filesystems", []))
-  system_mounts = ("/", "/boot", "/efi", "/home", "/usr", "/var", "/etc", "/opt")
-  fstab_mounts = []
-  for entry in fstab:
-    target = entry.get("target", "")
-    fstype = entry.get("fstype", "")
-    active = mounted.get(target)
-    if not active or not target or target == "/" or any(target == root or target.startswith(root + "/") for root in system_mounts[1:]):
-      continue
-    if fstype in ("swap", "none", "proc", "sysfs", "tmpfs", "devtmpfs", "cgroup", "cgroup2", "overlay"):
-      continue
-    fstab_mounts.append({"source": active.get("source") or entry.get("source", "Unknown source"),
-      "target": target, "filesystem": active.get("fstype") or fstype})
-  print(json.dumps({"devices": devices, "fstabMounts": fstab_mounts, "automount": automount_preference()}))
+  print(json.dumps({"devices": devices, "fstabMounts": active_mounts(), "automount": automount_preference()}))
 
 
 def main():
