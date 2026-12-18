@@ -952,11 +952,27 @@ QtObject {
   function syncPopup() {
     const cutoff = Date.now()
     const previousPopup = service.popup
-    const candidates = service.history.filter(record => !service.isDndSuppressed(record) && !record.popupSuppressed && (record.expiresAt === 0 || record.expiresAt > cutoff || service.hovered[record.id]) && service.live[record.id])
-    // Incoming traffic must not evict a card the user is reading or clicking.
-    const pinned = candidates.filter(record => service.hovered[record.id])
-    const selected = pinned.concat(candidates.filter(record => !service.hovered[record.id]).slice(0, Math.max(0, service.popupLimit - pinned.length)))
-    const nextPopup = candidates.filter(record => selected.includes(record))
+    const hovered = service.hovered
+    const hasHover = Object.values(hovered).some(Boolean)
+    const candidates = []
+    let pinned = 0
+    for (const record of service.history) {
+      // Only a hovered card further down can displace a newer one.
+      if (!hasHover && candidates.length >= service.popupLimit)
+        break
+      const reading = hovered[record.id]
+      if (!reading && candidates.length >= service.popupLimit)
+        continue
+      if (!service.live[record.id] || record.popupSuppressed || service.isDndSuppressed(record)
+          || !(reading || record.expiresAt === 0 || record.expiresAt > cutoff))
+        continue
+      candidates.push(record)
+      if (reading)
+        pinned++
+    }
+    let slots = service.popupLimit - pinned
+    const nextPopup = candidates.length <= service.popupLimit ? candidates
+      : candidates.filter(record => hovered[record.id] || slots-- > 0)
 
     // A replacement can keep its ID while changing content or actions.
     if (previousPopup.length === nextPopup.length
