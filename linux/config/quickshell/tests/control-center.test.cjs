@@ -170,6 +170,35 @@ test('tray module uses native icons and routes StatusNotifier actions', () => {
   assert.match(source, /menu: tray\.activeMenuItem \? tray\.activeMenuItem\.menu : null/);
 });
 
+test('a deferred tray menu opens only for the original, still current menu handle', () => {
+  const pending = [];
+  const opened = [];
+  let closed = 0;
+  const tray = { panel: { cancelHoverClose() {} }, menuClosed() { closed++; } };
+  const menuAnchor = { visible: false, open() { opened.push(tray.activeMenuItem); } };
+  const globals = { tray, menuAnchor, Qt: { callLater: fn => pending.push(fn) } };
+  tray.openMenu = loadFunction('TrayModule.qml', 'openMenu', globals);
+  tray.closeMenu = loadFunction('TrayModule.qml', 'closeMenu', globals);
+  const first = { hasMenu: true, menu: {} };
+  const second = { hasMenu: true, menu: {} };
+  tray.openMenu(first, {});
+  first.menu = {};
+  pending.shift()();
+  assert.equal(tray.activeMenuCell, null);
+  assert.equal(closed, 1);
+
+  tray.openMenu(first, {});
+  tray.closeMenu();
+  pending.shift()();
+  assert.equal(closed, 2);
+  tray.openMenu(first, {});
+  tray.openMenu(second, {});
+  first.hasMenu = false;
+  pending.forEach(fn => fn());
+  assert.deepEqual(opened, [second]);
+  assert.equal(closed, 2);
+});
+
 test('platform tray menus run with QApplication support', () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'shell.qml'), 'utf8');
   assert.match(source, /^\/\/\@ pragma UseQApplication/m);

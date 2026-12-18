@@ -29,26 +29,34 @@ Item {
   }
 
   function openMenu(item, cell) {
-    if (!item.hasMenu)
+    if (!item.hasMenu || !item.menu)
       return
 
-    tray.panel.cancelHoverClose()
+    const menu = item.menu
     if (menuAnchor.visible)
       menuAnchor.close()
+    tray.panel.cancelHoverClose()
     tray.activeMenuItem = item
     tray.activeMenuCell = cell
     Qt.callLater(function() {
-      if (tray.activeMenuItem === item && tray.activeMenuCell === cell && !menuAnchor.visible)
-        menuAnchor.open()
+      if (!tray.activeMenuCell || tray.activeMenuCell !== cell || tray.activeMenuItem !== item || menuAnchor.visible)
+        return
+      // The application can withdraw or replace its menu before the next turn.
+      if (!item || !item.hasMenu || !menu || item.menu !== menu) {
+        tray.closeMenu()
+        return
+      }
+      menuAnchor.open()
     })
   }
 
   function closeMenu() {
     if (menuAnchor.visible)
       menuAnchor.close()
-    else {
+    else if (tray.activeMenuCell) {
       tray.activeMenuItem = null
       tray.activeMenuCell = null
+      tray.menuClosed()
     }
   }
 
@@ -101,6 +109,10 @@ Item {
 
           Repeater {
             model: tray.items
+            onItemRemoved: (index, removed) => {
+              if (hint.cell === removed) hint.cell = null
+              if (tray.activeMenuCell === removed) tray.closeMenu()
+            }
 
             delegate: Item {
               id: cell
