@@ -73,11 +73,8 @@ function loadFunction(name, context) {
   return vm.runInNewContext(`(${match[0]})`, context);
 }
 
-test('scan updates preserve row identities/order and typing while appending new networks', () => {
-  const network = (name, strength) => ({ name, signalStrength: strength, security: 1, device: { name: 'wlan0' } });
-  const a = network('A', 0.9), b = network('B', 0.4), c = network('C', 1);
-  const page = {};
-  page.networkKey = loadFunction('networkKey', {});
+function scanFixture() {
+  const page = { networkKey: loadFunction('networkKey', {}) };
   const sync = loadFunction('syncRows', { page });
   const records = [];
   const model = {
@@ -85,6 +82,13 @@ test('scan updates preserve row identities/order and typing while appending new 
     remove: i => records.splice(i, 1), append: entry => records.push(entry),
     setProperty: (i, key, value) => { records[i][key] = value; },
   };
+  return { sync, model, records };
+}
+
+test('scan updates preserve row identities/order and typing while appending new networks', () => {
+  const network = (name, strength) => ({ name, signalStrength: strength, security: 1, device: { name: 'wlan0' } });
+  const a = network('A', 0.9), b = network('B', 0.4), c = network('C', 1);
+  const { sync, model, records } = scanFixture();
   sync(model, [a, b]);
   const original = records[1];
   original.passwordDraft = 'user is typing';
@@ -98,6 +102,19 @@ test('scan updates preserve row identities/order and typing while appending new 
   assert.equal(records[0], original);
   assert.equal(records[0].network, replacement);
   assert.equal(records.length, 2);
+});
+
+test('a scan can remove adjacent networks and replace a survivor without losing adapter identity', () => {
+  const { sync, model, records } = scanFixture();
+  const first = { name: 'Office', security: 1, device: { name: 'wlan0' } };
+  const second = { ...first, device: { name: 'wlan1' } };
+  sync(model, [first, { ...first, name: 'Guest' }, second]);
+  const survivor = records[2];
+  const replacement = { ...second };
+  sync(model, [null, { ...first, device: null }, second, replacement]);
+  assert.equal(records.length, 1);
+  assert.equal(records[0], survivor);
+  assert.equal(survivor.network, replacement);
 });
 
 test('connection errors remain beside the target and password flow focuses, clears and guards Enter', () => {

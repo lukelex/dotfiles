@@ -34,15 +34,20 @@ ColumnLayout {
   // Retain delegates and order through signal changes. New entries append; only
   // disappeared entries are removed, so typing and focus survive scan updates.
   function syncRows(model, networks) {
-    const available = new Map(networks.filter(network => network && page.networkKey(network)).map(network => [page.networkKey(network), network]))
-    for (let index = model.count - 1; index >= 0; index--) {
-      if (!available.has(model.get(index).identity))
-        model.remove(index)
+    const available = new Map()
+    for (const network of networks) {
+      const identity = page.networkKey(network)
+      if (identity) available.set(identity, network)
     }
-    for (let index = 0; index < model.count; index++) {
-      const identity = model.get(index).identity
+    for (let index = model.count - 1; index >= 0; index--) {
+      const record = model.get(index)
+      const identity = record.identity
       const network = available.get(identity)
-      if (model.get(index).network !== network)
+      if (!network) {
+        model.remove(index)
+        continue
+      }
+      if (record.network !== network)
         model.setProperty(index, "network", network)
       available.delete(identity)
     }
@@ -319,7 +324,6 @@ ColumnLayout {
     visible: count > 0
     ListModel { id: records; dynamicRoles: true }
     onEntriesChanged: page.syncRows(records, entries)
-    Component.onCompleted: page.syncRows(records, entries)
     ColumnLayout {
       id: rows
       width: group.width
