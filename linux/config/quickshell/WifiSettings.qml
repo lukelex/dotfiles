@@ -168,26 +168,34 @@ ColumnLayout {
           visible: !row.current
           spacing: 4
           Button {
-          visible: !row.offline
-          text: row.busy ? "Connecting…" : row.details.known || page.service.wifiCanConnectDiscovered(row.details) ? "Connect" : "Configure…"
-          description: text + " " + (row.details.name || "hidden Wi-Fi")
-          enabled: page.radioReady && !page.service.wifiConnecting
-          onClicked: {
-            page.beginAction(row.network)
-            if (row.network.known)
-              page.service.connectNetwork(row.network)
-            else if (!page.service.wifiCanConnectDiscovered(row.network))
-              Quickshell.execDetached(["nm-connection-editor"])
-            else if (page.service.wifiNeedsPassphrase(row.network)) {
-              page.pendingPassphraseNetwork = row.network
-              Qt.callLater(credentials.focusPassword)
-            } else
-              page.service.connectDiscoveredNetwork(row.network, "")
+            visible: !row.offline
+            text: row.busy ? "Connecting…" : row.details.known || page.service.wifiCanConnectDiscovered(row.details) ? "Connect" : "Configure…"
+            description: text + " " + (row.details.name || "hidden Wi-Fi")
+            enabled: page.radioReady && !page.service.wifiConnecting
+            onClicked: {
+              page.beginAction(row.network)
+              if (row.network.known)
+                page.service.connectNetwork(row.network)
+              else if (!page.service.wifiCanConnectDiscovered(row.network))
+                Quickshell.execDetached(["nm-connection-editor"])
+              else if (page.service.wifiNeedsPassphrase(row.network)) {
+                page.pendingPassphraseNetwork = row.network
+                Qt.callLater(credentials.focusPassword)
+              } else
+                page.service.connectDiscoveredNetwork(row.network, "")
+            }
+          }
+          Loader {
+            active: row.details.known && !row.current
+            visible: active
+            sourceComponent: manageActions
           }
         }
+      }
+      Component {
+        id: manageActions
         Button {
           id: overflow
-          visible: row.details.known
           iconName: "ellipsis"
           implicitWidth: 36
           quiet: true
@@ -221,7 +229,6 @@ ColumnLayout {
               contentItem: Label { text: forgetItem.text; color: page.controller.controlPrimaryText }
               background: Rectangle { color: forgetItem.highlighted ? page.controller.controlHover : "transparent"; radius: 8 }
             }
-          }
           }
         }
       }
@@ -279,20 +286,23 @@ ColumnLayout {
       text: page.service.wifiError
       color: page.controller.controlWarningText
     }
-    ColumnLayout {
+    Loader {
       Layout.fillWidth: true
       visible: row.confirmForget
-      Label { Layout.fillWidth: true; text: "Forget “" + row.details.name + "” and its saved credentials?" }
-      RowLayout {
-        Layout.alignment: Qt.AlignRight
-        Button { text: "Cancel"; quiet: true; onClicked: row.confirmForget = false }
-        Button {
-          text: "Forget"
-          enabled: !row.details.connected && !row.busy && !page.service.wifiConnecting
-          onClicked: {
-            page.beginAction(row.network)
-            page.service.forgetWifiNetwork(row.network)
-            row.confirmForget = false
+      active: row.confirmForget
+      sourceComponent: ColumnLayout {
+        Label { Layout.fillWidth: true; text: "Forget “" + row.details.name + "” and its saved credentials?" }
+        RowLayout {
+          Layout.alignment: Qt.AlignRight
+          Button { text: "Cancel"; quiet: true; onClicked: row.confirmForget = false }
+          Button {
+            text: "Forget"
+            enabled: !row.details.connected && !row.busy && !page.service.wifiConnecting
+            onClicked: {
+              page.beginAction(row.network)
+              page.service.forgetWifiNetwork(row.network)
+              row.confirmForget = false
+            }
           }
         }
       }
