@@ -25,7 +25,9 @@ QtObject {
   // Replacements update deadlines later in the same delivery callback.
   onLiveRevisionChanged: Qt.callLater(service.scheduleExpiry)
   onHoveredChanged: Qt.callLater(service.scheduleExpiry)
-  property var liveDeadlines: ({})
+  // Keep deadline keys separate from the live object table. With matching
+  // plain-object keys Qt can enumerate deleted deadlines after heavy churn.
+  property var liveDeadlines: Object.create(null)
   property var osd: null
   // A native replacement can change or drop its sender-supplied tag.
   readonly property var tagMap: new Map()
@@ -1105,7 +1107,7 @@ QtObject {
     service.live = {}
     service.nativeIds = {}
     service.liveRevision++
-    service.liveDeadlines = {}
+    service.liveDeadlines = Object.create(null)
     service.tagMap.clear()
     service.liveTags.clear()
     service.history = []
@@ -1128,7 +1130,7 @@ QtObject {
     service.live = {}
     service.nativeIds = {}
     service.liveRevision++
-    service.liveDeadlines = {}
+    service.liveDeadlines = Object.create(null)
     service.tagMap.clear()
     service.liveTags.clear()
     service.osdTimer.stop()
