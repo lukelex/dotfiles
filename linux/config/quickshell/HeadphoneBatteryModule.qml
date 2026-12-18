@@ -11,14 +11,16 @@ Row {
   spacing: 8
 
   Repeater {
-    model: module.devices
+    model: module.devices.length
 
     delegate: Item {
       id: deviceWidget
-      required property var modelData
-      readonly property string description: modelData.name + ": "
-        + (modelData.percentage === null ? "Battery percentage unavailable" : modelData.percentage + "%")
-        + (modelData.charging ? " · Charging" : modelData.percentage !== null && modelData.percentage < 15 ? " · Battery low" : "")
+      required property int index
+      readonly property var device: module.devices[index]
+      readonly property bool low: device.percentage !== null && device.percentage < 15 && !device.charging
+      readonly property string description: device.name + ": "
+        + (device.percentage === null ? "Battery percentage unavailable" : device.percentage + "%")
+        + (device.charging ? " · Charging" : low ? " · Battery low" : "")
       height: module.controller.barFontSize
       width: deviceRow.width
       Accessible.role: Accessible.StatusBar
@@ -31,18 +33,17 @@ Row {
           width: module.controller.barFontSize
           height: module.controller.barFontSize
           source: module.controller.icon("headphones")
-          color: deviceWidget.modelData.percentage !== null && deviceWidget.modelData.percentage < 15
-            && !deviceWidget.modelData.charging ? module.controller.urgent : module.controller.foreground
+          color: deviceWidget.low ? module.controller.urgent : module.controller.foreground
         }
         Text {
-          visible: deviceWidget.modelData.percentage !== null
-          text: deviceWidget.modelData.percentage === null ? "" : deviceWidget.modelData.percentage + "%"
+          visible: deviceWidget.device.percentage !== null
+          text: deviceWidget.device.percentage === null ? "" : deviceWidget.device.percentage + "%"
           font.family: module.controller.fontFamily
           font.pixelSize: module.controller.barFontSize
           color: module.controller.foreground
         }
         LucideIcon {
-          visible: deviceWidget.modelData.charging
+          visible: deviceWidget.device.charging
           width: module.controller.barFontSize
           height: module.controller.barFontSize
           source: module.controller.icon("battery-charging")
