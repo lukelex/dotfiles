@@ -42,8 +42,17 @@ def base(kind, item):
     'volume': max((c['value'] for c in channels), default=0), 'muted': bool(item.get('mute'))}
 
 
-def snapshot():
-  raw = {kind: objects(kind) for kind in KINDS}
+def read_mixer():
+  data = json.loads(run('-f', 'json', 'list'))
+  if not isinstance(data, dict):
+    raise ValueError('Invalid mixer response')
+  raw = {kind: data.get(name.replace('-', '_')) for kind, name in KINDS.items()}
+  if not all(isinstance(items, list) for items in raw.values()):
+    raise ValueError('Incomplete mixer response')
+  return raw
+
+
+def snapshot(raw):
   devices = []
   for kind in ('output', 'input'):
     for item in raw[kind]:
@@ -136,7 +145,8 @@ def change(request):
     raise ValueError('Unsupported mixer operation')
   # Re-read the captured object, never resolve a replacement default. Profile
   # changes may replace device nodes, but the card identity must still match.
-  current = resolve(kind, request['token'])
+  raw = read_mixer()
+  current = next((entry for entry in raw[kind] if token(kind, entry) == request['token']), None)
   if current is None:
     raise ValueError('Audio target disappeared before the change could be confirmed')
   if operation == 'volume':
@@ -146,7 +156,9 @@ def change(request):
   elif operation == 'mute':
     confirmed = bool(current.get('mute')) == value
   elif operation == 'route':
-    confirmed = current.get('sink' if kind == 'playback' else 'source') == value
+    destination = 'output' if kind == 'playback' else 'input'
+    confirmed = current.get('sink' if kind == 'playback' else 'source') == value and any(
+      token(destination, entry) == request['deviceToken'] for entry in raw[destination])
   elif operation == 'port':
     confirmed = current.get('active_port') == value
   else:
@@ -154,13 +166,13 @@ def change(request):
     confirmed = (active.get('name') if isinstance(active, dict) else active) == value
   if not confirmed:
     raise ValueError('Could not confirm the audio change; refresh and try again')
+  return raw
 
 
 if __name__ == '__main__':
   try:
-    if len(sys.argv) > 1:
-      change(json.loads(sys.argv[1]))
-    print(json.dumps(snapshot()))
+    raw = change(json.loads(sys.argv[1])) if len(sys.argv) > 1 else read_mixer()
+    print(json.dumps(snapshot(raw)))
   except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError) as error:
     print(str(error), file=sys.stderr)
     sys.exit(1)

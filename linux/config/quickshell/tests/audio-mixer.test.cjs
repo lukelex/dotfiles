@@ -42,7 +42,8 @@ p = Path(os.environ['MIXER_STATE'])
 data = json.loads(p.read_text())
 args = sys.argv[1:]
 if args[:3] == ['-f', 'json', 'list']:
-  print(json.dumps(data[args[3]])); sys.exit(0)
+  print(json.dumps(data[args[3]] if len(args) > 3 else {k.replace('-', '_'): v for k, v in data.items()}))
+  sys.exit(0)
 with open(os.environ['MIXER_LOG'], 'a') as log: log.write(json.dumps(args) + '\\n')
 if os.environ.get('IGNORE_MIXER_CHANGE'): sys.exit(0)
 command = args[0]
@@ -58,6 +59,7 @@ elif command.endswith('-mute'): item['mute'] = args[2] == '1'
 elif command.startswith('move-'): item['sink' if kind == 'sink-input' else 'source'] = int(args[2])
 elif command.endswith('-port'): item['active_port'] = args[2]
 elif command.endswith('-profile'): item['active_profile'] = args[2]
+if os.environ.get('REPLACE_SINK'): data['sinks'][0]['properties']['object.serial'] = 'replacement'
 p.write_text(json.dumps(data))
 `, { mode: 0o755 });
   const env = { ...process.env, PATH: `${root}:/usr/bin:/bin`, MIXER_STATE: stateFile, MIXER_LOG: path.join(root, 'log') };
@@ -85,6 +87,22 @@ test('snapshot includes paused playback, recording, channels, ports and card mod
   assert.equal(data.devices[0].ports.length, 2);
   assert.equal(data.cards[0].profiles.length, 3);
   assert.deepEqual(f.log(), [], 'snapshot never changes audio');
+});
+
+test('a missing stream list is not an empty mixer', t => {
+  const f = fixture(t);
+  delete f.state['source-outputs'];
+  f.save();
+  assert.match(f.run().stderr, /Incomplete mixer response/);
+});
+
+test('routing rejects a replacement at the same sink index during confirmation', t => {
+  const f = fixture(t);
+  const { streams, devices } = f.snapshot();
+  f.env.REPLACE_SINK = '1';
+  const result = f.run({ kind: 'playback', token: streams[0].token, operation: 'route', deviceToken: devices[0].token });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Could not confirm/);
 });
 
 test('stream volume, channel and mute controls target captured streams and preserve linked balance', t => {
