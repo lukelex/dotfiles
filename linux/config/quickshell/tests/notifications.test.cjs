@@ -785,6 +785,23 @@ test('expiry covers hidden and trimmed notifications while preserving hover and 
   assert.deepEqual(Object.keys(service.liveDeadlines), ['3']);
 });
 
+test('stack hover protects only live cards and preserves independent sender deadlines', () => {
+  const { service } = serviceForTest();
+  const stack = [record(1), record(2), record(3), record(4)];
+  service.history = stack;
+  service.live = { 1: { expireTimeout: 800 }, 2: { expireTimeout: 9000 }, 3: { expireTimeout: 0 } };
+  service.liveDeadlines = { 1: 1, 2: 1, 3: 0 };
+  service.setRecordsHovered(stack, true);
+  assert.deepEqual(Object.keys(service.hovered), ['1', '2', '3']);
+  const start = Date.now();
+  service.setRecordsHovered(stack, false);
+  assert.deepEqual(Object.keys(service.hovered), []);
+  assert.ok(service.liveDeadlines[1] >= start + 800);
+  assert.equal(service.liveDeadlines[2] - service.liveDeadlines[1], 4200);
+  assert.equal(service.liveDeadlines[3], 0);
+  assert.equal(service.liveDeadlines[4], undefined);
+});
+
 test('leaving a hovered live popup gives timed notifications five fresh seconds', () => {
   const { service } = serviceForTest();
   const item = { ...record(1), expiresAt: Date.now() - 1000 };

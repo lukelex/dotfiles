@@ -1256,27 +1256,38 @@ QtObject {
   }
 
   function setHovered(id, enabled) {
-    if (!!service.hovered[id] === enabled)
-      return
-    if (service.hovered[id] && !enabled && service.live[id] && service.liveDeadlines[id] > 0) {
+    service.setRecordsHovered([{ id }], enabled)
+  }
+
+  function setRecordsHovered(records, enabled) {
+    // A stack enters or leaves together. Publish one snapshot and keep only
+    // protected IDs, even when dismissed cards are still animating out.
+    let hovered = null
+    const now = Date.now()
+    for (const { id } of records) {
+      if (!!service.hovered[id] === enabled || (enabled && !service.live[id]))
+        continue
+      if (!hovered)
+        hovered = Object.assign({}, service.hovered)
+      if (enabled) {
+        hovered[id] = true
+        continue
+      }
+      delete hovered[id]
       const notification = service.live[id]
+      if (!notification || !(service.liveDeadlines[id] > 0))
+        continue
       const duration = notification.expireTimeout > 0
         ? notification.expireTimeout : service.popupDurationSeconds > 0
           ? service.popupDurationSeconds * 1000 : 5000
-      const deadline = Date.now() + Math.min(5000, duration)
+      const deadline = now + Math.min(5000, duration)
       service.liveDeadlines[id] = deadline
       const record = service.history.find(entry => entry.id === id)
       if (record)
         record.expiresAt = deadline
     }
-    const hovered = Object.assign({}, service.hovered)
-    hovered[id] = enabled
-    service.hovered = hovered
-  }
-
-  function setRecordsHovered(records, enabled) {
-    for (const record of records)
-      service.setHovered(record.id, enabled)
+    if (hovered)
+      service.hovered = hovered
   }
 
   function activateRecord(id) {
