@@ -60,19 +60,28 @@ Flickable {
   function sync() {
     if (view.reconciling)
       return
-    const available = view.entries.filter(entry => entry !== null)
-    const byKey = new Map(available.map(entry => [view.keyForEntry(entry), entry]))
+    const available = []
+    const byKey = new Map()
+    for (const entry of view.entries) {
+      if (entry === null) continue
+      const row = { deviceKey: view.keyForEntry(entry), entry }
+      available.push(row)
+      byKey.set(row.deviceKey, row)
+    }
     let desired = available
     // Existing rows retain their order during pointer/keyboard interaction.
     if (view.panelVisible && view.interacting) {
-      const retained = []
+      desired = []
+      const retained = new Set()
       for (let index = 0; index < records.count; index++) {
         const key = records.get(index).deviceKey
-        if (byKey.has(key))
-          retained.push(byKey.get(key))
+        if (byKey.has(key)) {
+          desired.push(byKey.get(key))
+          retained.add(key)
+        }
       }
-      const retainedKeys = new Set(retained.map(entry => view.keyForEntry(entry)))
-      desired = retained.concat(available.filter(entry => !retainedKeys.has(view.keyForEntry(entry))))
+      for (const row of available)
+        if (!retained.has(row.deviceKey)) desired.push(row)
     }
 
     const previous = []
@@ -97,17 +106,17 @@ Flickable {
 
     view.reconciling = true
     for (let index = 0; index < desired.length; index++) {
-      const key = view.keyForEntry(desired[index])
+      const row = desired[index]
       let existing = index
-      while (existing < records.count && records.get(existing).deviceKey !== key)
+      while (existing < records.count && records.get(existing).deviceKey !== row.deviceKey)
         existing++
       if (existing === records.count) {
-        records.insert(index, { deviceKey: key, entry: desired[index] })
+        records.insert(index, row)
       } else {
         if (existing !== index)
           records.move(existing, index, 1)
-        if (records.get(index).entry !== desired[index])
-          records.setProperty(index, "entry", desired[index])
+        if (records.get(index).entry !== row.entry)
+          records.setProperty(index, "entry", row.entry)
       }
     }
     if (records.count > desired.length)
