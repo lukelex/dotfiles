@@ -280,63 +280,65 @@ ColumnLayout {
         Button { text: "Cancel"; onClicked: row.confirmForget = false }
       }
     }
-    ColumnLayout {
+    Loader {
       Layout.fillWidth: true
-      visible: row.prompting
-      readonly property var request: row.prompting ? manager.prompt : null
-      id: pairingPrompt
-      readonly property bool pin: request?.kind === "RequestPinCode"
-      readonly property bool passkey: request?.kind === "RequestPasskey"
-      readonly property bool displayOnly: request?.kind === "DisplayPinCode" || request?.kind === "DisplayPasskey"
-      property int lastToken: 0
-      onRequestChanged: {
-        if (request && request.token === lastToken) return
-        lastToken = request?.token || 0
-        secret.clear()
-        if (request) Qt.callLater(() => {
-          if (!row.prompting) return
-          if (pairingPrompt.pin || pairingPrompt.passkey) secret.forceActiveFocus()
-          page.revealRequested(pairingPrompt)
-        })
-      }
-      Label {
-        Layout.fillWidth: true
-        text: pairingPrompt.pin ? "Enter the device PIN (up to 16 bytes)."
-          : pairingPrompt.passkey ? "Enter the six-digit passkey shown on the device."
-          : pairingPrompt.request?.kind === "DisplayPinCode" ? "Type this PIN on the device: " + pairingPrompt.request.value
-          : pairingPrompt.request?.kind === "DisplayPasskey" ? "Type this code on the device: " + String(pairingPrompt.request.value).padStart(6, "0") + " · " + pairingPrompt.request.entered + " digits entered"
-          : pairingPrompt.request?.kind === "RequestConfirmation" ? "Does this code match the device? " + String(pairingPrompt.request.value).padStart(6, "0")
-          : pairingPrompt.request?.kind === "AuthorizeService" ? "Allow the requested Bluetooth service? " + pairingPrompt.request.value
-          : "Allow pairing with this device?"
-      }
-      SettingsTextField {
-        id: secret
-        controller: page.controller
-        Layout.fillWidth: true
-        visible: pairingPrompt.pin || pairingPrompt.passkey
-        echoMode: TextInput.Password
-        maximumLength: pairingPrompt.passkey ? 6 : 16
-        Accessible.name: pairingPrompt.pin ? "Bluetooth pairing PIN" : "Bluetooth pairing passkey"
-        onAccepted: { if (submit.enabled) submit.clicked() }
-        onVisibleChanged: { if (!visible) clear() }
-      }
-      Flow {
-        Layout.fillWidth: true
-        spacing: 8
-        Button {
-          id: submit
-          visible: !pairingPrompt.displayOnly
-          text: pairingPrompt.pin || pairingPrompt.passkey ? "Submit" : "Confirm"
-          enabled: row.prompting && (!pairingPrompt.pin || secret.text.length > 0 && encodeURIComponent(secret.text).replace(/%[A-F\d]{2}/gi, "x").length <= 16)
-            && (!pairingPrompt.passkey || /^[0-9]{1,6}$/.test(secret.text))
-          onClicked: {
-            const token = pairingPrompt.request.token
-            const value = secret.text
-            secret.clear()
-            manager.answer(token, true, value)
-          }
+      active: row.prompting
+      visible: active
+      sourceComponent: ColumnLayout {
+        id: pairingPrompt
+        readonly property var request: row.prompting ? manager.prompt : null
+        readonly property bool pin: request?.kind === "RequestPinCode"
+        readonly property bool passkey: request?.kind === "RequestPasskey"
+        readonly property bool displayOnly: request?.kind === "DisplayPinCode" || request?.kind === "DisplayPasskey"
+        readonly property int token: request?.token || 0
+        onTokenChanged: {
+          secret.clear()
+          if (request) Qt.callLater(pairingPrompt.reveal)
         }
-        Button { text: "Cancel pairing"; onClicked: { secret.clear(); manager.cancelPair() } }
+        function reveal() {
+          if (!row.prompting) return
+          if (pin || passkey) secret.forceActiveFocus()
+          page.revealRequested(pairingPrompt)
+        }
+        Label {
+          Layout.fillWidth: true
+          text: pairingPrompt.pin ? "Enter the device PIN (up to 16 bytes)."
+            : pairingPrompt.passkey ? "Enter the six-digit passkey shown on the device."
+            : pairingPrompt.request?.kind === "DisplayPinCode" ? "Type this PIN on the device: " + pairingPrompt.request.value
+            : pairingPrompt.request?.kind === "DisplayPasskey" ? "Type this code on the device: " + String(pairingPrompt.request.value).padStart(6, "0") + " · " + pairingPrompt.request.entered + " digits entered"
+            : pairingPrompt.request?.kind === "RequestConfirmation" ? "Does this code match the device? " + String(pairingPrompt.request.value).padStart(6, "0")
+            : pairingPrompt.request?.kind === "AuthorizeService" ? "Allow the requested Bluetooth service? " + pairingPrompt.request.value
+            : "Allow pairing with this device?"
+        }
+        SettingsTextField {
+          id: secret
+          controller: page.controller
+          Layout.fillWidth: true
+          visible: pairingPrompt.pin || pairingPrompt.passkey
+          echoMode: TextInput.Password
+          maximumLength: pairingPrompt.passkey ? 6 : 16
+          Accessible.name: pairingPrompt.pin ? "Bluetooth pairing PIN" : "Bluetooth pairing passkey"
+          onAccepted: { if (submit.enabled) submit.clicked() }
+          onVisibleChanged: { if (!visible) clear() }
+        }
+        Flow {
+          Layout.fillWidth: true
+          spacing: 8
+          Button {
+            id: submit
+            visible: !pairingPrompt.displayOnly
+            text: pairingPrompt.pin || pairingPrompt.passkey ? "Submit" : "Confirm"
+            enabled: row.prompting && (!pairingPrompt.pin || secret.text.length > 0 && encodeURIComponent(secret.text).replace(/%[A-F\d]{2}/gi, "x").length <= 16)
+              && (!pairingPrompt.passkey || /^[0-9]{1,6}$/.test(secret.text))
+            onClicked: {
+              const token = pairingPrompt.token
+              const value = secret.text
+              secret.clear()
+              manager.answer(token, true, value)
+            }
+          }
+          Button { text: "Cancel pairing"; onClicked: { secret.clear(); manager.cancelPair() } }
+        }
       }
     }
     Label {
