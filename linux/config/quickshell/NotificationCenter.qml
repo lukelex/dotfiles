@@ -885,6 +885,7 @@ Scope {
 
   function reconcileModel(model, values, role, key, previousGroups = null) {
     const rows = previousGroups?.slice()
+    let surviving = null
     for (let index = 0; index < values.length; index++) {
       let existing = index
       while (existing < model.count && (rows ? rows[existing] : model.get(existing)[role])[key] !== values[index][key])
@@ -895,6 +896,19 @@ Scope {
         model.insert(index, row)
         if (rows) rows.splice(index, 0, values[index])
       } else {
+        // A dismissal is a gap, not a move of every row that follows it.
+        if (rows && existing > index) {
+          if (!surviving)
+            surviving = new Set(values.map(value => value[key]))
+          let gap = 0
+          while (index + gap < existing && !surviving.has(rows[index + gap][key]))
+            gap++
+          if (gap) {
+            model.remove(index, gap)
+            rows.splice(index, gap)
+            existing -= gap
+          }
+        }
         if (existing !== index) {
           model.move(existing, index, 1)
           if (rows) rows.splice(index, 0, rows.splice(existing, 1)[0])

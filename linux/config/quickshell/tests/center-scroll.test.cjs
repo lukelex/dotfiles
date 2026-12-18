@@ -41,10 +41,15 @@ test('group snapshots skip moved survivors but refresh same-ID actions and membe
   const before = [{ key: 'a', records: [first] }, { key: 'b', records: [second, third] }];
   const rows = before.slice();
   const writes = [];
+  const moves = [];
   const model = {
     get count() { return rows.length; },
     insert: (index, row) => rows.splice(index, 0, row.historyGroup),
-    move: (from, to, count) => rows.splice(to, 0, ...rows.splice(from, count)),
+    remove: (index, count) => rows.splice(index, count),
+    move(from, to, count) {
+      moves.push([from, to]);
+      rows.splice(to, 0, ...rows.splice(from, count));
+    },
     setProperty(index, role, value) { writes.push(value.key); rows[index] = value; },
   };
   const reconcile = loadFunction('reconcileModel');
@@ -58,6 +63,10 @@ test('group snapshots skip moved survivors but refresh same-ID actions and membe
   reordered[1] = { key: 'b', records: [third, second] };
   reconcile(model, reordered, 'historyGroup', 'key', after);
   assert.deepEqual(writes, ['a', 'b']);
+  moves.length = 0;
+  reconcile(model, reordered.slice(2), 'historyGroup', 'key', reordered);
+  assert.deepEqual(moves, []);
+  assert.deepEqual(rows, [reordered[2]]);
 });
 
 test('surviving notification keeps its viewport offset after a removal', () => {
