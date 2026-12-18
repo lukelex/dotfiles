@@ -1013,31 +1013,37 @@ QtObject {
   }
 
   function groupHistory(records) {
-    const groups = []
-
-    for (const record of records) {
-      const previousGroup = groups[groups.length - 1]
-      const previousRecord = previousGroup ? previousGroup.records[previousGroup.records.length - 1] : null
-      const firstRecord = previousGroup ? previousGroup.records[0] : null
-      if (previousRecord && service.appKey(previousRecord) === service.appKey(record)
-          && previousRecord.urgency === record.urgency
-          && Math.abs(record.time - firstRecord.time) <= service.notificationGroupWindow)
-        previousGroup.records.push(record)
-      else
-        groups.push({ key: String(record.id), records: [record] })
-    }
-
     const previousKeys = new Map()
     for (const group of service.historyGroups) {
       for (const record of group.records)
         previousKeys.set(record.id, group.key)
     }
     const usedKeys = new Set()
-    for (const group of groups) {
-      const survivor = group.records.find(record => previousKeys.has(record.id)
-        && !usedKeys.has(previousKeys.get(record.id)))
-      group.key = survivor ? previousKeys.get(survivor.id) : "history-" + (++service.historyGroupSequence)
-      usedKeys.add(group.key)
+    const groups = []
+    let previousApp = ""
+    let group = null
+
+    for (const record of records) {
+      const app = service.appKey(record)
+      const first = group?.records[0]
+      if (!first || previousApp !== app || first.urgency !== record.urgency
+          || Math.abs(record.time - first.time) > service.notificationGroupWindow) {
+        group = { key: "", records: [] }
+        groups.push(group)
+      }
+      group.records.push(record)
+      previousApp = app
+
+      // The first surviving member claims the old key, even after a split.
+      const key = previousKeys.get(record.id)
+      if (!group.key && key && !usedKeys.has(key)) {
+        group.key = key
+        usedKeys.add(key)
+      }
+    }
+    for (const entry of groups) {
+      if (!entry.key)
+        entry.key = "history-" + (++service.historyGroupSequence)
     }
     return groups
   }
