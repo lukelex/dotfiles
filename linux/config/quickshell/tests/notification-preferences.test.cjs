@@ -240,7 +240,7 @@ test('critical DND exceptions respect app blocking, app sound, global mute and s
             const { service } = preferences(['handleNotification', 'playNotificationSound', 'isDndSuppressed', 'syncPopup', 'releaseLive'], {
               doNotDisturb: true, allowCriticalDuringDnd: true, notificationSoundsMuted: muted,
               notificationSound: { running: false }, notificationSoundTimer: { running: false, start() {} },
-              live: {}, nativeIds: {}, liveDeadlines: {}, liveRevision: 0, hovered: {}, tagMap: {},
+              live: {}, nativeIds: {}, liveDeadlines: {}, liveRevision: 0, hovered: {}, tagMap: new Map(), liveTags: new Map(),
               newHistoryId: () => 'history:test:1',
               popup: [], history: [], pendingPopupRecords: [], popupLimit: 5,
               refreshDndSchedule() {}, isSystemOsd: () => false,

@@ -27,7 +27,7 @@ function serviceForTest(settings = { historyJson: '[]', githubSeenJson: '[]', do
     activationPendingId: null,
     clearedHistory: [],
     clearUndoTimer: { restart() { this.running = true; }, stop() { this.running = false; } },
-    tagMap: {},
+    tagMap: new Map(), liveTags: new Map(),
     hovered: {},
     popupLimit: 5,
     popupDurationSeconds: 20,
@@ -510,7 +510,7 @@ test('only the current OSD retains a native delivery across tags and internal ov
   assert.equal(first.expirations, 0);
   service.handleNotification(next);
   assert.equal(first.expirations, 1);
-  assert.equal(service.tagMap.volume, undefined);
+  assert.equal(service.tagMap.has('volume'), false);
   assert.equal(service.nativeIds[1], undefined);
   assert.equal(service.live[service.osd.id], next);
   service.showOsd('Layout', 0, 'maximize', 'Tabbed');
@@ -551,6 +551,28 @@ test('an in-place replacement uses only the deadline for its current presentatio
   service.replaceOsd(null);
   assert.equal(item.expirations, 1);
   assert.equal(service.live[id], undefined);
+});
+
+test('in-place replacements retire old tags and accept arbitrary sender tag names', () => {
+  const { service } = serviceForTest();
+  const item = nativeNotification(1);
+  for (const tag of ['first', 'constructor', '__proto__', '']) {
+    item.hints = { 'wired-tag': tag };
+    service.handleNotification(item);
+    assert.equal(service.tagMap.size, tag ? 1 : 0);
+    assert.equal(service.liveTags.size, tag ? 1 : 0);
+    if (tag) assert.equal(service.tagMap.get(tag), item);
+  }
+  service.dismissTag('first');
+  assert.equal(item.dismissals, 0);
+  const other = nativeNotification(2, { hints: { 'wired-tag': 'first' } });
+  service.handleNotification(other);
+  assert.equal(item.expirations, 0);
+  item.expire();
+  service.dismissTag('first');
+  assert.equal(other.dismissals, 1);
+  assert.equal(service.tagMap.size, 0);
+  assert.equal(service.liveTags.size, 0);
 });
 
 test('tag replacement and tagged OSD dismissal resolve runtime IDs without persisting them', () => {
@@ -654,7 +676,7 @@ test('a tagged notification can be dismissed through IPC', () => {
   const { service } = serviceForTest();
   const dismissed = [];
   service.dismissRecord = id => dismissed.push(id);
-  service.tagMap['lock-warning'] = { id: 42 };
+  service.tagMap.set('lock-warning', { id: 42 });
   service.nativeIds[42] = 'history:test:42';
 
   service.dismissTag('lock-warning');
@@ -864,7 +886,6 @@ test('clearing a snapshot preserves later arrivals and the OSD', () => {
   const arrivedDuringAnimation = record(2);
   const dismissed = [];
   service.saveHistory = () => {};
-  service.tagMap = {};
   service.osd = { id: 3, summary: 'Volume' };
   service.history = [arrivedDuringAnimation, original];
   service.popup = [arrivedDuringAnimation, original];
@@ -899,14 +920,15 @@ test('native closure updates observers and a stale closure cannot release a repl
   service.live[1] = replacement;
   service.liveDeadlines[1] = 123;
   service.hovered[1] = true;
-  service.tagMap.tag = replacement;
+  service.tagMap.set('tag', replacement);
+  service.liveTags.set(1, 'tag');
   service.releaseLive(1, original);
   assert.equal(service.live[1], replacement);
   assert.equal(service.liveRevision, 0);
   assert.equal(service.hovered[1], true);
   service.releaseLive(1, replacement);
   assert.equal(service.live[1], undefined);
-  assert.equal(service.tagMap.tag, undefined);
+  assert.equal(service.tagMap.has('tag'), false);
   assert.equal(service.liveDeadlines[1], undefined);
   assert.equal(service.liveRevision, 1);
 });

@@ -27,7 +27,9 @@ QtObject {
   onHoveredChanged: Qt.callLater(service.scheduleExpiry)
   property var liveDeadlines: ({})
   property var osd: null
-  property var tagMap: ({})
+  // A native replacement can change or drop its sender-supplied tag.
+  readonly property var tagMap: new Map()
+  readonly property var liveTags: new Map()
   property var hovered: ({})
   property var _pendingBluetoothBatteries: ({})
   property double now: 0
@@ -525,10 +527,10 @@ QtObject {
     const nativeId = notification.id
     if (service.nativeIds[nativeId] === id)
       delete service.nativeIds[nativeId]
-    for (const tag of Object.keys(service.tagMap)) {
-      if (service.tagMap[tag] === notification)
-        delete service.tagMap[tag]
-    }
+    const tag = service.liveTags.get(id)
+    if (tag && service.tagMap.get(tag) === notification)
+      service.tagMap.delete(tag)
+    service.liveTags.delete(id)
     service.liveRevision++
   }
 
@@ -563,9 +565,8 @@ QtObject {
     const value = typeof hints["value"] === "number" ? hints["value"] : -1
     const existingId = service.nativeIds[notification.id]
 
-    if (tag && service.tagMap[tag] && service.tagMap[tag] !== notification) {
-      const previous = service.tagMap[tag]
-      delete service.tagMap[tag]
+    const previous = tag && service.tagMap.get(tag)
+    if (previous && previous !== notification) {
       service.releaseLive(service.nativeIds[previous.id], previous)
       previous.expire()
     }
@@ -576,8 +577,15 @@ QtObject {
     service.nativeIds[notification.id] = id
     service.live[id] = notification
     service.liveRevision++
-    if (tag)
-      service.tagMap[tag] = notification
+    const previousTag = service.liveTags.get(id)
+    if (previousTag && previousTag !== tag) {
+      service.tagMap.delete(previousTag)
+      service.liveTags.delete(id)
+    }
+    if (tag) {
+      service.tagMap.set(tag, notification)
+      service.liveTags.set(id, tag)
+    }
 
     if (!alreadyTracked) {
       notification.closed.connect(() => {
@@ -1067,9 +1075,6 @@ QtObject {
 
     for (const record of records) {
       ids[record.id] = true
-      if (record.tag && service.tagMap[record.tag] === service.live[record.id])
-        delete service.tagMap[record.tag]
-
       const notification = service.live[record.id]
       if (notification)
         notification.dismiss()
@@ -1083,7 +1088,7 @@ QtObject {
   }
 
   function dismissTag(tag) {
-    const notification = service.tagMap[String(tag || "")]
+    const notification = service.tagMap.get(String(tag || ""))
     if (notification)
       service.dismissRecord(service.nativeIds[notification.id])
   }
@@ -1101,7 +1106,8 @@ QtObject {
     service.nativeIds = {}
     service.liveRevision++
     service.liveDeadlines = {}
-    service.tagMap = {}
+    service.tagMap.clear()
+    service.liveTags.clear()
     service.history = []
     service.historyGroups = []
     service.popup = []
@@ -1123,7 +1129,8 @@ QtObject {
     service.nativeIds = {}
     service.liveRevision++
     service.liveDeadlines = {}
-    service.tagMap = {}
+    service.tagMap.clear()
+    service.liveTags.clear()
     service.osdTimer.stop()
     service.osd = null
     service.syncPopup()
