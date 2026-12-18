@@ -28,25 +28,26 @@ ColumnLayout {
     fetch.running = true
   }
 
+  function finishFetch(code, status, text) {
+    if (!page.loading) return
+    if (code !== 0 || status !== 0) {
+      page.error = "Fastfetch could not load system information. Try refreshing."
+    } else {
+      try {
+        page.snapshot = Information.normalize(JSON.parse(text))
+      } catch (error) {
+        page.error = "Unable to read system information. Try refreshing."
+      }
+    }
+    page.loading = false
+  }
+
   Process {
     id: fetch
     command: ["fastfetch", "--config", "none", "--structure",
       "Title:OS:Host:Kernel:Uptime:Packages:DE:WM:CPU:GPU:Memory:Swap:Disk", "--format", "json"]
-    stdout: StdioCollector {
-      onStreamFinished: {
-        if (!page.loading) return
-        try {
-          page.snapshot = Information.normalize(JSON.parse(text))
-        } catch (error) {
-          page.error = "Unable to read system information. Try refreshing."
-        }
-      }
-    }
-    onExited: code => {
-      if (page.loading && code !== 0)
-        page.error = "Fastfetch could not load system information. Try refreshing."
-      page.loading = false
-    }
+    stdout: StdioCollector { id: output }
+    onExited: (code, status) => page.finishFetch(code, status, output.text)
   }
   Timer {
     interval: 15000

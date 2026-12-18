@@ -8,6 +8,31 @@ const context = vm.createContext({});
 vm.runInContext(fs.readFileSync(path.join(__dirname, '../SystemInformation.js'), 'utf8'), context);
 const normalize = data => JSON.parse(JSON.stringify(context.normalize(data)));
 
+test('failed, crashed, malformed or timed-out fetches preserve the last good snapshot', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../SystemInformation.qml'), 'utf8');
+  const page = { snapshot: { hostname: 'previous' } };
+  const finish = vm.runInNewContext(`(${source.match(/  function finishFetch\([^]*?\n  \}/)[0]})`, {
+    page, Information: { normalize },
+  });
+  const output = JSON.stringify([{ type: 'Title', result: { hostName: 'updated' } }]);
+  for (const args of [[1, 0, output], [0, 1, output], [0, 0, '{']]) {
+    page.loading = true;
+    page.error = '';
+    finish(...args);
+    assert.ok(page.error);
+    assert.equal(page.loading, false);
+    assert.equal(page.snapshot.hostname, 'previous');
+  }
+  page.error = 'timeout';
+  finish(0, 0, output);
+  assert.equal(page.error, 'timeout');
+  assert.equal(page.snapshot.hostname, 'previous');
+  page.error = '';
+  page.loading = true;
+  finish(0, 0, output);
+  assert.equal(page.snapshot.hostname, 'updated');
+});
+
 test('generic opening resets the destination while contextual shortcuts retain their section and anchor', () => {
   const source = fs.readFileSync(path.join(__dirname, '../Bar.qml'), 'utf8');
   const start = source.indexOf('  function openSystemSettings(');
