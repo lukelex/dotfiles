@@ -310,7 +310,7 @@ ColumnLayout {
       width: group.width
       spacing: 0
       Repeater {
-        model: records
+        model: !group.offline || page.unavailableExpanded ? records : null
         delegate: ColumnLayout {
           id: entryRow
           required property var network
