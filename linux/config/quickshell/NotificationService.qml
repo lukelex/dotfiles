@@ -1570,6 +1570,8 @@ QtObject {
     const themed = Quickshell.iconPath(source, true)
     if (themed)
       return themed
+    // Subscribe only while this binding needs an unresolved file lookup.
+    service.iconRevision
     service.requestIconFile(source)
     return ""
   }
@@ -1617,9 +1619,6 @@ QtObject {
   }
 
   function iconFor(record) {
-    // Re-evaluate when an outstanding filesystem icon lookup resolves.
-    service.iconRevision
-
     if (!record)
       return { kind: "lucide", source: "bell" }
 
