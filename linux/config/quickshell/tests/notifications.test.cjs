@@ -58,7 +58,7 @@ function serviceForTest(settings = { historyJson: '[]', githubSeenJson: '[]', do
     const functionSource = name === 'bluetoothConnectedBody' ? match[0].replace('): string', ')') : match[0];
     service[name] = vm.runInContext(`(${functionSource})`, context);
   }
-  for (const name of ['clearHistoryWithUndo', 'undoClearHistory', 'scheduleExpiry', 'replaceOsd', 'showOsd']) {
+  for (const name of ['clearHistoryWithUndo', 'undoClearHistory', 'scheduleExpiry', 'replaceOsd', 'showOsd', 'applicationEntry']) {
     const match = source.match(new RegExp(`  function ${name}\\([^]*?\\n  \\}`));
     service[name] = vm.runInContext(`(${match[0]})`, context);
   }
@@ -275,6 +275,20 @@ test('application registry survives history removal and restores validated indep
   service.loadApplications();
   assert.equal(service.applications.length, 3);
   assert.equal(service.applications[2].enabled, true);
+});
+
+test('restored senders follow saved policy and defaults in first-seen order', () => {
+  const { service, settings } = serviceForTest();
+  settings.applicationsJson = JSON.stringify([{ appName: 'Mail', enabled: false }]);
+  settings.historyJson = JSON.stringify(['CHAT', 'Other', 'Chat', 'USB connections', 'mail']
+    .map((name, i) => record(5 - i, name)));
+  service.loadInitial();
+  const apps = JSON.parse(settings.applicationsJson);
+  assert.deepEqual(apps.map(app => app.appName),
+    ['Mail', 'Bluetooth connections', 'USB connections', 'Power connection', 'Chat', 'Other']);
+  assert.equal(apps[0].enabled, false);
+  assert.equal(apps[2].sound, false);
+  assert.equal(apps[4].sound, true);
 });
 
 test('connection sound defaults migrate once and preserve saved choices across reloads', () => {

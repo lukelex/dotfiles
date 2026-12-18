@@ -349,7 +349,6 @@ QtObject {
 
   function loadInitial() {
     service.loadApplications()
-    service.migrateApplicationDefaults()
     let historyLoaded = false
     let seenLoaded = false
     try {
@@ -374,8 +373,7 @@ QtObject {
     }
     service.doNotDisturb = settings.doNotDisturb
     service.notificationSoundsMuted = settings.notificationSoundsMuted
-    for (const record of service.history.slice().reverse())
-      service.trackApplication(record)
+    service.migrateApplicationDefaults(service.history)
     // Deterministic legacy IDs make these two settings safe to migrate separately.
     const historyJson = JSON.stringify(service.history.map(service.sanitizeRecord))
     if (historyLoaded && settings.historyJson !== historyJson)
@@ -436,25 +434,38 @@ QtObject {
     service.applications = applications
   }
 
+  function applicationEntry(record, key) {
+    return { key: key, appName: String(record.appName || "Unknown").trim() || "Unknown",
+      enabled: true, sound: true }
+  }
+
   function trackApplication(record) {
     const key = service.appKey(record)
     const existing = service.applications.find(entry => entry.key === key)
     if (existing)
       return existing
-    const entry = { key: key, appName: String(record.appName || "Unknown").trim() || "Unknown",
-      enabled: true, sound: true }
+    const entry = service.applicationEntry(record, key)
     service.applications = service.applications.concat([entry])
     settings.applicationsJson = JSON.stringify(service.applications)
     return entry
   }
 
-  function migrateApplicationDefaults() {
-    const missing = NotificationDefaults.applications.filter(entry =>
-      !service.applications.some(app => app.key === service.appKey(entry)))
-    if (missing.length === 0)
+  function migrateApplicationDefaults(history = []) {
+    // Saved choices precede defaults, then first-seen senders in history order.
+    const apps = new Map(service.applications.map(app => [app.key, app]))
+    for (const entry of NotificationDefaults.applications) {
+      const key = service.appKey(entry)
+      if (!apps.has(key))
+        apps.set(key, Object.assign({}, entry, { key }))
+    }
+    for (let i = history.length - 1; i >= 0; i--) {
+      const key = service.appKey(history[i])
+      if (!apps.has(key))
+        apps.set(key, service.applicationEntry(history[i], key))
+    }
+    if (apps.size === service.applications.length)
       return
-    service.applications = service.applications.concat(missing.map(entry =>
-      Object.assign({}, entry, { key: service.appKey(entry) })))
+    service.applications = Array.from(apps.values())
     settings.applicationsJson = JSON.stringify(service.applications)
   }
 
