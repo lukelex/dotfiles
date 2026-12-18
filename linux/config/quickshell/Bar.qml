@@ -28,6 +28,7 @@ Scope {
   onControlCenterVisibleChanged: {
     if (!controlCenterVisible) {
       applySystemSample("")
+      idleInhibited = null
       cpuTemperatureAvailable = false
       gpuTemperatureAvailable = false
     }
@@ -279,7 +280,8 @@ Scope {
   readonly property bool powerProfileAvailable: powerLoader.item?.powerProfileAvailable ?? false
   readonly property string powerProfile: powerLoader.item?.powerProfile ?? ""
   readonly property string powerProfileDegradation: powerLoader.item?.powerProfileDegradation ?? ""
-  property string idleLockStatus: ""
+  property var idleInhibited: null
+  readonly property string idleLockStatus: root.formatIdleLockStatus(root.idleInhibited)
   readonly property bool doNotDisturb: root.notificationService?.doNotDisturb ?? false
   readonly property bool brightnessBusy: brightnessSet.running
   property real brightness: NaN
@@ -637,11 +639,30 @@ Scope {
     command: ["timeout", "--kill-after=1s", "15s", "u_theme", "toggle"]
   }
 
-  Process {
-    id: idleLockStatus
-    command: ["timeout", "--kill-after=1s", "4s", "u_lock-status", "idle"]
-    stdout: StdioCollector {
-      onStreamFinished: root.idleLockStatus = this.text.trim()
+  function readIdleInhibitors(text) {
+    try {
+      const entries = JSON.parse(text)
+      if (!Array.isArray(entries) || !entries.every(entry => typeof entry?.what === "string" && entry.what))
+        return null
+      return entries.some(entry => entry.what.split(":").includes("idle"))
+    } catch (_) {
+      return null
+    }
+  }
+
+  function formatIdleLockStatus(inhibited) {
+    const seconds = root.preferences.value(root.hyprlandSession ? "idle.lockSeconds" : "idle.x11LockSeconds", null)
+    if (!Number.isFinite(seconds) || seconds <= 0) return ""
+    const duration = seconds % 60 ? seconds + " s" : seconds / 60 + " min"
+    const status = inhibited === null ? "inhibitors unavailable" : inhibited ? "inhibitor active" : "no active inhibitor"
+    return "Idle lock: " + duration + " · " + status
+  }
+
+  StatusProbe {
+    id: idleInhibitors
+    probeCommand: ["systemd-inhibit", "--list", "--json=short"]
+    onSampled: text => {
+      if (root.controlCenterVisible) root.idleInhibited = root.readIdleInhibitors(text)
     }
   }
 
@@ -706,7 +727,7 @@ Scope {
     running: root.controlCenterVisible
     triggeredOnStart: true
     repeat: true
-    onTriggered: idleLockStatus.running = true
+    onTriggered: idleInhibitors.running = true
   }
   Timer {
     interval: 2000

@@ -73,6 +73,18 @@ test('an unavailable brightness or GPU reading is distinct from an observed zero
   assert.equal(parse('42.5'), 42.5);
 });
 
+test('idle status distinguishes missing observations from an empty inhibitor list and uses the session timeout', () => {
+  const parse = loadFunction('Bar.qml', 'readIdleInhibitors', {});
+  const root = { preferences: { value: key => ({ 'idle.x11LockSeconds': 600, 'idle.lockSeconds': 125 })[key] } };
+  const format = loadFunction('Bar.qml', 'formatIdleLockStatus', { root });
+  assert.equal(format(parse('[]')), 'Idle lock: 10 min · no active inhibitor');
+  assert.equal(parse('[{"who":"idle","what":"sleep"}]'), false);
+  root.hyprlandSession = true;
+  assert.equal(format(parse('[{"what":"sleep:idle"}]')), 'Idle lock: 125 s · inhibitor active');
+  for (const text of ['', 'null', '[{}]', '[{"what":""}]'])
+    assert.match(format(parse(text)), /inhibitors unavailable/);
+});
+
 test('failed system samples clear stale readings and break the CPU baseline', () => {
   const root = { previousCpuTotal: -1, readPercentage: loadFunction('Bar.qml', 'readPercentage', {}) };
   const sample = loadFunction('Bar.qml', 'applySystemSample', { root });
