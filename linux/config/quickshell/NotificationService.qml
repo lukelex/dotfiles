@@ -1503,19 +1503,13 @@ QtObject {
     return /^image:\/\/qsimage\//i.test(String(source || ""))
   }
 
-  function usableAppIcon(record) {
-    service.liveRevision
-    const source = String(record.appIcon || "")
-    if (service.isLiveOnlySource(source) && !service.live[record.id])
-      return ""
-    return service.resolveIcon(source)
-  }
-
-  function usableImage(record) {
-    service.liveRevision
-    const source = String(record.image || "")
-    if (service.isLiveOnlySource(source) && !service.live[record.id])
-      return ""
+  function usableSource(record, source) {
+    if (service.isLiveOnlySource(source)) {
+      // Only server-owned pixmaps depend on native notification lifetime.
+      service.liveRevision
+      if (!service.live[record.id])
+        return ""
+    }
     return service.resolveIcon(source)
   }
 
@@ -1632,10 +1626,10 @@ QtObject {
     if (service.isTeamsNotification(record))
       return { kind: "image", source: "file://" + Quickshell.env("HOME") + "/dotfiles/linux/config/quickshell/assets/teams.svg" }
 
-    const appIcon = service.usableAppIcon(record)
+    const appIcon = service.usableSource(record, record.appIcon)
     if (appIcon && !service.isBrowserIcon(record.appIcon))
       return service.iconDescriptor(appIcon)
-    const image = service.usableImage(record)
+    const image = service.usableSource(record, record.image)
     if (image)
       return service.iconDescriptor(image)
 
