@@ -84,6 +84,13 @@ Flickable {
         if (!retained.has(row.deviceKey)) desired.push(row)
     }
 
+    // Signal strength and battery changes already reach delegates through
+    // their native objects. A replacement with the same key still needs sync.
+    if (desired.length === records.count && desired.every((row, index) => {
+      const current = records.get(index)
+      return current.deviceKey === row.deviceKey && current.entry === row.entry
+    })) return
+
     const previous = []
     for (let index = 0; index < items.count; index++) {
       const item = items.itemAt(index)

@@ -62,6 +62,21 @@ test('updates defer sorting while interacting and append arrivals without moving
   assert.deepEqual(model.map(row => row.deviceKey), ['c', 'd', 'a', 'b']);
 });
 
+test('a refreshed object with the same key replaces the action target without replacing the delegate', () => {
+  const { view, model, nodes } = setup(['a', 'b']);
+  const original = nodes.get('b');
+  const replacement = { key: 'b' };
+  view.interacting = true;
+  view.entries = [replacement, view.entries[0]];
+  view.sync();
+  assert.equal(model[1].entry, replacement);
+  assert.equal(nodes.get('b'), original);
+  view.interacting = false;
+  view.sync();
+  assert.equal(model[0].entry, replacement);
+  assert.equal(nodes.get('b'), original);
+});
+
 test('removing focused row focuses its surviving neighbor, then falls back when empty', () => {
   const { view, focus, getFocus } = setup(['a', 'b', 'c']);
   focus('b');
