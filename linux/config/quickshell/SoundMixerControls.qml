@@ -13,6 +13,7 @@ Column {
   signal disclosureToggled()
   spacing: 16
   property bool deviceDetails: false
+  onDeviceDetailsChanged: if (deviceDetails) deviceSettings.visited = true
   readonly property var audio: controller.audioService
 
   component Label: Text {
@@ -262,11 +263,16 @@ Column {
           required property string identity
           readonly property var entry: JSON.parse(payload)
           property bool expanded: false
+          // Keep visited rows alive so collapsing a group preserves per-stream settings.
+          property bool visited: false
+          onExpandedChanged: if (expanded) visited = true
           width: applicationContent.width
           spacing: 8
           ListModel { id: streams; dynamicRoles: true }
-          onEntryChanged: view.mixer.syncModel(streams, entry.streams)
-          Component.onCompleted: view.mixer.syncModel(streams, entry.streams)
+          onEntryChanged: {
+            view.mixer.syncModel(streams, entry.streams)
+            if (entry.streams.length <= 2) visited = true
+          }
           Label { text: application.entry.name; font.bold: true; color: view.controller.controlPrimaryText }
           Button {
             visible: streams.count > 2
@@ -274,7 +280,7 @@ Column {
             onClicked: application.expanded = !application.expanded
           }
           Repeater {
-            model: streams
+            model: application.visited ? streams : null
             delegate: TargetControls {
               required property string payload
               width: application.width
@@ -300,6 +306,7 @@ Column {
     }
     Column {
       id: deviceSettings
+      property bool visited: false
       Layout.fillWidth: true
       spacing: 12
       ListModel { id: devices; dynamicRoles: true }
@@ -314,11 +321,11 @@ Column {
         view.mixer.syncModel(cards, view.mixer.cards)
       }
       Repeater {
-        model: devices
+        model: deviceSettings.visited ? devices : null
         delegate: TargetControls { required property string payload; width: deviceSettings.width; target: JSON.parse(payload) }
       }
       Repeater {
-        model: cards
+        model: deviceSettings.visited ? cards : null
         delegate: Column {
           id: card
           required property string payload
