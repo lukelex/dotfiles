@@ -34,6 +34,18 @@ fi
   return { run, file, data, env, queried: () => fs.existsSync(path.join(dir, 'queried')) };
 }
 
+test('an empty fstab preserves USB volumes but a failed read rejects the snapshot', t => {
+  const { run, env } = inventory(t);
+  env.FSTAB = '';
+  const state = JSON.parse(run('snapshot').stdout);
+  assert.equal(state.devices[0].volumes[0].path, '/dev/example1');
+  assert.deepEqual(state.fstabMounts, []);
+  env.FAIL = 'read error';
+  const failed = run('snapshot');
+  assert.equal(failed.status, 1);
+  assert.equal(failed.stdout, '');
+});
+
 test('storage uses validated preferences and updates only the automount key', t => {
   const { run, file, data } = inventory(t);
   assert.equal(JSON.parse(run('snapshot').stdout).automount, true);

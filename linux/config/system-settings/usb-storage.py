@@ -56,6 +56,16 @@ def stop_automount():
   PIDFILE.unlink(missing_ok=True)
 
 
+def configured_mounts():
+  result = subprocess.run(["findmnt", "--fstab", "--json", "--output", "SOURCE,TARGET,FSTYPE"],
+    capture_output=True, text=True, timeout=15)
+  # An empty or comment-only fstab produces no matches and no diagnostic.
+  if result.returncode == 1 and not result.stdout and not result.stderr:
+    return []
+  result.check_returncode()
+  return json.loads(result.stdout)["filesystems"]
+
+
 def snapshot():
   result = run(["lsblk", "--json", "--bytes", "--output", "NAME,PATH,TYPE,TRAN,RM,HOTPLUG,LABEL,FSTYPE,SIZE,MOUNTPOINTS"])
   devices = []
@@ -71,7 +81,7 @@ def snapshot():
         "filesystem": part.get("fstype") or "Unknown format", "size": part.get("size") or 0, "mounts": mounts})
     devices.append({"id": disk.get("path", disk.get("name")), "name": disk.get("label") or disk.get("name") or "USB drive",
       "size": disk.get("size") or 0, "volumes": volumes})
-  fstab = json.loads(run(["findmnt", "--fstab", "--json", "--output", "SOURCE,TARGET,FSTYPE"]).stdout).get("filesystems", [])
+  fstab = configured_mounts()
   mounted = {}
 
   def index_mounts(entries):
