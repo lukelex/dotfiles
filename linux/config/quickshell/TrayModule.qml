@@ -106,11 +106,12 @@ Item {
               id: cell
 
               required property var modelData
+              readonly property string description: tray.tooltipText(modelData)
 
               width: 36
               height: 36
               opacity: modelData.status === Status.Passive ? 0.55 : 1
-              Accessible.name: tray.tooltipText(modelData)
+              Accessible.name: description
               Accessible.role: Accessible.Button
 
               Rectangle {
@@ -149,6 +150,7 @@ Item {
                 acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
                 cursorShape: Qt.PointingHandCursor
                 hoverEnabled: true
+                onExited: if (hint.cell === cell) hint.cell = null
                 onClicked: function(mouse) {
                   if (mouse.button === Qt.LeftButton) {
                     if (cell.modelData.onlyMenu)
@@ -163,25 +165,11 @@ Item {
                 }
               }
 
-              Controls.ToolTip {
-                parent: cell
-                visible: mouseArea.containsMouse && tray.tooltipText(cell.modelData) !== ""
-                delay: 500
-                padding: 8
-                contentItem: Text {
-                  color: tray.controller.controlPrimaryText
-                  font.family: tray.controller.fontFamily
-                  font.pixelSize: 11
-                  textFormat: Text.PlainText
-                  text: tray.tooltipText(cell.modelData)
-                  width: Math.min(280, implicitWidth)
-                  wrapMode: Text.Wrap
-                }
-                background: Rectangle {
-                  color: tray.controller.controlSurface
-                  border.color: tray.controller.controlSecondaryText
-                  radius: 7
-                }
+              // Only move the shared tooltip after the pointer settles.
+              Timer {
+                interval: 500
+                running: mouseArea.containsMouse && cell.description !== ""
+                onTriggered: hint.cell = cell
               }
             }
           }
@@ -191,6 +179,30 @@ Item {
           policy: Controls.ScrollBar.AsNeeded
         }
       }
+    }
+  }
+
+  Controls.ToolTip {
+    id: hint
+    property var cell: null
+    parent: cell || tray
+    text: cell?.description ?? ""
+    visible: text !== ""
+    delay: 0
+    padding: 8
+    contentItem: Text {
+      color: tray.controller.controlPrimaryText
+      font.family: tray.controller.fontFamily
+      font.pixelSize: 11
+      textFormat: Text.PlainText
+      text: hint.text
+      width: Math.min(280, implicitWidth)
+      wrapMode: Text.Wrap
+    }
+    background: Rectangle {
+      color: tray.controller.controlSurface
+      border.color: tray.controller.controlSecondaryText
+      radius: 7
     }
   }
 
