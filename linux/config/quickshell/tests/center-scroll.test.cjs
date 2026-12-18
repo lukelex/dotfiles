@@ -35,7 +35,7 @@ test('model reconciliation preserves surviving rows on removal and arrival', () 
 });
 
 test('surviving notification keeps its viewport offset after a removal', () => {
-  const historyView = { contentY: 450, contentHeight: 1000, height: 400 };
+  const historyView = { originY: 0, contentY: 450, contentHeight: 1000, height: 400 };
   const popup = {
     readingAnchor: { id: 2, offset: 84 },
     readingEntries: () => [{ id: 2, y: 445 }],
@@ -46,7 +46,7 @@ test('surviving notification keeps its viewport offset after a removal', () => {
 });
 
 test('scroll clamps at the shortened bottom and respects user scrolling', () => {
-  const historyView = { contentY: 450, contentHeight: 700, height: 400 };
+  const historyView = { originY: 0, contentY: 450, contentHeight: 700, height: 400 };
   const popup = {
     readingAnchor: { id: 2, offset: 84 },
     readingEntries: () => [{ id: 2, y: 600 }],
@@ -54,6 +54,10 @@ test('scroll clamps at the shortened bottom and respects user scrolling', () => 
   const restore = loadFunction('restoreReadingPosition', { popup, historyView });
   restore();
   assert.equal(historyView.contentY, 300);
+  historyView.originY = -80;
+  restore();
+  assert.equal(historyView.contentY, 220);
+  historyView.originY = 0;
   historyView.contentHeight = 200;
   restore();
   assert.equal(historyView.contentY, 0);
@@ -79,6 +83,34 @@ test('group dismissal captures membership before a later arrival', () => {
   records.unshift({ id: 3 });
   queue([{ id: 4 }]);
   assert.deepEqual(Array.from(popup.groupDismissRecords, record => record.id), [1, 2, 4]);
+});
+
+test('offscreen recycling preserves simultaneous card dismissals without reentering layout', () => {
+  const pending = new Set();
+  const dismissed = [];
+  const popup = { service: { dismissRecord(id) { dismissed.push(id); } } };
+  const finish = loadFunction('finishCardDismiss', { popup, Qt: { callLater: fn => pending.add(fn) } });
+  finish('first');
+  finish('second');
+  assert.deepEqual(dismissed, []);
+  for (const callback of pending) callback();
+  assert.deepEqual(dismissed, ['first', 'second']);
+});
+
+test('a failed action materializes its group before restoring the card offset', () => {
+  const calls = [];
+  const historyView = {
+    forceLayout() {},
+    positionViewAtIndex(index) { calls.push(index); },
+  };
+  const service = { historyGroups: [{ records: [{ id: 'other' }] }, { records: [{ id: 'target' }] }] };
+  const popup = {
+    visible: true, restoreAfterOpen: { id: 'target', offset: 18, expandedGroupKey: 'g' },
+    restoreReadingPosition() { calls.push(this.readingAnchor.offset); },
+  };
+  loadFunction('restoreActivationPosition', { popup, service, historyView, ListView: { Beginning: 0 }, anchorRelease: { restart() {} } })();
+  assert.deepEqual(calls, [1, 18]);
+  assert.equal(popup.expandedGroupKey, 'g');
 });
 
 test('hover-close cancellation and open reversal belong to the local notification panel', () => {

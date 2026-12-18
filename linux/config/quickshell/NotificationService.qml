@@ -1024,10 +1024,10 @@ QtObject {
       service.osd = null
     }
     service.history = service.history.filter(record => record.id !== id)
-    for (const group of service.historyGroups)
-      group.records = group.records.filter(record => record.id !== id)
     service.historyRecordDismissed(id)
-    service.historyGroups = service.historyGroups.filter(group => group.records.length > 0)
+    service.historyGroups = service.historyGroups.map(group => group.records.some(record => record.id === id)
+      ? { key: group.key, records: group.records.filter(record => record.id !== id) } : group)
+      .filter(group => group.records.length > 0)
     service.saveHistory()
     service.syncPopup()
   }

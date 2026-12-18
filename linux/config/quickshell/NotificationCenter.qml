@@ -62,9 +62,13 @@ Scope {
       return
     popup.restoreAfterOpen = null
     popup.expandedGroupKey = position.expandedGroupKey
-    notificationList.forceLayout()
+    const index = service.historyGroups.findIndex(group => group.records.some(record => record.id === position.id))
+    historyView.forceLayout()
+    if (index >= 0)
+      historyView.positionViewAtIndex(index, ListView.Beginning)
+    else
+      historyView.contentY = position.contentY
     popup.readingAnchor = position.offset === null ? null : { id: position.id, offset: position.offset }
-    historyView.contentY = Math.max(0, Math.min(position.contentY, historyView.contentHeight - historyView.height))
     popup.restoreReadingPosition()
     anchorRelease.restart()
   }
@@ -474,6 +478,14 @@ Scope {
       dismissAnim.start()
     }
 
+    // Scrolling a leaving delegate out of the view must not cancel the action.
+    function finishDismiss() {
+      if (!card.dismissing) return
+      card.dismissing = false
+      popup.finishCardDismiss(card.record.id)
+    }
+    Component.onDestruction: finishDismiss()
+
     function activate() {
       if (card.dismissing || card.groupDismissing || card.service.activationPendingId !== null)
         return
@@ -533,10 +545,7 @@ Scope {
         duration: popup.reducedMotion ? 0 : 200
         easing.type: Easing.OutCubic
       }
-      onStopped: {
-        if (card.dismissing)
-          card.service.dismissRecord(card.record.id)
-      }
+      onStopped: card.finishDismiss()
     }
   }
 
@@ -549,7 +558,6 @@ Scope {
 
     property var records: group.records
     property bool grouped: records.length > 1
-    property var expandedText: new Set()
     readonly property var icon: recordModel.count > 0 ? service.iconFor(recordModel.get(0).notification) : ({ kind: "lucide", source: "bell" })
     readonly property var latest: recordModel.count > 0 ? recordModel.get(0).notification : null
     readonly property bool expanded: popup.expandedGroupKey === group.key
@@ -564,14 +572,21 @@ Scope {
     }
 
     clip: true
-    height: grouped ? groupHeader.height + (cardList.height + 8) * revealProgress : cardList.height
+    // Give ListView a nonzero estimate until the column's first layout pass.
+    height: grouped ? groupHeader.height + (cardList.height + 8) * revealProgress : cardList.height || groupHeader.height
     width: parent.width
 
     Behavior on revealProgress {
       NumberAnimation { duration: popup.reducedMotion ? 0 : 180; easing.type: Easing.OutCubic }
     }
 
-    // syncHistory populates both new and surviving groups after reconciliation.
+    property bool initialized: false
+    Component.onCompleted: {
+      initialized = true
+      syncRecords(records)
+    }
+    onRecordsChanged: if (initialized) syncRecords(records)
+
     function syncRecords(records) {
       if (notificationGroup.dismissing && !groupDismissTimer.running) {
         notificationGroup.dismissing = false
@@ -590,7 +605,7 @@ Scope {
           ? notificationGroup : historyCards.itemAt(index)
         if (item)
           entries.push({ id: recordModel.get(index).notification.id,
-            y: item.mapToItem(notificationList, 0, 0).y, height: item.height })
+            y: item.mapToItem(historyView.contentItem, 0, 0).y, height: item.height })
       }
       return entries
     }
@@ -799,10 +814,10 @@ Scope {
           groupDismissOffset: 0
           opacity: !notificationGroup.grouped || notificationGroup.expanded ? 1 : 0
           record: notification
-          Component.onCompleted: expanded = notificationGroup.expandedText.has(record.id)
+          Component.onCompleted: expanded = popup.expandedText.has(record.id)
           onExpandedChanged: {
-            if (expanded) notificationGroup.expandedText.add(record.id)
-            else notificationGroup.expandedText.delete(record.id)
+            if (expanded) popup.expandedText.add(record.id)
+            else popup.expandedText.delete(record.id)
           }
           onDismissingChanged: if (dismissing && !popup.reducedMotion) keepDismissal.restart()
           service: notificationGroup.service
@@ -847,9 +862,15 @@ Scope {
 
   property bool closePending: false
   property string expandedGroupKey: ""
+  property var expandedText: new Set()
   property var clearingRecords: []
   property var groupDismissRecords: []
   property var readingAnchor: null
+
+  function finishCardDismiss(id) {
+    // A fresh closure keeps concurrent dismissals distinct across delegate teardown.
+    Qt.callLater(() => popup.service.dismissRecord(id))
+  }
 
   function queueGroupDismiss(records) {
     popup.groupDismissRecords = popup.groupDismissRecords.concat(records)
@@ -894,8 +915,8 @@ Scope {
 
   function readingEntries() {
     let entries = []
-    for (let index = 0; index < historyGroups.count; index++) {
-      const group = historyGroups.itemAt(index)
+    for (let index = 0; index < historyView.count; index++) {
+      const group = historyView.itemAtIndex(index)
       if (group)
         entries = entries.concat(group.readingEntries())
     }
@@ -910,6 +931,9 @@ Scope {
     for (const group of groups) {
       for (const record of group.records)
         survivingIds.add(record.id)
+    }
+    for (const id of popup.expandedText) {
+      if (!survivingIds.has(id)) popup.expandedText.delete(id)
     }
     const entries = popup.readingEntries().filter(entry => survivingIds.has(entry.id))
     const anchor = entries.find(entry => entry.y + entry.height > historyView.contentY)
@@ -927,25 +951,26 @@ Scope {
       }
     }
     popup.reconcileModel(centerModel, groups, "historyGroup", "key")
-    for (let index = 0; index < historyGroups.count; index++)
-      historyGroups.itemAt(index).syncRecords(groups[index].records)
-    notificationList.forceLayout()
+    historyView.forceLayout()
     Qt.callLater(popup.restoreReadingPosition)
     anchorRelease.restart()
   }
 
   function restoreReadingPosition() {
-    if (!popup.readingAnchor)
+    if (!popup.readingAnchor || historyView.moving)
       return
     const entry = popup.readingEntries().find(entry => entry.id === popup.readingAnchor.id)
-    if (entry)
-      historyView.contentY = Math.max(0, Math.min(entry.y - popup.readingAnchor.offset,
-        historyView.contentHeight - historyView.height))
+    if (entry) {
+      // ListView's origin shifts when rows above the viewport change height.
+      const origin = historyView.originY
+      historyView.contentY = Math.max(origin, Math.min(entry.y - popup.readingAnchor.offset,
+        origin + historyView.contentHeight - historyView.height))
+    }
   }
 
   function startClearAllDismissals() {
-    for (let index = 0; index < historyGroups.count; index++) {
-      const group = historyGroups.itemAt(index)
+    for (let index = 0; index < historyView.count; index++) {
+      const group = historyView.itemAtIndex(index)
       if (group)
         group.startClearAllDismiss()
     }
@@ -1194,6 +1219,7 @@ Scope {
       popup.readingAnchor = null
       anchorRelease.stop()
       centerModel.clear()
+      popup.expandedText.clear()
       openAnim.stop()
       closeAnim.stop()
       popup.closePending = false
@@ -1428,12 +1454,16 @@ Scope {
         height: Math.max(0, parent.height - 44 - (undoBanner.visible ? undoBanner.height + 12 : 0))
         width: parent.width
 
-        Flickable {
+        ListView {
           id: historyView
           anchors.fill: parent
           clip: true
-          contentHeight: notificationList.height
-          contentWidth: width
+          model: centerModel
+          currentIndex: -1
+          spacing: 10
+          cacheBuffer: 120
+          enabled: !clearAllAnimation.running
+          transform: Translate { id: clearAllTranslate }
           boundsBehavior: Flickable.StopAtBounds
           Controls.ScrollBar.vertical: Controls.ScrollBar {
             policy: Controls.ScrollBar.AsNeeded
@@ -1446,28 +1476,12 @@ Scope {
             }
           }
 
-          Column {
-            id: notificationList
-
-            enabled: !clearAllAnimation.running
-            transform: Translate { id: clearAllTranslate }
-            spacing: 10
+          delegate: NotificationGroup {
+            required property var historyGroup
+            controller: popup.controller
+            group: historyGroup
+            service: popup.service
             width: historyView.width - (historyView.contentHeight > historyView.height ? 12 : 0)
-            onPositioningComplete: popup.restoreReadingPosition()
-
-            Repeater {
-              id: historyGroups
-              model: centerModel
-
-              delegate: NotificationGroup {
-                required property var historyGroup
-
-                controller: popup.controller
-                group: historyGroup
-                service: popup.service
-                width: notificationList.width
-              }
-            }
           }
         }
 
