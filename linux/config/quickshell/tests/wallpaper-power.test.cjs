@@ -222,6 +222,25 @@ assert (Path.home() / 'wallpaper.png').read_text() == 'good'
   assert.equal(result.status, 0, result.stderr);
 });
 
+test('power transitions and charging resets do not depend on readable warning preferences', t => {
+  const f = fixture(t);
+  const script = path.resolve(__dirname, '../scripts/battery');
+  const run = (...args) => spawnSync('bash', [script, ...args], { env: f.env, encoding: 'utf8' });
+  fs.unlinkSync(f.file);
+  assert.equal(run('power', 'unplugged', '72').status, 0);
+  assert.match(f.actions(), /Running on battery\n72% remaining/);
+  const marker = path.join(f.env.XDG_CACHE_HOME, 'battery-low-notified');
+  fs.mkdirSync(f.env.XDG_CACHE_HOME);
+  fs.writeFileSync(marker, '');
+  fs.writeFileSync(path.join(f.root, 'charge'), '15');
+  fs.writeFileSync(path.join(f.root, 'state'), 'charging');
+  assert.equal(run('warn').status, 0);
+  assert.equal(fs.existsSync(marker), false);
+  fs.writeFileSync(path.join(f.root, 'state'), 'discharging');
+  assert.notEqual(run('warn').status, 0);
+  assert.doesNotMatch(f.actions(), /Battery (low|critical)/);
+});
+
 test('battery preferences suppress individual levels and retain once-per-episode markers', t => {
   const f = fixture(t);
   f.data.power = { lowWarningEnabled: true, lowThreshold: 25, criticalWarningEnabled: true,
