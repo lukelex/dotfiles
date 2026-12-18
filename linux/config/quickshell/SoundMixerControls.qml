@@ -93,15 +93,9 @@ Column {
     property bool details: false
     property bool amplification: false
     readonly property bool stream: target.kind === "playback" || target.kind === "recording"
-    readonly property var routes: view.mixer.devices.filter(device => device.kind === (target.kind === "playback" ? "output" : "input"))
     readonly property bool pending: view.mixer.pendingTarget === target.token
-    readonly property var currentDevice: routes.find(device => device.index === target.deviceIndex) || null
-    ListModel { id: channelRecords; dynamicRoles: true }
-    function syncChannels() {
-      view.mixer.syncModel(channelRecords, targetRow.target.channels.map(channel => ({ key: channel.name, name: channel.name, value: channel.value })))
-    }
-    onTargetChanged: syncChannels()
-    Component.onCompleted: syncChannels()
+    readonly property var currentDevice: stream ? view.mixer.devices.find(device =>
+      device.kind === (target.kind === "playback" ? "output" : "input") && device.index === target.deviceIndex) : null
     implicitHeight: targetContent.height + 24
     color: "transparent"
     Rectangle { width: parent.width; height: 1; color: view.controller.controlSurfaceBorder }
@@ -150,49 +144,59 @@ Column {
       text: (targetRow.details ? "⌄  " : "›  ") + (targetRow.stream ? "Routing, channels & amplification" : "Connector, channels & amplification")
       onClicked: targetRow.details = !targetRow.details
     }
-    Choice {
-      visible: targetRow.stream && targetRow.details
-      enabled: !targetRow.pending
-      choices: targetRow.routes
-      label: targetRow.target.kind === "playback" ? "Output" : "Input"
-      selected: targetRow.routes.find(device => device.index === targetRow.target.deviceIndex)?.name || ""
-      onChosen: option => view.mixer.change(targetRow.target, "route", null, { deviceToken: option.token })
-    }
-    Label {
-      visible: targetRow.details && targetRow.stream && targetRow.target.kind === "recording"
-      text: "Muting this stream does not revoke microphone access."
-      font.pixelSize: 10
-    }
-    Choice {
-      visible: targetRow.details && !targetRow.stream && choices.length > 1
-      enabled: !targetRow.pending
-      choices: targetRow.target.ports || []
-      selected: targetRow.target.activePort || ""
-      label: "Connector"
-      onChosen: option => view.mixer.change(targetRow.target, "port", option.name)
-    }
-    Column {
+    Loader {
       width: parent.width
-      visible: targetRow.details
-      spacing: 6
-      Button {
-        text: targetRow.amplification ? "Limit to 100%" : "Allow amplification to 150%"
-        onClicked: targetRow.amplification = !targetRow.amplification
-      }
-      Label { visible: targetRow.amplification; text: "Amplification can distort audio and be unexpectedly loud." }
-      Repeater {
-        model: channelRecords
-        delegate: Column {
-          id: channel
-          required property string payload
-          readonly property var entry: JSON.parse(payload)
-          width: targetContent.width
-          Label { text: channel.entry.name }
-          Level {
-            title: targetRow.target.description + " " + channel.entry.name
-            volume: channel.entry.value
-            maximum: targetRow.amplification ? 150 : 100
-            onEdited: value => view.mixer.change(targetRow.target, "channel", value, { channel: channel.entry.name })
+      active: targetRow.details
+      visible: active
+      sourceComponent: Column {
+        spacing: 8
+        Choice {
+          visible: targetRow.stream || choices.length > 1
+          enabled: !targetRow.pending
+          choices: targetRow.stream ? view.mixer.devices.filter(device =>
+            device.kind === (targetRow.target.kind === "playback" ? "output" : "input")) : targetRow.target.ports || []
+          label: !targetRow.stream ? "Connector" : targetRow.target.kind === "playback" ? "Output" : "Input"
+          selected: targetRow.stream ? targetRow.currentDevice?.name || "" : targetRow.target.activePort || ""
+          onChosen: option => {
+            if (targetRow.stream)
+              view.mixer.change(targetRow.target, "route", null, { deviceToken: option.token })
+            else
+              view.mixer.change(targetRow.target, "port", option.name)
+          }
+        }
+        Label {
+          visible: targetRow.target.kind === "recording"
+          text: "Muting this stream does not revoke microphone access."
+          font.pixelSize: 10
+        }
+        Column {
+          width: parent.width
+          spacing: 6
+          Button {
+            text: targetRow.amplification ? "Limit to 100%" : "Allow amplification to 150%"
+            onClicked: targetRow.amplification = !targetRow.amplification
+          }
+          Label { visible: targetRow.amplification; text: "Amplification can distort audio and be unexpectedly loud." }
+          ListModel { id: channelRecords; dynamicRoles: true }
+          readonly property var channels: targetRow.target.channels
+          onChannelsChanged: view.mixer.syncModel(channelRecords, channels.map(channel => ({
+            key: channel.name, name: channel.name, value: channel.value
+          })))
+          Repeater {
+            model: channelRecords
+            delegate: Column {
+              id: channel
+              required property string payload
+              readonly property var entry: JSON.parse(payload)
+              width: targetContent.width
+              Label { text: channel.entry.name }
+              Level {
+                title: targetRow.target.description + " " + channel.entry.name
+                volume: channel.entry.value
+                maximum: targetRow.amplification ? 150 : 100
+                onEdited: value => view.mixer.change(targetRow.target, "channel", value, { channel: channel.entry.name })
+              }
+            }
           }
         }
       }
