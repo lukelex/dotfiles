@@ -6,9 +6,10 @@ source "$HOME/dotfiles/linux/variables.env"
 declare -ar BRIGHTNESS_ICONS=("" "" "")
 declare -ar BRIGHTNESS_IMAGES=(sun-dim sun-medium sun)
 
-preferences_helper="$(dirname "$(readlink -f "$0")")/../config/system-settings/settings.py"
 LOCK_FILE="${XDG_RUNTIME_DIR:-/tmp}/u_backlight.lock"
-STEP=$(python3 "$(dirname "$(readlink -f "$0")")/../config/system-settings/settings.py" get display.brightnessStep)
+preferences() {
+  python3 "$(dirname "$(readlink -f "$0")")/../config/system-settings/settings.py" "$@"
+}
 
 get_value() {
   light -G 2>&- | cut -f1 -d .
@@ -61,14 +62,14 @@ show() {
 }
 
 link_state() {
-  python3 "$preferences_helper" get display.linkBrightness
+  preferences get display.linkBrightness
 }
 
 link_toggle() {
   local enabled
   enabled=$(link_state)
   if [[ $enabled == true ]]; then enabled=false; else enabled=true; fi
-  python3 "$preferences_helper" set display.linkBrightness "$enabled" > /dev/null
+  preferences set display.linkBrightness "$enabled" > /dev/null
   link_state
 }
 
@@ -94,12 +95,9 @@ case $1 in
     light -I -s sysfs/leds/tpacpi::kbd_backlight
     ;;
   show)       show ;;
-  inc)
-    adjust inc || exit 0
-    [[ "${2:-}" == "quiet" ]] || audio_tick
-    show ;;
-  dec)
-    adjust dec || exit 0
+  inc|dec)
+    STEP=$(preferences get display.brightnessStep)
+    adjust "$1" || exit 0
     [[ "${2:-}" == "quiet" ]] || audio_tick
     show ;;
   link-get)   link_state ;;

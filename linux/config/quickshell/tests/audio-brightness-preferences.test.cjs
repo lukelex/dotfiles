@@ -38,6 +38,20 @@ fi
   return { root, file, data, save, run, actions, env };
 }
 
+test('backlight reads work without preferences while adjustment keys use the configured step', t => {
+  const f = fixture(t);
+  fs.writeFileSync(path.join(f.root, 'bin/light'), `#!/bin/sh
+if [ "$1" = -G ]; then echo 43.70; else echo "$*" >> "$HOME/light.actions"; fi
+`);
+  fs.writeFileSync(f.file, 'invalid');
+  assert.equal(f.run('backlight', 'get'), '43');
+  f.data.display.brightnessStep = 7;
+  f.save();
+  f.run('backlight', 'inc', 'quiet');
+  f.run('backlight', 'dec', 'quiet');
+  assert.equal(f.actions('light'), '-S 49\n-S 42\n');
+});
+
 test('audio key steps default to 2% and customized increments retain the volume cap', t => {
   const f = fixture(t);
   f.run('audio', 'vol', 'inc');
