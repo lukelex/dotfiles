@@ -132,7 +132,6 @@ Scope {
   readonly property string layoutIconName: root.layoutIconFor(root.currentLayoutName)
   property bool layoutOsdArmed: false
   property string lastLayoutOsdLayout: ""
-  property int workspaceTransition: 0
 
   readonly property var defaultAudioSink: root.audioService?.defaultAudioSink ?? null
   readonly property bool audioAvailable: !!root.audioService?.monitoringAvailable && !!root.defaultAudioSink
@@ -961,6 +960,8 @@ Scope {
 
       Row {
         id: leftWidgets
+        // Each screen sees the same focus change. Only restart its own markers.
+        property int workspaceTransition: 0
 
         anchors {
           left: parent.left
@@ -1017,7 +1018,7 @@ Scope {
               readonly property color foreground: root.foreground
               readonly property color outline: workspaceItem.workspace?.urgent ? root.urgent : foreground
               property bool ready: false
-              property int transitionTick: root.workspaceTransition
+              property int transitionTick: leftWidgets.workspaceTransition
 
               // Move the painted ghost as a texture instead of redrawing its
               // outline and eyes for every frame of the bounce.
@@ -1043,7 +1044,7 @@ Scope {
                 if (marker.active && marker.ready) {
                   marker.resetGhost()
                   biteAnimation.restart()
-                  root.workspaceTransition++
+                  leftWidgets.workspaceTransition++
                 }
                 else if (!marker.active) {
                   biteAnimation.stop()
