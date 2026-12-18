@@ -24,14 +24,18 @@ def usage(sysfs=Path("/sys/class/video4linux"), proc=Path("/proc")):
     return []
 
   users = set()
-  for process in proc.iterdir():
-    if not process.name.isdigit():
+  for pid in os.listdir(proc):
+    if not pid.isdigit():
       continue
     try:
-      for descriptor in (process / "fd").iterdir():
+      # Avoid building Path objects for every descriptor on the desktop.
+      # Resolve process metadata only after finding a matching camera.
+      directory = os.path.join(proc, pid, "fd")
+      for descriptor in os.listdir(directory):
         try:
-          device = os.readlink(descriptor)
+          device = os.readlink(directory + "/" + descriptor)
           if device in devices:
+            process = proc / pid
             name = process_name(process)
             # The effects daemon is an intermediary, not a camera consumer.
             # Its virtual camera's actual consumers are observed via PipeWire.
