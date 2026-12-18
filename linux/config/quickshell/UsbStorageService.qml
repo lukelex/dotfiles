@@ -56,7 +56,7 @@ QtObject {
     }
   }
   property Process reader: Process {
-    command: ["timeout", "--kill-after=1s", "15s", "python3", service.helper, "snapshot"]
+    command: ["timeout", "--kill-after=1s", "15s", "python3", "-S", service.helper, "snapshot"]
     stdout: StdioCollector { id: snapshot }
     stderr: StdioCollector { id: readErrors }
     onExited: (code, status) => {

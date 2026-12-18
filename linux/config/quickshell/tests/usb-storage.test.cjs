@@ -29,7 +29,7 @@ else
   echo "$MOUNTS"
 fi
 `, { mode: 0o755 });
-  const run = (...args) => spawnSync('python3', ['-B', path.join(config, 'usb-storage.py'), ...args],
+  const run = (...args) => spawnSync('python3', ['-B', '-S', path.join(config, 'usb-storage.py'), ...args],
     { env, encoding: 'utf8', timeout: 5000 });
   return { run, file, data, env, queried: () => fs.existsSync(path.join(dir, 'queried')) };
 }
