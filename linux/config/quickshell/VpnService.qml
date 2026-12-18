@@ -18,12 +18,11 @@ QtObject {
   property string requestedLocation: ""
   property string selectedLocation: ""
   property bool destinationEdited: false
-  readonly property var locationOptions: {
-    const values = [""].concat(service.locations)
-    if (service.selectedLocation && values.indexOf(service.selectedLocation) < 0)
-      values.push(service.selectedLocation)
-    return values.map(value => ({ value: value, label: value ? value.replace(/_/g, " ") : "Recommended" }))
-  }
+  // Keep the choice model stable when switching between listed countries.
+  // Status can report a country before the countries query finishes.
+  readonly property string extraLocation: locations.includes(selectedLocation) ? "" : selectedLocation
+  readonly property var locationOptions: [""].concat(locations, extraLocation ? [extraLocation] : [])
+    .map(value => ({ value, label: value ? value.replace(/_/g, " ") : "Recommended" }))
   property int generation: 0
   readonly property bool connected: state === "connected"
   readonly property bool busy: pending || action.running || state === "connecting" || state === "disconnecting"
