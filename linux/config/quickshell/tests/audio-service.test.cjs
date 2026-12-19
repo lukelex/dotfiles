@@ -233,6 +233,24 @@ test('input discovery excludes monitor sources and labels the active mic port', 
   assert.equal(service.defaultSource, 'alsa_input.internal');
 });
 
+test('a fresh device read absorbs older events but still follows up on changes during the read', () => {
+  const queuedRefresh = { running: true, stop() { this.running = false; }, restart() { this.running = true; } };
+  const service = serviceState({ queuedRefresh });
+  const globals = { service, queuedRefresh, listOutputsProcess: { running: false } };
+  const refresh = loadFunction('refresh', globals);
+  const finish = loadFunction('_finishRefresh', globals);
+  refresh(true);
+  assert.equal(queuedRefresh.running, false);
+  refresh(true);
+  service._readSucceeded = true;
+  finish(0);
+  assert.equal(queuedRefresh.running, true);
+  refresh(true);
+  service._readSucceeded = true;
+  finish(0);
+  assert.equal(queuedRefresh.running, false);
+});
+
 test('output polling remains active only for open panels', () => {
   const service = serviceState({ activePanels: 0 });
   const panelOpened = loadFunction('panelOpened', { service });

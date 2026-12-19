@@ -234,6 +234,8 @@ QtObject {
       return
     }
 
+    // A new read covers events already waiting for the debounce timer.
+    service.queuedRefresh.stop()
     service.loading = true
     service._readSucceeded = false
     listOutputsProcess.running = true
@@ -513,7 +515,10 @@ QtObject {
 
   property Timer queuedRefresh: Timer {
     interval: 100
-    onTriggered: service.refresh(true)
+    onTriggered: {
+      if (service.activePanels > 0 || service.mixerSettingsActive || service.pendingSink || service.pendingSource)
+        service.refresh(true)
+    }
   }
 
   property Timer outputSelectionTimeout: Timer {
