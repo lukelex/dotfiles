@@ -306,7 +306,7 @@ FloatingWindow {
           }
         Column {
           width: sidebar.width - 12
-          spacing: 4
+          spacing: 2
           Repeater {
             id: sectionEntries
             model: window.sections
@@ -320,8 +320,8 @@ FloatingWindow {
               Label {
                 visible: sectionEntry.startsGroup && !sidebar.compact
                 width: parent.width
-                topPadding: sectionEntry.index === 0 ? 6 : 14
-                bottomPadding: 4
+                topPadding: sectionEntry.index === 0 ? 4 : 8
+                bottomPadding: 2
                 leftPadding: 10
                 rightPadding: 10
                 text: sectionEntry.modelData.group
@@ -344,8 +344,9 @@ FloatingWindow {
               id: sectionButton
               readonly property var modelData: sectionEntry.modelData
               width: sidebar.width - 12
-              height: Math.max(40, contentItem.implicitHeight + 20)
+              height: Math.max(34, contentItem.implicitHeight + 12)
               padding: 10
+              verticalPadding: 6
               text: modelData.label
               Accessible.role: Accessible.PageTab
               Accessible.name: text
