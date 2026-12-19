@@ -9,6 +9,8 @@ trap 'rm -rf "$temporary"' EXIT
 cp -a "$repo_root/linux" "$temporary/linux"
 mkdir -p "$temporary/bin" "$temporary/home" "$temporary/linux/hosts"
 mkdir -p "$temporary/home/.config/dotpkg"
+ln -s "$temporary/linux/config/quickshell" "$temporary/home/.config/quickshell"
+printf '%s\n' '#!/usr/bin/bash' 'echo "$1" >> "$DOTPKG_TEST_HELPERS"' > "$temporary/linux/config/quickshell/scripts/backend"
 printf 'local manifest\n' > "$temporary/home/.config/dotpkg/package.yaml"
 printf '{}\n' > "$temporary/linux/hosts/laptop.yaml"
 printf '%s\n' '#!/usr/bin/bash' 'exit 0' > "$temporary/linux/install/preflight"
@@ -68,5 +70,16 @@ cmp "$temporary/linux/packages.yaml" "$temporary/home/.config/dotpkg/package.yam
 grep -Fxq "$temporary/linux/packages.yaml" "$temporary/refresh-args"
 backup="$(find "$temporary/home/.config/dotpkg" -name 'package.yaml.bak.*' -type f -print -quit)"
 cmp <(printf 'local manifest\n') "$backup"
+[ ! -e "$temporary/helpers" ]
+
+for helper in wifi-owner kmonad-device-manager; do
+  printf 'exit 0\n' > "$temporary/linux/install/$helper"
+done
+printf 'pass\n' > "$temporary/linux/install/opencode-voice-settings.py"
+PATH="$temporary/bin:$PATH" HOME="$temporary/home" DOTFILES="$temporary" \
+  XDG_CONFIG_HOME="$temporary/home/.config" XDG_STATE_HOME="$temporary/state" DOTPKG_BIN="$temporary/bin/dotpkg" \
+  DOTPKG_TEST_ARGS="$temporary/desktop-args" DOTPKG_TEST_HELPERS="$temporary/helpers" \
+  bash "$temporary/linux/install/sync" --desktop
+cmp <(printf 'binaries\nbuild\n') "$temporary/helpers"
 
 printf 'sync command: ok\n'

@@ -315,6 +315,7 @@ profiles:
             user:
               - gammastep.service
               - night-mode-sunset.timer
+        gcc:
         google-chrome:
           configs:
             - linux/config/google-chrome/chrome-flags.conf:$XDG_CONFIG_HOME/chrome-flags.conf
@@ -383,6 +384,7 @@ profiles:
         pipewire-alsa:
         pipewire-jack:
         pipewire-pulse:
+        pkgconf:
         playerctl:
         polkit:
         polkit-gnome:
@@ -407,6 +409,7 @@ profiles:
             - lp
         tidy:
         ttf-hack:
+        udisks2:
         udiskie:
           configs:
             - linux/config/usb-notify/usb-notify.service:$XDG_CONFIG_HOME/systemd/user/usb-notify.service
