@@ -277,7 +277,7 @@ FloatingWindow {
       fileMode: FileDialog.OpenFile
       nameFilters: ["Images (*.png *.jpg *.jpeg *.webp *.bmp *.gif)"]
       currentFolder: "file://" + Quickshell.env("HOME")
-      onAccepted: wallpaperAction.run("choose", selectedFile.toString())
+      onAccepted: wallpaperAction.preview = selectedFile.toString()
     }
     FolderDialog {
       id: wallpaperFolderDialog
@@ -291,8 +291,48 @@ FloatingWindow {
     QtObject {
       id: wallpaperAction
       property string error: ""
+      property string preview: ""
+      property string dimensions: ""
+      property Process inspect: Process {
+        id: imageInfo
+        property string path: ""
+        command: ["timeout", "4", "magick", "identify", "-ping", "-format", "%w %h", path + "[0]"]
+        stdout: StdioCollector { id: sizeOutput }
+        onExited: (code, status) => {
+          if (path !== wallpaperAction.localPreview) {
+            wallpaperAction.inspectPreview()
+            return
+          }
+          const size = sizeOutput.text.trim().match(/^(\d+) (\d+)$/)
+          if (!code && !status && size && Number(size[2]) > 0)
+            wallpaperAction.dimensions = size[1] + " × " + size[2] + " px · " + (Number(size[1]) / Number(size[2])).toFixed(2) + ":1"
+        }
+      }
+      readonly property string localPreview: preview.startsWith("file:///") ? decodeURIComponent(preview.slice(7)) : ""
+      onLocalPreviewChanged: inspectPreview()
+      function inspectPreview() {
+        dimensions = ""
+        if (!localPreview || inspect.running) return
+        imageInfo.path = localPreview
+        inspect.running = true
+      }
+      property var recent: []
+      readonly property string folder: window.controller.preferences.value("wallpaper.folder", "")
+      readonly property string absolute: folder.replace(/^~(?=\/|$)/, Quickshell.env("HOME"))
+      readonly property string folderUrl: absolute.startsWith("/") ? "file://" + absolute.split("/").map(encodeURIComponent).join("/") : ""
       property Process process: Process {
         stderr: StdioCollector { onStreamFinished: { if (text.trim()) wallpaperAction.error = text.trim() } }
+        onExited: (code, status) => {
+          if (code || status) {
+            if (!wallpaperAction.error) wallpaperAction.error = "Could not apply the wallpaper."
+            return
+          }
+          if (command[2] === "choose") {
+            const url = command[3]
+            wallpaperAction.recent = [url].concat(wallpaperAction.recent.filter(item => item !== url)).slice(0, 5)
+          }
+          wallpaperAction.preview = ""
+        }
       }
       function run(action, path = "") {
         if (process.running) return
@@ -1024,7 +1064,7 @@ FloatingWindow {
         SettingsSubsection {
           Layout.fillWidth: true
           visible: window.section === "wallpaper"
-          title: "Saved wallpaper"
+          title: wallpaperAction.preview ? "Wallpaper preview · Not applied" : "Saved wallpaper"
           iconName: "gallery-horizontal-end"
           Loader {
             Layout.fillWidth: true
@@ -1034,9 +1074,9 @@ FloatingWindow {
               asynchronous: true
               cache: false
               sourceSize.width: 1024
-              source: "file://" + Quickshell.env("HOME") + "/wallpaper.png"
+              source: wallpaperAction.preview || "file://" + Quickshell.env("HOME") + "/wallpaper.png"
               fillMode: Image.PreserveAspectFit
-              Accessible.name: "Saved wallpaper preview"
+              Accessible.name: wallpaperAction.preview ? "Selected wallpaper preview" : "Saved wallpaper preview"
               Label {
                 anchors.centerIn: parent
                 visible: parent.status === Image.Error
@@ -1045,18 +1085,60 @@ FloatingWindow {
               }
             }
           }
+          Label {
+            Layout.fillWidth: true
+            visible: !!wallpaperAction.localPreview
+            text: [wallpaperAction.localPreview.split("/").pop(), wallpaperAction.dimensions].filter(Boolean).join(" · ")
+            color: window.controller.controlSecondaryText
+          }
           Flow {
             Layout.fillWidth: true
             spacing: 8
             enabled: !wallpaperAction.process.running
-            SoundButton { text: "Choose image…"; primary: true; onClicked: wallpaperFileDialog.open() }
-            SoundButton { text: "Restore saved wallpaper"; onClicked: wallpaperAction.run("restore") }
+            SoundButton { text: "Choose image…"; primary: !wallpaperAction.preview; onClicked: wallpaperFileDialog.open() }
+            SoundButton {
+              visible: !!wallpaperAction.preview
+              text: "Apply wallpaper"
+              primary: true
+              onClicked: wallpaperAction.run("choose", wallpaperAction.preview)
+            }
+            SoundButton {
+              visible: !!wallpaperAction.preview
+              text: "Cancel"
+              onClicked: { wallpaperAction.preview = ""; wallpaperAction.error = "" }
+            }
+            SoundButton { visible: !wallpaperAction.preview; text: "Restore saved wallpaper"; onClicked: wallpaperAction.run("restore") }
           }
           Label {
             Layout.fillWidth: true
             visible: text !== ""
             text: wallpaperAction.process.running ? "Applying wallpaper…" : wallpaperAction.error
             color: wallpaperAction.error ? window.controller.controlWarningText : window.controller.controlSecondaryText
+          }
+        }
+        SettingsSubsection {
+          Layout.fillWidth: true
+          visible: window.section === "wallpaper" && !!wallpaperAction.folderUrl
+          title: "Browse wallpaper folder"
+          iconName: "gallery-horizontal-end"
+          collapsible: true
+          expanded: false
+          onToggled: { preferenceScroll.preservePosition(); expanded = !expanded }
+          Loader {
+            Layout.fillWidth: true
+            active: window.visible && parent.visible && window.section === "wallpaper" && !!wallpaperAction.folderUrl
+            sourceComponent: WallpaperGallery {
+              controller: window.controller
+              enabled: !wallpaperAction.process.running
+              folderUrl: wallpaperAction.folderUrl
+              selected: wallpaperAction.preview
+              recent: wallpaperAction.recent
+              onPreview: url => {
+                wallpaperAction.preview = url
+                wallpaperAction.error = ""
+                preferenceScroll.resetPosition()
+              }
+            }
           }
         }
         Repeater {
