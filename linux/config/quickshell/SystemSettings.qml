@@ -536,10 +536,17 @@ FloatingWindow {
           visible: window.section === "power" && window.controller.batteryAvailable
           title: "Battery"
           iconName: window.controller.batteryIcon()
-          Label {
-            Layout.fillWidth: true
-            text: window.controller.batteryPercentage + "% · " + window.controller.batteryState.replace(/-/g, " ")
-              + (window.controller.batteryHealthAvailable ? " · Health " + Math.round(window.controller.batteryHealth) + "%" : "")
+          RowLayout {
+            Label {
+              text: window.controller.batteryPercentage + "%"
+              font.pixelSize: Design.settings.title
+              font.bold: true
+            }
+            Label {
+              Layout.fillWidth: true
+              text: window.controller.batteryState.replace(/-/g, " ")
+              color: window.controller.controlSecondaryText
+            }
           }
           Rectangle {
             Layout.fillWidth: true
@@ -553,21 +560,26 @@ FloatingWindow {
               color: window.controller.controlSecondaryText
             }
           }
+          RowLayout {
+            visible: window.controller.batteryHealthAvailable
+            Label { Layout.fillWidth: true; text: "Battery health" }
+            Label { text: Math.round(window.controller.batteryHealth) + "%" }
+          }
         }
         Label {
           Layout.fillWidth: true
           visible: window.section === "power"
-          text: "Configure battery warnings. Power-profile selection stays in Control Center."
+          text: (window.controller.batteryAvailable ? "" : "No battery detected. ") + "Choose a power profile in Control Center."
           color: window.controller.controlSecondaryText
         }
         SettingsSubsection {
           Layout.fillWidth: true
-          visible: window.section === "power"
+          visible: window.section === "power" && window.controller.batteryAvailable
           title: "Battery warnings"
           iconName: "battery-warning"
           Label {
             Layout.fillWidth: true
-            text: "Warn once per level in a discharge episode. Critical, urgent and final levels use critical urgency; notification policies still apply."
+            text: "Notify once at each level while discharging. Set percentages from highest to lowest."
             color: window.controller.controlSecondaryText
           }
           Repeater {
@@ -593,25 +605,24 @@ FloatingWindow {
               visible: batteryWarning.index > 0
               color: window.controller.controlSurfaceBorder
             }
-            Toggle {
+            RowLayout {
               Layout.fillWidth: true
-              text: batteryWarning.modelData.title
-              Accessible.name: batteryWarning.modelData.title + " warning enabled"
-              checked: window.controller.preferences.value(batteryWarning.enabledKey, true)
-              onClicked: window.controller.preferences.setValue(batteryWarning.enabledKey,
-                !window.controller.preferences.value(batteryWarning.enabledKey, true))
-            }
-            SettingsGrid {
-              id: thresholdLayout
-              Layout.fillWidth: true
-              Label { Layout.fillWidth: true; text: "Battery threshold (%)" }
+              spacing: Design.spacing.small
+              Toggle {
+                id: warningSwitch
+                Layout.fillWidth: true
+                Layout.minimumWidth: 100
+                text: batteryWarning.modelData.title
+                Accessible.name: batteryWarning.modelData.title + " warning enabled"
+                checked: window.controller.preferences.value(batteryWarning.enabledKey, true)
+                onClicked: window.controller.preferences.setValue(batteryWarning.enabledKey,
+                  !window.controller.preferences.value(batteryWarning.enabledKey, true))
+              }
               SettingsTextField {
                 id: batteryThreshold
                 controller: window.controller
-                Layout.alignment: Qt.AlignRight
-                Layout.fillWidth: !thresholdLayout.inlineEditors
-                Layout.preferredWidth: 80
-                implicitWidth: 80
+                enabled: warningSwitch.checked
+                Layout.preferredWidth: 64
                 text: String(batteryWarning.threshold)
                 Accessible.name: batteryWarning.modelData.title + " threshold (%)"
                 horizontalAlignment: Text.AlignHCenter
@@ -627,6 +638,7 @@ FloatingWindow {
                   text = Qt.binding(() => String(batteryWarning.threshold))
                 }
               }
+              Label { text: "%" }
             }
             PreferenceStatus { controller: window.controller; preferences: window.controller.preferences; keys: [batteryWarning.enabledKey, batteryWarning.thresholdKey] }
           }
