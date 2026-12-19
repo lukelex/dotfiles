@@ -350,7 +350,7 @@ FloatingWindow {
               Accessible.selected: window.sidebarSection === modelData.key
               onClicked: window.section = modelData.key
               Hint {
-                visible: sidebar.compact && (sectionButton.hovered || sectionButton.activeFocus)
+                requested: sidebar.compact && (sectionButton.hovered || sectionButton.activeFocus)
                 text: sectionButton.text
               }
               background: Rectangle {
@@ -1216,7 +1216,7 @@ FloatingWindow {
         HoverHandler { id: soundNameHover }
         Hint {
           text: window.service.notificationSoundPath
-          visible: soundNameHover.hovered || soundNameHover.parent.activeFocus
+          requested: soundNameHover.hovered || soundNameHover.parent.activeFocus
         }
       }
       SoundButton {
@@ -1287,7 +1287,7 @@ FloatingWindow {
         HoverHandler { id: durationHover }
         Hint {
           text: "Default lifetime for new notifications. Explicit app timeouts and critical alerts keep their own lifetime. Hover pauses expiry; history remains after expiry."
-          visible: durationHover.hovered || durationHover.parent.activeFocus
+          requested: durationHover.hovered || durationHover.parent.activeFocus
         }
       }
       Choice {
@@ -1342,7 +1342,7 @@ FloatingWindow {
         HoverHandler { id: lockPrivacyHover }
         Hint {
           text: "Controls the lock-screen notification panel. Message bodies are always hidden; choose whether titles or app names are shown."
-          visible: lockPrivacyHover.hovered || lockPrivacyHover.parent.activeFocus
+          requested: lockPrivacyHover.hovered || lockPrivacyHover.parent.activeFocus
         }
       }
       Choice {
@@ -1363,7 +1363,7 @@ FloatingWindow {
         HoverHandler { id: retentionHover }
         Hint {
           text: "Removes older inactive notifications, up to the existing 100-entry limit. Live notifications are kept; cleanup pauses while history is open. App preferences are kept."
-          visible: retentionHover.hovered || retentionHover.parent.activeFocus
+          requested: retentionHover.hovered || retentionHover.parent.activeFocus
         }
       }
       Choice {

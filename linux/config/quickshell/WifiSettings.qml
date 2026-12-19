@@ -164,7 +164,7 @@ ColumnLayout {
         }
         HoverHandler { id: detailsHover }
         Hint {
-          visible: detailsHover.hovered
+          requested: detailsHover.hovered
           text: row.details.name + "\n" + WifiSecurityType.toString(row.details.security) + " · " + (row.details.device?.name || "")
         }
       }

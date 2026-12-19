@@ -5,23 +5,43 @@ import QtQuick.Window
 import QtQuick.Controls.Basic as Controls
 import "DesignTokens.js" as Design
 
-Controls.ToolTip {
+Loader {
   id: hint
   required property var controller
-  delay: Design.motion.tooltipDelay
-  padding: Design.spacing.small
-  implicitWidth: Math.min(320, (parent?.Window.window?.width ?? 352) - 32, contentItem.implicitWidth + padding * 2)
-  contentItem: Text {
-    text: hint.text
-    textFormat: Text.PlainText
-    wrapMode: Text.Wrap
-    font.family: hint.controller.fontFamily
-    font.pixelSize: Design.typography.caption
-    color: hint.controller.controlPrimaryText
+  required property string text
+  required property bool requested
+  readonly property bool pending: requested && !!parent?.visible && !!Window.window?.visible
+
+  // Stay out of the host layout, including while the popup is open.
+  visible: false
+  active: false
+  onPendingChanged: if (!pending) active = false
+
+  Timer {
+    interval: Design.motion.tooltipDelay
+    running: hint.pending && !hint.active
+    onTriggered: hint.active = true
   }
-  background: Rectangle {
-    radius: Design.radius.tooltip
-    color: hint.controller.controlSurface
-    border.color: hint.controller.controlSurfaceBorder
+
+  sourceComponent: Controls.ToolTip {
+    parent: hint.parent
+    delay: 0
+    visible: true
+    padding: Design.spacing.small
+    implicitWidth: Math.min(320, (parent?.Window.window?.width ?? 352) - 32, contentItem.implicitWidth + padding * 2)
+    text: hint.text
+    contentItem: Text {
+      text: hint.text
+      textFormat: Text.PlainText
+      wrapMode: Text.Wrap
+      font.family: hint.controller.fontFamily
+      font.pixelSize: Design.typography.caption
+      color: hint.controller.controlPrimaryText
+    }
+    background: Rectangle {
+      radius: Design.radius.tooltip
+      color: hint.controller.controlSurface
+      border.color: hint.controller.controlSurfaceBorder
+    }
   }
 }

@@ -19,7 +19,7 @@ Controls.Switch {
   SettingsHint {
     controller: toggle.controller
     text: toggle.description
-    visible: toggle.showHint && text !== "" && (toggle.hovered || toggle.activeFocus)
+    requested: toggle.showHint && text !== "" && (toggle.hovered || toggle.activeFocus)
   }
   indicator: Rectangle {
     x: toggle.width - width

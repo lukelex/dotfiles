@@ -47,7 +47,7 @@ Controls.ComboBox {
   SettingsHint {
     controller: choice.controller
     text: choice.displayText
-    visible: selectedLabel.truncated && (choice.hovered || choice.activeFocus) && !choice.popup.visible
+    requested: selectedLabel.truncated && (choice.hovered || choice.activeFocus) && !choice.popup.visible
   }
   delegate: Controls.ItemDelegate {
     id: option

@@ -371,7 +371,7 @@ ColumnLayout {
           activeFocusOnTab: true
           HoverHandler { id: scaleHover }
           Hint {
-            visible: scaleHover.hovered || scaleHover.parent.activeFocus
+            requested: scaleHover.hovered || scaleHover.parent.activeFocus
             text: monitors.snapshot.session === "x11" ? "X11 scales the output using resampling; application DPI remains session-wide. Hyprland uses native per-display scaling." : "Native per-display scale. Some modes only support particular scale factors."
           }
         }
@@ -483,7 +483,7 @@ ColumnLayout {
         HoverHandler { id: linkHintHover }
         activeFocusOnTab: true
         Hint {
-          visible: linkHintHover.hovered || linkHintHover.parent.activeFocus
+          requested: linkHintHover.hovered || linkHintHover.parent.activeFocus
           text: "These describe the current applied layout, not the draft. The estimate assumes uncompressed 8-bit RGB. EDID limits describe the monitor's HDMI capability, not the negotiated GPU/cable/dock link. max bpc is a limit, not active color depth."
         }
       }

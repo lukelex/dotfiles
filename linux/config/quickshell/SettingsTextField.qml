@@ -26,7 +26,7 @@ Controls.TextField {
   SettingsHint {
     controller: input.controller
     text: input.text
-    visible: input.echoMode === TextInput.Normal && input.contentWidth > input.width - input.leftPadding - input.rightPadding
+    requested: input.echoMode === TextInput.Normal && input.contentWidth > input.width - input.leftPadding - input.rightPadding
       && (input.hovered || input.activeFocus)
   }
 }

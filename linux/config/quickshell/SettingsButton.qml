@@ -51,6 +51,6 @@ Controls.Button {
   SettingsHint {
     controller: button.controller
     text: button.description
-    visible: (button.showHint || label.truncated) && text !== "" && (button.hovered || button.activeFocus)
+    requested: (button.showHint || label.truncated) && text !== "" && (button.hovered || button.activeFocus)
   }
 }
