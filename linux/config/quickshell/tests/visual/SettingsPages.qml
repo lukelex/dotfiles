@@ -147,6 +147,31 @@ TestCase {
     id: history
     SettingsEdits { preferences: prefs; active: true }
   }
+  Component {
+    id: profileCard
+    SettingsProfiles {
+      width: 320
+      expanded: true
+      controller: test.theme
+      fields: prefs.fields.filter(field => !field.session)
+      history: SettingsEdits { preferences: prefs; active: true }
+    }
+  }
+  function test_import() {
+    const card = createTemporaryObject(profileCard, test)
+    const original = prefs.value("audio.volumeStep")
+    card.review({ "audio.volumeStep": 9, "idle.x11LockSeconds": 120 })
+    compare(card.preview.rows.length, 1)
+    compare(prefs.value("audio.volumeStep"), original)
+    waitForRendering(card)
+    mouseClick(button(card, "Apply profile"))
+    tryVerify(() => card.history.canUndo)
+    compare(prefs.value("audio.volumeStep"), 9)
+    card.history.undo()
+    tryVerify(() => card.history.canRedo)
+    compare(prefs.value("audio.volumeStep"), original)
+    prefs.overrides = {}
+  }
   function test_history() {
     const edits = createTemporaryObject(history, test)
     const field = { key: "audio.volumeStep", label: "Volume step" }

@@ -123,6 +123,27 @@ test('reset values stay independent of user edits and pass backend validation', 
   assert.equal(f.data().input.repeatRate, 35);
 });
 
+test('named profiles round-trip portable values without saving private fields or applying a preview', t => {
+  const f = fixture(t);
+  const file = path.join(f.root, 'Work #1.json');
+  const url = require('node:url').pathToFileURL(file).href;
+  const profile = (action, keys) => spawnSync('python3', ['-B', path.join(directory, 'profiles.py'),
+    action, url, JSON.stringify(keys || [])], { env: f.env, encoding: 'utf8' });
+  const keys = ['audio.volumeStep', 'desktop.hoverPreviews'];
+  assert.notEqual(profile('export', ['weather.city']).status, 0);
+  assert.equal(profile('export', keys).status, 0);
+  assert.notEqual(profile('export', keys).status, 0);
+  const saved = JSON.parse(fs.readFileSync(file));
+  assert.deepEqual(Object.keys(saved.values), keys);
+  assert.equal(f.run('set', 'audio.volumeStep', '18').status, 0);
+  assert.deepEqual(JSON.parse(profile('preview').stdout), saved.values);
+  for (const values of [{ 'audio.volumeStep': 500 }, { 'wallpaper.folder': '/tmp' }, { 'input.repeatRate': false }]) {
+    fs.writeFileSync(file, JSON.stringify({ ...saved, values }));
+    assert.notEqual(profile('preview').status, 0);
+  }
+  assert.equal(f.data().audio.volumeStep, 18);
+});
+
 test('a stale section reset rejects the entire batch before writing', t => {
   const f = fixture(t);
   const before = f.data().input;

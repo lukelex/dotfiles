@@ -759,6 +759,16 @@ FloatingWindow {
         spacing: 16
         Loader {
           Layout.fillWidth: true
+          active: window.visible && window.section === "modified"
+          visible: active
+          sourceComponent: SettingsProfiles {
+            controller: window.controller
+            fields: window.supportedFields
+            history: edits
+          }
+        }
+        Loader {
+          Layout.fillWidth: true
           active: window.visible && window.section === "diagnostics"
           visible: active
           sourceComponent: SettingsDiagnostics { settingsWindow: window }

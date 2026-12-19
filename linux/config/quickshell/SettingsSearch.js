@@ -10,7 +10,7 @@ function sectionFor(key) {
 
 function prepare(sections, fields, battery, applications = []) {
   const aliases = {
-    modified: "changed preferences reset defaults",
+    modified: "changed preferences reset defaults profiles import export",
     system: "system information cpu memory kernel",
     monitors: "resolution scale refresh rate orientation profiles",
     audio: "volume mixer microphone speakers",

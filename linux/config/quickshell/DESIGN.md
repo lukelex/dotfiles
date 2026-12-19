@@ -201,6 +201,10 @@ changes as one guarded patch and undo them together. Invalidate confirmation
 when the preview changes.
 Device tests are opt-in and scoped to the selected device. Stop on navigation,
 mute or replacement. Never change volume, routing or mute state for a test.
+Keep zoom and edit history local to Settings. A new edit clears redo. Profile
+files contain only portable fields with defined defaults, never device IDs,
+paths or location data. Preview imports against the active session before
+applying the displayed differences as one undoable edit.
 
 Run from the repo root on the base revision. Inspect the PNGs, then run the
 second command on the change. Use new output directories outside the repo:
