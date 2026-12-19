@@ -46,6 +46,22 @@ FloatingWindow {
     { key: "idle", label: "Idle & locking", icon: "clock", group: "Preferences" }
   ].filter(entry => entry.key !== "lockScreen" || hasLockAppearance)
   readonly property bool hasLockAppearance: Quickshell.env("XDG_SESSION_TYPE") === "wayland"
+  readonly property var supportedFields: controller.preferences.fields.filter(field =>
+    !field.session || field.session === Quickshell.env("XDG_SESSION_TYPE")
+    || Quickshell.env("XDG_SESSION_TYPE") === "x11" && field.key.startsWith("input.")
+      && controller.preferences.x11Input.keys.includes(field.key.split(".")[1]))
+  signal revealField(string key)
+  signal revealRow(Item row)
+  // A newly selected page needs a layout pass before the row has scroll coordinates.
+  Timer {
+    id: searchReveal
+    property string destination
+    property string key
+    interval: 32
+    onTriggered: {
+      if (window.visible && window.section === destination) window.revealField(key)
+    }
+  }
 
   title: "Quickshell System Settings"
   visible: false
@@ -219,6 +235,23 @@ FloatingWindow {
         font.pixelSize: 16
         Layout.fillWidth: true
       }
+      SettingsSearch {
+        controller: window.controller
+        sections: window.sections
+        fields: window.supportedFields
+        Layout.preferredWidth: Math.min(300, content.width * 0.44)
+        onChosen: result => {
+          content.forceActiveFocus()
+          window.section = result.section
+          if (result.section === "connectivity" && result.key && result.key !== "connectivity.wifiSuggestions")
+            window.connectivityAdvanced = true
+          const key = result.key === "weather.city" && window.controller.preferences.value("weather.locationMode", "automatic") !== "fixed"
+            ? "weather.locationMode" : result.key
+          searchReveal.destination = result.section
+          searchReveal.key = key
+          searchReveal.restart()
+        }
+      }
       Controls.Button {
         id: closeButton
         implicitWidth: 32
@@ -266,8 +299,8 @@ FloatingWindow {
 
       Rectangle {
         id: sidebar
-          readonly property bool compact: content.width < 660
-          Layout.preferredWidth: compact ? 48 : 216
+        readonly property bool compact: content.width < 660
+        Layout.preferredWidth: compact ? 48 : 216
         Layout.fillHeight: true
         radius: 12
         color: window.controller.controlSurface
@@ -479,6 +512,7 @@ FloatingWindow {
   }
 
   component PreferencesPage: ColumnLayout {
+    id: preferencesPage
     spacing: 12
     Label {
       Layout.fillWidth: true
@@ -494,6 +528,18 @@ FloatingWindow {
       Connections {
         target: window
         function onSectionChanged() { preferenceScroll.resetPosition() }
+        function onRevealField(key) {
+          if (!key) preferenceScroll.resetPosition()
+          if (key === "connectivity.wifiSuggestions") window.revealRow(connectivityPreferences)
+        }
+        function onRevealRow(row) {
+          const view = preferenceScroll.flickable
+          if (!view || !row.visible || view.moving) return
+          const top = row.mapToItem(view.contentItem, 0, 0).y
+          view.contentY = Math.max(view.originY, Math.min(top - 12, view.originY + view.contentHeight - view.height))
+          const editor = preferencesPage.firstEditor(row)
+          if (editor) editor.forceActiveFocus(Qt.ShortcutFocusReason)
+        }
         function onVisibleChanged() {
           if (!window.visible) return
           preferenceScroll.resetPosition()
@@ -598,6 +644,13 @@ FloatingWindow {
             readonly property string enabledKey: "power." + modelData.key + "WarningEnabled"
             readonly property string thresholdKey: "power." + modelData.key + "Threshold"
             readonly property var threshold: window.controller.preferences.value(thresholdKey, "")
+            Connections {
+              target: window
+              function onRevealField(key) {
+                if (key === batteryWarning.enabledKey || key === batteryWarning.thresholdKey)
+                  window.revealRow(batteryWarning)
+              }
+            }
             Layout.fillWidth: true
             spacing: 12
             enabled: window.controller.preferences.ready && !window.controller.preferences.busy
@@ -857,10 +910,7 @@ FloatingWindow {
             }
             return (groups[window.section] || []).map(group => ({
               title: group.title, icon: group.icon,
-              fields: group.keys.map(key => window.controller.preferences.fields.find(field => field.key === key))
-                .filter(field => field && (!field.session || field.session === Quickshell.env("XDG_SESSION_TYPE")
-                  || Quickshell.env("XDG_SESSION_TYPE") === "x11" && field.key.startsWith("input.")
-                    && window.controller.preferences.x11Input.keys.includes(field.key.split(".")[1])))
+              fields: group.keys.map(key => window.supportedFields.find(field => field.key === key)).filter(Boolean)
             })).filter(group => group.fields.length > 0)
           }
           delegate: SettingsSubsection {
@@ -948,6 +998,15 @@ FloatingWindow {
         }
       }
     }
+    function firstEditor(item) {
+      if (!item.visible || !item.enabled) return null
+      if (item.activeFocusOnTab) return item
+      for (const child of item.children) {
+        const editor = firstEditor(child)
+        if (editor) return editor
+      }
+      return null
+    }
   }
 
   component FieldSection: Loader {
@@ -984,6 +1043,12 @@ FloatingWindow {
 
   component PreferenceField: ColumnLayout {
     id: preferenceRow
+    Connections {
+      target: window
+      function onRevealField(key) {
+        if (key === preferenceRow.modelData.key) window.revealRow(preferenceRow)
+      }
+    }
     required property var modelData
     readonly property var currentValue: window.controller.preferences.value(modelData.key, "")
     readonly property bool duration: modelData.key.startsWith("idle.") && modelData.kind === "number"
