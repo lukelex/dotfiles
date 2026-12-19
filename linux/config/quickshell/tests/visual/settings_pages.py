@@ -75,6 +75,7 @@ def prepare(base):
       onRunningChanged: if (running && command[4] === "-B") Qt.callLater(finish)
       function finish() {
         const samples = {
+          "date_time.py": { zone: "UTC", zones: ["UTC"], locale: "C", locales: ["C"], canNtp: true, ntp: true, synced: true },
           "appearance.py": { mode: "dark", choices: [{ key: "cursor-size", label: "Cursor size", current: 24, options: [24, 32], writable: true }] },
           "startup_apps.py": { apps: [{ key: "app", label: "Calendar", available: true, enabled: true }], services: [] },
           "default_apps.py": { roles: [{ title: "Browser", detail: "text/html", current: "browser",

@@ -5,6 +5,7 @@ function pages(hasLockAppearance) {
     { key: "power", label: "Power & battery", icon: "battery", group: "System" },
     { key: "storage", label: "Storage", icon: "hard-drive", group: "System" },
     { key: "diagnostics", label: "Diagnostics", icon: "info", group: "System" },
+    { key: "dateTime", label: "Date & time", icon: "calendar", group: "System", page: "DateTimeSettings" },
     { key: "connectivity", label: "Wi-Fi", icon: "wifi", group: "Connectivity" },
     { key: "bluetooth", label: "Bluetooth", icon: "bluetooth", group: "Connectivity" },
     { key: "monitors", label: "Displays", icon: "monitor", group: "Hardware" },
@@ -111,6 +112,7 @@ function destination(name, sections, fields, battery, apps) {
 
 function prepare(sections, fields, battery, applications = []) {
   const aliases = {
+    dateTime: "timezone locale language regional formats NTP automatic time",
     privacy: "webcam camera microphone recording screen sharing",
     modified: "changed preferences reset defaults profiles import export",
     system: "system information cpu memory kernel",
