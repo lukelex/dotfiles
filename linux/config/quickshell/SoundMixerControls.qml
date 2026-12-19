@@ -267,6 +267,25 @@ Column {
       id: applicationContent
       Layout.fillWidth: true
       spacing: 12
+      SettingsTextField {
+        id: appFilter
+        controller: view.controller
+        width: parent.width
+        visible: view.keyboardEnabled && (view.mixer.applications.count > 1 || !!text)
+        placeholderText: "Filter audio applications"
+        Accessible.name: placeholderText
+        readonly property string query: text.trim().toLowerCase()
+      }
+      Label {
+        visible: {
+          const apps = view.mixer.applications
+          if (!appFilter.query || !apps.count) return false
+          for (let i = 0; i < apps.count; i++)
+            if (JSON.parse(apps.get(i).payload).name.toLowerCase().includes(appFilter.query)) return false
+          return true
+        }
+        text: "No matching applications."
+      }
       Label { visible: view.mixer.applications.count === 0; text: view.mixer.loading ? "Reading application audio…" : "No apps are using audio. Playback and recording controls appear here when active." }
       Label { visible: view.mixer.error !== "" && !view.mixer.targetTokens.includes(view.mixer.errorTarget); text: view.mixer.error; color: view.controller.controlWarningText }
       Repeater {
@@ -276,6 +295,8 @@ Column {
           required property string payload
           required property string identity
           readonly property var entry: JSON.parse(payload)
+          readonly property bool matches: entry.name.toLowerCase().includes(appFilter.query)
+          visible: matches
           property bool expanded: false
           // Keep visited rows alive so collapsing a group preserves per-stream settings.
           property bool visited: false
