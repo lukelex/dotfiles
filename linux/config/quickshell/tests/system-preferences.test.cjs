@@ -28,6 +28,28 @@ test('queued patches keep the latest values without crossing sections or explici
   ]);
 });
 
+test('identical X11 scans preserve the snapshot but reconnects still apply once', () => {
+  const snapshot = { devices: [{ id: 7 }], keys: ['sensitivity'], error: '' };
+  const preferences = { x11Input: snapshot, ready: true, queue: [], inputReader: { reconnected: false },
+    hotplug: { running: false }, runNext() {} };
+  const accept = load('acceptInput', { preferences });
+  accept(JSON.stringify(snapshot));
+  assert.equal(preferences.x11Input, snapshot);
+  assert.equal(preferences.queue.length, 0);
+  preferences.inputReader.reconnected = true;
+  accept(JSON.stringify(snapshot));
+  accept(JSON.stringify(snapshot));
+  assert.equal(preferences.x11Input, snapshot);
+  assert.equal(preferences.queue.length, 1);
+  assert.equal(preferences.queue[0][0], 'apply-x11-input');
+  preferences.queue = [];
+  accept('{"devices": [], "keys": "invalid", "error": ""}');
+  assert.ok(preferences.x11Input.error);
+  assert.equal(preferences.queue.length, 0);
+  accept(JSON.stringify({ devices: [], keys: [], error: '' }));
+  assert.equal(preferences.x11Input.error, '');
+});
+
 test('only night light changes reconfigure Gammastep', () => {
   const needsApply = load('needsApply');
   for (const key of ['brightnessStep', 'lockBrightness', 'osdDurationMs', 'linkBrightness'])

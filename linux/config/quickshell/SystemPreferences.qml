@@ -55,19 +55,30 @@ QtObject {
     command: ["timeout", "--kill-after=1s", "15s", "python3", "-S", preferences.helper, "describe-input"]
     stdout: StdioCollector {
       onStreamFinished: {
-        try {
-          const result = JSON.parse(text)
-          const changed = JSON.stringify(result.devices) !== JSON.stringify(preferences.x11Input.devices)
-          preferences.x11Input = result
-          if ((changed || preferences.inputReader.reconnected) && preferences.ready && result.keys.length > 0
-              && !preferences.hotplug.running && !preferences.queue.some(command => command[0] === "apply-x11-input")) {
-            preferences.queue.push(["apply-x11-input"])
-            preferences.runNext()
-          }
-        } catch (_) {
-          preferences.x11Input = { devices: [], keys: [], error: "Could not detect X11 pointing devices." }
-        }
+        preferences.acceptInput(text)
       }
+    }
+  }
+
+  function acceptInput(text) {
+    let result
+    try {
+      result = JSON.parse(text)
+      if (!Array.isArray(result.devices) || !Array.isArray(result.keys) || typeof result.error !== "string")
+        throw new Error("Invalid input description")
+    } catch (_) {
+      result = { devices: [], keys: [], error: "Could not detect X11 pointing devices." }
+    }
+    const previous = preferences.x11Input
+    const changed = JSON.stringify(result.devices) !== JSON.stringify(previous.devices)
+    if (changed || result.error !== previous.error || JSON.stringify(result.keys) !== JSON.stringify(previous.keys))
+      preferences.x11Input = result
+
+    // A matching snapshot after reconnect can still need device settings reapplied.
+    if ((changed || preferences.inputReader.reconnected) && preferences.ready && !result.error && result.keys.length > 0
+        && !preferences.hotplug.running && !preferences.queue.some(command => command[0] === "apply-x11-input")) {
+      preferences.queue.push(["apply-x11-input"])
+      preferences.runNext()
     }
   }
 
