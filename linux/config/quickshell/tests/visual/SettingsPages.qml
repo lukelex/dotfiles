@@ -59,9 +59,11 @@ TestCase {
   }
   readonly property var microphone: ({ kind: "input", name: "mic", description: "Desk microphone",
     token: "mic1", muted: false, volume: 65, channels: [{ name: "mono", value: 65 }], ports: [] })
+  readonly property var speakers: ({ kind: "output", name: "speakers", description: "Stereo speakers",
+    token: "out1", muted: false, volume: 40, channels: [{ name: "front-left", value: 40 }, { name: "front-right", value: 40 }], ports: [] })
   AudioMixer {
     id: mixer
-    devices: test.laptop ? [test.microphone] : []
+    devices: test.laptop ? [test.microphone, test.speakers] : []
   }
   QtObject {
     id: audio
@@ -70,10 +72,10 @@ TestCase {
     property bool busy: false
     property bool loaded: true
     property string error: ""
-    property string defaultSink: ""
+    property string defaultSink: "speakers"
     property string defaultSource: "mic"
     property var defaultMicrophone: ({ name: "mic", ready: true, peak: 0.5, audio: { muted: false } })
-    property var outputs: []
+    property var outputs: test.laptop ? [test.speakers] : []
     property var inputs: test.laptop ? [test.microphone] : []
   }
   readonly property var fixtureMixer: mixer

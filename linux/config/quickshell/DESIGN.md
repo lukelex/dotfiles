@@ -199,6 +199,8 @@ Group modified settings by the page users see, not the storage key prefix.
 Only show supported fields with explicit schema defaults. Confirm the listed
 changes as one guarded patch and undo them together. Invalidate confirmation
 when the preview changes.
+Device tests are opt-in and scoped to the selected device. Stop on navigation,
+mute or replacement. Never change volume, routing or mute state for a test.
 
 Run from the repo root on the base revision. Inspect the PNGs, then run the
 second command on the change. Use new output directories outside the repo:

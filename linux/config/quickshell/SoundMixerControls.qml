@@ -252,6 +252,15 @@ Column {
       }
       Loader {
         width: parent.width
+        active: view.deviceTests && current.output && current.matching.length > 0
+        visible: active
+        sourceComponent: SpeakerTest {
+          controller: view.controller
+          device: current.matching[0]
+        }
+      }
+      Loader {
+        width: parent.width
         active: view.deviceTests && !current.output && current.matching.length > 0
         visible: active
         sourceComponent: MicrophoneTest {
