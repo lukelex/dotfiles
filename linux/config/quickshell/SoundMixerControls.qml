@@ -265,18 +265,19 @@ Column {
           property bool expanded: false
           // Keep visited rows alive so collapsing a group preserves per-stream settings.
           property bool visited: false
-          onExpandedChanged: if (expanded) visited = true
+          onExpandedChanged: if (expanded && !visited) syncStreams()
           width: applicationContent.width
           spacing: 8
           ListModel { id: streams; dynamicRoles: true }
-          onEntryChanged: {
+          onEntryChanged: if (visited || entry.streams.length <= 2) syncStreams()
+          function syncStreams() {
             view.mixer.syncModel(streams, entry.streams)
-            if (entry.streams.length <= 2) visited = true
+            visited = true
           }
           Label { text: application.entry.name; font.bold: true; color: view.controller.controlPrimaryText }
           Button {
-            visible: streams.count > 2
-            text: application.expanded ? "Collapse streams" : streams.count + " streams · Show controls"
+            visible: application.entry.streams.length > 2
+            text: application.expanded ? "Collapse streams" : application.entry.streams.length + " streams · Show controls"
             onClicked: application.expanded = !application.expanded
           }
           Repeater {
@@ -313,10 +314,11 @@ Column {
       ListModel { id: cards; dynamicRoles: true }
       Connections {
         target: view.mixer
+        enabled: deviceSettings.visited
         function onDevicesChanged() { view.mixer.syncModel(devices, view.mixer.devices.filter(device => !device.monitor)) }
         function onCardsChanged() { view.mixer.syncModel(cards, view.mixer.cards) }
       }
-      Component.onCompleted: {
+      onVisitedChanged: if (visited) {
         view.mixer.syncModel(devices, view.mixer.devices.filter(device => !device.monitor))
         view.mixer.syncModel(cards, view.mixer.cards)
       }
