@@ -44,6 +44,16 @@ SettingsTextField {
     event.accepted = text.length > 0
     clear()
   }
+  function startTyping(event) {
+    const focused = search.Window.activeFocusItem
+    if (focused instanceof TextInput || focused instanceof TextEdit
+        || event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)
+        || !event.text.trim() || /[\x00-\x1f\x7f]/.test(event.text))
+      return
+    forceActiveFocus()
+    insert(length, event.text)
+    event.accepted = true
+  }
   function choose(index) {
     const match = matches[index]
     if (!match) return

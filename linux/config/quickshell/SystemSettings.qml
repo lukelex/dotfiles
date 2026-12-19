@@ -227,6 +227,7 @@ FloatingWindow {
     height: parent.height - 32
     spacing: 12
     Keys.onEscapePressed: window.visible = false
+    Keys.onPressed: event => settingsSearch.startTyping(event)
 
     RowLayout {
       Layout.fillWidth: true
@@ -236,6 +237,7 @@ FloatingWindow {
         Layout.fillWidth: true
       }
       SettingsSearch {
+        id: settingsSearch
         controller: window.controller
         sections: window.sections
         fields: window.supportedFields

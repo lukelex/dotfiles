@@ -12,6 +12,8 @@ TestCase {
   width: 420
   height: 480
   property bool battery: true
+  Keys.onPressed: event => search.startTyping(event)
+  TextInput { id: editor; validator: IntValidator {} }
 
   SettingsSearch {
     id: search
@@ -24,6 +26,22 @@ TestCase {
       { key: "display.lockBrightness", label: "Lock brightness" }]
   }
   SignalSpy { id: chosen; target: search; signalName: "chosen" }
+
+  function test_typeToSearch() {
+    editor.forceActiveFocus()
+    keyClick(Qt.Key_L)
+    verify(editor.activeFocus)
+    test.forceActiveFocus()
+    keyClick(Qt.Key_Space)
+    keyClick(Qt.Key_L, Qt.ControlModifier)
+    verify(test.activeFocus)
+    keyClick(Qt.Key_L)
+    verify(search.activeFocus)
+    keyClick(Qt.Key_O)
+    compare(search.text, "lo")
+    keyClick(Qt.Key_Escape)
+    compare(search.text, "")
+  }
 
   function test_liveCapabilities() {
     search.forceActiveFocus()
