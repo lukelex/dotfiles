@@ -14,13 +14,24 @@ function displayReader() {
   };
   const context = vm.createContext(service);
   service.service = service;
-  for (const name of ['acceptSnapshot', 'resetDraft', 'move']) {
+  for (const name of ['acceptSnapshot', 'resetDraft', 'snap', 'move']) {
     const fn = source.match(new RegExp(`  function ${name}\\([^]*?\\n  \\}`))[0];
     service[name] = vm.runInContext(`(${fn})`, context);
   }
   service.size = () => ({ width: 1920, height: 1080 });
   return service;
 }
+
+test('the drag outline predicts edge snapping without changing the draft', () => {
+  const service = displayReader();
+  service.draft = [{ enabled: true, x: 0, y: 0 }, { enabled: true, x: 0, y: 1080 }];
+  const position = service.snap(1, 1890, 35);
+  assert.deepEqual({ ...position }, { x: 1920, y: 0 });
+  assert.equal(service.dirty, false);
+  assert.equal(service.draft[1].y, 1080);
+  service.move(1, 1890, 35);
+  assert.deepEqual({ ...service.draft[1] }, { enabled: true, ...position });
+});
 
 const display = { connector: 'DP-1', enabled: true, mode: '1920x1080', scale: 1, x: 0, y: 0 };
 const snapshot = changes => JSON.stringify({ session: 'x11', outputs: [display], profiles: [], pending: null, ...changes });

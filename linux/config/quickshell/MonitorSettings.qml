@@ -265,7 +265,7 @@ ColumnLayout {
       Rectangle {
         id: diagram
         Layout.fillWidth: true
-        Layout.preferredHeight: 160
+        Layout.preferredHeight: Math.max(160, Math.min(260, width * extentHeight / extentWidth + 32))
         visible: monitors.draft.length > 1
         radius: 12
         color: monitorPage.settingsWindow.controller.controlSurface
@@ -273,7 +273,7 @@ ColumnLayout {
         clip: true
         readonly property real extentWidth: Math.max(1, ...monitors.draft.filter(o => o.enabled).map(o => o.x + monitors.size(o).width))
         readonly property real extentHeight: Math.max(1, ...monitors.draft.filter(o => o.enabled).map(o => o.y + monitors.size(o).height))
-        readonly property real factor: Math.min((width - 32) / extentWidth, (height - 32) / extentHeight)
+        readonly property real factor: Math.max(0.001, Math.min((width - 32) / extentWidth, (height - 32) / extentHeight))
         Repeater {
           model: monitors.draft
           delegate: Rectangle {
@@ -281,6 +281,7 @@ ColumnLayout {
             required property var modelData
             required property int index
             visible: modelData.enabled
+            z: dragArea.drag.active ? 1 : 0
             x: 16 + modelData.x * diagram.factor
             y: 16 + modelData.y * diagram.factor
             width: Math.max(36, monitors.size(modelData).width * diagram.factor)
@@ -296,7 +297,21 @@ ColumnLayout {
               text: (displayCard.index + 1) + " · " + displayCard.modelData.connector
               font.pixelSize: 11
             }
+            Rectangle {
+              visible: dragArea.drag.active
+              readonly property var position: visible ? monitors.snap(displayCard.index,
+                (displayCard.x - 16) / dragArea.startScale, (displayCard.y - 16) / dragArea.startScale) : null
+              x: position ? 16 + position.x * dragArea.startScale - displayCard.x : 0
+              y: position ? 16 + position.y * dragArea.startScale - displayCard.y : 0
+              width: displayCard.width
+              height: displayCard.height
+              radius: displayCard.radius
+              color: "transparent"
+              border.width: 2
+              border.color: monitorPage.settingsWindow.controller.controlPrimaryText
+            }
             MouseArea {
+              id: dragArea
               anchors.fill: parent
               cursorShape: Qt.SizeAllCursor
               property real startScale: 1
@@ -307,11 +322,15 @@ ColumnLayout {
                 monitors.selectedOutput = displayCard.index
                 startScale = diagram.factor
               }
+              function restoreCard() {
+                displayCard.x = Qt.binding(() => 16 + displayCard.modelData.x * diagram.factor)
+                displayCard.y = Qt.binding(() => 16 + displayCard.modelData.y * diagram.factor)
+              }
+              onCanceled: restoreCard()
               onReleased: {
                 if (drag.active)
                   monitors.move(displayCard.index, (displayCard.x - 16) / startScale, (displayCard.y - 16) / startScale)
-                displayCard.x = Qt.binding(() => 16 + displayCard.modelData.x * diagram.factor)
-                displayCard.y = Qt.binding(() => 16 + displayCard.modelData.y * diagram.factor)
+                restoreCard()
               }
             }
           }
@@ -320,7 +339,12 @@ ColumnLayout {
       RowLayout {
         Layout.fillWidth: true
         visible: diagram.visible
-        Label { Layout.fillWidth: true; text: "Select a display or drag it to rearrange."; color: monitorPage.settingsWindow.controller.controlSecondaryText }
+        Label {
+          Layout.fillWidth: true
+          text: monitors.dirty ? "Draft · Changes have not been applied."
+            : "Drag a display to rearrange it. The outline shows where it will snap."
+          color: monitorPage.settingsWindow.controller.controlSecondaryText
+        }
       }
       }
       SettingsSubsection {

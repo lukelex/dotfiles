@@ -85,7 +85,7 @@ QtObject {
     return { width: dimensions[rotated ? 1 : 0] / output.scale, height: dimensions[rotated ? 0 : 1] / output.scale }
   }
 
-  function move(index, x, y) {
+  function snap(index, x, y) {
     const current = draft[index]
     const dimensions = size(current)
     x = Math.max(0, Math.round(x))
@@ -100,7 +100,12 @@ QtObject {
       for (const edge of [other.y, other.y + bounds.height, other.y - dimensions.height])
         if (Math.abs(edge - y) < 100) y = Math.max(0, Math.round(edge))
     }
-    draft = draft.map((o, i) => i === index ? Object.assign({}, o, { x: x, y: y }) : o)
+    return { x, y }
+  }
+
+  function move(index, x, y) {
+    const position = snap(index, x, y)
+    draft = draft.map((o, i) => i === index ? Object.assign({}, o, position) : o)
     dirty = true
   }
 
