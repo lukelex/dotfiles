@@ -94,24 +94,29 @@ QtObject {
 
   readonly property string _weatherScript: Quickshell.env("HOME") + "/dotfiles/linux/config/quickshell/scripts/weather"
 
+  function _finish(text, failed) {
+    // A preference change supersedes the entire result, including any error.
+    if (service.preferencesRefreshPending) {
+      service.preferencesRefreshPending = false
+      service.loading = false
+      service._lastAttempt = 0
+      service.refresh(true)
+    } else if (service.loading) {
+      if (!failed) {
+        service._accept(text)
+        return
+      }
+      service._now = Date.now() / 1000
+      service._failed = true
+      service._failure = "Weather process failed."
+      service.loading = false
+    }
+  }
+
   readonly property Process _process: Process {
     command: service._force ? [service._weatherScript, "snapshot", "--refresh"] : [service._weatherScript, "snapshot"]
-    stdout: StdioCollector {
-      onStreamFinished: service._accept(this.text)
-    }
-    onExited: (exitCode, exitStatus) => {
-      service._now = Date.now() / 1000
-      if (exitCode !== 0 || exitStatus !== 0) {
-        service._failed = true
-        service._failure = "Weather process failed."
-      }
-      service.loading = false
-      if (service.preferencesRefreshPending) {
-        service.preferencesRefreshPending = false
-        service._lastAttempt = 0
-        service.refresh(true)
-      }
-    }
+    stdout: StdioCollector { id: output }
+    onExited: (exitCode, exitStatus) => service._finish(output.text, exitCode !== 0 || exitStatus !== 0)
   }
 
   function _tick() {
@@ -153,11 +158,11 @@ QtObject {
     interval: 75000
     running: service.loading
     onTriggered: {
-      service._process.running = false
       service._now = Date.now() / 1000
       service._failed = true
       service._failure = "Weather request timed out."
       service.loading = false
+      service._process.running = false
     }
   }
 }

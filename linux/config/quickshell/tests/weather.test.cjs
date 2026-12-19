@@ -339,7 +339,7 @@ function serviceForTest() {
   const service = { _snapshot: {}, _lastAttempt: 0, _process: { running: false }, loading: false, stale: true };
   service.clock = now * 1000;
   const context = vm.createContext({ service, Date: class extends Date { static now() { return service.clock; } } });
-  for (const name of ['refresh', '_accept', '_tick', '_refreshDelay']) {
+  for (const name of ['refresh', '_accept', '_finish', '_tick', '_refreshDelay']) {
     const match = source.match(new RegExp(`^( +)function ${name}\\([^]*?\\n\\1\\}`, 'm'));
     assert.ok(match);
     service[name] = vm.runInContext(`(${match[0]})`, context);
@@ -400,6 +400,31 @@ test('service accepts one shared snapshot and preserves it after malformed proce
   assert.equal(s._failed, true);
   assert.ok(s._failure);
   assert.equal(s.loading, false);
+});
+
+test('failed, late and superseded weather output never replaces the displayed reading', () => {
+  const s = serviceForTest();
+  const reading = temperature => JSON.stringify({ available: true, stale: false, updatedAt: now,
+    temperature, feelsLike: 10, forecast: [] });
+  s._accept(reading(12));
+  s.loading = true;
+  s._finish(reading(99), true);
+  assert.equal(s._snapshot.temperature, 12);
+  assert.equal(s._failed, true);
+  assert.equal(s.loading, false);
+  s._finish(reading(98), false);
+  assert.equal(s._snapshot.temperature, 12);
+  s.loading = true;
+  s.preferencesRefreshPending = true;
+  s._lastAttempt = now;
+  s._finish(reading(77), false);
+  assert.equal(s._snapshot.temperature, 12);
+  assert.equal(s._process.running, true);
+  assert.equal(s._force, true);
+  assert.equal(s.preferencesRefreshPending, false);
+  s._finish(reading(24), false);
+  assert.equal(s._snapshot.temperature, 24);
+  assert.equal(s._failed, false);
 });
 
 test('service rejects malformed forecast rows without replacing its good snapshot', () => {
