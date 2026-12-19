@@ -21,8 +21,10 @@ ColumnLayout {
     for (const disk of state.devices)
       for (const volume of disk.volumes) paths.add(volume.path)
     const groups = []
-    for (let i = 0; i < drives.count; ++i)
-      groups.push(drives.itemAt(i).rows)
+    for (let i = 0; i < drives.count; ++i) {
+      const drive = drives.itemAt(i) as DriveRow
+      if (drive) groups.push(drive.rows)
+    }
     groups.push(mounts)
     for (const group of groups) {
       for (let i = 0; i < group.count; ++i) {
@@ -60,6 +62,14 @@ ColumnLayout {
     wrapMode: Text.Wrap
   }
   component Button: SettingsButton { controller: page.controller }
+  component OpenFolder: Button {
+    required property string path
+    visible: path.startsWith("/")
+    enabled: !page.service.busy
+    text: "Open"
+    description: "Open " + path + " in the file manager"
+    onClicked: Qt.openUrlExternally("file://" + path.split("/").map(part => encodeURIComponent(part)).join("/"))
+  }
 
   SettingsSection {
     Layout.fillWidth: true
@@ -76,7 +86,10 @@ ColumnLayout {
       id: drives
       key: "id"
       entries: page.service.devices
-      delegate: ColumnLayout {
+      delegate: DriveRow {}
+    }
+  }
+  component DriveRow: ColumnLayout {
         id: driveRow
         required property var entry
         readonly property alias rows: volumes
@@ -109,6 +122,7 @@ ColumnLayout {
                 elide: Text.ElideMiddle
               }
             }
+            OpenFolder { path: volumeRow.entry.mounts[0] || "" }
             Button {
               text: volumeRow.entry.mounts.length ? "Unmount safely" : "Mount"
               enabled: !page.service.busy
@@ -117,8 +131,6 @@ ColumnLayout {
             }
           }
         }
-      }
-    }
   }
 
   SettingsSection {
@@ -156,6 +168,7 @@ ColumnLayout {
               elide: Text.ElideMiddle
             }
           }
+          OpenFolder { path: fstabRow.entry.target }
           Button {
             text: "Unmount safely"
             enabled: !page.service.busy

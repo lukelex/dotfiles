@@ -55,6 +55,7 @@ function normalize(data) {
     const used = disk.bytes?.used ?? (Number.isFinite(total) && Number.isFinite(free)
       && free >= 0 && free <= total ? total - free : undefined);
     const entry = metric("hard-drive", disk.mountpoint || "Storage", used, total);
+    if (validCapacity(free, total) && total > 0) entry.free = bytes(free);
     entry.mounts = [disk.mountpoint];
     entry.value += disk.filesystem ? " · " + disk.filesystem : "";
     disks.set(key, entry);

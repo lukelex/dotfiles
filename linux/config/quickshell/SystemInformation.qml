@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import Quickshell
 import QtQuick.Layouts
 import QtQuick.Controls.Basic as Controls
 import Quickshell.Io
@@ -21,6 +22,8 @@ ColumnLayout {
   }
   property bool active: false
   property var snapshot: null
+  property string refreshed: ""
+  onSnapshotChanged: refreshed = Qt.formatTime(new Date(), "HH:mm:ss")
   property string error: ""
   property bool loading: false
   spacing: 12
@@ -106,7 +109,7 @@ ColumnLayout {
       TextEdit {
         Layout.fillWidth: true
         Layout.minimumWidth: 0
-        text: infoRow.entry.value
+        text: infoRow.entry.value + (page.storage && infoRow.entry.free ? "\n" + infoRow.entry.free + " free" : "")
         Accessible.name: infoRow.entry.label
         font.family: page.controller.fontFamily
         font.pixelSize: Design.settings.label
@@ -136,6 +139,24 @@ ColumnLayout {
   RowLayout {
     Layout.fillWidth: true
     Label { Layout.fillWidth: true; text: page.storage ? "Storage" : "Overview"; font.pixelSize: Design.settings.title; font.bold: true }
+    SettingsButton {
+      controller: page.controller
+      visible: !page.storage && !!page.snapshot
+      iconName: "copy"
+      description: "Copy system information"
+      text: copied.running ? "Copied" : ""
+      onClicked: {
+        const info = page.snapshot
+        const lines = [info.hostname, info.model, info.os].filter(Boolean)
+        for (const group of info.groups) {
+          lines.push("", group.title)
+          for (const row of group.rows) lines.push(row.label + ": " + row.value)
+        }
+        Quickshell.clipboardText = lines.join("\n")
+        copied.restart()
+      }
+      Timer { id: copied; interval: 1500 }
+    }
     Controls.Button {
       id: refreshButton
       implicitWidth: 32
@@ -160,7 +181,7 @@ ColumnLayout {
   Label {
     Layout.fillWidth: true
     text: page.error ? page.error + (page.snapshot ? " Showing previous snapshot." : "")
-      : page.loading ? "Loading system information…" : ""
+      : page.loading ? "Loading system information…" : page.refreshed ? "Updated at " + page.refreshed : ""
     visible: text !== ""
     color: page.error ? page.controller.controlWarningText : page.controller.controlSecondaryText
     font.pixelSize: 11
@@ -212,6 +233,9 @@ ColumnLayout {
           Layout.fillWidth: true
           controller: page.controller
           title: page.storage && capacity ? "Filesystem usage" : dataGroup.title
+          collapsible: !page.storage && dataGroup.title === "Hardware"
+          onToggled: { scroll.preservePosition(); expanded = !expanded }
+          onCollapsibleChanged: if (!collapsible) expanded = true
           iconName: dataGroup.icon
           Repeater {
             model: group.dataGroup.rows.length
