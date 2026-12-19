@@ -53,26 +53,20 @@ valid_json() {
   ' >/dev/null 2>&1
 }
 
-cache_fresh() {
-  local path=$1
-
-  [[ -s $path ]] && [[ $(( $(date +%s) - $(stat -c %Y "$path") )) -lt $CACHE_TTL ]]
-}
-
 fetch_cached() {
-  local path=$1
-  local temp kind
-  kind=$(basename "$path" .json)
+  local -n result=$1
+  local kind=$2 path="$CACHE_DIR/$2.json" temp
+  shift 2
+  result=""
 
-  shift
-
-  if ! $FORCE && [[ ! -f $path.failed ]] && cache_fresh "$path" && valid_json "$kind" < "$path"; then
-    cat "$path"
+  if ! $FORCE && [[ ! -f $path.failed && -s $path ]] \
+      && (( EPOCHSECONDS - $(stat -c %Y "$path") < CACHE_TTL )) && valid_json "$kind" < "$path"; then
+    result=$(< "$path")
     return
   fi
 
-  if [[ -f $path.failed ]] && [[ $(( $(date +%s) - $(stat -c %Y "$path.failed") )) -lt $RETRY_TTL ]]; then
-    if [[ -s $path ]] && valid_json "$kind" < "$path"; then cat "$path"; fi
+  if [[ -f $path.failed ]] && (( EPOCHSECONDS - $(stat -c %Y "$path.failed") < RETRY_TTL )); then
+    if [[ -s $path ]] && valid_json "$kind" < "$path"; then result=$(< "$path"); fi
     return 0
   fi
 
@@ -81,11 +75,11 @@ fetch_cached() {
       && "$@" > "$temp" 2>/dev/null && valid_json "$kind" < "$temp"; then
     mv -f "$temp" "$path"
     rm -f "$path.failed"
-    cat "$path"
+    result=$(< "$path")
   else
     rm -f "$temp"
     touch "$path.failed"
-    if [[ -s $path ]] && valid_json "$kind" < "$path"; then cat "$path"; fi
+    if [[ -s $path ]] && valid_json "$kind" < "$path"; then result=$(< "$path"); fi
   fi
   return 0
 }
@@ -125,7 +119,7 @@ if [[ $(jq -r '.locationMode' <<< "$preferences") == fixed ]]; then
   LOCATION_DATA=$(jq '{success: true, city: .city}' <<< "$preferences")
   printf '%s\n' "$LOCATION_DATA" > "$CACHE_DIR/location.json"
 else
-  LOCATION_DATA=$(fetch_cached "$CACHE_DIR/location.json" curl --fail --silent --show-error --connect-timeout 5 --max-time 10 https://ipwho.is)
+  fetch_cached LOCATION_DATA location curl --fail --silent --show-error --connect-timeout 5 --max-time 10 https://ipwho.is
 fi
 CITY=$(jq -r '.city // empty' <<< "$LOCATION_DATA")
 
@@ -138,23 +132,17 @@ fetch_weather() {
     "https://api.openweathermap.org/data/2.5/$1"
 }
 
-FORECAST=$(fetch_cached "$CACHE_DIR/current.json" fetch_weather weather)
-ICON=${ICON_LIST[$(jq -r '.weather[0].icon // "null"' <<< "${FORECAST:-null}")]}
-
-fetch_forecast() {
-  fetch_cached "$CACHE_DIR/forecast.json" fetch_weather forecast
-}
+fetch_cached FORECAST current fetch_weather weather
 
 snapshot() {
   local daily now current_at=0 forecast_at=0 location_at=0 stale=false error="" kind
-  daily=$(fetch_forecast)
+  fetch_cached daily forecast fetch_weather forecast
   now=$(date +%s)
   for kind in location current forecast; do
     if [[ -f $CACHE_DIR/$kind.json.failed ]]; then
       error="Weather refresh failed."
       stale=true
     fi
-    if ! cache_fresh "$CACHE_DIR/$kind.json"; then stale=true; fi
   done
   if [[ -z ${OPEN_WEATHER_API_KEY:-} ]]; then
     error="Weather API key is not configured."
@@ -163,6 +151,9 @@ snapshot() {
   [[ -n $LOCATION_DATA ]] && location_at=$(stat -c %Y "$CACHE_DIR/location.json")
   [[ -n $FORECAST ]] && current_at=$(stat -c %Y "$CACHE_DIR/current.json")
   [[ -n $daily ]] && forecast_at=$(stat -c %Y "$CACHE_DIR/forecast.json")
+  if (( now - location_at >= CACHE_TTL || now - current_at >= CACHE_TTL || now - forecast_at >= CACHE_TTL )); then
+    stale=true
+  fi
   jq -n --argjson current "${FORECAST:-null}" --argjson daily "${daily:-null}" \
     --arg units "$SYSTEM" --argjson location "${LOCATION_DATA:-null}" --argjson now "$now" \
     --argjson updatedAt "$current_at" --argjson forecastUpdatedAt "$forecast_at" \
@@ -242,7 +233,7 @@ function details {
 function forecast {
   local forecast
 
-  forecast=$(fetch_forecast)
+  fetch_cached forecast forecast fetch_weather forecast
 
   jq -r --argjson now "$(date +%s)" '
     .city.timezone as $offset |
@@ -258,7 +249,7 @@ function forecast {
 
 case ${1:-} in
   snapshot) snapshot ;;
-  icon) echo "$ICON" ;;
+  icon) echo "${ICON_LIST[$(jq -r '.weather[0].icon // "null"' <<< "${FORECAST:-null}")]}" ;;
   show) show ;;
   details) details ;;
   forecast) forecast ;;
