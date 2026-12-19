@@ -50,6 +50,7 @@ FloatingWindow {
     { key: "modified", label: "Modified settings", icon: "sliders", group: "System" },
     { key: "power", label: "Power & battery", icon: "battery", group: "System" },
     { key: "storage", label: "Storage", icon: "hard-drive", group: "System" },
+    { key: "diagnostics", label: "Diagnostics", icon: "info", group: "System" },
     { key: "connectivity", label: "Wi-Fi", icon: "wifi", group: "Connectivity" },
     { key: "bluetooth", label: "Bluetooth", icon: "bluetooth", group: "Connectivity" },
     { key: "monitors", label: "Displays", icon: "monitor", group: "Hardware" },
@@ -682,6 +683,12 @@ FloatingWindow {
       ColumnLayout {
         width: preferenceScroll.availableWidth
         spacing: 16
+        Loader {
+          Layout.fillWidth: true
+          active: window.visible && window.section === "diagnostics"
+          visible: active
+          sourceComponent: SettingsDiagnostics { settingsWindow: window }
+        }
         Loader {
           Layout.fillWidth: true
           active: window.visible && window.section === "modified"

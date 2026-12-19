@@ -105,8 +105,8 @@ def main():
       cwd=args.output, check=True, env={**os.environ, 'HOME': work, 'QT_QPA_PLATFORM': 'offscreen',
         'QT_QUICK_BACKEND': 'software', 'QT_SCALE_FACTOR': '1', 'LC_ALL': 'C'})
   images = sorted(args.output.glob('*.png'))
-  if len(images) != (15 + 16 + 4) * 4:
-    raise SystemExit(f'Expected 140 captures, got {len(images)}')
+  if len(images) != (16 + 17 + 4) * 4:
+    raise SystemExit(f'Expected 148 captures, got {len(images)}')
   if args.compare:
     changed = [p.name for p in images if not (args.compare / p.name).is_file()
       or not filecmp.cmp(p, args.compare / p.name, shallow=False)]
