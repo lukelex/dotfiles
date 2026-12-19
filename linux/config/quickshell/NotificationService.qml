@@ -169,7 +169,7 @@ QtObject {
       service.pruneHistory()
   }
 
-  property Settings settings: Settings {
+  property Settings preferenceStore: Settings {
     id: settings
     location: "file://" + Quickshell.env("HOME") + "/.local/state/dotfiles/notifications.conf"
     property string historyJson: "[]"
@@ -1025,7 +1025,7 @@ QtObject {
 
     for (const record of records) {
       const app = service.appKey(record)
-      const first = group?.records[0]
+      const first = group && group.records[0]
       if (!first || previousApp !== app || first.urgency !== record.urgency
           || Math.abs(record.time - first.time) > service.notificationGroupWindow) {
         group = { key: "", records: [] }
@@ -1348,7 +1348,7 @@ QtObject {
   }
 
   function canActivate(record) {
-    service.liveRevision
+    void service.liveRevision
     if (!record)
       return false
     const notification = service.live[record.id]
@@ -1394,7 +1394,7 @@ QtObject {
   }
 
   function isGithubReviewSeen(record) {
-    service.githubSeenRevision
+    void service.githubSeenRevision
     return service.isGithubReview(record) && !!service.githubSeenIds[String(record.id)]
   }
 
@@ -1570,7 +1570,7 @@ QtObject {
   function usableSource(record, source) {
     if (service.isLiveOnlySource(source)) {
       // Only server-owned pixmaps depend on native notification lifetime.
-      service.liveRevision
+      void service.liveRevision
       if (!service.live[record.id])
         return ""
     }
@@ -1635,7 +1635,7 @@ QtObject {
     if (themed)
       return themed
     // Subscribe only while this binding needs an unresolved file lookup.
-    service.iconRevision
+    void service.iconRevision
     service.requestIconFile(source)
     return ""
   }

@@ -294,7 +294,7 @@ test('bar selects the native workspace model for the active session', () => {
   assert.match(i3, /function onConnected\(\)[\s\S]*?I3\.refreshWorkspaces\(\)/);
   assert.match(bar, /hyprlandSession: !!Quickshell\.env\("HYPRLAND_INSTANCE_SIGNATURE"\)/);
   assert.match(bar, /workspaceNumbers: \[1, 2, 3, 4, 5, 6, 7, 8, 9, 10\]/);
-  assert.match(bar, /model: panel\.width < 620 \? \[root\.focusedWorkspaceNumber\] : root\.workspaceNumbers/);
+  assert.match(bar, /model: hostPanel\.width < 620 \? \[root\.focusedWorkspaceNumber\] : root\.workspaceNumbers/);
   assert.match(bar, /readonly property int focusedWorkspaceNumber/);
   assert.match(i3, /function workspaceFor\(number\)/);
   assert.match(i3, /function activateWorkspace\(number, workspace\)/);

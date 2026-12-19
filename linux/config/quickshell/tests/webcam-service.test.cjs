@@ -81,8 +81,8 @@ test('both privacy icons show app hints and microphone clicks retain the sound p
   assert.match(widgets, /recordingApplications \?\? \[\]\)\.map\(application => application\.name\)/);
   assert.match(widgets, /trigger: webcamHover/);
   assert.match(widgets, /applications: root\.webcamService\?\.recordingApplications/);
-  assert.match(widgets, /onClicked: panel\.openAudioOutput\(true\)/);
-  assert.doesNotMatch(widgets, /onEntered: panel\.openAudioOutput/);
+  assert.match(widgets, /onClicked: hostPanel\.openAudioOutput\(true\)/);
+  assert.doesNotMatch(widgets, /onEntered: hostPanel\.openAudioOutput/);
 });
 
 test('webcam details associate actual cameras with each app and deduplicate links', () => {

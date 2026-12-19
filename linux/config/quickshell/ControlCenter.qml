@@ -384,7 +384,7 @@ PopupWindow {
     if (!popup.visible || closeAnim.running)
       return
     popup.closePending = true
-    trayLoader.item?.closeMenu()
+    trayLoader.instance?.closeMenu()
     openAnim.stop()
     closeAnim.start()
   }
@@ -440,7 +440,7 @@ PopupWindow {
       onHoveredChanged: {
         if (hovered)
           popup.panel.cancelHoverClose()
-        else if (!trayLoader.item?.menuOpen)
+        else if (!trayLoader.instance?.menuOpen)
           popup.panel.requestHoverClose()
       }
     }
@@ -799,7 +799,7 @@ PopupWindow {
           id: trayLoader
           module: "TrayModule.qml"
           width: parent.width
-          visible: item?.available ?? false
+          visible: instance?.available ?? false
           initialProperties: () => ({ controller: popup.controller, panel: popup.panel })
           Connections {
             target: trayLoader.item

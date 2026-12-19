@@ -135,7 +135,7 @@ Scope {
     required property var record
     required property var service
 
-    readonly property bool isLive: { service.liveRevision; return Boolean(service.live[record.id]) }
+    readonly property bool isLive: { void service.liveRevision; return Boolean(service.live[record.id]) }
     readonly property var icon: service.iconFor(card.record)
     readonly property string body: service.displayBody(card.record)
     readonly property real contentHeight: textColumn.height + 24
@@ -926,10 +926,14 @@ Scope {
       model.remove(values.length, model.count - values.length)
   }
 
+  function groupAt(index: int): NotificationGroup {
+    return historyView.itemAtIndex(index) as NotificationGroup
+  }
+
   function readingEntries() {
     let entries = []
     for (let index = 0; index < historyView.count; index++) {
-      const group = historyView.itemAtIndex(index)
+      const group = popup.groupAt(index)
       if (group)
         entries = entries.concat(group.readingEntries())
     }
@@ -983,7 +987,7 @@ Scope {
 
   function startClearAllDismissals() {
     for (let index = 0; index < historyView.count; index++) {
-      const group = historyView.itemAtIndex(index)
+      const group = popup.groupAt(index)
       if (group)
         group.startClearAllDismiss()
     }

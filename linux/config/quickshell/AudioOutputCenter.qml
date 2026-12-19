@@ -516,20 +516,21 @@ Scope {
 
             Column {
               id: volumeControls
+              readonly property var center: popup
               x: 14
               y: 14
               width: parent.width - 28
               spacing: 12
 
               SoundChoice {
-                controller: popup.controller
-                keyboardEnabled: popup.pinned
-                choices: popup.service.outputs
-                selected: popup.service.defaultSink
+                controller: volumeControls.center.controller
+                keyboardEnabled: volumeControls.center.pinned
+                choices: volumeControls.center.service.outputs
+                selected: volumeControls.center.service.defaultSink
                 label: "Output"
-                enabled: !popup.service.busy
-                onInteracted: popup.requestOpen(true)
-                onChosen: option => popup.service.setDefaultSink(option.name)
+                enabled: !volumeControls.center.service.busy
+                onInteracted: volumeControls.center.requestOpen(true)
+                onChosen: option => volumeControls.center.service.setDefaultSink(option.name)
               }
 
               VolumeControl {
@@ -543,14 +544,14 @@ Scope {
               }
 
               SoundChoice {
-                controller: popup.controller
-                keyboardEnabled: popup.pinned
-                choices: popup.service.inputs
-                selected: popup.service.defaultSource
+                controller: volumeControls.center.controller
+                keyboardEnabled: volumeControls.center.pinned
+                choices: volumeControls.center.service.inputs
+                selected: volumeControls.center.service.defaultSource
                 label: "Microphone"
-                enabled: !popup.service.busy
-                onInteracted: popup.requestOpen(true)
-                onChosen: option => popup.service.setDefaultSource(option.name)
+                enabled: !volumeControls.center.service.busy
+                onInteracted: volumeControls.center.requestOpen(true)
+                onChosen: option => volumeControls.center.service.setDefaultSource(option.name)
               }
 
               VolumeControl {

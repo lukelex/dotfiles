@@ -13,7 +13,7 @@ test('Bluetooth has its own bar target and independent hover/click/close lifecyc
   assert.match(bar, /id: bluetoothCenter\s+bluetoothOnly: true/);
   assert.match(bar, /Accessible.name: "Network connections"/);
   assert.doesNotMatch(bar, /Wi-Fi and Bluetooth/);
-  assert.match(bar, /Accessible.name: "Bluetooth"[^]*?onEntered:[^\n]*panel.openBluetooth\(\)[^]*?onExited: bluetoothCenter.scheduleClose\(\)[^]*?onClicked: panel.openBluetooth\(true\)/);
+  assert.match(bar, /Accessible.name: "Bluetooth"[^]*?onEntered:[^\n]*hostPanel.openBluetooth\(\)[^]*?onExited: bluetoothCenter.scheduleClose\(\)[^]*?onClicked: hostPanel.openBluetooth\(true\)/);
   assert.equal((bar.match(/module: "ConnectivityService.qml"/g) || []).length, 1);
   assert.match(bar, /wifiScanningEnabled: Qt\.binding\(\(\) => root.connectivityTarget !== null && root.connectivityTarget.visible/);
   assert.match(bar, /trafficMonitoringEnabled: Qt\.binding\(\(\) => root.connectivityTarget !== null && root.connectivityTarget.visible/);
@@ -30,7 +30,7 @@ const routes = [
 function screen(root, calls, controlCenter) {
   const panel = { cancelHoverClose: () => calls.push('cancel') };
   const loader = { acquire() {} };
-  const context = vm.createContext({ root, panel, controlCenter, audioLoader: loader, todayLoader: loader, controlLoader: loader });
+  const context = vm.createContext({ root, panel, hostPanel: panel, controlCenter, audioLoader: loader, todayLoader: loader, controlLoader: loader });
   function load(name) {
     const indent = name === 'closeOtherCenters' ? '  ' : '      ';
     const match = bar.match(new RegExp(`^${indent}function ${name}\\([^]*?\\n${indent}\\}`, 'm'));

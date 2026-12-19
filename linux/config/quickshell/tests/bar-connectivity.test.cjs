@@ -10,12 +10,12 @@ const serviceSource = fs.readFileSync(path.join(__dirname, '../ConnectivityServi
 test('wired connectivity is exposed and replaces a disconnected Wi-Fi icon', () => {
   assert.match(serviceSource, /readonly property bool ethernetConnected: service\._wiredDevices\.some\(device => device\.connected\)/);
   assert.match(serviceSource, /readonly property var _wiredDevices: Networking\.devices\.values\.filter\(device => device\.type === DeviceType\.Wired\)/);
-  assert.match(source, /!connectivity\.wifiConnected && connectivity\.ethernetConnected \? "ethernet-port"/);
-  assert.match(source, /connectivity\.wifiConnected \|\| connectivity\.ethernetConnected\) \? root\.foreground : root\.muted/);
+  assert.match(source, /!root\.connectivity\.wifiConnected && root\.connectivity\.ethernetConnected \? "ethernet-port"/);
+  assert.match(source, /root\.connectivity\.wifiConnected \|\| root\.connectivity\.ethernetConnected\) \? root\.foreground : root\.muted/);
 });
 
 test('battery status is hidden when no battery is available', () => {
-  assert.match(source, /visible: root\.batteryAvailable && panel\.width >= 840\n          color: root\.batteryAvailable && root\.batteryPercentage < 15/);
+  assert.match(source, /visible: root\.batteryAvailable && hostPanel\.width >= 840\n          color: root\.batteryAvailable && root\.batteryPercentage < 15/);
 });
 
 test('notification indicator reflects active notifications, not retained history', () => {

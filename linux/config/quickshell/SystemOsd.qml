@@ -19,8 +19,8 @@ PopupWindow {
   readonly property real value: displayedOsd ? displayedOsd.value : 0
 
   anchor.window: panel
-  anchor.rect.x: (parentWindow.width - width) / 2
-  anchor.rect.y: parentWindow.height + Design.osd.offset
+  anchor.rect.x: (panel.width - width) / 2
+  anchor.rect.y: panel.height + Design.osd.offset
   color: "transparent"
   implicitHeight: Design.osd.height
   implicitWidth: Design.osd.width

@@ -8,16 +8,16 @@ Scope {
 
     function onReloadCompleted() {
       Quickshell.inhibitReloadPopup()
-      notifications.item?.showOsd("Reload", 0, "refresh-cw", "Quickshell Reloaded")
+      notifications.instance?.showOsd("Reload", 0, "refresh-cw", "Quickshell Reloaded")
     }
   }
 
-  SystemPreferences { id: preferences }
+  SystemPreferences { id: systemPreferences }
   OptionalModule {
     id: notifications
     module: "NotificationService.qml"
     initialProperties: () => ({
-      preferences, bluetoothDevices: Qt.binding(() => bar.bluetooth?.connectedBluetoothDevices ?? []),
+      preferences: systemPreferences, bluetoothDevices: Qt.binding(() => bar.bluetooth?.connectedBluetoothDevices ?? []),
       historyBeingRead: Qt.binding(() => bar.notificationCenterOpen)
     })
   }
@@ -29,7 +29,7 @@ Scope {
 
   Bar {
     id: bar
-    preferences: preferences
+    preferences: systemPreferences
     notificationService: notifications.item
     audioService: audioLoader.item
     webcamService: webcamLoader.item
