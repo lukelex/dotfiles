@@ -9,8 +9,13 @@ test('System Settings exposes Wi-Fi management and scans only while that page is
   const settings = read('SystemSettings.qml');
   const bar = read('Bar.qml');
   const service = read('ConnectivityService.qml');
-  assert.match(settings, /key: "connectivity", label: "Wi-Fi"/);
-  assert.doesNotMatch(settings, /key: "wifi", label: "Wi-Fi networks"/);
+  const pages = vm.runInNewContext(read('SettingsRegistry.js') + '\npages');
+  for (const hasLockAppearance of [false, true]) {
+    const sections = pages(hasLockAppearance);
+    assert.equal(sections.find(page => page.key === 'connectivity')?.label, 'Wi-Fi');
+    assert.equal(sections.some(page => page.key === 'wifi'), false);
+    assert.equal(sections.find(page => page.key === 'network')?.page, 'NetworkSettings');
+  }
   assert.match(settings, /module: "WifiSettings\.qml"[^]*?visible: window\.section === "connectivity"/);
   assert.match(settings, /wifiDiscoveryActive: visible && section === "connectivity"/);
   assert.match(bar, /readonly property bool wifiSettingsOpen: root\.systemSettings\?\.wifiDiscoveryActive \?\? false/);
