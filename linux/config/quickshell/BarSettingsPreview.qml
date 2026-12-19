@@ -6,11 +6,13 @@ import "DesignTokens.js" as Design
 Rectangle {
   id: sample
   required property var controller
-  readonly property var metrics: Design.barMetrics(controller.preferences.value("desktop.density", "comfortable") === "compact")
+  property bool compact: controller.preferences.value("desktop.density", "comfortable") === "compact"
+  readonly property var metrics: Design.barMetrics(compact)
   implicitHeight: metrics.height
   radius: Design.radius.control
-  color: controller.controlBackground
-  Accessible.name: "Bar density preview"
+  color: hover.hovered ? controller.controlHover : controller.controlBackground
+  HoverHandler { id: hover }
+  Accessible.name: (compact ? "Compact" : "Comfortable") + " bar preview"
   component Caption: Text {
     color: sample.controller.controlPrimaryText
     font.family: sample.controller.fontFamily

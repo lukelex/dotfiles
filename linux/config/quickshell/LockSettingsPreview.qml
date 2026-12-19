@@ -22,9 +22,27 @@ SettingsSection {
     color: "white"
     textFormat: Text.PlainText
   }
-  Rectangle {
+  RowLayout {
     Layout.fillWidth: true
-    implicitHeight: Math.max(200, contents.implicitHeight + 32)
+    Repeater {
+      model: [16 / 9, 4 / 3, 9 / 16]
+      delegate: SettingsButton {
+        required property int index
+        required property real modelData
+        controller: preview.controller
+        text: ["16:9", "4:3", "9:16"][index]
+        description: "Preview at " + text
+        primary: frame.aspect === modelData
+        onClicked: frame.aspect = modelData
+      }
+    }
+  }
+  Rectangle {
+    id: frame
+    property real aspect: 16 / 9
+    Layout.alignment: Qt.AlignHCenter
+    Layout.preferredWidth: Math.min(parent.width, 420 * aspect)
+    implicitHeight: width / aspect
     clip: true
     color: "black"
     Image {
@@ -43,6 +61,7 @@ SettingsSection {
     ColumnLayout {
       id: contents
       anchors.centerIn: parent
+      scale: Math.min(1, parent.height / (implicitHeight + 24))
       width: parent.width - 24
       spacing: Design.spacing.small
       Caption {

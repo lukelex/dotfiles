@@ -1278,7 +1278,25 @@ FloatingWindow {
               Layout.fillWidth: true
               active: preferenceGroup.modelData.fields[0]?.key === "desktop.density"
               visible: active
-              sourceComponent: BarSettingsPreview { controller: window.controller }
+              sourceComponent: GridLayout {
+                id: samples
+                columns: width >= 480 ? 2 : 1
+                Repeater {
+                  model: ["Comfortable", "Compact"]
+                  delegate: ColumnLayout {
+                    required property string modelData
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 1
+                    Layout.alignment: Qt.AlignTop
+                    Label { text: parent.modelData }
+                    BarSettingsPreview {
+                      Layout.fillWidth: true
+                      controller: window.controller
+                      compact: parent.modelData === "Compact"
+                    }
+                  }
+                }
+              }
             }
             Label {
               Layout.fillWidth: true
