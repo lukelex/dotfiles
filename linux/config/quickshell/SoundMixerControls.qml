@@ -62,6 +62,7 @@ Column {
       stepSize: 1
       value: level.volume
       Accessible.name: level.title + " volume"
+      Accessible.description: Math.round(value) + "% volume. Maximum " + level.maximum + "%."
       focusPolicy: view.keyboardEnabled ? Qt.StrongFocus : Qt.NoFocus
       onPressedChanged: { if (pressed) view.interacted() }
       onMoved: level.edited(value)

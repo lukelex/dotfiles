@@ -205,6 +205,7 @@ FloatingWindow {
 
   component Toggle: SettingsToggle {
     controller: window.controller
+    reduceMotion: window.service?.reduceMotion ?? true
   }
 
   component SoundButton: SettingsButton {
@@ -1623,6 +1624,7 @@ FloatingWindow {
         value: Number(preferenceRow.currentValue)
         readonly property real rounded: Number(value.toFixed(2))
         Accessible.name: preferenceRow.modelData.label
+        Accessible.description: rounded + " " + preferenceRow.unit + ". Range: " + from + " to " + to
         property bool edited: false
         function commit() {
           if (edited && visible && enabled && rounded !== preferenceRow.currentValue)
@@ -1974,7 +1976,7 @@ FloatingWindow {
       text: "Reduce notification motion"
       iconName: "bell"
       checked: window.service.reduceMotion
-      description: "Show notification changes immediately, without slides, staggered expansion or attention pulses. Applies to popups and notification history."
+      description: "Skip popup slides, notification history animations and settings switch motion."
       onClicked: window.service.setReduceMotion(!window.service.reduceMotion)
     }
     }

@@ -9,6 +9,7 @@ Controls.Switch {
   required property var controller
   property string description: ""
   property bool showHint: true
+  property bool reduceMotion: true
   property string iconName: ""
   Accessible.description: description
   hoverEnabled: true
@@ -36,6 +37,10 @@ Controls.Switch {
     border.color: toggle.activeFocus ? toggle.controller.controlActiveIcon : toggle.controller.controlSurfaceBorder
     Rectangle {
       x: toggle.checked ? 18 : 2
+      Behavior on x {
+        enabled: toggle.visible && !toggle.reduceMotion
+        NumberAnimation { duration: 100; easing.type: Easing.OutQuad }
+      }
       y: 2
       width: 16
       height: 16
