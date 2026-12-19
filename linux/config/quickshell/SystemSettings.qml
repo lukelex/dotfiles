@@ -811,6 +811,8 @@ FloatingWindow {
               }
               SettingsTextField {
                 id: batteryThreshold
+                unit: "%"
+                invalid: !!problem
                 property string problem: ""
                 onTextEdited: problem = ""
                 controller: window.controller
@@ -835,7 +837,6 @@ FloatingWindow {
                   text = Qt.binding(() => String(batteryWarning.threshold))
                 }
               }
-              Label { text: "%" }
             }
             Label {
               Layout.fillWidth: true
@@ -1214,6 +1215,22 @@ FloatingWindow {
     required property var modelData
     readonly property var currentValue: window.controller.preferences.value(modelData.key, "")
     readonly property bool duration: modelData.key.startsWith("idle.") && modelData.kind === "number"
+    readonly property string unit: modelData.kind === "number" ? (modelData.label.match(/\((%|ms|K|seconds)\)$/)?.[1] ?? "") : ""
+    readonly property string help: ({
+      "input.naturalScroll": "Move content in the direction you turn the mouse wheel.",
+      "input.touchpadNaturalScroll": "Move content in the same direction as your fingers.",
+      "input.disableWhileTyping": "Ignore accidental touchpad input while you type.",
+      "display.linkBrightness": "Brightness keys also adjust the keyboard and supported external displays.",
+      "idle.deferMicrophone": "Postpone automatic locking while an app uses the microphone.",
+      "idle.deferCamera": "Postpone automatic locking while an app uses the camera."
+    })[modelData.key] ?? ""
+    readonly property bool modified: modelData.resetValue !== undefined && currentValue !== modelData.resetValue
+    Keys.onPressed: event => {
+      if (event.key === Qt.Key_R && event.modifiers === (Qt.ControlModifier | Qt.ShiftModifier) && modified && enabled) {
+        event.accepted = true
+        window.controller.preferences.setValue(modelData.key, modelData.resetValue)
+      }
+    }
     property string problem: ""
     readonly property string dependency: modelData.key === "lockScreen.showMediaArtwork"
       && !window.controller.preferences.value("lockScreen.showMedia", true) ? "Enable media title and artist to show artwork."
@@ -1245,12 +1262,13 @@ FloatingWindow {
       sourceComponent: Toggle {
         text: preferenceRow.modelData.label
         checked: preferenceRow.currentValue === true
-        description: preferenceRow.modelData.key === "desktop.hoverPreviews"
+        description: preferenceRow.help || (preferenceRow.modelData.key === "desktop.hoverPreviews"
           ? "Calendar, connectivity, audio, reviews and Control Center. Notification history and privacy indicators remain available on hover."
           : preferenceRow.modelData.key === "display.linkBrightness" ? "When setting laptop brightness, also set keyboard and DDC-capable external displays to the same percentage. Enabling this does not immediately change any device."
           : preferenceRow.modelData.key === "connectivity.bluetoothBatteryAlerts" ? "Warn once per device below the selected threshold. Disconnecting or recovering above the threshold rearms alerts; existing notification policies still apply."
           : window.section === "lockScreen" ? "Changes apply on the next lock. Hiding a widget removes its label or image and stops its helper from running. Authentication, date/time and explicit locking are unchanged."
-          : window.section === "connectivity" ? "Only offers a stronger saved network on the same adapter. Clicking Switch rechecks your current preferences and network availability." : ""
+          : window.section === "connectivity" ? "Only offers a stronger saved network on the same adapter. Clicking Switch rechecks your current preferences and network availability." : "")
+        showHint: !preferenceRow.help
         onClicked: window.controller.preferences.setValue(preferenceRow.modelData.key, !preferenceRow.currentValue)
       }
     }
@@ -1297,6 +1315,7 @@ FloatingWindow {
           Layout.alignment: Qt.AlignRight
           SettingsTextField {
             id: customDelay
+            invalid: !!preferenceRow.problem
             controller: window.controller
             Layout.preferredWidth: 96
             Accessible.name: durationEditor.label + " in " + delayUnit.text
@@ -1322,7 +1341,7 @@ FloatingWindow {
         readonly property real editorWidth: density ? 244 : preferenceRow.modelData.kind === "choice"
           ? Math.max(140, ...preferenceRow.modelData.values.map(value => fieldMetrics.advanceWidth(labelFor(value)) + 56))
           : preferenceRow.modelData.kind === "number"
-          ? Math.max(100, ...preferenceRow.modelData.values.map(value => fieldMetrics.advanceWidth(String(value)) + 28))
+          ? Math.max(112, ...preferenceRow.modelData.values.map(value => fieldMetrics.advanceWidth(String(value) + preferenceRow.unit) + 36))
           : Math.max(180, fieldMetrics.advanceWidth(String(preferenceRow.currentValue)) + 28)
         readonly property bool inlineEditor: width >= labelMetrics.advanceWidth(preferenceRow.modelData.label) + editorWidth + 16
         FontMetrics { id: labelMetrics; font.family: window.controller.fontFamily; font.pixelSize: Design.settings.label }
@@ -1336,7 +1355,7 @@ FloatingWindow {
         }
         Label {
           Layout.fillWidth: true
-          text: preferenceRow.modelData.label
+          text: preferenceRow.unit ? preferenceRow.modelData.label.split(" (")[0] : preferenceRow.modelData.label
           font.pixelSize: Design.settings.label
         }
         function labelFor(value) { return preferenceRow.choiceLabel(value) }
@@ -1378,6 +1397,9 @@ FloatingWindow {
         Component {
           id: textEditor
           SettingsTextField {
+            unit: preferenceRow.unit
+            invalid: !!preferenceRow.problem
+            Accessible.description: preferenceRow.problem
             controller: window.controller
             text: String(preferenceRow.currentValue)
             color: window.controller.controlPrimaryText
@@ -1463,7 +1485,7 @@ FloatingWindow {
     }
     Label {
       Layout.fillWidth: true
-      text: preferenceRow.problem || preferenceRow.dependency
+      text: preferenceRow.problem || preferenceRow.dependency || preferenceRow.help
       visible: !!text
       color: preferenceRow.problem ? window.controller.controlWarningText : window.controller.controlSecondaryText
     }
@@ -1480,15 +1502,18 @@ FloatingWindow {
     }
     Loader {
       Layout.alignment: Qt.AlignRight
-      active: preferenceRow.modelData.resetValue !== undefined && preferenceRow.currentValue !== preferenceRow.modelData.resetValue
+      active: preferenceRow.modified
       visible: active
       sourceComponent: SoundButton {
         readonly property var value: preferenceRow.modelData.resetValue
         readonly property string target: preferenceRow.duration ? value / 60 + " minutes"
           : preferenceRow.modelData.kind === "choice" ? preferenceRow.choiceLabel(value)
-          : typeof value === "boolean" ? (value ? "On" : "Off") : String(value)
+          : typeof value === "boolean" ? (value ? "On" : "Off") : String(value) + (preferenceRow.unit ? " " + preferenceRow.unit : "")
+        implicitHeight: 28
+        verticalPadding: 4
+        iconName: "refresh-cw"
         text: "Reset to " + target
-        description: "Reset " + preferenceRow.modelData.label + " to " + target
+        description: "Reset " + preferenceRow.modelData.label + " to " + target + " (Ctrl+Shift+R)"
         quiet: true
         onClicked: window.controller.preferences.setValue(preferenceRow.modelData.key, value)
       }

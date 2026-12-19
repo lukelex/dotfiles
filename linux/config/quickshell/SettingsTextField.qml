@@ -7,8 +7,20 @@ import "DesignTokens.js" as Design
 Controls.TextField {
   id: input
   required property var controller
+  property string unit: ""
+  property bool invalid: false
   implicitHeight: Design.settings.control
   padding: 8
+  rightPadding: unit ? suffix.implicitWidth + 16 : 8
+  Text {
+    id: suffix
+    anchors.right: parent.right
+    anchors.rightMargin: 8
+    anchors.verticalCenter: parent.verticalCenter
+    font: input.font
+    text: input.unit
+    color: input.controller.controlSecondaryText
+  }
   font.family: controller.fontFamily
   font.pixelSize: Design.typography.body
   color: controller.controlPrimaryText
@@ -20,8 +32,9 @@ Controls.TextField {
   background: Rectangle {
     radius: Design.radius.control
     color: input.controller.controlSurface
-    border.width: input.activeFocus ? Design.stroke.focus : Design.stroke.outline
-    border.color: input.activeFocus ? input.controller.controlActiveIcon : input.controller.controlSurfaceBorder
+    border.width: input.activeFocus || input.invalid ? Design.stroke.focus : Design.stroke.outline
+    border.color: input.invalid ? input.controller.controlWarningText
+      : input.activeFocus ? input.controller.controlActiveIcon : input.controller.controlSurfaceBorder
   }
   SettingsHint {
     controller: input.controller
