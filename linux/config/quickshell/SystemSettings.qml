@@ -754,7 +754,7 @@ FloatingWindow {
         SettingsSubsection {
           Layout.fillWidth: true
           visible: window.section === "connectivity"
-          title: "Advanced tuning"
+          title: "Advanced Wi-Fi suggestions"
           iconName: "sliders"
           collapsible: true
           expanded: window.connectivityAdvanced
@@ -764,7 +764,7 @@ FloatingWindow {
           }
           Label {
             Layout.fillWidth: true
-            text: "Thresholds and timing are saved in preferences.json. Suggestions never switch networks automatically."
+            text: "Choose when to suggest a stronger network. Switching always requires confirmation."
             color: window.controller.controlSecondaryText
           }
           Repeater {

@@ -156,11 +156,17 @@ ColumnLayout {
           spacing: 5
           Label { visible: row.current || row.busy; text: row.current ? "Connected ·" : "Connecting… ·" }
           Label {
-            text: row.offline ? "Out of range" : row.details.signalStrength > 0 ? page.service.wifiStrengthText(row.details.signalStrength) + " signal" : "Signal unavailable"
+            text: row.offline ? "Out of range" : row.details.signalStrength > 0 && row.details.signalStrength <= 1
+              ? page.service.wifiStrengthText(row.details.signalStrength) + " signal"
+                + (row.current ? " (" + Math.round(row.details.signalStrength * 100) + "%)" : "")
+              : "Signal unavailable"
             color: page.signalColor(row.network)
           }
           Label { text: "· " + page.securityLabel(row.network) }
-          Label { visible: page.multipleAdapters; text: "· " + (row.details.device?.name || "") }
+          Label {
+            visible: page.multipleAdapters || row.current
+            text: "· " + (row.details.device?.name || "Adapter unavailable")
+          }
         }
         HoverHandler { id: detailsHover }
         Hint {
@@ -366,7 +372,7 @@ ColumnLayout {
     SettingsToggle {
       Layout.fillWidth: true
       controller: page.controller
-      text: "Wi-Fi radio"
+      text: "Wi-Fi"
       description: page.service.wifiEnabled ? "Wi-Fi is on" : "Wi-Fi is off"
       checked: page.service.wifiEnabled
       enabled: page.service.wifiAvailable && (page.service.wifiEnabled || page.service.wifiHardwareEnabled)
@@ -385,6 +391,15 @@ ColumnLayout {
   }
 
   NetworkGroup { Layout.fillWidth: true; entries: page.currentNetworks; current: true }
+  Button {
+    Layout.alignment: Qt.AlignRight
+    visible: page.radioReady
+    text: page.service.wifiRescanSuspended ? "Requesting scan…" : "Scan again"
+    iconName: "refresh-cw"
+    quiet: true
+    enabled: page.radioReady && !page.service.wifiRescanSuspended
+    onClicked: page.service.rescanWifi()
+  }
   RowLayout {
     Layout.fillWidth: true
     visible: page.currentNetworks.length === 0
@@ -408,33 +423,21 @@ ColumnLayout {
     Layout.fillWidth: true
     controller: page.controller
     title: "Saved networks"
+    visible: page.radioReady && page.availableSaved.length > 0
     iconName: "wifi"
     NetworkGroup { Layout.fillWidth: true; entries: page.availableSaved }
-    Label {
-      Layout.fillWidth: true
-      visible: page.availableSaved.length === 0
-      text: page.radioReady ? "No other saved networks in range." : "Enable Wi-Fi to find saved networks in range."
-    }
   }
   SettingsSection {
     Layout.fillWidth: true
     controller: page.controller
     title: "Other nearby networks"
+    visible: page.radioReady
     iconName: "search"
-      Button {
-        Layout.alignment: Qt.AlignRight
-        text: "Scan again"
-        iconName: "refresh-cw"
-        quiet: true
-        description: page.service.wifiRescanSuspended ? "Requesting scan…" : "Scan again"
-        enabled: page.radioReady && !page.service.wifiRescanSuspended
-        onClicked: page.service.rescanWifi()
-      }
     NetworkGroup { Layout.fillWidth: true; entries: page.service.discoveredNetworks }
     Label {
       Layout.fillWidth: true
       visible: page.service.discoveredNetworks.length === 0
-      text: page.radioReady ? "No new networks found. Use Scan again to refresh." : "Enable Wi-Fi to discover nearby networks."
+      text: page.service.wifiRescanSuspended ? "Requesting scan…" : "No new networks found. Use Scan again to refresh."
     }
   }
   SettingsSection {
