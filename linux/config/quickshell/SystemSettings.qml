@@ -604,7 +604,10 @@ FloatingWindow {
             }
             Label {
               Layout.fillWidth: true
-              text: window.controller.batteryState.replace(/-/g, " ")
+              text: ({
+                charging: "Charging", discharging: "Discharging", "fully-charged": "Fully charged",
+                "pending-charge": "Charging paused", "pending-discharge": "Power connected"
+              })[window.controller.batteryState] || "Status unavailable"
               color: window.controller.controlSecondaryText
             }
           }
@@ -621,16 +624,44 @@ FloatingWindow {
             }
           }
           RowLayout {
+            visible: !!window.controller.batteryTime && ["charging", "discharging"].includes(window.controller.batteryState)
+            Label { Layout.fillWidth: true; text: window.controller.batteryState === "charging" ? "Estimated time to full" : "Estimated time remaining" }
+            Label { text: window.controller.batteryTime }
+          }
+          RowLayout {
+            visible: window.controller.batteryRateAvailable && ["charging", "discharging"].includes(window.controller.batteryState)
+            Label { Layout.fillWidth: true; text: window.controller.batteryState === "charging" ? "Charging rate" : "Discharge rate" }
+            Label { text: window.controller.batteryWatts.toFixed(1) + " W" }
+          }
+          RowLayout {
             visible: window.controller.batteryHealthAvailable
             Label { Layout.fillWidth: true; text: "Battery health" }
             Label { text: Math.round(window.controller.batteryHealth) + "%" }
           }
         }
-        Label {
+        SettingsSubsection {
           Layout.fillWidth: true
           visible: window.section === "power"
-          text: (window.controller.batteryAvailable ? "" : "No battery detected. ") + "Choose a power profile in Control Center."
-          color: window.controller.controlSecondaryText
+          title: "Power profile"
+          iconName: "settings"
+          Label {
+            Layout.fillWidth: true
+            text: window.controller.powerProfileAvailable && window.controller.powerProfile
+              ? window.controller.powerProfile.replace(/-/g, " ") + " · Change in Control Center"
+              : "Power profiles are unavailable."
+          }
+          Label {
+            Layout.fillWidth: true
+            text: window.controller.powerProfileDegradation
+            visible: window.controller.powerProfileAvailable && text !== ""
+            color: window.controller.controlWarningText
+          }
+          Label {
+            Layout.fillWidth: true
+            visible: !window.controller.batteryAvailable
+            text: "No battery detected."
+            color: window.controller.controlSecondaryText
+          }
         }
         SettingsSubsection {
           Layout.fillWidth: true
