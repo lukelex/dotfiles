@@ -1,0 +1,161 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtTest
+import Quickshell
+import "Schema.js" as Schema
+import "DesignTokens.js" as Design
+
+TestCase {
+  id: test
+  name: "SettingsPages"
+  visible: true
+  when: windowShown
+  width: 960
+  height: 760
+  property bool dark: false
+  property bool narrow: false
+  property bool laptop: false
+  readonly property color background: Design.palette(dark).controlBackground
+  readonly property var theme: Object.assign({}, Design.palette(dark), {
+    controlBackground: background,
+    preferences: prefs, audioService: audio, currentDate: new Date(2026, 0, 15, 14, 32),
+    icon: name => Qt.resolvedUrl("icons/" + name + ".svg"), fontFamily: Design.typography.family,
+    batteryAvailable: laptop, batteryIcon: () => "battery", batteryState: "discharging",
+    batteryPercentage: 60, batteryTime: "2 hr", batteryHealthAvailable: true, batteryHealth: 91,
+    batteryCapacity: 60, batteryEnergy: 36,
+    batteryWatts: 12, batteryRateAvailable: true, powerProfile: "balanced",
+    powerProfileAvailable: true, powerProfileDegradation: ""
+  })
+  QtObject {
+    id: prefs
+    property var fields: Schema.fields
+    property bool ready: true
+    property bool busy: false
+    property string error: ""
+    property var errorKeys: []
+    property var retryCommand: []
+    property var activeKeys: []
+    property var x11Input: ({ keys: [], error: "" })
+    function value(key, fallback) {
+      const field = fields.find(f => f.key === key)
+      const fixed = { "wallpaper.folder": "~/Pictures", "weather.city": "Example,DK",
+        "desktop.density": test.narrow ? "compact" : "comfortable",
+        "power.lowThreshold": 20, "power.criticalThreshold": 15, "power.urgentThreshold": 10, "power.finalThreshold": 5 }
+      return fixed[key] ?? field?.resetValue ?? (field?.kind === "boolean" ? true : field?.values[0] ?? fallback)
+    }
+  }
+  AudioMixer { id: mixer }
+  QtObject {
+    id: audio
+    property bool mixerSettingsActive
+    property var mixer: test.fixtureMixer
+    property bool busy: false
+    property bool loaded: true
+    property string error: ""
+    property string defaultSink: ""
+    property string defaultSource: ""
+    property var outputs: []
+    property var inputs: []
+  }
+  readonly property var fixtureMixer: mixer
+  QtObject {
+    id: connection
+    property bool wifiEnabled: false
+    property var connectingNetwork: null
+    property bool wifiAvailable: false
+    property bool wifiHardwareEnabled: false
+    property bool wifiRescanSuspended: false
+    property var _wifiDevices: []
+    property var knownNetworks: []
+    property var discoveredNetworks: []
+    property string wifiError: ""
+    property bool bluetoothAvailable: false
+    property bool bluetoothEnabled: false
+    property bool bluetoothChanging: false
+    property bool bluetoothBlocked: false
+    property string bluetoothError: ""
+  }
+  readonly property var notifications: ({
+    applications: [{ key: "system", appName: "System", enabled: true, sound: true }],
+    popupMonitor: "all", popupCorner: "top-right", popupDurationSeconds: 20, popupPreviews: true,
+    doNotDisturb: false, notificationSoundsMuted: false, reduceMotion: true, allowCriticalDuringDnd: true,
+    dndScheduleEnabled: true, dndScheduleDays: 31, dndStartMinutes: 1320, dndEndMinutes: 480,
+    dndScheduleStatus: "", dndScheduleError: "", lockScreenPrivacy: "redact", historyRetentionDays: 7,
+    customNotificationSoundPath: "", notificationSoundPath: "", notificationSoundName: "Chime",
+    soundPreviewPlaying: false, soundSelectionError: "", stopSoundPreview: () => {},
+    formatScheduleTime: value => value === 480 ? "08:00" : "22:00"
+  })
+  Component {
+    id: settings
+    SystemSettings {
+      controller: test.theme
+      service: test.notifications
+      connectivity: connection
+      bluetooth: connection
+      width: test.narrow ? 420 : 960
+      height: test.narrow ? 480 : 760
+    }
+  }
+  function test_pages_data() {
+    const matrix = []
+    for (const session of ["x11", "wayland"])
+      for (const palette of ["dark", "light"])
+        for (const size of ["default", "minimum"])
+          matrix.push({ session, palette, size, tag: [session, palette, size].join("-") })
+    return matrix
+  }
+  function test_pages(data) {
+    Quickshell.session = data.session
+    laptop = data.session === "wayland"
+    dark = data.palette === "dark"
+    narrow = data.size === "minimum"
+    const app = createTemporaryObject(settings, test)
+    verify(app !== null)
+    app.open(null)
+    for (const key of app.sections.map(s => s.key).concat(["display"])) {
+      app.navigate(key)
+      tryVerify(() => !!app.currentPage?.viewport, 1000, key)
+      if (key === "system") {
+        verify(app.currentPage.loading)
+        waitForRendering(app)
+        grabImage(app).save(data.tag + "-system-loading.png")
+        app.currentPage.finishFetch(1, 0, "")
+        verify(!!app.currentPage.error)
+        waitForRendering(app)
+        grabImage(app).save(data.tag + "-system-error.png")
+        app.currentPage.refresh()
+      }
+      if (key === "system" || key === "storage") {
+        app.currentPage.finishFetch(0, 0, JSON.stringify([
+          { type: "Title", result: { hostName: "Example", userShell: "/bin/sh" } },
+          { type: "OS", result: { name: "Linux" } },
+          { type: "Memory", result: { used: 4294967296, total: 17179869184 } },
+          { type: "Disk", result: [{ mountpoint: "/", filesystem: "ext4", bytes: { free: 53687091200, total: 107374182400 } }] }
+        ]))
+        app.currentPage.refreshed = "14:32:00"
+      }
+      if (key === "monitors") {
+        const output = { enabled: true, mode: "1920x1080", rate: 60, scale: 1,
+          rotation: "normal", x: 0, y: 0, description: "Example display", connector: "DP-1",
+          modes: [{ mode: "1920x1080", rate: 60 }] }
+        const outputs = laptop ? [output, Object.assign({}, output, { connector: "HDMI-1", x: 1920 })] : [output]
+        app.monitors.snapshot = { outputs, profiles: [], session: data.session, automatic: true }
+        app.monitors.resetDraft()
+      }
+      waitForRendering(app)
+      verify(app.currentPage.viewport.width > 0, key)
+      grabImage(app).save(data.tag + "-" + key + ".png")
+    }
+    if (narrow) {
+      app.navigate("notifications")
+      waitForRendering(app)
+      tryVerify(() => app.viewport.contentHeight > app.viewport.height + 64)
+      app.viewport.contentY = app.viewport.originY + 64
+      app.navigate("desktop")
+      app.go(-1)
+      tryVerify(() => app.viewport.contentY - app.viewport.originY === 64)
+      app.go(1)
+      compare(app.section, "desktop")
+    }
+  }
+}

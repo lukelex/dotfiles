@@ -1,0 +1,113 @@
+"""Capture the real settings pages against isolated Qt models and inert processes."""
+import argparse
+import ast
+import filecmp
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+
+
+def module(base, name, declarations):
+  directory = base.joinpath(*name.split('.'))
+  directory.mkdir(parents=True, exist_ok=True)
+  lines = ['module ' + name]
+  for declaration, body in declarations.items():
+    kind = declaration.split()[-1]
+    lines.append(f'{declaration} 1.0 {kind}.qml')
+    preamble = 'pragma Singleton\n' if declaration.startswith('singleton') else ''
+    (directory / f'{kind}.qml').write_text(preamble + 'import QtQuick\n' + body)
+  (directory / 'qmldir').write_text('\n'.join(lines) + '\n')
+
+
+def prepare(base):
+  # Take the schema, never a developer's preferences or device identifiers.
+  tree = ast.parse((ROOT.parent / 'system-settings/settings.py').read_text())
+  schema = {node.targets[0].id: ast.literal_eval(node.value) for node in tree.body
+    if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name)
+    and node.targets[0].id in ('FIELDS', 'RESET_VALUES')}
+  fields = [dict(zip(('key', 'label', 'kind', 'values', 'session'), row)) for row in schema['FIELDS']]
+  for f in fields:
+    if f['key'] in schema['RESET_VALUES']:
+      f['resetValue'] = schema['RESET_VALUES'][f['key']]
+  (base / 'Schema.js').write_text('var fields = ' + json.dumps(fields))
+  for pattern in ('*.qml', '*.js'):
+    for source in ROOT.glob(pattern):
+      shutil.copyfile(source, base / source.name)
+  shutil.copyfile(HERE / 'SettingsPages.qml', base / 'SettingsPages.qml')
+  (base / 'icons').symlink_to(ROOT.parent / 'lucide/svg')
+  # Flat synthetic image; don't load any wallpaper from the user's home.
+  subprocess.run(['magick', '-size', '320x180', 'xc:#395572', str(base / 'wallpaper.png')], check=True)
+  module(base, 'Quickshell', {
+    'FloatingWindow': '''Rectangle {
+      property string title
+      property bool minimized
+      property size minimumSize
+      property var screen: ({ width: 1280, height: 960 })
+    }''',
+    'Scope': 'Item {}',
+    'singleton DesktopEntries': 'QtObject { property var applications: ({ values: [] }) }',
+    'ObjectModel': 'QtObject { property var values: [] }',
+    'singleton Quickshell': '''QtObject {
+      property string session: "x11"
+      property string clipboardText
+      property var screens: []
+      function shellPath(name) { return name }
+      function env(name) { return name === "HOME" ? ''' + json.dumps(str(base)) + '''
+        : name === "XDG_SESSION_TYPE" ? session : "" }
+    }'''
+  })
+  module(base, 'Quickshell.Io', {
+    'Process': '''QtObject {
+      property bool running: false
+      property bool stdinEnabled: false
+      property var command: []
+      property var stdout
+      property var stderr
+      signal exited(int code, int status)
+      function write(text) {}
+    }''',
+    'StdioCollector': 'QtObject { property string text: ""; signal streamFinished() }',
+    'SplitParser': 'QtObject { signal read(string line) }'
+  })
+  module(base, 'Quickshell.Bluetooth', {'singleton Bluetooth': '''import Quickshell as QS
+    QtObject {
+      property QS.ObjectModel adapters: QS.ObjectModel {}
+      property QS.ObjectModel devices: QS.ObjectModel {}
+    }'''})
+  module(base, 'Quickshell.Networking', {'singleton WifiSecurityType': '''QtObject {
+    enum Security { Open, Owe, Unknown }
+    function toString(value) { return "Secured" }
+  }'''})
+
+
+def main():
+  parser = argparse.ArgumentParser(description=__doc__)
+  parser.add_argument('output', type=Path)
+  parser.add_argument('--compare', type=Path)
+  args = parser.parse_args()
+  args.output.mkdir(parents=True, exist_ok=False)
+  with tempfile.TemporaryDirectory() as work:
+    base = Path(work)
+    prepare(base)
+    runner = os.environ.get('QMLTESTRUNNER', '/usr/lib/qt6/bin/qmltestrunner')
+    subprocess.run([runner, '-import', work, '-input', str(base / 'SettingsPages.qml')],
+      cwd=args.output, check=True, env={**os.environ, 'HOME': work, 'QT_QPA_PLATFORM': 'offscreen',
+        'QT_QUICK_BACKEND': 'software', 'QT_SCALE_FACTOR': '1', 'LC_ALL': 'C'})
+  images = sorted(args.output.glob('*.png'))
+  if len(images) != (14 + 15 + 4) * 4:
+    raise SystemExit(f'Expected 132 captures, got {len(images)}')
+  if args.compare:
+    changed = [p.name for p in images if not (args.compare / p.name).is_file()
+      or not filecmp.cmp(p, args.compare / p.name, shallow=False)]
+    if changed:
+      raise SystemExit('Missing or changed pages:\n' + '\n'.join(changed))
+
+
+if __name__ == '__main__':
+  main()

@@ -210,6 +210,13 @@ long values, empty state, bar and lock samples, and disclosure in both palettes
 at compact and comfortable sizes. The session names describe fixture content;
 these offscreen samples cannot validate native services or GPU blur.
 
+Use `settings_pages.py` in the same directory with the same arguments for
+132 full-window captures. The runner uses ImageMagick for a synthetic wallpaper,
+inert Quickshell processes and schema defaults. It covers both display tabs,
+X11 and Wayland, laptop and desktop fixtures, light and dark palettes, default
+and minimum windows, and Overview loading and error states. It also exercises
+back/forward restoration across a page unload at minimum size.
+
 For a full visual pass, open each page in sidebar order (including both display
 tabs) on each available desktop. Check default and minimum sizes, both themes,
 and keyboard access. Check the primary task, the first scroll boundary and any
