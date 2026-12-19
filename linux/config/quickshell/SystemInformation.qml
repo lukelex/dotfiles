@@ -9,6 +9,7 @@ import "DesignTokens.js" as Design
 
 ColumnLayout {
   id: page
+  readonly property alias viewport: scroll.flickable
   required property var controller
   required property var openStorage
   property bool storage: false

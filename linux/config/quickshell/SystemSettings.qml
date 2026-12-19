@@ -22,14 +22,19 @@ FloatingWindow {
   property var visited: []
   property var navigation: []
   property int position: 0
+  readonly property var currentPage: section === "notifications" ? notificationLoader.item
+    : section === "monitors" ? monitorLoader.item
+    : ["system", "storage"].includes(section) ? informationLoader.item : preferencesLoader.item
+  readonly property var viewport: currentPage?.viewport ?? null
   readonly property bool displayPage: section === "monitors" || section === "display"
   readonly property string sidebarSection: displayPage ? "monitors" : section
   property string connectivityAnchor: "networks"
   property bool connectivityAdvanced: false
   readonly property bool wifiDiscoveryActive: visible && section === "connectivity"
   onSectionChanged: {
-    if (visible && navigation[position] !== section) {
-      navigation = navigation.slice(0, position + 1).concat([section]).slice(-50)
+    restorePage.stop()
+    if (visible && navigation[position]?.section !== section) {
+      navigation = navigation.slice(0, position + 1).concat([{ section }]).slice(-50)
       position = navigation.length - 1
     }
     if (!visited.includes(section)) visited = visited.concat([section])
@@ -99,7 +104,7 @@ FloatingWindow {
 
   function open(targetScreen) {
     visible = false
-    navigation = [section]
+    navigation = [{ section }]
     position = 0
     if (targetScreen)
       screen = targetScreen
@@ -108,12 +113,33 @@ FloatingWindow {
     content.forceActiveFocus()
   }
 
+  function remember() {
+    if (viewport && navigation[position])
+      navigation[position].offset = Math.max(0, viewport.contentY - viewport.originY)
+  }
+  function navigate(destination) {
+    remember()
+    section = destination
+  }
   function go(offset) {
+    if (!navigation[position + offset]) return
+    remember()
     searchReveal.stop()
     settingsSearch.clear()
     content.forceActiveFocus()
     position += offset
-    section = navigation[position]
+    section = navigation[position].section
+    restorePage.restart()
+  }
+  Timer {
+    id: restorePage
+    interval: 32
+    onTriggered: {
+      const view = window.viewport
+      if (!window.visible || !view || view.moving || view.dragging) return
+      const offset = window.navigation[window.position]?.offset ?? 0
+      view.contentY = view.originY + Math.min(offset, Math.max(0, view.contentHeight - view.height))
+    }
   }
   Shortcut {
     sequence: "Alt+Left"
@@ -259,6 +285,20 @@ FloatingWindow {
 
     RowLayout {
       Layout.fillWidth: true
+      SoundButton {
+        visible: content.width >= 580
+        iconName: "chevron-left"
+        description: "Back (Alt+Left)"
+        enabled: window.position > 0
+        onClicked: window.go(-1)
+      }
+      SoundButton {
+        visible: content.width >= 580
+        iconName: "chevron-right"
+        description: "Forward (Alt+Right)"
+        enabled: window.position + 1 < window.navigation.length
+        onClicked: window.go(1)
+      }
       Label {
         text: "System Settings"
         font.pixelSize: 16
@@ -272,7 +312,7 @@ FloatingWindow {
         Layout.preferredWidth: Math.min(300, content.width * 0.44)
         onChosen: result => {
           content.forceActiveFocus()
-          window.section = result.section
+          window.navigate(result.section)
           if (result.section === "connectivity" && result.key && result.key !== "connectivity.wifiSuggestions")
             window.connectivityAdvanced = true
           const key = result.key === "weather.city" && window.controller.preferences.value("weather.locationMode", "automatic") !== "fixed"
@@ -414,7 +454,7 @@ FloatingWindow {
               Accessible.role: Accessible.PageTab
               Accessible.name: text
               Accessible.selected: window.sidebarSection === modelData.key
-              onClicked: window.section = modelData.key
+              onClicked: window.navigate(modelData.key)
               onActiveFocusChanged: if (activeFocus) sidebar.revealSelection(sectionEntry.index)
               Keys.onUpPressed: if (sectionEntry.index > 0) nextItemInFocusChain(false).forceActiveFocus(Qt.BacktabFocusReason)
               Keys.onDownPressed: if (sectionEntry.index + 1 < sectionEntries.count) nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason)
@@ -481,7 +521,7 @@ FloatingWindow {
               implicitHeight: Math.max(36, contentItem.implicitHeight + 16)
               Accessible.role: Accessible.PageTab
               Accessible.selected: window.section === modelData.key
-              onClicked: window.section = modelData.key
+              onClicked: window.navigate(modelData.key)
               contentItem: Label {
                 text: displayTab.text
                 horizontalAlignment: Text.AlignHCenter
@@ -498,6 +538,7 @@ FloatingWindow {
           }
         }
       Loader {
+        id: notificationLoader
         active: window.visible && window.section === "notifications" && !!window.service
         sourceComponent: Component { NotificationsPage {} }
         visible: window.section === "notifications"
@@ -509,6 +550,7 @@ FloatingWindow {
         text: "Notifications unavailable"
       }
       Loader {
+        id: preferencesLoader
         readonly property bool selected: !["system", "storage", "notifications", "monitors"].includes(window.section)
         visible: selected
         active: selected || window.visited.includes("bluetooth")
@@ -529,6 +571,7 @@ FloatingWindow {
         Layout.fillHeight: true
       }
       OptionalModule {
+        id: informationLoader
         module: "SystemInformation.qml"
         active: (window.visible && window.section === "system") || window.visited.includes("storage")
         visible: ["system", "storage"].includes(window.section) && status === Loader.Ready
@@ -536,7 +579,7 @@ FloatingWindow {
         Layout.fillHeight: true
         initialProperties: () => ({
           controller: window.controller,
-          openStorage: () => { window.section = "storage" },
+          openStorage: () => window.navigate("storage"),
           storage: Qt.binding(() => window.section === "storage"),
           active: Qt.binding(() => window.visible && ["system", "storage"].includes(window.section))
         })
@@ -547,6 +590,7 @@ FloatingWindow {
 
   component PreferencesPage: ColumnLayout {
     id: preferencesPage
+    readonly property alias viewport: preferenceScroll.flickable
     spacing: 12
     Label {
       Layout.fillWidth: true
@@ -1066,18 +1110,18 @@ FloatingWindow {
           SoundButton {
             visible: window.section === "lockScreen"
             text: "Idle & locking…"
-            onClicked: window.section = "idle"
+            onClicked: window.navigate("idle")
           }
           SoundButton {
             visible: window.section === "lockScreen"
             text: "Notifications…"
             description: "Configure notification popups, privacy and history"
-            onClicked: window.section = "notifications"
+            onClicked: window.navigate("notifications")
           }
           SoundButton {
             visible: window.section === "idle" && window.hasLockAppearance
             text: "Lock screen…"
-            onClicked: window.section = "lockScreen"
+            onClicked: window.navigate("lockScreen")
           }
         }
         SettingsSubsection {
@@ -1761,6 +1805,7 @@ FloatingWindow {
   }
 
   component NotificationsPage: ColumnLayout {
+    readonly property alias viewport: applicationList
     spacing: 12
     Label {
       text: "Notifications"

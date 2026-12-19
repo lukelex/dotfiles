@@ -6,6 +6,7 @@ import QtQuick.Controls.Basic as Controls
 
 ColumnLayout {
   id: monitorPage
+  readonly property alias viewport: monitorScroll.flickable
   required property var settingsWindow
   readonly property alias monitorService: monitors
 

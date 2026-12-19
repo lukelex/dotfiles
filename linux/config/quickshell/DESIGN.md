@@ -189,6 +189,13 @@ in favor of supported behavior, truthful state and keyboard access.
 
 ### Settings visual regression workflow
 
+Store reading positions per history entry, not per page. Restore only on back or
+forward; a fresh shortcut, search or manual scroll takes priority. Reveal keyboard
+focus with the smallest scroll needed. Use a temporary outline for search hits.
+Keep units attached to numeric editors. Only offer Undo for a confirmed,
+reversible preference while its saved value still matches the last edit.
+Previews must not apply choices; name the explicit action that commits them.
+
 Run from the repo root on the base revision. Inspect the PNGs, then run the
 second command on the change. Use new output directories outside the repo:
 
