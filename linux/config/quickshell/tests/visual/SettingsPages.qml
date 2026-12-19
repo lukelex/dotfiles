@@ -19,7 +19,10 @@ TestCase {
   readonly property color background: Design.palette(dark).controlBackground
   readonly property var theme: Object.assign({}, Design.palette(dark), {
     controlBackground: background,
-    preferences: prefs, audioService: audio, currentDate: new Date(2026, 0, 15, 14, 32),
+    preferences: prefs, audioService: audio, connectivity: connection,
+    vpnService: { installed: true, connected: false, statusKnown: true, busy: false,
+      statusText: "Disconnected", selectedLocation: "", locationOptions: [{ value: "", label: "Recommended" }] },
+    currentDate: new Date(2026, 0, 15, 14, 32),
     icon: name => Qt.resolvedUrl("icons/" + name + ".svg"), fontFamily: Design.typography.family,
     batteryAvailable: laptop, batteryIcon: () => "battery", batteryState: "discharging",
     batteryPercentage: 60, batteryTime: "2 hr", batteryHealthAvailable: true, batteryHealth: 91,
@@ -82,6 +85,9 @@ TestCase {
   readonly property var fixtureMixer: mixer
   QtObject {
     id: connection
+    property bool ethernetAvailable: true
+    property bool ethernetConnected: true
+    property string ethernetName: "Ethernet"
     property bool wifiEnabled: false
     property var connectingNetwork: null
     property bool wifiAvailable: false
@@ -134,6 +140,38 @@ TestCase {
       device: test.microphone
     }
   }
+  function test_networkDrafts() {
+    narrow = true
+    const app = createTemporaryObject(settings, test)
+    app.open(null)
+    app.navigate("network")
+    tryVerify(() => !!app.currentPage?.desktopPage?.snapshot)
+    const page = app.currentPage.desktopPage
+    const save = button(page, "Save IPv4 DNS")
+    verify(!!save && !save.enabled)
+    const servers = save.parent.children[0]
+    servers.text = "192.0.2.53"
+    verify(save.enabled)
+    compare(page.request.command[6], "read")
+    save.clicked()
+    const dns = JSON.parse(page.request.input)
+    compare(dns.uuid, "wired")
+    compare(dns.previous.version, 4)
+    compare(dns.servers, "192.0.2.53")
+    compare(dns.ignore, false)
+    tryCompare(page, "busy", false)
+    button(page, "Apply proxy").clicked()
+    const proxy = JSON.parse(page.request.input)
+    compare(proxy.mode, "manual")
+    compare(proxy.endpoints.http.host, "proxy.example")
+    compare(proxy.endpoints.http.port, "8080")
+    verify(!page.request.command.join(" ").includes("proxy.example"))
+    tryCompare(page, "busy", false)
+    button(page, "Connect").clicked()
+    compare(JSON.parse(page.request.input).uuid, "work")
+    tryCompare(page, "busy", false)
+  }
+
   function test_zoom() {
     narrow = false
     const app = createTemporaryObject(settings, test)

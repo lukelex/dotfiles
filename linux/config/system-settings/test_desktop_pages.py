@@ -4,12 +4,43 @@ from pathlib import Path
 from unittest.mock import patch
 
 import default_apps
+import date_time
 import startup_apps
 import user_environment
 import updates
 
 
 class DesktopPages(unittest.TestCase):
+  @patch.object(date_time, 'command')
+  def test_clock_readback_distinguishes_enabled_from_synchronized(self, run):
+    run.side_effect = ['UTC\nEurope/Berlin', 'C\nC.utf8', '', 'Timezone=UTC\nNTP=yes\nCanNTP=yes\nNTPSynchronized=no',
+      'System Locale: LANG=C.utf8']
+    result = date_time.handle('ntp', {'value': True})
+    self.assertTrue(result['ntp'])
+    self.assertFalse(result['synced'])
+    self.assertEqual(result['locale'], 'C.utf8')
+    self.assertEqual(run.call_args_list[2].args, ('timedatectl', 'set-ntp', 'true'))
+
+  @patch.object(date_time, 'command')
+  def test_invalid_clock_changes_never_request_authorization(self, run):
+    for action, value in [('zone', 'Unknown'), ('locale', 'LANG=C'), ('ntp', 'false')]:
+      run.side_effect = ['UTC', 'C']
+      with self.assertRaises(ValueError):
+        date_time.handle(action, {'value': value})
+    self.assertFalse(any(call.args[1].startswith('set-') for call in run.call_args_list))
+
+  @patch.object(startup_apps, 'command')
+  def test_service_toggle_requires_a_current_unit_and_does_not_start_it(self, run):
+    run.return_value = 'example.service disabled enabled\nexample@.service disabled disabled'
+    for name in ['other.service', 'example@.service']:
+      with self.assertRaises(ValueError):
+        startup_apps.handle('service', {'key': name, 'enabled': True})
+    run.side_effect = [run.return_value, '', 'example.service enabled enabled']
+    result = startup_apps.handle('service', {'key': 'example.service', 'enabled': True})
+    self.assertEqual([call.args for call in run.call_args_list if call.args[2] != 'list-unit-files'],
+      [('systemctl', '--user', 'enable', '--', 'example.service')])
+    self.assertTrue(result['services'][0]['enabled'])
+
   def test_package_inventory_does_not_check_network_on_open(self):
     with patch.object(updates, 'command', return_value='linux 6.12') as run:
       self.assertIsNone(updates.handle('read', {})['updates'])

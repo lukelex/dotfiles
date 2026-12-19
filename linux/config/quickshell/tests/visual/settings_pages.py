@@ -73,7 +73,11 @@ def prepare(base):
       property var stderr
       signal exited(int code, int status)
       signal started()
-      onRunningChanged: if (running && command[4] === "-B") Qt.callLater(finish)
+      property string input
+      onRunningChanged: if (running && command[4] === "-B") {
+        started()
+        Qt.callLater(finish)
+      }
       function finish() {
         const samples = {
           "network_settings.py": { editor: true, profiles: [{ name: "Ethernet", uuid: "wired", active: true,
@@ -92,7 +96,7 @@ def prepare(base):
         running = false
         exited(0, 0)
       }
-      function write(text) {}
+      function write(text) { input = text }
     }''',
     'StdioCollector': 'QtObject { property string text: ""; signal streamFinished() }',
     'SplitParser': 'QtObject { signal read(string line) }'
