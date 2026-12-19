@@ -34,7 +34,7 @@ QtObject {
         preferences.hotplug.restart()
         return
       }
-      preferences.inputReader.reconnected = true
+      inputProbe.reconnected = true
       preferences.inputReader.running = true
     }
   }
@@ -45,12 +45,13 @@ QtObject {
     triggeredOnStart: true
     onTriggered: {
       if (!preferences.inputReader.running && !preferences.hotplug.running) {
-        preferences.inputReader.reconnected = false
+        inputProbe.reconnected = false
         preferences.inputReader.running = true
       }
     }
   }
   property Process inputReader: Process {
+    id: inputProbe
     property bool reconnected: false
     command: ["timeout", "--kill-after=1s", "15s", "python3", "-S", preferences.helper, "describe-input"]
     stdout: StdioCollector {
@@ -147,41 +148,53 @@ QtObject {
   }
   // The file watcher and a completed patch can report the same validated read.
   property string lastDescription: ""
-  property Process reader: Process {
-    command: ["python3", "-S", preferences.helper, "describe"]
-    running: true
-    stdout: StdioCollector {
-      onStreamFinished: {
-        if (preferences.ready && text === preferences.lastDescription)
-          return
-        try {
-          const result = JSON.parse(text)
-          const previous = preferences.data
-          const initial = !preferences.ready
-          preferences.fields = result.fields
-          preferences.data = result.data
-          preferences.ready = true
-          for (const section of ["display", "idle", "input"]) {
-            if (initial ? section === "input" : preferences.needsApply(section, previous[section], result.data[section]))
-              preferences.queue.push(["apply", section])
-          }
-          if (preferences.x11 && preferences.x11Input.keys.length > 0
-              && (initial || JSON.stringify(previous.input) !== JSON.stringify(result.data.input)))
-            preferences.queue.push(["apply-x11-input"])
-          preferences.lastDescription = text
-        } catch (_) {
-          preferences.errorKeys = []
-          preferences.error = "Could not load preferences. Check preferences.json and run settings.py validate."
-        }
+
+  function acceptSnapshot(text, failed, diagnostics) {
+    const initial = !preferences.ready
+    const duplicate = !initial && text === preferences.lastDescription
+    let result
+    if (!failed && !duplicate) {
+      try {
+        result = JSON.parse(text)
+      } catch (_) {
+        result = null
       }
     }
-    stderr: StdioCollector { onStreamFinished: {
-      if (text.trim()) {
-        preferences.errorKeys = []
-        preferences.error = text.trim()
-      }
-    } }
-    onExited: {
+    const valid = duplicate || (Array.isArray(result?.fields) && result.fields.length > 0
+      && result.data?.version === 1 && result.data.display && result.data.idle && result.data.input)
+    if (failed || !valid) {
+      preferences.errorKeys = []
+      preferences.error = diagnostics.trim() || "Could not load preferences. Check preferences.json and run settings.py validate."
+      return
+    }
+
+    // Successful reads clear load errors, never errors from a specific edit.
+    if (!preferences.errorKeys.length)
+      preferences.error = ""
+    if (duplicate)
+      return
+
+    const previous = preferences.data
+    preferences.fields = result.fields
+    preferences.data = result.data
+    preferences.ready = true
+    preferences.lastDescription = text
+    for (const section of ["display", "idle", "input"]) {
+      if (initial ? section === "input" : preferences.needsApply(section, previous[section], result.data[section]))
+        preferences.queue.push(["apply", section])
+    }
+    if (preferences.x11 && preferences.x11Input.keys.length > 0
+        && (initial || JSON.stringify(previous.input) !== JSON.stringify(result.data.input)))
+      preferences.queue.push(["apply-x11-input"])
+  }
+
+  property Process reader: Process {
+    command: ["timeout", "--kill-after=1s", "15s", "python3", "-S", preferences.helper, "describe"]
+    running: true
+    stdout: StdioCollector { id: descriptionOutput }
+    stderr: StdioCollector { id: descriptionErrors }
+    onExited: (exitCode, exitStatus) => {
+      preferences.acceptSnapshot(descriptionOutput.text, exitCode !== 0 || exitStatus !== 0, descriptionErrors.text)
       if (preferences.reloadPending) {
         preferences.reloadPending = false
         preferences.reader.running = true

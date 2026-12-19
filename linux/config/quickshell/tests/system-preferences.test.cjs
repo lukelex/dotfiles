@@ -50,6 +50,38 @@ test('identical X11 scans preserve the snapshot but reconnects still apply once'
   assert.equal(preferences.x11Input.error, '');
 });
 
+test('failed descriptions preserve applied settings and recovery clears only load errors', () => {
+  const preferences = { ready: false, data: {}, errorKeys: [], queue: [], x11: true,
+    x11Input: { keys: ['sensitivity'] }, needsApply: load('needsApply') };
+  const accept = load('acceptSnapshot', { preferences });
+  const snapshot = { fields: [{ key: 'input.repeatRate' }],
+    data: { version: 1, display: {}, idle: {}, input: { repeatRate: 35 } } };
+  const text = JSON.stringify(snapshot);
+  accept(text, false, '');
+  assert.deepEqual(preferences.queue.map(command => command.join(' ')), ['apply input', 'apply-x11-input']);
+  preferences.queue = [];
+  const { data, fields } = preferences;
+  snapshot.data.input.repeatRate = 42;
+  accept(JSON.stringify(snapshot), true, 'read failed');
+  assert.equal(preferences.error, 'read failed');
+  for (const bad of ['{', 'null', '{"data":{"version":1},"fields":[]}']) {
+    accept(bad, false, '');
+    assert.ok(preferences.error);
+    assert.equal(preferences.data, data);
+    assert.equal(preferences.fields, fields);
+  }
+  accept(text, false, '');
+  assert.equal(preferences.error, '');
+  assert.equal(preferences.data, data);
+  assert.equal(preferences.queue.length, 0);
+  preferences.errorKeys = ['display.latitude'];
+  preferences.error = 'Invalid latitude';
+  accept(JSON.stringify(snapshot), false, '');
+  assert.equal(preferences.error, 'Invalid latitude');
+  assert.equal(preferences.data.input.repeatRate, 42);
+  assert.deepEqual(preferences.queue.map(command => command.join(' ')), ['apply input', 'apply-x11-input']);
+});
+
 test('only night light changes reconfigure Gammastep', () => {
   const needsApply = load('needsApply');
   for (const key of ['brightnessStep', 'lockBrightness', 'osdDurationMs', 'linkBrightness'])
