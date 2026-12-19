@@ -145,11 +145,15 @@ QtObject {
         preferences.reader.running = true
     }
   }
+  // The file watcher and a completed patch can report the same validated read.
+  property string lastDescription: ""
   property Process reader: Process {
     command: ["python3", "-S", preferences.helper, "describe"]
     running: true
     stdout: StdioCollector {
       onStreamFinished: {
+        if (preferences.ready && text === preferences.lastDescription)
+          return
         try {
           const result = JSON.parse(text)
           const previous = preferences.data
@@ -164,6 +168,7 @@ QtObject {
           if (preferences.x11 && preferences.x11Input.keys.length > 0
               && (initial || JSON.stringify(previous.input) !== JSON.stringify(result.data.input)))
             preferences.queue.push(["apply-x11-input"])
+          preferences.lastDescription = text
         } catch (_) {
           preferences.errorKeys = []
           preferences.error = "Could not load preferences. Check preferences.json and run settings.py validate."
