@@ -443,6 +443,8 @@ Scope {
   OptionalModule {
     id: settingsLoader
     module: "SystemSettings.qml"
+    // Compile the mixer off the first Sound opening without creating controls or polling.
+    readonly property Component compiledMixer: root.audioService ? Qt.createComponent("SoundMixerControls.qml", Component.Asynchronous) : null
     initialProperties: () => ({ controller: root, service: Qt.binding(() => root.notificationService),
       connectivity: Qt.binding(() => root.connectivity), bluetooth: Qt.binding(() => root.bluetooth) })
   }
