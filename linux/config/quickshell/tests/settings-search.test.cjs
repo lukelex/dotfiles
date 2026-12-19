@@ -5,6 +5,13 @@ const vm = require('node:vm');
 const { prepare, results } = vm.runInNewContext(fs.readFileSync(require.resolve('../SettingsSearch.js'), 'utf8') + '\n({ prepare, results })');
 const search = (query, ...args) => results(query, prepare(...args));
 
+test('notification app results carry stable keys rather than sorted positions', () => {
+  const [hit] = search('mail', [{ key: 'notifications', label: 'Notifications' }], [], false,
+    [{ appName: 'Mail', key: 'org.example.mail' }]);
+  assert.equal(hit.key, 'app:org.example.mail');
+  assert.equal(hit.section, 'notifications');
+});
+
 test('a single typo can find a page without adding noise to exact results', () => {
   const pages = [{ key: 'monitors', label: 'Displays' }, { key: 'test', label: 'Displace' }];
   for (const query of ['dispaly', 'disply', 'dissplay', 'displxy'])

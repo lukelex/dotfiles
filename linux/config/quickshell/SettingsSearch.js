@@ -2,7 +2,7 @@ function normalize(text) {
   return text.toLowerCase().replace(/[- &]+/g, "");
 }
 
-function prepare(sections, fields, battery) {
+function prepare(sections, fields, battery, applications = []) {
   const aliases = {
     system: "system information cpu memory kernel",
     monitors: "resolution scale refresh rate orientation profiles",
@@ -43,6 +43,13 @@ function prepare(sections, fields, battery) {
     const label = labels.get(section === "display" ? "monitors" : section);
     if (label !== undefined) entries.push({ terms: normalize(field.label + " " + (synonyms[field.key] || "")),
       result: { section, label: label + " · " + field.label, key: field.key } });
+  }
+  if (labels.has("notifications")) {
+    for (const app of applications) {
+      entries.push({ terms: normalize(app.appName), result: {
+        section: "notifications", label: "Notifications · " + app.appName, key: "app:" + app.key
+      } });
+    }
   }
   return entries;
 }

@@ -10,12 +10,13 @@ SettingsTextField {
   id: search
   required property var sections
   required property var fields
+  property var applications: []
   readonly property real availableWidth: Window.width - 80
   signal chosen(var result)
   placeholderText: "Search settings"
   Accessible.name: placeholderText
   readonly property bool searching: text.trim().length > 0
-  readonly property var entries: searching ? Search.prepare(sections, fields, controller.batteryAvailable) : []
+  readonly property var entries: searching ? Search.prepare(sections, fields, controller.batteryAvailable, applications) : []
   readonly property var matches: Search.results(text, entries)
   // Update visible labels in place; replacing the whole model discards every delegate.
   ListModel { id: rows }

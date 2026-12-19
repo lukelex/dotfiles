@@ -387,6 +387,7 @@ FloatingWindow {
         id: settingsSearch
         controller: window.controller
         sections: window.sections
+        applications: searching ? window.service?.applications ?? [] : []
         fields: window.supportedFields
         Layout.preferredWidth: Math.min(300, content.width * 0.44)
         onChosen: result => {
@@ -2159,6 +2160,15 @@ FloatingWindow {
       Connections {
         target: window
         function onVisibleChanged() { if (window.visible) applicationList.restoreHeaderOffset(0) }
+        function onRevealField(key) {
+          if (!key.startsWith("app:")) return
+          applicationList.headerItem.clearFilter()
+          const index = applicationList.entries.findIndex(app => app.key === key.slice(4))
+          if (index < 0) return
+          applicationList.forceLayout()
+          applicationList.positionViewAtIndex(index, ListView.Center)
+          applicationList.itemAtIndex(index)?.focusNotifications()
+        }
       }
       onVisibleChanged: {
         if (visible) restoreHeaderOffset(0)
@@ -2185,6 +2195,7 @@ FloatingWindow {
 
       header: ColumnLayout {
         readonly property real applicationsY: applicationsHeading.y
+        function clearFilter() { appSearch.clear() }
         width: applicationList.width
         spacing: 16
         GeneralOptions {
@@ -2198,6 +2209,7 @@ FloatingWindow {
           title: "Applications"
           iconName: "box"
           SettingsTextField {
+            id: appSearch
             Layout.fillWidth: true
             controller: window.controller
             placeholderText: "Filter applications"
@@ -2215,6 +2227,7 @@ FloatingWindow {
 
       delegate: Item {
         id: applicationRow
+        function focusNotifications() { appNotifications.forceActiveFocus(Qt.ShortcutFocusReason) }
         required property int index
         readonly property var application: applicationList.entries[index] ?? { key: "", appName: "", enabled: false, sound: false }
         readonly property var appIcon: window.applicationIcon(application)
@@ -2264,6 +2277,7 @@ FloatingWindow {
           RowLayout {
             spacing: 12
             Toggle {
+              id: appNotifications
               Layout.preferredWidth: 72
               iconName: checked ? "bell" : "bell-off"
               description: (checked ? "Notifications on. " : "Notifications off. ")

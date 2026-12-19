@@ -154,6 +154,8 @@ TestCase {
       app.navigate("desktop")
       app.go(-1)
       tryVerify(() => app.viewport.contentY - app.viewport.originY === 64)
+      app.revealField("app:system")
+      tryVerify(() => test.Window.activeFocusItem?.Accessible.name === "System notifications", 500)
       app.go(1)
       compare(app.section, "desktop")
     }
