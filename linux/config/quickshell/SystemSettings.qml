@@ -1293,13 +1293,14 @@ FloatingWindow {
                 }
               }
             }
-            SettingsTextField {
+            Loader {
               Layout.fillWidth: true
-              visible: preferenceGroup.modelData.fields[0]?.key === "input.repeatDelay"
-              controller: window.controller
-              placeholderText: "Hold a key here to test repeat speed"
-              Accessible.name: "Test keyboard repeat"
-              onActiveFocusChanged: if (!activeFocus) clear()
+              active: ["Keyboard", "Pointer"].includes(preferenceGroup.modelData.title)
+              visible: active
+              sourceComponent: InputTest {
+                controller: window.controller
+                keyboard: preferenceGroup.modelData.title === "Keyboard"
+              }
             }
             Flow {
               Layout.fillWidth: true
