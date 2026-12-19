@@ -1793,6 +1793,27 @@ FloatingWindow {
       collapsible: true
       expanded: notificationOptions.presentationExpanded
       onToggled: notificationOptions.toggleDetails("presentationExpanded")
+      Rectangle {
+        Layout.fillWidth: true
+        implicitHeight: 118
+        color: window.controller.controlBackground
+        radius: Design.radius.control
+        Accessible.name: "Example popup: " + popupPosition.displayText
+        Rectangle {
+          width: Math.min(225, parent.width - 28)
+          height: sampleText.implicitHeight + 16
+          x: window.service.popupCorner.endsWith("right") ? parent.width - width - 8 : 8
+          y: window.service.popupCorner.startsWith("bottom") ? parent.height - height - 8 : 8
+          radius: Design.radius.control
+          color: window.controller.controlSurface
+          Label {
+            id: sampleText
+            anchors.centerIn: parent
+            width: parent.width - 16
+            text: "Calendar · Sample\n" + (window.service.popupPreviews ? "Meeting in 10 minutes" : "New notification")
+          }
+        }
+      }
     SettingsGrid {
       Layout.fillWidth: true
       columnSpacing: 12
@@ -1939,6 +1960,19 @@ FloatingWindow {
     }
     ListView {
       id: applicationList
+      property string query: ""
+      property bool alphabetical: false
+      // Freeze the explicit sort so newly discovered apps append instead of
+      // moving a different toggle under the pointer.
+      property var sortOrder: new Map()
+      onAlphabeticalChanged: sortOrder = new Map(alphabetical ? window.service.applications.slice()
+        .sort((a, b) => a.appName.localeCompare(b.appName)).map((app, index) => [app.key, index]) : [])
+      readonly property var entries: {
+        const needle = query.trim().toLowerCase()
+        const list = window.service.applications.filter(app => app.appName.toLowerCase().includes(needle))
+        return alphabetical ? list.sort((a, b) => (sortOrder.get(a.key) ?? sortOrder.size)
+          - (sortOrder.get(b.key) ?? sortOrder.size)) : list
+      }
       function restoreHeaderOffset(offset) {
         restoreHeader.offset = offset
         restoreHeader.restart()
@@ -1967,8 +2001,7 @@ FloatingWindow {
       clip: true
       spacing: 0
       boundsBehavior: Flickable.StopAtBounds
-      // Append-only discovery and a count model preserve delegates, focus and scroll position.
-      model: window.service.applications.length
+      model: entries.length
       Controls.ScrollBar.vertical: Controls.ScrollBar {}
 
       // One subsection surface spans the header, virtualized app rows and footer.
@@ -1997,10 +2030,18 @@ FloatingWindow {
           framed: false
           title: "Applications"
           iconName: "box"
-          Label {
+          SettingsTextField {
             Layout.fillWidth: true
-            text: "Control notifications and sound for each app."
-            color: window.controller.controlSecondaryText
+            controller: window.controller
+            placeholderText: "Filter applications"
+            Accessible.name: placeholderText
+            onTextChanged: applicationList.query = text
+          }
+          Toggle {
+            Layout.fillWidth: true
+            text: "Sort alphabetically"
+            checked: applicationList.alphabetical
+            onClicked: applicationList.alphabetical = !applicationList.alphabetical
           }
         }
       }
@@ -2008,7 +2049,7 @@ FloatingWindow {
       delegate: Item {
         id: applicationRow
         required property int index
-        readonly property var application: window.service.applications[index]
+        readonly property var application: applicationList.entries[index] ?? { key: "", appName: "", enabled: false, sound: false }
         readonly property var appIcon: window.applicationIcon(application)
         width: applicationList.width
         height: rowContent.implicitHeight + 28
@@ -2086,7 +2127,8 @@ FloatingWindow {
         rightPadding: 14
         horizontalAlignment: Text.AlignHCenter
         color: window.controller.controlSecondaryText
-        text: applicationList.count === 0 ? "Apps appear here after sending their first notification." : ""
+        text: applicationList.count ? "" : applicationList.query.trim() ? "No matching applications."
+          : "Apps appear here after sending their first notification."
       }
     }
   }
