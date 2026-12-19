@@ -34,7 +34,8 @@ QtObject {
 
   function resetDraft(preserveProfile = false) {
     const initial = draft.length === 0
-    draft = JSON.parse(JSON.stringify(snapshot.outputs))
+    // Edits and moves replace output objects. Share read-only mode lists.
+    draft = snapshot.outputs.slice()
     dirty = false
     if (!preserveProfile) selectedProfile = ""
     selectedOutput = Math.min(selectedOutput, Math.max(0, draft.length - 1))
@@ -136,12 +137,13 @@ QtObject {
             service.error = "Connected displays changed. Reload the current layout before applying."
           }
           const ended = service.snapshot.pending && !next.pending
-          if (JSON.stringify(service.snapshot.outputs) !== JSON.stringify(next.outputs))
+          const outputsChanged = JSON.stringify(service.snapshot.outputs) !== JSON.stringify(next.outputs)
+          if (outputsChanged)
             service.linkDetails = null
-          if (JSON.stringify(service.snapshot) !== JSON.stringify(next))
+          if (outputsChanged || JSON.stringify(service.snapshot) !== JSON.stringify(next))
             service.snapshot = next
           service.previousTopology = topology
-          if (!service.dirty || service.resetAfterRead || ended)
+          if ((!service.dirty && outputsChanged) || service.resetAfterRead || ended)
             service.resetDraft(service.preserveProfileAfterRead || (!service.resetAfterRead && !ended))
           service.resetAfterRead = false
           service.preserveProfileAfterRead = false
