@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Controls.Basic as Controls
 import QtTest
 import Quickshell
 import "Schema.js" as Schema
@@ -256,6 +257,29 @@ TestCase {
           matrix.push({ session, palette, size, tag: [session, palette, size].join("-") })
     return matrix
   }
+  function checkLayout(view, item, key) {
+    if (!item.visible || !item.width || !item.height) return
+    if (item instanceof Controls.Control && item.activeFocusOnTab) {
+      const point = item.mapToItem(view, 0, 0)
+      if (point.y < view.height && point.y + item.height > 0) {
+        verify(point.x >= -1 && point.x + item.width <= view.width + 1,
+          key + ": " + item + " extends outside the page (" + point.x + ", " + item.width + "/" + view.width + ")")
+      }
+    }
+    if (item !== view && item instanceof Flickable) return
+    const siblings = []
+    for (const child of item.children) {
+      if (child.visible && child instanceof Controls.Control && child.activeFocusOnTab) {
+        for (const other of siblings) {
+          const dx = Math.min(child.x + child.width, other.x + other.width) - Math.max(child.x, other.x)
+          const dy = Math.min(child.y + child.height, other.y + other.height) - Math.max(child.y, other.y)
+          verify(dx <= 1 || dy <= 1, key + ": overlapping controls " + child + " and " + other)
+        }
+        siblings.push(child)
+      }
+      checkLayout(view, child, key)
+    }
+  }
   function test_pages(data) {
     Quickshell.session = data.session
     laptop = data.session === "wayland"
@@ -263,7 +287,11 @@ TestCase {
     narrow = data.size === "minimum"
     const app = createTemporaryObject(settings, test)
     verify(app !== null)
+    const started = Date.now()
     app.open(null)
+    tryVerify(() => !!app.currentPage?.viewport)
+    waitForRendering(app)
+    console.info(data.tag + " fixture to first frame: " + (Date.now() - started) + " ms")
     for (const key of app.sections.map(s => s.key).concat(["display"])) {
       app.navigate(key)
       tryVerify(() => !!app.currentPage?.viewport, 1000, key)
@@ -272,7 +300,6 @@ TestCase {
       }
       if (key === "system") {
         verify(app.currentPage.loading)
-        waitForRendering(app)
         grabImage(app).save(data.tag + "-system-loading.png")
         app.currentPage.finishFetch(1, 0, "")
         verify(!!app.currentPage.error)
@@ -299,6 +326,7 @@ TestCase {
       }
       waitForRendering(app)
       verify(app.currentPage.viewport.width > 0, key)
+      checkLayout(app.viewport, app.viewport.contentItem, key)
       grabImage(app).save(data.tag + "-" + key + ".png")
     }
     if (narrow) {

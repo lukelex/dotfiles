@@ -3,7 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Window
 import QtQuick.Controls.Basic as Controls
-import "SettingsSearch.js" as Search
+import "SettingsRegistry.js" as Search
 import "DesignTokens.js" as Design
 
 SettingsTextField {

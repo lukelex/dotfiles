@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Layouts
-import "SettingsSearch.js" as Search
+import "SettingsRegistry.js" as Search
 import "DesignTokens.js" as Design
 
 ColumnLayout {

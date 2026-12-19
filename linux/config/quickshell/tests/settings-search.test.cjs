@@ -2,8 +2,28 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const { prepare, results } = vm.runInNewContext(fs.readFileSync(require.resolve('../SettingsSearch.js'), 'utf8') + '\n({ prepare, results })');
+const { prepare, results } = vm.runInNewContext(fs.readFileSync(require.resolve('../SettingsRegistry.js'), 'utf8') + '\n({ prepare, results })');
 const search = (query, ...args) => results(query, prepare(...args));
+
+test('registered groups contain unique fields routed to their own section', () => {
+  const registry = vm.runInNewContext(fs.readFileSync(require.resolve('../SettingsRegistry.js'), 'utf8')
+    + '\n({ pages, fieldGroups, sectionFor })');
+  const pages = registry.pages(true);
+  assert.equal(new Set(pages.map(p => p.key)).size, pages.length);
+  assert.ok(!registry.pages(false).some(p => p.key === 'lockScreen'));
+  const keys = new Set();
+  for (const [section, groups] of Object.entries(registry.fieldGroups())) {
+    for (const key of groups.flatMap(group => group.keys)) {
+      assert.equal(registry.sectionFor(key), section);
+      assert.ok(!keys.has(key), key);
+      keys.add(key);
+    }
+  }
+  for (const page of pages) {
+    assert.ok(fs.existsSync(require.resolve('../../lucide/svg/' + page.icon + '.svg')));
+    if (page.page) assert.ok(fs.existsSync(require.resolve('../' + page.page + '.qml')));
+  }
+});
 
 test('notification app results carry stable keys rather than sorted positions', () => {
   const [hit] = search('mail', [{ key: 'notifications', label: 'Notifications' }], [], false,

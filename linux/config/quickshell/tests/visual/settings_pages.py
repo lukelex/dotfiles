@@ -4,6 +4,8 @@ import ast
 import filecmp
 import json
 import os
+import resource
+import time
 from pathlib import Path
 import shutil
 import subprocess
@@ -107,17 +109,24 @@ def main():
   parser = argparse.ArgumentParser(description=__doc__)
   parser.add_argument('output', type=Path)
   parser.add_argument('--compare', type=Path)
+  parser.add_argument('--profile', action='store_true', help='Report offscreen rendering time and peak RSS')
   args = parser.parse_args()
   args.output.mkdir(parents=True, exist_ok=False)
   with tempfile.TemporaryDirectory() as work:
     base = Path(work)
     prepare(base)
     runner = os.environ.get('QMLTESTRUNNER', '/usr/lib/qt6/bin/qmltestrunner')
+    start = time.monotonic()
     subprocess.run([runner, '-import', work, '-input', str(base / 'SettingsPages.qml')],
       cwd=args.output, check=True, env={**os.environ, 'HOME': work, 'QT_QPA_PLATFORM': 'offscreen',
         'QT_QUICK_BACKEND': 'software', 'QT_SCALE_FACTOR': '1', 'LC_ALL': 'C'})
+    if args.profile:
+      usage = resource.getrusage(resource.RUSAGE_CHILDREN)
+      print(f'Fixture run: {time.monotonic() - start:.2f}s wall, '
+        f'{usage.ru_utime + usage.ru_stime:.2f}s child CPU, {usage.ru_maxrss / 1024:.1f} MiB peak child RSS')
   images = sorted(args.output.glob('*.png'))
-  expected = (16 + 17 + 4 + 2 * 3) * 4
+  extra_pages = (ROOT / 'SettingsRegistry.js').read_text().count('page: "')
+  expected = (16 + 17 + 4 + 2 * extra_pages) * 4
   if len(images) != expected:
     raise SystemExit(f'Expected {expected} captures, got {len(images)}')
   if args.compare:

@@ -1,0 +1,180 @@
+function pages(hasLockAppearance) {
+  return [
+    { key: "system", label: "Overview", icon: "cpu", group: "System" },
+    { key: "modified", label: "Modified settings", icon: "sliders", group: "System" },
+    { key: "power", label: "Power & battery", icon: "battery", group: "System" },
+    { key: "storage", label: "Storage", icon: "hard-drive", group: "System" },
+    { key: "diagnostics", label: "Diagnostics", icon: "info", group: "System" },
+    { key: "connectivity", label: "Wi-Fi", icon: "wifi", group: "Connectivity" },
+    { key: "bluetooth", label: "Bluetooth", icon: "bluetooth", group: "Connectivity" },
+    { key: "monitors", label: "Displays", icon: "monitor", group: "Hardware" },
+    { key: "audio", label: "Sound", icon: "volume-2", group: "Hardware" },
+    { key: "input", label: "Keyboard & pointer", icon: "keyboard", group: "Hardware" },
+    { key: "appearance", label: "Appearance", icon: "sparkles", group: "Personalization", page: "AppearanceSettings" },
+    { key: "desktop", label: "Desktop & bar", icon: "settings", group: "Personalization" },
+    { key: "wallpaper", label: "Wallpaper", icon: "gallery-horizontal-end", group: "Personalization" },
+    { key: "weather", label: "Clock & weather", icon: "calendar", group: "Personalization" },
+    { key: "defaults", label: "Default applications", icon: "boxes", group: "Preferences", page: "DefaultApplications" },
+    { key: "startup", label: "Startup applications", icon: "play", group: "Preferences", page: "StartupApplications" },
+    { key: "notifications", label: "Notifications", icon: "bell", group: "Preferences" },
+    { key: "lockScreen", label: "Lock screen", icon: "lock", group: "Preferences" },
+    { key: "idle", label: "Idle & locking", icon: "clock", group: "Preferences" }
+  ].filter(entry => entry.key !== "lockScreen" || hasLockAppearance);
+}
+
+function fieldGroups() {
+  return {
+    display: [
+      { title: "Brightness controls", icon: "sun", keys: ["display.linkBrightness", "display.brightnessStep", "display.lockBrightness"] },
+      { title: "Night color", icon: "moon", keys: ["display.dayTemperature", "display.nightTemperature"] },
+      { title: "Sunrise & sunset", icon: "globe", keys: ["display.latitude", "display.longitude"] },
+      { title: "On-screen indicators", icon: "monitor", keys: ["display.osdDurationMs"] }
+    ],
+    wallpaper: [
+      { title: "At login", icon: "monitor", keys: ["wallpaper.startupMode"] },
+      { title: "Shuffle", icon: "gallery-horizontal-end", keys: ["wallpaper.folder"] }
+    ],
+    idle: [
+      { title: "When inactive", icon: "clock", keys: ["idle.dimSeconds", "idle.lockSeconds", "idle.screenOffSeconds", "idle.x11LockSeconds", "idle.x11ScreenOffSeconds"] },
+      { title: "Postpone locking", icon: "lock", keys: ["idle.deferFullscreen", "idle.deferMicrophone", "idle.deferCamera"] }
+    ],
+    lockScreen: [
+      { title: "Wallpaper & backdrop", icon: "monitor", keys: ["lockScreen.wallpaperBlur", "lockScreen.wallpaperBlurPasses", "lockScreen.wallpaperBrightness"] },
+      { title: "Greeting & daily content", icon: "user", keys: ["lockScreen.showGreeting", "lockScreen.showQuote", "lockScreen.showWeather"] },
+      { title: "System status", icon: "gauge", keys: ["lockScreen.showBattery", "lockScreen.showNetwork", "lockScreen.showVpn", "lockScreen.showAudio", "lockScreen.showDnd"] },
+      { title: "Privacy & security", icon: "lock", keys: ["lockScreen.showPrivacy", "lockScreen.showSecurity"] },
+      { title: "Media", icon: "play", keys: ["lockScreen.showMedia", "lockScreen.showMediaArtwork"] }
+    ],
+    input: [
+      { title: "Keyboard", icon: "keyboard", keys: ["input.repeatDelay", "input.repeatRate"] },
+      { title: "Pointer", icon: "mouse", keys: ["input.sensitivity", "input.acceleration"] },
+      { title: "Mouse", icon: "mouse", keys: ["input.naturalScroll"] },
+      { title: "Trackpad", icon: "laptop", keys: ["input.touchpadNaturalScroll", "input.tapToClick", "input.disableWhileTyping"] }
+    ],
+    weather: [
+      { title: "Clock & calendar", icon: "calendar", keys: ["clock.hourFormat", "clock.dateFormat", "clock.firstDay"] },
+      { title: "Weather", icon: "cloud-sun", keys: ["weather.locationMode", "weather.city", "weather.units"] }
+    ],
+    desktop: [
+      { title: "Bar appearance", icon: "layout-panel-top", keys: ["desktop.density"] },
+      { title: "Panel interactions", icon: "mouse", keys: ["desktop.hoverPreviews", "desktop.hoverCloseDelayMs"] }
+    ]
+  }
+}
+
+function groupsFor(section, fields) {
+  return (fieldGroups()[section] || []).map(group => ({
+    title: group.title, icon: group.icon,
+    fields: group.keys.map(key => fields.find(field => field.key === key)).filter(Boolean)
+  })).filter(group => group.fields.length > 0)
+}
+
+var help = {
+  "input.naturalScroll": "Move content in the direction you turn the mouse wheel.",
+  "input.touchpadNaturalScroll": "Move content in the same direction as your fingers.",
+  "input.disableWhileTyping": "Ignore accidental touchpad input while you type.",
+  "display.linkBrightness": "Brightness keys also adjust the keyboard and supported external displays.",
+  "idle.deferMicrophone": "Postpone automatic locking while an app uses the microphone.",
+  "idle.deferCamera": "Postpone automatic locking while an app uses the camera."
+};
+
+var ranges = {
+  "input.sensitivity": ["Slow", "Fast", 0.01],
+  "input.repeatDelay": ["Short", "Long", 10],
+  "input.repeatRate": ["Slow", "Fast", 1],
+  "display.dayTemperature": ["Warm", "Cool", 100],
+  "display.nightTemperature": ["Warm", "Cool", 100]
+};
+
+function normalize(text) {
+  return text.toLowerCase().replace(/[- &]+/g, "");
+}
+
+function sectionFor(key) {
+  const prefix = key.split(".")[0];
+  return key.startsWith("connectivity.bluetooth") ? "bluetooth"
+    : prefix === "clock" ? "weather" : prefix;
+}
+
+function prepare(sections, fields, battery, applications = []) {
+  const aliases = {
+    modified: "changed preferences reset defaults profiles import export",
+    system: "system information cpu memory kernel",
+    monitors: "resolution scale refresh rate orientation profiles",
+    audio: "volume mixer microphone speakers",
+    notifications: "do not disturb dnd",
+    wallpaper: "background desktop picture",
+    storage: "usb drives mounts disk",
+    bluetooth: "pair device",
+    input: "keyboard mouse trackpad"
+  };
+  const synonyms = {
+    "input.sensitivity": "mouse speed cursor speed",
+    "idle.screenOffSeconds": "screen timeout sleep",
+    "idle.x11ScreenOffSeconds": "screen timeout sleep",
+    "idle.lockSeconds": "auto lock",
+    "idle.x11LockSeconds": "auto lock",
+    "display.nightTemperature": "night light blue light",
+    "desktop.density": "bar density"
+  };
+  const labels = new Map();
+  const entries = sections.map(page => {
+    labels.set(page.key, page.label);
+    return { terms: normalize(page.label + " " + (aliases[page.key] || "")),
+      result: { section: page.key, label: page.label, key: "" } };
+  });
+  if (labels.has("notifications")) {
+    for (const [key, label] of [["quietHours", "Quiet hours"], ["sound", "Notification sound"],
+      ["presentation", "Popups and duration"], ["privacy", "Privacy and history"]]) {
+      entries.push({ terms: normalize(label),
+        result: { section: "notifications", label: "Notifications · " + label, key } });
+    }
+  }
+  for (const field of fields) {
+    const prefix = field.key.split(".")[0];
+    if (prefix === "power" && !battery) continue;
+    const section = sectionFor(field.key);
+    const label = labels.get(section === "display" ? "monitors" : section);
+    if (label !== undefined) entries.push({ terms: normalize(field.label + " " + (help[field.key] || "") + " " + (synonyms[field.key] || "")),
+      result: { section, label: label + " · " + field.label, key: field.key } });
+  }
+  if (labels.has("notifications")) {
+    for (const app of applications) {
+      entries.push({ terms: normalize(app.appName), result: {
+        section: "notifications", label: "Notifications · " + app.appName, key: "app:" + app.key
+      } });
+    }
+  }
+  return entries;
+}
+
+function results(query, entries) {
+  const needle = normalize(query.trim());
+  if (!needle) return [];
+  const matches = [];
+  for (const entry of entries) {
+    if (entry.terms.includes(needle)) matches.push(entry.result);
+  }
+  // Keep exact ranking stable. Only suggest near matches when there are no hits.
+  if (!matches.length && needle.length >= 4 && needle.length <= 48) {
+    for (const entry of entries) {
+      if (nearMatch(needle, entry.terms)) matches.push(entry.result);
+    }
+  }
+  return matches;
+}
+
+function nearMatch(query, terms) {
+  // One omitted, extra, substituted or transposed character in a substring.
+  for (let start = 0; start <= terms.length - query.length + 1; start++) {
+    let i = 0;
+    while (i < query.length && query[i] === terms[start + i]) i++;
+    const offset = start + i;
+    if (terms.startsWith(query.slice(i + 1), offset) ||
+        terms.startsWith(query.slice(i + 1), offset + 1) ||
+        terms.startsWith(query.slice(i), offset + 1) ||
+        (query[i] === terms[offset + 1] && query[i + 1] === terms[offset] &&
+          terms.startsWith(query.slice(i + 2), offset + 2))) return true;
+  }
+  return false;
+}
