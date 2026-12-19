@@ -11,12 +11,20 @@ SettingsTextField {
   required property var sections
   required property var fields
   property var applications: []
+  property string section: ""
+  property bool local: false
+  onSectionChanged: local = false
+  onActiveFocusChanged: if (!activeFocus && !searching) local = false
   readonly property real availableWidth: Window.width - 80
   signal chosen(var result)
-  placeholderText: "Search settings"
+  placeholderText: local ? "Search this page" : "Search settings"
   Accessible.name: placeholderText
   readonly property bool searching: text.trim().length > 0
-  readonly property var entries: searching ? Search.prepare(sections, fields, controller.batteryAvailable, applications) : []
+  readonly property var entries: {
+    if (!searching) return []
+    const all = Search.prepare(sections, fields, controller.batteryAvailable, applications)
+    return local ? all.filter(entry => entry.result.section === section && entry.result.key) : all
+  }
   readonly property var matches: Search.results(text, entries)
   // Update visible labels in place; replacing the whole model discards every delegate.
   ListModel { id: rows }
@@ -35,14 +43,15 @@ SettingsTextField {
   }
   onSearchingChanged: {
     if (searching) popup.open()
-    else popup.close()
+    else { popup.close(); local = false }
   }
   onVisibleChanged: if (!visible) clear()
   onAccepted: choose(results.currentIndex)
   Keys.onDownPressed: results.incrementCurrentIndex()
   Keys.onUpPressed: results.decrementCurrentIndex()
   Keys.onEscapePressed: event => {
-    event.accepted = text.length > 0
+    event.accepted = text.length > 0 || local
+    local = false
     clear()
   }
   function startTyping(event) {
@@ -63,7 +72,12 @@ SettingsTextField {
   }
   Shortcut {
     sequences: [StandardKey.Find]
-    onActivated: { search.forceActiveFocus(); search.selectAll() }
+    onActivated: { search.local = false; search.forceActiveFocus(); search.selectAll() }
+  }
+  Shortcut {
+    sequence: "Ctrl+Shift+F"
+    enabled: !!search.section
+    onActivated: { search.local = true; search.forceActiveFocus(); search.selectAll() }
   }
   Controls.Popup {
     id: popup

@@ -158,6 +158,9 @@ TestCase {
     verify(test.Window.activeFocusItem !== editor)
     keyClick(Qt.Key_Tab, Qt.ShiftModifier)
     compare(test.Window.activeFocusItem, editor)
+    keyClick(Qt.Key_F, Qt.ControlModifier | Qt.ShiftModifier)
+    compare(test.Window.activeFocusItem.placeholderText, "Search this page")
+    keyClick(Qt.Key_Escape)
   }
   Component {
     id: history

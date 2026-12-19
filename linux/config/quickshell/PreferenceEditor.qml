@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import Quickshell
 import QtQuick.Layouts
 import QtQuick.Controls.Basic as Controls
 import "DesignTokens.js" as Design
@@ -11,6 +12,23 @@ ColumnLayout {
   id: preferenceRow
   required property var settingsWindow
   required property var history
+  TapHandler {
+    acceptedButtons: Qt.RightButton
+    onTapped: actions.popup()
+  }
+  Keys.onMenuPressed: actions.popup()
+  Controls.Menu {
+    id: actions
+    Controls.MenuItem {
+      text: "Copy preference key"
+      onTriggered: Quickshell.clipboardText = preferenceRow.modelData.key
+    }
+    Controls.MenuItem {
+      text: "Reset to default"
+      enabled: preferenceRow.modified
+      onTriggered: preferenceRow.history.edit(preferenceRow.modelData, preferenceRow.modelData.resetValue)
+    }
+  }
   Connections {
     target: preferenceRow.settingsWindow
     function onRevealField(key) {

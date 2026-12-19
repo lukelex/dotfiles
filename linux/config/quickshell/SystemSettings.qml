@@ -88,6 +88,7 @@ FloatingWindow {
   implicitWidth: Math.max(420, Math.min(960, (targetScreen?.width ?? 1024) - 64))
   implicitHeight: Math.max(480, Math.min(760, (targetScreen?.height ?? 856) - 96))
   property int zoomPercent: 100
+  property bool compactSpacing: false
   readonly property real zoom: zoomPercent / 100
   minimumSize: Qt.size(Math.ceil(388 * zoom) + 32, Math.ceil(448 * zoom) + 32)
   function adjustZoom(delta) {
@@ -232,7 +233,7 @@ FloatingWindow {
       spacing: 12
       Label { text: "Keyboard shortcuts"; font.bold: true; Accessible.role: Accessible.Heading }
       Repeater {
-        model: [["Find settings", "Ctrl+F"], ["Back / forward", "Alt+← / →"],
+        model: [["Find settings", "Ctrl+F"], ["Find on page", "Ctrl+Shift+F"], ["Back / forward", "Alt+← / →"],
           ["Reset focused setting", "Ctrl+Shift+R"], ["Zoom in / out", "Ctrl++ / −"],
           ["Reset zoom", "Ctrl+0"], ["Show shortcuts", "Ctrl+/"], ["Close", "Esc"]]
         delegate: RowLayout {
@@ -242,6 +243,12 @@ FloatingWindow {
           Label { Layout.fillWidth: true; text: shortcutRow.modelData[0] }
           Label { text: shortcutRow.modelData[1]; font.bold: true }
         }
+      }
+      Toggle {
+        Layout.fillWidth: true
+        text: "Compact settings spacing"
+        checked: window.compactSpacing
+        onClicked: window.compactSpacing = !window.compactSpacing
       }
       RowLayout {
         SoundButton { text: "−"; description: "Zoom out"; onClicked: window.adjustZoom(-10) }
@@ -336,7 +343,7 @@ FloatingWindow {
     }
     anchors.centerIn: parent
     scale: window.zoom
-    width: Math.min(1000, (parent.width - 32) / scale)
+    width: Math.min(1280, (parent.width - 32) / scale)
     height: (parent.height - 32) / scale
     spacing: 12
     Keys.onEscapePressed: window.visible = false
@@ -368,6 +375,7 @@ FloatingWindow {
         id: settingsSearch
         controller: window.controller
         sections: window.sections
+        section: window.section
         applications: searching ? window.service?.applications ?? [] : []
         fields: window.supportedFields
         Layout.preferredWidth: Math.min(300, content.width * 0.44)
@@ -428,7 +436,7 @@ FloatingWindow {
       Rectangle {
         id: sidebar
         readonly property bool compact: content.width < 660
-        Layout.preferredWidth: compact ? 48 : 216
+        Layout.preferredWidth: compact ? 48 : Math.max(216, content.width * 0.22)
         Layout.fillHeight: true
         radius: 12
         color: window.controller.controlSurface
@@ -680,13 +688,32 @@ FloatingWindow {
     id: preferencesPage
     readonly property var desktopPage: desktopLoader.item
     readonly property alias viewport: preferenceScroll.flickable
-    spacing: 12
-    Label {
+    spacing: window.compactSpacing ? 6 : 12
+    RowLayout {
       Layout.fillWidth: true
       visible: !window.displayPage
-      text: window.sections.find(entry => entry.key === window.section)?.label || "Lock screen"
-      font.pixelSize: Design.settings.title
-      font.bold: true
+      Label {
+        text: window.sections.find(entry => entry.key === window.section)?.label || "Lock screen"
+        font.pixelSize: Design.settings.title
+        font.bold: true
+        Accessible.role: Accessible.Heading
+      }
+      Label {
+        Layout.fillWidth: true
+        Layout.preferredWidth: 1
+        maximumLineCount: 1
+        elide: Text.ElideRight
+        color: window.controller.controlSecondaryText
+        text: {
+          const top = preferencesPage.viewport?.contentY ?? 0
+          if (top <= 0) return ""
+          for (let i = 0; i < fieldGroups.count; i++) {
+            const card = fieldGroups.itemAt(i) as SettingsSection
+            if (card && top > card.y + 30 && top < card.y + card.height) return "› " + card.title
+          }
+          return ""
+        }
+      }
     }
     SettingsScrollView {
       id: preferenceScroll
@@ -741,7 +768,7 @@ FloatingWindow {
       }
       ColumnLayout {
         width: preferenceScroll.availableWidth
-        spacing: 16
+        spacing: window.compactSpacing ? 8 : 16
         Loader {
           id: desktopLoader
           Layout.fillWidth: true
@@ -1214,6 +1241,7 @@ FloatingWindow {
           }
         }
         Repeater {
+          id: fieldGroups
           model: Registry.groupsFor(window.section, window.supportedFields)
           delegate: SettingsSubsection {
             id: preferenceGroup
@@ -1322,7 +1350,7 @@ FloatingWindow {
                 required property int index
                 Layout.fillWidth: true
                 visible: modelData.key !== "weather.city" || window.controller.preferences.value("weather.locationMode", "automatic") === "fixed"
-                spacing: 12
+                spacing: window.compactSpacing ? 6 : 12
                 Rectangle {
                   Layout.fillWidth: true
                   implicitHeight: 1
