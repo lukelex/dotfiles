@@ -92,7 +92,8 @@ Scope {
     if (panel) return panel
     const screens = Quickshell.screens
     const primary = screens.find(screen => screen.x === 0 && screen.y === 0)
-    return (primary && root.panelsByScreen[primary.name]) || root.panelsByScreen[screens[0]?.name] || null
+    return (primary && root.panelsByScreen[primary.name]) || root.panelsByScreen[screens[0]?.name]
+      || Object.values(root.panelsByScreen)[0] || null
   }
 
   function openCalendarFromKeyboard() {
@@ -970,7 +971,11 @@ Scope {
 
       property string registeredScreen: ""
       Component.onCompleted: {
-        registeredScreen = modelData.name
+        // Separate X11 screens can report the same output name.
+        let key = modelData.name
+        for (let index = 2; root.panelsByScreen[key]; ++index)
+          key = modelData.name + "#" + index
+        registeredScreen = key
         root.panelsByScreen = Object.assign({}, root.panelsByScreen, { [registeredScreen]: hostPanel })
       }
       Component.onDestruction: {
