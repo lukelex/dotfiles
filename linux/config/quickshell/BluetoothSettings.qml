@@ -289,6 +289,7 @@ ColumnLayout {
           spacing: 8
           Button {
             text: "Forget device"
+            destructive: true
             enabled: manager.ready && !manager.pendingPath && row.target !== null
             onClicked: { const path = row.identity; row.confirmForget = false; manager.run("forget", path) }
           }

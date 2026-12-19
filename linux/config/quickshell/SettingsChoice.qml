@@ -11,12 +11,12 @@ Controls.ComboBox {
   required property var controller
   readonly property var hostWindow: Window.window
   readonly property real preferredEditorWidth: Math.max(140, ...Array.from({ length: model ? count : 0 }, (_, index) => metrics.advanceWidth(textAt(index)) + 56))
-  implicitHeight: 36
+  implicitHeight: Design.settings.control
   implicitWidth: preferredEditorWidth
   Layout.minimumWidth: 0
   font.family: controller.fontFamily
   font.pixelSize: Design.typography.body
-  opacity: enabled ? 1 : 0.45
+  opacity: enabled ? 1 : Design.settings.disabled
   FontMetrics { id: metrics; font: choice.font }
   contentItem: Text {
     id: selectedLabel

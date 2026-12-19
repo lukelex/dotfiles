@@ -302,6 +302,7 @@ ColumnLayout {
           Button { text: "Cancel"; quiet: true; onClicked: row.confirmForget = false }
           Button {
             text: "Forget"
+            destructive: true
             enabled: !row.details.connected && !row.busy && !page.service.wifiConnecting
             onClicked: {
               page.beginAction(row.network)

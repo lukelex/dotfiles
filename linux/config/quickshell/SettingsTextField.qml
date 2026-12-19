@@ -7,7 +7,7 @@ import "DesignTokens.js" as Design
 Controls.TextField {
   id: input
   required property var controller
-  implicitHeight: 36
+  implicitHeight: Design.settings.control
   padding: 8
   font.family: controller.fontFamily
   font.pixelSize: Design.typography.body
@@ -16,7 +16,7 @@ Controls.TextField {
   selectionColor: controller.controlActive
   selectedTextColor: controller.controlPrimaryText
   selectByMouse: true
-  opacity: enabled ? 1 : 0.45
+  opacity: enabled ? 1 : Design.settings.disabled
   background: Rectangle {
     radius: Design.radius.control
     color: input.controller.controlSurface

@@ -290,6 +290,7 @@ FloatingWindow {
       }
       SoundButton {
         text: "Keep changes"
+        primary: true
         enabled: window.monitors !== null && !window.monitors.busy
         onClicked: window.monitors.run("keep", window.monitors.snapshot.pending.token)
       }
@@ -861,7 +862,7 @@ FloatingWindow {
             Layout.fillWidth: true
             spacing: 8
             enabled: !wallpaperAction.process.running
-            SoundButton { text: "Choose image…"; onClicked: wallpaperFileDialog.open() }
+            SoundButton { text: "Choose image…"; primary: true; onClicked: wallpaperFileDialog.open() }
             SoundButton { text: "Restore saved wallpaper"; onClicked: wallpaperAction.run("restore") }
           }
           Label {
@@ -1152,7 +1153,8 @@ FloatingWindow {
           : preferenceRow.modelData.kind === "number"
           ? Math.max(100, ...preferenceRow.modelData.values.map(value => fieldMetrics.advanceWidth(String(value)) + 28))
           : Math.max(180, fieldMetrics.advanceWidth(String(preferenceRow.currentValue)) + 28)
-        readonly property bool inlineEditor: width >= fieldMetrics.advanceWidth(preferenceRow.modelData.label) + editorWidth + 16
+        readonly property bool inlineEditor: width >= labelMetrics.advanceWidth(preferenceRow.modelData.label) + editorWidth + 16
+        FontMetrics { id: labelMetrics; font.family: window.controller.fontFamily; font.pixelSize: Design.settings.label }
         columns: inlineEditor ? 2 : 1
         columnSpacing: 16
         rowSpacing: 6
@@ -1164,6 +1166,7 @@ FloatingWindow {
         Label {
           Layout.fillWidth: true
           text: preferenceRow.modelData.label
+          font.pixelSize: Design.settings.label
         }
         function labelFor(value) {
           const labels = {

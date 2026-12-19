@@ -12,11 +12,13 @@ Controls.Button {
   property string description: text
   property bool showHint: text === "" || description !== text
   property bool quiet: false
-  implicitHeight: 36
+  property bool primary: false
+  property bool destructive: false
+  implicitHeight: Design.settings.control
   implicitWidth: Math.max(36, implicitContentWidth + leftPadding + rightPadding)
   padding: Design.spacing.small
   focusPolicy: Qt.StrongFocus
-  opacity: enabled ? 1 : 0.45
+  opacity: enabled ? 1 : Design.settings.disabled
   Accessible.name: description
   contentItem: RowLayout {
     spacing: Design.spacing.small
@@ -36,7 +38,8 @@ Controls.Button {
       textFormat: Text.PlainText
       font.family: button.controller.fontFamily
       font.pixelSize: Design.typography.body
-      color: button.controller.controlPrimaryText
+      font.bold: button.primary || button.destructive
+      color: button.destructive ? button.controller.controlWarningText : button.controller.controlPrimaryText
       elide: Text.ElideRight
       horizontalAlignment: button.iconName ? Text.AlignLeft : Text.AlignHCenter
     }
@@ -44,6 +47,7 @@ Controls.Button {
   background: Rectangle {
     radius: Design.radius.control
     color: button.down || button.hovered ? button.controller.controlHover
+      : button.primary && button.enabled ? button.controller.controlActive
       : button.quiet ? "transparent" : button.controller.controlSurface
     border.width: button.activeFocus ? Design.stroke.focus : button.quiet ? 0 : Design.stroke.outline
     border.color: button.activeFocus ? button.controller.controlActiveIcon : button.controller.controlSurfaceBorder

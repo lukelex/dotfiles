@@ -12,10 +12,14 @@ Controls.Switch {
   property string iconName: ""
   Accessible.description: description
   hoverEnabled: true
-  implicitHeight: Math.max(36, contentItem.implicitHeight)
+  implicitHeight: Math.max(Design.settings.control, contentItem.implicitHeight)
   spacing: Design.spacing.small
   padding: 0
-  opacity: enabled ? 1 : 0.45
+  opacity: enabled ? 1 : Design.settings.disabled
+  background: Rectangle {
+    radius: Design.radius.control
+    color: toggle.hovered && toggle.enabled ? toggle.controller.controlHover : "transparent"
+  }
   SettingsHint {
     controller: toggle.controller
     text: toggle.description
@@ -44,7 +48,7 @@ Controls.Switch {
     textFormat: Text.PlainText
     wrapMode: Text.Wrap
     font.family: toggle.controller.fontFamily
-    font.pixelSize: Design.typography.body
+    font.pixelSize: Design.settings.label
     color: toggle.controller.controlPrimaryText
     leftPadding: toggle.iconName ? 28 : 0
     rightPadding: 44

@@ -74,6 +74,7 @@ ColumnLayout {
       visible: monitors.dirty && !monitors.pending
       enabled: !monitors.busy
       text: "Apply"
+      primary: true
       onClicked: monitors.run("apply", JSON.stringify(monitors.draft))
     }
     Item { Layout.fillWidth: true }
@@ -535,6 +536,7 @@ ColumnLayout {
         }
         SoundButton {
           text: "Delete"
+          destructive: true
           enabled: monitors.selectedProfile !== ""
           onClicked: monitors.run("delete", monitors.selectedProfile)
         }

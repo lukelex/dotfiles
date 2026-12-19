@@ -189,6 +189,21 @@ in favor of supported behavior, truthful state and keyboard access.
 
 ### Settings sections
 
+- Use `Design.settings.label` for setting names, `Design.typography.body` for
+  supporting copy and editor values, and `Design.settings.control` for minimum
+  control height. Keep measured widths in sync with the rendered font.
+- Distinguish the primary action by weight and surface. Use explicit destructive
+  verbs on confirmation buttons. Reserve warning styling for errors and data loss.
+- A slider supplements exact entry. Show its range direction and value, commit
+  on release, and never transfer a gesture to a replacement device.
+- Search synonyms should jump to the owning editor. Keep navigation history
+  within one window opening; revisiting a page must not replay an action.
+- Disable dependent editors without overwriting saved values. Validate at the
+  editor and again at the backend. Only offer reset for defined defaults and
+  identify the value before the user activates it.
+- Test appearance with synthetic state. Compare images at the same Qt version,
+  fonts, scale and theme; inspect differences before accepting new baselines.
+
 Use `SettingsSection` rather than recreating subsection cards. Supply
 `controller`, `title` and `iconName`; place the controls in its default contents.
 Keep labels and compact editors inline when they fit, stacking at narrow widths.
