@@ -102,10 +102,22 @@ FloatingWindow {
   readonly property var targetScreen: screen
   implicitWidth: Math.max(420, Math.min(960, (targetScreen?.width ?? 1024) - 64))
   implicitHeight: Math.max(480, Math.min(760, (targetScreen?.height ?? 856) - 96))
-  minimumSize: Qt.size(420, 480)
+  property int zoomPercent: 100
+  readonly property real zoom: zoomPercent / 100
+  minimumSize: Qt.size(Math.ceil(388 * zoom) + 32, Math.ceil(448 * zoom) + 32)
+  function adjustZoom(delta) {
+    const limit = Math.min(150, Math.floor((targetScreen.width - 96) / 388 * 10) * 10,
+      Math.floor((targetScreen.height - 128) / 448 * 10) * 10)
+    zoomPercent = delta ? Math.max(100, Math.min(limit, zoomPercent + delta)) : 100
+  }
+  Shortcut { sequences: ["Ctrl++", "Ctrl+="]; onActivated: window.adjustZoom(10) }
+  Shortcut { sequence: "Ctrl+-"; onActivated: window.adjustZoom(-10) }
+  Shortcut { sequence: "Ctrl+0"; onActivated: window.adjustZoom(0) }
+  Shortcut { sequence: "Ctrl+/"; onActivated: shortcutHelp.open() }
   color: Qt.rgba(controller.controlBackground.r, controller.controlBackground.g, controller.controlBackground.b, 1)
   onVisibleChanged: {
     if (!visible) {
+      shortcutHelp.close()
       soundFileDialog.close()
       wallpaperFileDialog.close()
       wallpaperFolderDialog.close()
@@ -217,6 +229,45 @@ FloatingWindow {
     onActivated: chosen(currentValue)
   }
 
+  Controls.Popup {
+    id: shortcutHelp
+    parent: Controls.Overlay.overlay
+    anchors.centerIn: Controls.Overlay.overlay
+    implicitWidth: Math.min(380, content.width)
+    scale: window.zoom
+    padding: 16
+    modal: true
+    focus: true
+    background: Rectangle {
+      color: window.controller.controlSurface
+      radius: Design.radius.card
+      border.color: window.controller.controlSurfaceBorder
+    }
+    contentItem: ColumnLayout {
+      spacing: 12
+      Label { text: "Keyboard shortcuts"; font.bold: true; Accessible.role: Accessible.Heading }
+      Repeater {
+        model: [["Find settings", "Ctrl+F"], ["Back / forward", "Alt+← / →"],
+          ["Reset focused setting", "Ctrl+Shift+R"], ["Zoom in / out", "Ctrl++ / −"],
+          ["Reset zoom", "Ctrl+0"], ["Show shortcuts", "Ctrl+/"], ["Close", "Esc"]]
+        delegate: RowLayout {
+          id: shortcutRow
+          required property var modelData
+          Layout.fillWidth: true
+          Label { Layout.fillWidth: true; text: shortcutRow.modelData[0] }
+          Label { text: shortcutRow.modelData[1]; font.bold: true }
+        }
+      }
+      RowLayout {
+        SoundButton { text: "−"; description: "Zoom out"; onClicked: window.adjustZoom(-10) }
+        SoundButton { text: window.zoomPercent + "%"; description: "Reset zoom"; onClicked: window.adjustZoom(0) }
+        SoundButton { text: "+"; description: "Zoom in"; onClicked: window.adjustZoom(10) }
+        Item { Layout.fillWidth: true }
+        SoundButton { text: "Close"; onClicked: shortcutHelp.close() }
+      }
+    }
+  }
+
   ColumnLayout {
     id: content
     FileDialog {
@@ -299,8 +350,9 @@ FloatingWindow {
       onAccepted: window.service.setNotificationSoundFile(selectedFile)
     }
     anchors.centerIn: parent
-    width: Math.min(1000, parent.width - 32)
-    height: parent.height - 32
+    scale: window.zoom
+    width: Math.min(1000, (parent.width - 32) / scale)
+    height: (parent.height - 32) / scale
     spacing: 12
     Keys.onEscapePressed: window.visible = false
     Keys.onPressed: event => settingsSearch.startTyping(event)
@@ -323,6 +375,7 @@ FloatingWindow {
       }
       Label {
         text: "System Settings"
+        visible: content.width >= 460
         font.pixelSize: 16
         Layout.fillWidth: true
       }
@@ -333,7 +386,13 @@ FloatingWindow {
         applications: searching ? window.service?.applications ?? [] : []
         fields: window.supportedFields
         Layout.preferredWidth: Math.min(300, content.width * 0.44)
+        Layout.fillWidth: content.width < 460
         onChosen: result => window.showSetting(result.section, result.key)
+      }
+      SoundButton {
+        text: "?"
+        description: "Keyboard shortcuts and zoom (Ctrl+/)"
+        onClicked: shortcutHelp.open()
       }
       Controls.Button {
         id: closeButton

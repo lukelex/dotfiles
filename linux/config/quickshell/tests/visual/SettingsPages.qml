@@ -133,6 +133,16 @@ TestCase {
       device: test.microphone
     }
   }
+  function test_zoom() {
+    narrow = false
+    const app = createTemporaryObject(settings, test)
+    app.open(null)
+    waitForRendering(app)
+    keyClick(Qt.Key_Equal, Qt.ControlModifier)
+    compare(app.zoomPercent, 110)
+    keyClick(Qt.Key_0, Qt.ControlModifier)
+    compare(app.zoomPercent, 100)
+  }
   function test_meter() {
     const item = createTemporaryObject(meter, test)
     waitForRendering(item)
