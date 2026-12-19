@@ -4,6 +4,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import default_apps
+import startup_apps
 
 
 class DesktopPages(unittest.TestCase):
@@ -23,3 +24,11 @@ class DesktopPages(unittest.TestCase):
     self.assertTrue(link.is_symlink())
     self.assertEqual(target.read_text(), '[Default Applications]\ntext/plain=new.desktop;\n'
       'image/png=image.desktop\n[Added Associations]\ntext/plain=other.desktop;\n')
+
+  def test_login_entries_are_opt_out_and_never_launch_apps(self):
+    with patch.object(startup_apps, 'DISABLED', self.config), patch.object(startup_apps, 'command', return_value=''):
+      for enabled in (False, True):
+        result = startup_apps.handle('app', {'key': 'dropbox', 'enabled': enabled})
+        self.assertEqual(next(row for row in result['apps'] if row['key'] == 'dropbox')['enabled'], enabled)
+      with self.assertRaises(ValueError):
+        startup_apps.handle('app', {'key': '../other', 'enabled': False})

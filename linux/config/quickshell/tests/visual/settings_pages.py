@@ -73,6 +73,7 @@ def prepare(base):
       onRunningChanged: if (running && command[4] === "-B") Qt.callLater(finish)
       function finish() {
         const samples = {
+          "startup_apps.py": { apps: [{ key: "app", label: "Calendar", available: true, enabled: true }], services: [] },
           "default_apps.py": { roles: [{ title: "Browser", detail: "text/html", current: "browser",
             options: [{ name: "Example Browser", id: "browser" }] }] }
         }
@@ -115,7 +116,7 @@ def main():
       cwd=args.output, check=True, env={**os.environ, 'HOME': work, 'QT_QPA_PLATFORM': 'offscreen',
         'QT_QUICK_BACKEND': 'software', 'QT_SCALE_FACTOR': '1', 'LC_ALL': 'C'})
   images = sorted(args.output.glob('*.png'))
-  expected = (16 + 17 + 4 + 2 * 1) * 4
+  expected = (16 + 17 + 4 + 2 * 2) * 4
   if len(images) != expected:
     raise SystemExit(f'Expected {expected} captures, got {len(images)}')
   if args.compare:

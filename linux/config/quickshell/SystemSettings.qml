@@ -61,6 +61,7 @@ FloatingWindow {
     { key: "wallpaper", label: "Wallpaper", icon: "gallery-horizontal-end", group: "Personalization" },
     { key: "weather", label: "Clock & weather", icon: "calendar", group: "Personalization" },
     { key: "defaults", label: "Default applications", icon: "boxes", group: "Preferences", page: "DefaultApplications" },
+    { key: "startup", label: "Startup applications", icon: "play", group: "Preferences", page: "StartupApplications" },
     { key: "notifications", label: "Notifications", icon: "bell", group: "Preferences" },
     { key: "lockScreen", label: "Lock screen", icon: "lock", group: "Preferences" },
     { key: "idle", label: "Idle & locking", icon: "clock", group: "Preferences" }

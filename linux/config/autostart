@@ -1,16 +1,22 @@
 #!/usr/bin/bash
 
+startup_app() {
+  if [[ ! -e "${XDG_CONFIG_HOME:-$HOME/.config}/system-settings/startup-disabled/$1" ]]; then
+    "$@" &
+  fi
+}
+
 /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 &
-nm-applet &
+startup_app nm-applet
 
 python3 "$HOME/dotfiles/linux/config/system-settings/session-idle.py" start
 
-1password --silent &
+startup_app 1password --silent
 bash "$HOME/dotfiles/linux/install/resume" &
-dropbox start -i &
-playerctld daemon &
+startup_app dropbox start -i
+startup_app playerctld daemon
 python3 "$HOME/dotfiles/linux/config/system-settings/usb-storage.py" startup &
-seadrive-gui &
+startup_app seadrive-gui
 
 if command -v u_battery-policy > /dev/null 2>&1
 then
@@ -29,8 +35,8 @@ case "$XDG_SESSION_TYPE" in
 
     sxhkd -c "$HOME/dotfiles/linux/config/sxhkdrc" &
 
-    flameshot &
-    greenclip daemon &
+    startup_app flameshot
+    startup_app greenclip daemon
 
     u_i3-workspaces &
     ;;
