@@ -781,16 +781,33 @@ FloatingWindow {
         SettingsSubsection {
           Layout.fillWidth: true
           visible: window.section === "wallpaper"
-          title: "Choose wallpaper"
+          title: "Saved wallpaper"
           iconName: "gallery-horizontal-end"
+          Loader {
+            Layout.fillWidth: true
+            active: window.visible && window.section === "wallpaper" && !wallpaperAction.process.running
+            Layout.preferredHeight: Math.min(240, width * 9 / 16)
+            sourceComponent: Image {
+              asynchronous: true
+              cache: false
+              sourceSize.width: 1024
+              source: "file://" + Quickshell.env("HOME") + "/wallpaper.png"
+              fillMode: Image.PreserveAspectFit
+              Accessible.name: "Saved wallpaper preview"
+              Label {
+                anchors.centerIn: parent
+                visible: parent.status === Image.Error
+                text: "No preview available"
+                color: window.controller.controlSecondaryText
+              }
+            }
+          }
           Flow {
             Layout.fillWidth: true
             spacing: 8
             enabled: !wallpaperAction.process.running
             SoundButton { text: "Choose image…"; onClicked: wallpaperFileDialog.open() }
-            SoundButton { text: "Choose folder…"; onClicked: wallpaperFolderDialog.open() }
-            SoundButton { text: "Random now"; onClicked: wallpaperAction.run("random") }
-            SoundButton { text: "Restore saved"; onClicked: wallpaperAction.run("restore") }
+            SoundButton { text: "Restore saved wallpaper"; onClicked: wallpaperAction.run("restore") }
           }
           Label {
             Layout.fillWidth: true
@@ -809,7 +826,8 @@ FloatingWindow {
                 { title: "On-screen indicators", icon: "monitor", keys: ["display.osdDurationMs"] }
               ],
               wallpaper: [
-                { title: "Wallpaper at login", icon: "monitor", keys: ["wallpaper.startupMode", "wallpaper.folder"] }
+                { title: "At login", icon: "monitor", keys: ["wallpaper.startupMode"] },
+                { title: "Shuffle", icon: "gallery-horizontal-end", keys: ["wallpaper.folder"] }
               ],
               idle: [
                 { title: "When inactive", icon: "clock", keys: ["idle.dimSeconds", "idle.lockSeconds", "idle.screenOffSeconds", "idle.x11LockSeconds", "idle.x11ScreenOffSeconds"] },
@@ -870,6 +888,14 @@ FloatingWindow {
                   modelData: groupedField.modelData
                 }
               }
+            }
+            Flow {
+              Layout.fillWidth: true
+              visible: preferenceGroup.modelData.fields[0]?.key === "wallpaper.folder"
+              enabled: !wallpaperAction.process.running && window.controller.preferences.ready && !window.controller.preferences.busy
+              spacing: 8
+              SoundButton { text: "Choose folder…"; onClicked: wallpaperFolderDialog.open() }
+              SoundButton { text: "Shuffle now"; onClicked: wallpaperAction.run("random") }
             }
           }
         }

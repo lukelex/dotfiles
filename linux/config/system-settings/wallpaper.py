@@ -31,7 +31,7 @@ def local_path(value):
 def restore():
   path = Path.home() / 'wallpaper.png'
   if not path.is_file():
-    raise ValueError('No saved wallpaper. Choose an image or use Random now.')
+    raise ValueError('No saved wallpaper. Choose an image or use Shuffle now.')
   if os.environ.get('XDG_SESSION_TYPE') == 'wayland':
     run('awww', 'img', str(path), '--resize', 'crop', '--transition-type', 'wipe')
   else:
