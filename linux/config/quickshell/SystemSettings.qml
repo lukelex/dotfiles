@@ -7,6 +7,7 @@ import QtQuick.Layouts
 import QtQuick.Dialogs
 import QtQuick.Controls.Basic as Controls
 import "DesignTokens.js" as Design
+import "SettingsInput.js" as Input
 
 FloatingWindow {
   id: window
@@ -591,15 +592,14 @@ FloatingWindow {
           id: preferenceStatus
           readonly property var preferences: window.controller.preferences
           readonly property bool failed: preferences.error !== "" && (preferences.errorKeys.length === 0 || preferences.errorKeys.includes(window.section))
-          readonly property bool pending: preferences.busy && preferences.activeKeys.includes(window.section)
           Layout.fillWidth: true
-          visible: failed || pending
+          visible: failed
           title: "Preferences"
           iconName: "settings"
           Label {
             Layout.fillWidth: true
-            text: preferenceStatus.failed ? preferenceStatus.preferences.error : "Applying changes…"
-            color: preferenceStatus.failed ? window.controller.controlWarningText : window.controller.controlSecondaryText
+            text: preferenceStatus.preferences.error
+            color: window.controller.controlWarningText
           }
         }
         Label {
@@ -746,6 +746,8 @@ FloatingWindow {
               }
               SettingsTextField {
                 id: batteryThreshold
+                property string problem: ""
+                onTextEdited: problem = ""
                 controller: window.controller
                 enabled: warningSwitch.checked
                 Layout.preferredWidth: 64
@@ -758,6 +760,10 @@ FloatingWindow {
                 font.family: window.controller.fontFamily
                 font.pixelSize: 12
                 onEditingFinished: {
+                  const field = window.supportedFields.find(item => item.key === batteryWarning.thresholdKey)
+                  if (!field) return
+                  problem = Input.validate(field, text, window.controller.preferences.data)
+                  if (problem) return
                   const value = Number(text)
                   if (value !== batteryWarning.threshold)
                     window.controller.preferences.setValue(batteryWarning.thresholdKey, value)
@@ -765,6 +771,12 @@ FloatingWindow {
                 }
               }
               Label { text: "%" }
+            }
+            Label {
+              Layout.fillWidth: true
+              text: batteryThreshold.problem
+              visible: !!text
+              color: window.controller.controlWarningText
             }
             PreferenceStatus { controller: window.controller; preferences: window.controller.preferences; keys: [batteryWarning.enabledKey, batteryWarning.thresholdKey] }
           }
@@ -1137,6 +1149,19 @@ FloatingWindow {
     required property var modelData
     readonly property var currentValue: window.controller.preferences.value(modelData.key, "")
     readonly property bool duration: modelData.key.startsWith("idle.") && modelData.kind === "number"
+    property string problem: ""
+    readonly property string dependency: modelData.key === "lockScreen.showMediaArtwork"
+      && !window.controller.preferences.value("lockScreen.showMedia", true) ? "Enable media title and artist to show artwork."
+      : modelData.key === "connectivity.bluetoothBatteryThreshold"
+        && !window.controller.preferences.value("connectivity.bluetoothBatteryAlerts", true) ? "Enable Bluetooth battery alerts to change this level." : ""
+    function submit(text, unit = 1) {
+      problem = Input.validate(modelData, text, window.controller.preferences.data, unit)
+      if (problem) return false
+      const value = modelData.kind === "number" ? Number(text) * unit : text.trim()
+      if (value !== currentValue) window.controller.preferences.setValue(modelData.key, value)
+      return true
+    }
+    onCurrentValueChanged: problem = ""
     readonly property var rangeLabels: ({
       "input.sensitivity": ["Slow", "Fast", 0.01],
       "input.repeatDelay": ["Short", "Long", 10],
@@ -1146,7 +1171,7 @@ FloatingWindow {
     })[modelData.key]
     Layout.fillWidth: true
     spacing: 6
-    enabled: window.controller.preferences.ready && !window.controller.preferences.busy
+    enabled: window.controller.preferences.ready && !window.controller.preferences.busy && !dependency
     Loader {
       Layout.fillWidth: true
       active: preferenceRow.modelData.kind === "boolean"
@@ -1194,6 +1219,7 @@ FloatingWindow {
             })).concat([{ value: -1, label: "Custom…" }])
             selectedValue: durationEditor.custom ? -1 : preferenceRow.currentValue
             onChosen: value => {
+              preferenceRow.problem = ""
               durationEditor.editingCustom = value === -1
               if (value === -1) customDelay.forceActiveFocus()
               else if (value !== preferenceRow.currentValue)
@@ -1209,21 +1235,11 @@ FloatingWindow {
             controller: window.controller
             Layout.preferredWidth: 96
             Accessible.name: durationEditor.label + " in " + delayUnit.text
-            validator: IntValidator {
-              bottom: durationEditor.field.values[0] / durationEditor.unit
-              top: durationEditor.field.values[1] / durationEditor.unit
-              locale: "C"
-            }
             text: String(preferenceRow.currentValue / durationEditor.unit)
-            onActiveFocusChanged: {
-              if (!activeFocus && !acceptableInput)
-                text = Qt.binding(() => String(preferenceRow.currentValue / durationEditor.unit))
-            }
+            onTextEdited: preferenceRow.problem = ""
             onEditingFinished: {
-              const seconds = Number(text) * durationEditor.unit
-              if (text.trim() && seconds !== preferenceRow.currentValue)
-                window.controller.preferences.setValue(durationEditor.field.key, seconds)
-              text = Qt.binding(() => String(preferenceRow.currentValue / durationEditor.unit))
+              if (preferenceRow.submit(text, durationEditor.unit))
+                text = Qt.binding(() => String(preferenceRow.currentValue / durationEditor.unit))
             }
           }
           Label { id: delayUnit; text: durationEditor.unit === 60 ? "minutes" : "seconds" }
@@ -1315,11 +1331,10 @@ FloatingWindow {
             font.family: window.controller.fontFamily
             font.pixelSize: 12
             Accessible.name: preferenceRow.modelData.label
+            onTextEdited: preferenceRow.problem = ""
             onEditingFinished: {
-              const value = preferenceRow.modelData.kind === "number" ? Number(text) : text.trim()
-              if (value !== preferenceRow.currentValue)
-                window.controller.preferences.setValue(preferenceRow.modelData.key, value)
-              text = Qt.binding(() => String(preferenceRow.currentValue))
+              if (preferenceRow.submit(text))
+                text = Qt.binding(() => String(preferenceRow.currentValue))
             }
           }
         }
@@ -1390,6 +1405,12 @@ FloatingWindow {
         }
         }
       }
+    }
+    Label {
+      Layout.fillWidth: true
+      text: preferenceRow.problem || preferenceRow.dependency
+      visible: !!text
+      color: preferenceRow.problem ? window.controller.controlWarningText : window.controller.controlSecondaryText
     }
     PreferenceStatus { controller: window.controller; preferences: window.controller.preferences; keys: [preferenceRow.modelData.key] }
   }
