@@ -603,9 +603,22 @@ FloatingWindow {
       id: preferenceScroll
       Layout.fillWidth: true
       Layout.fillHeight: true
+      Rectangle {
+        id: matchOutline
+        parent: preferenceScroll
+        property real rowTop: 0
+        y: rowTop - (preferenceScroll.flickable?.contentY ?? 0)
+        z: 2
+        color: "transparent"
+        border.width: Design.stroke.focus
+        border.color: window.controller.controlActiveIcon
+        radius: Design.radius.control
+        visible: matchTimeout.running
+        Timer { id: matchTimeout; interval: 1400 }
+      }
       Connections {
         target: window
-        function onSectionChanged() { preferenceScroll.resetPosition() }
+        function onSectionChanged() { matchTimeout.stop(); preferenceScroll.resetPosition() }
         function onRevealField(key) {
           if (!key) preferenceScroll.resetPosition()
           if (key === "connectivity.wifiSuggestions") window.revealRow(connectivityPreferences)
@@ -617,6 +630,12 @@ FloatingWindow {
           view.contentY = Math.max(view.originY, Math.min(top - 12, view.originY + view.contentHeight - view.height))
           const editor = preferencesPage.firstEditor(row)
           if (editor) editor.forceActiveFocus(Qt.ShortcutFocusReason)
+          const point = row.mapToItem(view.contentItem, 0, 0)
+          matchOutline.x = Math.max(0, point.x - 4)
+          matchOutline.rowTop = point.y - 4
+          matchOutline.width = Math.min(view.width, row.width + 8)
+          matchOutline.height = row.height + 8
+          matchTimeout.restart()
         }
         function onVisibleChanged() {
           if (!window.visible) return

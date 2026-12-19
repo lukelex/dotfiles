@@ -54,5 +54,26 @@ function results(query, entries) {
   for (const entry of entries) {
     if (entry.terms.includes(needle)) matches.push(entry.result);
   }
+  // Keep exact ranking stable. Only suggest near matches when there are no hits.
+  if (!matches.length && needle.length >= 4 && needle.length <= 48) {
+    for (const entry of entries) {
+      if (nearMatch(needle, entry.terms)) matches.push(entry.result);
+    }
+  }
   return matches;
+}
+
+function nearMatch(query, terms) {
+  // One omitted, extra, substituted or transposed character in a substring.
+  for (let start = 0; start <= terms.length - query.length + 1; start++) {
+    let i = 0;
+    while (i < query.length && query[i] === terms[start + i]) i++;
+    const offset = start + i;
+    if (terms.startsWith(query.slice(i + 1), offset) ||
+        terms.startsWith(query.slice(i + 1), offset + 1) ||
+        terms.startsWith(query.slice(i), offset + 1) ||
+        (query[i] === terms[offset + 1] && query[i + 1] === terms[offset] &&
+          terms.startsWith(query.slice(i + 2), offset + 2))) return true;
+  }
+  return false;
 }

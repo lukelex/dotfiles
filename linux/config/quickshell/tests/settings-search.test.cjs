@@ -5,6 +5,14 @@ const vm = require('node:vm');
 const { prepare, results } = vm.runInNewContext(fs.readFileSync(require.resolve('../SettingsSearch.js'), 'utf8') + '\n({ prepare, results })');
 const search = (query, ...args) => results(query, prepare(...args));
 
+test('a single typo can find a page without adding noise to exact results', () => {
+  const pages = [{ key: 'monitors', label: 'Displays' }, { key: 'test', label: 'Displace' }];
+  for (const query of ['dispaly', 'disply', 'dissplay', 'displxy'])
+    assert.equal(search(query, pages, [], true)[0].section, 'monitors');
+  assert.equal(search('display', pages, [], true).length, 1);
+  assert.equal(search('dzz', pages, [], true).length, 0);
+});
+
 test('search resolves shared preference namespaces and display tabs without opening a page', () => {
   const sections = ['monitors', 'bluetooth', 'weather', 'connectivity'].map(key => ({ key, label: key }));
   const fields = [
