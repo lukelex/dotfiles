@@ -27,7 +27,8 @@ Hyprland/Wayland; platform-specific behavior must be verified independently.
 
 ## System Settings Pattern
 
-- Use the shared resizable window, preserving its `Quickshell System Settings` title for window-manager rules. Close/Escape dismisses it. Generic requests open System information; explicit requests keep their destination.
+- Before changing any settings surface, follow the **Settings decision procedure** in `DESIGN.md`. Use its acceptance checks in review and report any unverified cases.
+- Use the shared resizable window, preserving its `Quickshell System Settings` title for window-manager rules. Close/Escape dismisses it. Generic requests open Overview (`system`); explicit requests keep their destination.
 - Keep the page title and icon-and-label sidebar fixed. Collapse the sidebar to icons with tooltips at narrow widths, and let it scroll when necessary.
 - Use one continuous scroll area per page, including application/device lists and global controls. Stop at scroll bounds without overscroll bounce.
 - Use `SettingsSection.qml` for subsections: an 18px-radius surface card, 14px inner padding, and approximately 16px between cards. The header pairs a 20px Lucide icon in `controlActiveIcon` with a bold 14px primary-text label, spaced 10px apart. Header color identifies a group; it does not imply an enabled setting.

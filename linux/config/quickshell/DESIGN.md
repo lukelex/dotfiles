@@ -144,6 +144,49 @@ Item {
 focus, scrolling and lifecycle. It is used by the control, connectivity, audio,
 today, review and notification panels, as well as system OSDs.
 
+### Settings decision procedure
+
+Apply these steps in order for each added or changed setting. Resolve conflicts
+in favor of supported behavior, truthful state and keyboard access.
+
+1. **Name the task.** Complete “I want to ___” in everyday language. Find the
+   existing page that owns the result. Keep one editor per preference; link to
+   it from related pages. Preserve route keys, anchors and contextual shortcuts.
+2. **Place it.** Scan these groups in order. Within each group prefer the order
+   below. Classify new pages by what the user controls, not by backend service.
+   - System: Overview, Power & battery, Storage (capacity and mounted drives).
+   - Connectivity: Wi-Fi, Bluetooth (finding and connecting devices).
+   - Hardware: Displays, Sound, Keyboard & pointer (how devices operate).
+   - Personalization: Desktop & bar, Wallpaper, Clock & weather.
+   - Preferences: Notifications, Lock screen (appearance), Idle & locking (timing).
+3. **Order the page.** Show current state and the primary action first, then
+   everyday choices, exceptions, advanced diagnostics and related links.
+   A user with many saved items must still find Add or Configure before the list.
+   Never require opening Advanced for a task named by the page or tab.
+4. **Choose the representation.** For facts, use a secondary label and a
+   selectable primary value in aligned columns; stack when narrow. Combine
+   related details, omit repeated facts and reserve icons for groups. For
+   capacity show used/total, units and a thin track only for valid measurements.
+   For appearance show a bounded preview of the selected result; distinguish
+   a sample, a saved choice and the currently applied state.
+5. **Choose the editor.** Boolean → switch; finite choices → named options;
+   duration → human units, exact custom values and Never only when supported;
+   continuous adjustment → slider with precise value; file → path and picker.
+   Pair dependent editors with their switch. Disable or hide irrelevant fields
+   without clearing them. Preserve backend units, validation and explicit Apply.
+6. **Edit the copy.** Use sentence case, specific nouns and short action verbs.
+   State consequences before an action. Keep implementation details in hints
+   or diagnostics. Summarize collapsed choices with actual values. Put feedback
+   by the affected control; avoid inserting a pending card above the reader.
+7. **Check the result.** At default and minimum size, locate the task from
+   Overview and its shortcut, read the current value, reach the editor by
+   keyboard, and return without changing state. Check long values, empty lists,
+   missing capabilities, disabled dependencies, pending and failed actions.
+   Verify light/dark and X11/Wayland independently per `AGENTS.md`. Use fixtures
+   for changes with side effects. Record checks run and gaps; never infer a
+   rendering pass from lint or a mock. Commit independently reviewable changes
+   separately, with the tests for each behavior in the same commit.
+
 ### Settings sections
 
 Use `SettingsSection` rather than recreating subsection cards. Supply
