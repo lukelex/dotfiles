@@ -719,7 +719,7 @@ FloatingWindow {
         }
         FieldSection {
           sectionKey: "audio"
-          title: "Keyboard volume steps"
+          title: "Volume key behavior"
           iconName: "keyboard"
           prefix: "audio."
         }

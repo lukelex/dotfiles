@@ -15,6 +15,12 @@ Column {
   property bool deviceDetails: false
   onDeviceDetailsChanged: if (deviceDetails) deviceSettings.visited = true
   readonly property var audio: controller.audioService
+  readonly property var hardware: mixer.devices.filter(device => !device.monitor)
+  function isCurrent(device) {
+    return device.name === (device.kind === "output" ? audio.defaultSink : audio.defaultSource)
+  }
+  readonly property var otherDevices: hardware.filter(device => !isCurrent(device))
+  onOtherDevicesChanged: if (deviceSettings.visited) mixer.syncModel(devices, otherDevices)
 
   component Label: Text {
     width: parent.width
@@ -107,6 +113,7 @@ Column {
     width: parent.width
     spacing: 8
     Label {
+      visible: targetRow.stream || !view.isCurrent(targetRow.target) || targetRow.pending
       text: (targetRow.stream ? (targetRow.target.kind === "playback" ? "Playback" : "Recording") + " · " : "")
         + targetRow.target.description + (targetRow.target.paused ? " · Paused" : "")
         + (targetRow.target.kind === "recording" && targetRow.currentDevice?.muted ? " · Input muted" : "")
@@ -210,40 +217,46 @@ Column {
     }
   }
 
-  SettingsSection {
+  component CurrentDevice: SettingsSection {
+    id: current
+    required property bool output
     width: view.width
     controller: view.controller
-    title: "Current devices"
-    iconName: "headphones"
+    title: output ? "Output" : "Microphone"
+    iconName: output ? "headphones" : "mic"
+    readonly property var matching: view.hardware.filter(device =>
+      device.kind === (output ? "output" : "input") && view.isCurrent(device))
+    // Replace the slider on a device switch, but retain it on volume updates.
+    ListModel { id: selectedDevice }
+    onMatchingChanged: view.mixer.syncModel(selectedDevice, matching)
     Column {
       Layout.fillWidth: true
       spacing: 12
       Choice {
-        label: "Output"
-        choices: view.audio.outputs
-        selected: view.audio.defaultSink
-        enabled: !view.audio.busy && view.audio.loaded
-        onChosen: option => view.audio.setDefaultSink(option.name)
+        label: "Device"
+        choices: current.output ? view.audio.outputs : view.audio.inputs
+        selected: current.output ? view.audio.defaultSink : view.audio.defaultSource
+        enabled: !view.audio.busy && view.audio.loaded && choices.length > 0
+        onChosen: option => current.output ? view.audio.setDefaultSink(option.name) : view.audio.setDefaultSource(option.name)
       }
-      Choice {
-        label: "Microphone"
-        choices: view.audio.inputs
-        selected: view.audio.defaultSource
-        enabled: !view.audio.busy && view.audio.loaded
-        onChosen: option => view.audio.setDefaultSource(option.name)
+      Repeater {
+        model: selectedDevice
+        delegate: TargetControls {
+          required property string payload
+          width: parent.width
+          enabled: !view.audio.busy
+          target: JSON.parse(payload)
+        }
       }
-      Label {
-        visible: view.audio.busy
-        text: "Switching device…"
-      }
-      Label {
-        visible: view.audio.error !== ""
-        text: view.audio.error
-        color: view.controller.controlWarningText
-      }
-      Label { text: "Changing these devices also moves running applications. Individual app routes below can override the default." }
     }
   }
+  Label {
+    text: view.audio.error || (view.audio.busy ? "Switching device…"
+      : "Switching devices moves running apps too. You can override this per app below.")
+    color: view.audio.error ? view.controller.controlWarningText : view.controller.controlSecondaryText
+  }
+  CurrentDevice { output: true }
+  CurrentDevice { output: false }
   SettingsSection {
     width: view.width
     controller: view.controller
@@ -296,7 +309,7 @@ Column {
   SettingsSection {
     width: view.width
     controller: view.controller
-    title: "Devices & hardware modes"
+    title: "Other devices & hardware modes"
     iconName: "speaker"
     collapsible: true
     expanded: view.deviceDetails
@@ -315,11 +328,10 @@ Column {
       Connections {
         target: view.mixer
         enabled: deviceSettings.visited
-        function onDevicesChanged() { view.mixer.syncModel(devices, view.mixer.devices.filter(device => !device.monitor)) }
         function onCardsChanged() { view.mixer.syncModel(cards, view.mixer.cards) }
       }
       onVisitedChanged: if (visited) {
-        view.mixer.syncModel(devices, view.mixer.devices.filter(device => !device.monitor))
+        view.mixer.syncModel(devices, view.otherDevices)
         view.mixer.syncModel(cards, view.mixer.cards)
       }
       Repeater {
