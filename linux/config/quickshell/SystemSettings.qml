@@ -578,9 +578,18 @@ FloatingWindow {
           Layout.fillWidth: true
           visible: window.section === "lockScreen"
           text: Quickshell.env("XDG_SESSION_TYPE") === "wayland"
-            ? "Hyprlock appearance · changes apply the next time you lock."
+            ? "Changes apply the next time you lock. The sample uses example content and approximate blur."
             : "These appearance controls apply to Hyprlock on Wayland. Your X11 locker remains unchanged."
           color: window.controller.controlSecondaryText
+        }
+        Loader {
+          Layout.fillWidth: true
+          active: window.visible && window.section === "lockScreen" && window.hasLockAppearance
+          visible: active
+          sourceComponent: LockSettingsPreview {
+            controller: window.controller
+            wallpaper: "file://" + Quickshell.env("HOME") + "/wallpaper.png"
+          }
         }
         SettingsSubsection {
           Layout.fillWidth: true
@@ -890,11 +899,11 @@ FloatingWindow {
                 { title: "Postpone locking", icon: "lock", keys: ["idle.deferFullscreen", "idle.deferMicrophone", "idle.deferCamera"] }
               ],
               lockScreen: [
+                { title: "Wallpaper & backdrop", icon: "monitor", keys: ["lockScreen.wallpaperBlur", "lockScreen.wallpaperBlurPasses", "lockScreen.wallpaperBrightness"] },
                 { title: "Greeting & daily content", icon: "user", keys: ["lockScreen.showGreeting", "lockScreen.showQuote", "lockScreen.showWeather"] },
                 { title: "System status", icon: "gauge", keys: ["lockScreen.showBattery", "lockScreen.showNetwork", "lockScreen.showVpn", "lockScreen.showAudio", "lockScreen.showDnd"] },
                 { title: "Privacy & security", icon: "lock", keys: ["lockScreen.showPrivacy", "lockScreen.showSecurity"] },
-                { title: "Media", icon: "play", keys: ["lockScreen.showMedia", "lockScreen.showMediaArtwork"] },
-                { title: "Wallpaper & backdrop", icon: "monitor", keys: ["lockScreen.wallpaperBlur", "lockScreen.wallpaperBlurPasses", "lockScreen.wallpaperBrightness"] }
+                { title: "Media", icon: "play", keys: ["lockScreen.showMedia", "lockScreen.showMediaArtwork"] }
               ],
               input: [
                 { title: "Keyboard", icon: "keyboard", keys: ["input.repeatDelay", "input.repeatRate"] },
