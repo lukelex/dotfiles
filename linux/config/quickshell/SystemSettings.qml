@@ -1234,6 +1234,48 @@ FloatingWindow {
             }
             Loader {
               Layout.fillWidth: true
+              active: preferenceGroup.modelData.title === "Pointer"
+              visible: active
+              sourceComponent: Rectangle {
+                id: pad
+                implicitHeight: 100
+                radius: Design.radius.control
+                color: window.controller.controlBackground
+                clip: true
+                property var trail: []
+                HoverHandler {
+                  id: pointer
+                  onPointChanged: {
+                    if (hovered) pad.trail = pad.trail.slice(-15).concat([point.position])
+                  }
+                  onHoveredChanged: if (!hovered) pad.trail = []
+                }
+                Label {
+                  anchors.centerIn: parent
+                  width: parent.width - 24
+                  horizontalAlignment: Text.AlignHCenter
+                  text: "Move here to test pointer speed"
+                  visible: !pointer.hovered
+                }
+                Repeater {
+                  model: 16
+                  delegate: Rectangle {
+                    required property int index
+                    readonly property var sample: pad.trail[pad.trail.length - 1 - index]
+                    visible: !!sample && (!index || !window.service?.reduceMotion)
+                    x: (sample?.x ?? 0) - 4
+                    y: (sample?.y ?? 0) - 4
+                    width: 8
+                    height: 8
+                    radius: 4
+                    opacity: 1 - index / 16
+                    color: window.controller.controlActiveIcon
+                  }
+                }
+              }
+            }
+            Loader {
+              Layout.fillWidth: true
               active: preferenceGroup.modelData.fields[0]?.key === "desktop.density"
               visible: active
               sourceComponent: BarSettingsPreview { controller: window.controller }
