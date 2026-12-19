@@ -22,6 +22,8 @@ def profiles():
     uuid = profile.get_uuid()
     connection = active.get(uuid)
     row = {'name': profile.get_id(), 'uuid': uuid, 'active': connection is not None,
+      'activation': connection.get_path() if connection else '',
+      'pending': bool(connection and connection.get_state() != NM.ActiveConnectionState.ACTIVATED),
       'vpn': kind in ('vpn', 'wireguard'), 'families': [], 'dns': []}
     for version, config in [(4, profile.get_setting_ip4_config()), (6, profile.get_setting_ip6_config())]:
       if connection:
@@ -132,10 +134,16 @@ def handle(action, args):
     result['profiles'] = profiles()
   except (ValueError, OSError, ImportError):
     result['notice'] = 'NetworkManager profiles unavailable.'
-  if action == 'dns':
+  if action in ('dns', 'vpn'):
     row = next((row for row in result['profiles'] if row['uuid'] == args['uuid']), None)
     if not row:
       raise ValueError('Connection unavailable. Refresh and try again.')
+    if action == 'vpn':
+      if not row['vpn'] or row['pending'] or row['activation'] != args['activation']:
+        raise ValueError('VPN state changed. Refresh before switching.')
+      target = ('down', 'apath', row['activation']) if row['active'] else ('up', 'uuid', row['uuid'])
+      command('nmcli', '--wait', '35', 'connection', *target, timeout=40)
+      return handle('read', {})
     save_dns(row, args)
     return {**handle('read', {}), 'notice': 'DNS saved. Reconnect to use the new servers.'}
   from gi.repository import Gio

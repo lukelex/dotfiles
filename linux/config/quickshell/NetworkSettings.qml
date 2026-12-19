@@ -7,6 +7,7 @@ import Quickshell
 DesktopPage {
   id: page
   helper: "network_settings"
+  timeoutSeconds: 50
   readonly property var network: controller.connectivity
   readonly property var vpn: controller.vpnService
   SettingsSection {
@@ -39,11 +40,67 @@ DesktopPage {
     title: "NordVPN"
     iconName: "lock"
     PageText { controller: page.controller; text: page.vpn?.error || page.vpn?.statusError || page.vpn?.statusText || "" }
+    SettingsChoice {
+      controller: page.controller
+      Layout.fillWidth: true
+      Accessible.name: "NordVPN location"
+      enabled: !page.vpn?.busy
+      model: page.vpn?.locationOptions ?? []
+      textRole: "label"
+      currentIndex: model.findIndex(option => option.value === page.vpn?.selectedLocation)
+      onActivated: index => page.vpn.selectLocation(model[index].value)
+    }
+    SettingsButton {
+      controller: page.controller
+      visible: !!page.vpn?.connected && !!page.vpn?.destinationEdited
+      enabled: !page.vpn?.busy
+      text: "Switch location"
+      onClicked: page.vpn.connectLocation(page.vpn.selectedLocation)
+    }
+    PageText {
+      controller: page.controller
+      visible: !!text
+      text: page.vpn?.locationsError || ""
+    }
+    SettingsButton {
+      controller: page.controller
+      visible: !page.vpn?.statusKnown || !!page.vpn?.locationsError
+      text: "Retry NordVPN"
+      onClicked: { page.vpn.refresh(); page.vpn.refreshLocations() }
+    }
     SettingsButton {
       controller: page.controller
       text: page.vpn?.connected ? "Disconnect VPN" : "Connect VPN"
       enabled: !!page.vpn?.statusKnown && !page.vpn.busy
       onClicked: page.vpn.toggle()
+    }
+  }
+  SettingsSection {
+    Layout.fillWidth: true
+    controller: page.controller
+    visible: tunnels.count > 0
+    title: "VPN and WireGuard profiles"
+    iconName: "lock"
+    Repeater {
+      id: tunnels
+      model: page.snapshot?.profiles.filter(row => row.vpn) ?? []
+      delegate: ColumnLayout {
+        id: tunnel
+        required property var modelData
+        Layout.fillWidth: true
+        PageText {
+          controller: page.controller
+          text: tunnel.modelData.name + " · " + (tunnel.modelData.pending ? "Changing…"
+            : tunnel.modelData.active ? "Connected" : "Disconnected")
+        }
+        SettingsButton {
+          controller: page.controller
+          text: tunnel.modelData.active ? "Disconnect" : "Connect"
+          Accessible.name: text + " " + tunnel.modelData.name
+          enabled: !tunnel.modelData.pending
+          onClicked: page.run("vpn", { uuid: tunnel.modelData.uuid, activation: tunnel.modelData.activation })
+        }
+      }
     }
   }
   SettingsSection {
@@ -105,7 +162,7 @@ DesktopPage {
     SettingsButton {
       controller: page.controller
       visible: !!page.snapshot?.editor
-      text: "Edit DNS and VPN profiles"
+      text: "Advanced connection editor"
       onClicked: Quickshell.execDetached(["nm-connection-editor"])
     }
   }

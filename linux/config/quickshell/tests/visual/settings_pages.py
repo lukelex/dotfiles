@@ -77,7 +77,8 @@ def prepare(base):
       function finish() {
         const samples = {
           "network_settings.py": { editor: true, profiles: [{ name: "Ethernet", uuid: "wired", active: true,
-            dns: ["192.0.2.1"], families: [{ version: 4, servers: "", ignore: false }] }],
+            dns: ["192.0.2.1"], families: [{ version: 4, servers: "", ignore: false }] },
+            { name: "Office", uuid: "work", vpn: true, active: false, activation: "", pending: false }],
             proxy: { mode: "manual", writable: true, endpoints: [{ protocol: "http", host: "proxy.example", port: 8080 }] } },
           "updates.py": { installed: ["linux 6.12", "pacman 7.0"], canCheck: true, canUpgrade: true },
           "user_environment.py": { variables: [{ name: "EDITOR", value: "nano" }] },

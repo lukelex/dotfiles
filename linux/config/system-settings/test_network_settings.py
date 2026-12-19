@@ -41,6 +41,22 @@ class ProxySettings(unittest.TestCase):
 
 
 class NetworkSettings(unittest.TestCase):
+  @patch.object(network, 'command')
+  def test_vpn_uses_activation_identity_and_rejects_replacements(self, run):
+    row = dict(uuid='work', vpn=True, active=True, activation='/active/1', pending=False)
+    with patch.object(network, 'profiles', return_value=[row]):
+      for change in [{'activation': '/active/2'}, {'vpn': False}, {'pending': True}]:
+        with self.assertRaises(ValueError), patch.object(network, 'profiles', return_value=[dict(row, **change)]):
+          network.handle('vpn', row)
+      run.assert_not_called()
+      original = network.handle
+      with patch.object(network, 'handle', return_value={}):
+        original('vpn', row)
+        self.assertEqual(run.call_args.args[-3:], ('down', 'apath', '/active/1'))
+        row.update(active=False, activation='')
+        original('vpn', row)
+        self.assertEqual(run.call_args.args[-3:], ('up', 'uuid', 'work'))
+
   def setUp(self):
     self.family = {'version': 6, 'servers': '', 'ignore': False}
     self.profile = {'uuid': 'wired', 'active': True, 'families': [self.family]}
