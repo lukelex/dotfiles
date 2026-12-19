@@ -25,6 +25,7 @@ QtObject {
   property bool preserveProfileAfterRead: false
   property var queuedCommand: null
   property string previousTopology: ""
+  property string lastSnapshotText: ""
   onVisibleChanged: { if (visible) refresh() }
 
   function refresh() {
@@ -129,6 +130,9 @@ QtObject {
     command: ["python3", service.helper, "snapshot"]
     stdout: StdioCollector {
       onStreamFinished: {
+        // Explicit reload and completed actions must still reconcile the draft.
+        if (text && text === service.lastSnapshotText && !service.resetAfterRead)
+          return
         try {
           const next = JSON.parse(text)
           const topology = JSON.stringify(next.outputs.map(o => o.identity || o.connector).sort())
@@ -140,8 +144,9 @@ QtObject {
           const outputsChanged = JSON.stringify(service.snapshot.outputs) !== JSON.stringify(next.outputs)
           if (outputsChanged)
             service.linkDetails = null
-          if (outputsChanged || JSON.stringify(service.snapshot) !== JSON.stringify(next))
+          if (text !== service.lastSnapshotText)
             service.snapshot = next
+          service.lastSnapshotText = text
           service.previousTopology = topology
           if ((!service.dirty && outputsChanged) || service.resetAfterRead || ended)
             service.resetDraft(service.preserveProfileAfterRead || (!service.resetAfterRead && !ended))
