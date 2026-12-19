@@ -4,6 +4,42 @@ from unittest.mock import patch
 import network_settings as network
 
 
+class ProxySettings(unittest.TestCase):
+  def setUp(self):
+    from gi.repository import Gio
+    schema = Gio.SettingsSchemaSource.get_default().lookup('org.gnome.system.proxy', True)
+    self.settings = Gio.Settings.new_full(schema, Gio.memory_settings_backend_new(), None)
+    endpoints = {name: {'host': '', 'port': ''} for name in network.PROTOCOLS}
+    endpoints['https'] = {'host': 'proxy.example', 'port': '8443'}
+    self.args = {'mode': 'manual', 'previous': network.proxy_state(self.settings),
+      'endpoints': endpoints, 'bypass': 'localhost, ::1'}
+
+  def test_manual_then_disabled_retains_endpoints(self):
+    network.save_proxy(self.settings, self.args)
+    self.assertEqual(self.settings['mode'], 'manual')
+    self.assertEqual(self.settings['ignore-hosts'], ['localhost', '::1'])
+    network.save_proxy(self.settings, {'mode': 'none', 'previous': network.proxy_state(self.settings)})
+    self.assertEqual(self.settings['mode'], 'none')
+    self.assertEqual(self.settings.get_child('https')['port'], 8443)
+    self.assertEqual(self.settings.get_child('https')['host'], 'proxy.example')
+
+  def test_invalid_endpoint_leaves_all_protocols_untouched(self):
+    for host, port in [('user:pass@example.org', 80), ('proxy', 65536), ('proxy', 0)]:
+      self.args['endpoints']['ftp'] = {'host': host, 'port': port}
+      with self.assertRaises(ValueError):
+        network.save_proxy(self.settings, self.args)
+      self.assertEqual(network.proxy_state(self.settings), self.args['previous'])
+
+  def test_pac_validation_and_stale_mode(self):
+    for url in ['file:///config', 'https://user:pass@example.org', 'https://example.org:99999']:
+      with self.assertRaises(ValueError):
+        network.save_proxy(self.settings, dict(self.args, mode='auto', url=url))
+    network.save_proxy(self.settings, dict(self.args, mode='auto', url='https://example.org/config.pac'))
+    with self.assertRaises(ValueError):
+      network.save_proxy(self.settings, self.args)
+    self.assertEqual(self.settings['mode'], 'auto')
+
+
 class NetworkSettings(unittest.TestCase):
   def setUp(self):
     self.family = {'version': 6, 'servers': '', 'ignore': False}

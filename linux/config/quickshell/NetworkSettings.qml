@@ -120,24 +120,87 @@ DesktopPage {
       controller: page.controller
       text: "GNOME proxy mode: " + (page.snapshot?.proxy?.mode ?? "") + ". Applies to apps using GNOME settings."
     }
+    SettingsChoice {
+      id: mode
+      Layout.fillWidth: true
+      controller: page.controller
+      Accessible.name: "Proxy mode"
+      model: ["Disabled", "Automatic (PAC)", "Manual"]
+      readonly property string selected: ["none", "auto", "manual"][currentIndex] ?? ""
+      currentIndex: ["none", "auto", "manual"].indexOf(page.snapshot?.proxy?.mode)
+    }
     SettingsTextField {
       id: url
+      visible: mode.selected === "auto"
       Layout.fillWidth: true
       controller: page.controller
       placeholderText: "Proxy configuration URL (PAC)"
       Accessible.name: placeholderText
     }
-    SettingsButton {
+    PageText {
       controller: page.controller
-      text: "Use automatic proxy"
-      enabled: !!url.text.trim()
-      onClicked: page.run("proxy", { mode: "auto", url: url.text.trim() })
+      visible: mode.selected === "manual"
+      text: page.snapshot?.proxy?.authenticated ? "Manage authenticated HTTP proxies in native settings."
+        : "Leave unused hosts blank. Enter hostnames or IP addresses without credentials."
+    }
+    component ProxyEndpoint: ColumnLayout {
+      id: endpoint
+      required property var modelData
+      readonly property string label: modelData.protocol.toUpperCase()
+      readonly property var draft: ({ host: hostField.text, port: portField.text })
+      visible: mode.selected === "manual" && !page.snapshot?.proxy?.authenticated
+      Layout.fillWidth: true
+      PageText { controller: page.controller; text: endpoint.label }
+      RowLayout {
+        Layout.fillWidth: true
+        SettingsTextField {
+          id: hostField
+          controller: page.controller
+          Layout.fillWidth: true
+          Layout.minimumWidth: 0
+          text: endpoint.modelData.host
+          placeholderText: "Host"
+          Accessible.name: endpoint.label + " proxy host"
+        }
+        SettingsTextField {
+          id: portField
+          controller: page.controller
+          Layout.preferredWidth: 88
+          placeholderText: "Port"
+          text: endpoint.modelData.port || ""
+          Accessible.name: endpoint.label + " proxy port"
+          validator: IntValidator { bottom: 1; top: 65535 }
+        }
+      }
+    }
+    Repeater {
+      id: endpoints
+      model: page.snapshot?.proxy?.endpoints ?? []
+      delegate: ProxyEndpoint {}
+    }
+    SettingsTextField {
+      id: bypass
+      Layout.fillWidth: true
+      controller: page.controller
+      visible: mode.selected === "manual" && !page.snapshot?.proxy?.authenticated
+      text: page.snapshot?.proxy?.bypass ?? ""
+      placeholderText: "Bypass hosts, comma separated"
+      Accessible.name: placeholderText
     }
     SettingsButton {
       controller: page.controller
-      text: "Disable proxy"
-      enabled: page.snapshot?.proxy?.mode !== "none"
-      onClicked: page.run("proxy", { mode: "none" })
+      text: "Apply proxy"
+      enabled: mode.selected === "manual" ? !page.snapshot?.proxy?.authenticated
+        : mode.selected === "auto" ? !!url.text.trim() : page.snapshot?.proxy?.mode !== "none"
+      onClicked: {
+        const values = {}
+        for (let i = 0; i < endpoints.count; i++) {
+          const row = endpoints.itemAt(i) as ProxyEndpoint
+          values[row.modelData.protocol] = row.draft
+        }
+        page.run("proxy", { mode: mode.selected, previous: page.snapshot.proxy,
+          endpoints: values, bypass: bypass.text, url: url.text.trim() })
+      }
     }
   }
 }
