@@ -89,7 +89,10 @@ def prepare(base):
     'StdioCollector': 'QtObject { property string text: ""; signal streamFinished() }',
     'SplitParser': 'QtObject { signal read(string line) }'
   })
-  module(base, 'Quickshell.Services.Pipewire', {'PwNodePeakMonitor': '''QtObject {
+  module(base, 'Quickshell.Services.Pipewire', {
+    'singleton Pipewire': 'QtObject { property bool ready: true; property var linkGroups: ({ values: [] }) }',
+    'PwObjectTracker': 'QtObject { property var objects: [] }',
+    'PwNodePeakMonitor': '''QtObject {
     property bool enabled
     property var node
     readonly property real peak: node ? node.peak : 0

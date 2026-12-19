@@ -17,6 +17,7 @@ function pages(hasLockAppearance) {
     { key: "defaults", label: "Default applications", icon: "boxes", group: "Preferences", page: "DefaultApplications" },
     { key: "startup", label: "Startup applications", icon: "play", group: "Preferences", page: "StartupApplications" },
     { key: "notifications", label: "Notifications", icon: "bell", group: "Preferences" },
+    { key: "privacy", label: "Privacy", icon: "lock", group: "Preferences", page: "PrivacySettings" },
     { key: "lockScreen", label: "Lock screen", icon: "lock", group: "Preferences" },
     { key: "idle", label: "Idle & locking", icon: "clock", group: "Preferences" }
   ].filter(entry => entry.key !== "lockScreen" || hasLockAppearance);
@@ -110,6 +111,7 @@ function destination(name, sections, fields, battery, apps) {
 
 function prepare(sections, fields, battery, applications = []) {
   const aliases = {
+    privacy: "webcam camera microphone recording screen sharing",
     modified: "changed preferences reset defaults profiles import export",
     system: "system information cpu memory kernel",
     monitors: "resolution scale refresh rate orientation profiles",
