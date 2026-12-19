@@ -316,6 +316,12 @@ TestCase {
       if (app.sections.find(section => section.key === key)?.page) {
         tryVerify(() => !!app.currentPage.desktopPage && !app.currentPage.desktopPage.busy, 1000, key)
       }
+      if (key === "wallpaper") {
+        const preview = findChild(app.currentPage, "wallpaperPreview")
+        verify(!!preview)
+        tryCompare(preview, "status", Image.Ready)
+        preview.update()
+      }
       if (key === "system") {
         verify(app.currentPage.loading)
         grabImage(app).save(data.tag + "-system-loading.png")

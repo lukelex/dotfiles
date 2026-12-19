@@ -1179,7 +1179,9 @@ FloatingWindow {
             active: window.visible && window.section === "wallpaper" && !wallpaperAction.process.running
             Layout.preferredHeight: Math.min(240, width / ratio)
             sourceComponent: Image {
+              objectName: "wallpaperPreview"
               clip: true
+              autoTransform: true
               asynchronous: true
               cache: false
               sourceSize.width: 1024
