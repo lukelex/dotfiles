@@ -135,9 +135,8 @@ function serviceState(overrides = {}) {
 }
 
 function audioPayload(sinks, defaultSink, sources = [], defaultSource = '') {
-  return `${JSON.stringify(sinks)}\n__QUICKSHELL_DEFAULT_SINK__\n${defaultSink}`
-    + `\n__QUICKSHELL_INPUTS__\n${JSON.stringify(sources)}`
-    + `\n__QUICKSHELL_DEFAULT_SOURCE__\n${defaultSource}\n`;
+  return JSON.stringify({ outputs: sinks, inputs: sources,
+    defaults: { default_sink_name: defaultSink, default_source_name: defaultSource } });
 }
 
 test('output discovery parses every sink and confirms the selected default', () => {
@@ -191,6 +190,20 @@ test('default confirmation preserves a partial stream migration warning', () => 
   })(audioPayload([{ name: 'sink-b', description: 'Speakers' }], 'sink-b'));
   assert.equal(service.pendingSink, '');
   assert.equal(service.error, service._selectionWarning);
+});
+
+test('an absent microphone does not hide outputs, but incomplete defaults cannot confirm a switch', () => {
+  const service = serviceState();
+  const accept = loadFunction('_accept', { service, setOutputProcess: { running: false } });
+  const outputs = [{ name: 'speaker' }, { name: 'headphones' }];
+  accept(audioPayload(outputs, 'speaker', [], null));
+  assert.equal(service.defaultSink, 'speaker');
+  assert.equal(service.defaultSource, '');
+  service.pendingSink = 'headphones';
+  accept(audioPayload(outputs, 'headphones', [], {}));
+  assert.equal(service.defaultSink, 'speaker');
+  assert.equal(service.pendingSink, 'headphones');
+  assert.ok(service.error);
 });
 
 test('input discovery excludes monitor sources and labels the active mic port', () => {

@@ -349,21 +349,12 @@ QtObject {
   }
 
   function _accept(text) {
-    const sinkMarker = "\n__QUICKSHELL_DEFAULT_SINK__\n"
-    const inputMarker = "\n__QUICKSHELL_INPUTS__\n"
-    const sourceMarker = "\n__QUICKSHELL_DEFAULT_SOURCE__\n"
-    const sinkMarkerIndex = text.indexOf(sinkMarker)
-    const inputMarkerIndex = text.indexOf(inputMarker, sinkMarkerIndex + sinkMarker.length)
-    const sourceMarkerIndex = text.indexOf(sourceMarker, inputMarkerIndex + inputMarker.length)
-    if (sinkMarkerIndex < 0 || inputMarkerIndex < 0 || sourceMarkerIndex < 0) {
-      service.error = "Audio devices are unavailable."
-      return
-    }
-
     try {
-      const sinks = JSON.parse(text.slice(0, sinkMarkerIndex))
-      const sources = JSON.parse(text.slice(inputMarkerIndex + inputMarker.length, sourceMarkerIndex))
-      if (!Array.isArray(sinks) || !Array.isArray(sources))
+      const { outputs: sinks, inputs: sources, defaults } = JSON.parse(text)
+      const nextDefaultSink = defaults.default_sink_name === null ? "" : defaults.default_sink_name
+      const nextDefaultSource = defaults.default_source_name === null ? "" : defaults.default_source_name
+      if (!Array.isArray(sinks) || !Array.isArray(sources)
+          || typeof nextDefaultSink !== "string" || typeof nextDefaultSource !== "string")
         throw new Error("Invalid audio device lists")
 
       const nextOutputs = sinks
@@ -391,8 +382,6 @@ QtObject {
         }))
         .sort((left, right) => left.description.localeCompare(right.description)
           || left.name.localeCompare(right.name))
-      const nextDefaultSink = text.slice(sinkMarkerIndex + sinkMarker.length, inputMarkerIndex).trim().split("\n")[0]
-      const nextDefaultSource = text.slice(sourceMarkerIndex + sourceMarker.length).trim().split("\n")[0]
 
       const outputsUnchanged = nextOutputs.length === service.outputs.length
         && nextOutputs.every((output, index) => output.name === service.outputs[index].name
@@ -483,7 +472,7 @@ QtObject {
   }
 
   property Process listOutputsProcess: Process {
-    command: ["timeout", "--kill-after=1s", "4s", "sh", "-c", "pactl -f json list sinks && printf '\\n__QUICKSHELL_DEFAULT_SINK__\\n' && pactl get-default-sink && printf '\\n__QUICKSHELL_INPUTS__\\n' && pactl -f json list sources && printf '\\n__QUICKSHELL_DEFAULT_SOURCE__\\n' && { pactl get-default-source 2>/dev/null || true; }"]
+    command: ["timeout", "--kill-after=1s", "4s", "sh", "-c", "printf '{\"outputs\":' && pactl -f json list sinks && printf ',\"inputs\":' && pactl -f json list sources && printf ',\"defaults\":' && pactl -f json info && printf '}'"]
     stdout: StdioCollector { id: devicesOutput }
     onExited: (code, status) => {
       if (code === 0 && status === 0) service._accept(devicesOutput.text)
