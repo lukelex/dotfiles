@@ -821,7 +821,7 @@ FloatingWindow {
                 { title: "Wallpaper at login", icon: "monitor", keys: ["wallpaper.startupMode", "wallpaper.folder"] }
               ],
               idle: [
-                { title: "Dim, lock & screen-off timers", icon: "clock", keys: ["idle.dimSeconds", "idle.lockSeconds", "idle.screenOffSeconds", "idle.x11LockSeconds", "idle.x11ScreenOffSeconds"] },
+                { title: "When inactive", icon: "clock", keys: ["idle.dimSeconds", "idle.lockSeconds", "idle.screenOffSeconds", "idle.x11LockSeconds", "idle.x11ScreenOffSeconds"] },
                 { title: "Postpone locking", icon: "lock", keys: ["idle.deferFullscreen", "idle.deferMicrophone", "idle.deferCamera"] }
               ],
               lockScreen: [
@@ -958,6 +958,7 @@ FloatingWindow {
     id: preferenceRow
     required property var modelData
     readonly property var currentValue: window.controller.preferences.value(modelData.key, "")
+    readonly property bool duration: modelData.key.startsWith("idle.") && modelData.kind === "number"
     Layout.fillWidth: true
     spacing: 6
     enabled: window.controller.preferences.ready && !window.controller.preferences.busy
@@ -980,7 +981,73 @@ FloatingWindow {
     }
     Loader {
       Layout.fillWidth: true
-      active: preferenceRow.modelData.kind !== "boolean"
+      active: preferenceRow.duration
+      visible: active
+      focus: true
+      sourceComponent: ColumnLayout {
+        id: durationEditor
+        readonly property var field: preferenceRow.modelData
+        readonly property string label: field.label.split(" (")[0]
+        readonly property int unit: field.key === "idle.x11LockSeconds" ? 60 : 1
+        readonly property var presets: [0, 30, 60, 120, 300, 600, 900, 1200, 1800, 3600, 7200]
+          .filter(seconds => seconds >= field.values[0] && seconds <= field.values[1])
+        property bool editingCustom: false
+        readonly property bool custom: editingCustom || !presets.includes(preferenceRow.currentValue)
+        SettingsGrid {
+          id: durationGrid
+          Layout.fillWidth: true
+          Label { text: durationEditor.label; Layout.fillWidth: true }
+          Choice {
+            Layout.alignment: Qt.AlignRight
+            Layout.fillWidth: !durationGrid.inlineEditors
+            Accessible.name: durationEditor.label
+            model: durationEditor.presets.map(seconds => ({
+              value: seconds,
+              label: seconds === 0 ? "Never" : seconds < 60 ? seconds + " seconds"
+                : seconds === 60 ? "1 minute" : seconds < 3600 ? seconds / 60 + " minutes"
+                : seconds === 3600 ? "1 hour" : seconds / 3600 + " hours"
+            })).concat([{ value: -1, label: "Custom…" }])
+            selectedValue: durationEditor.custom ? -1 : preferenceRow.currentValue
+            onChosen: value => {
+              durationEditor.editingCustom = value === -1
+              if (value === -1) customDelay.forceActiveFocus()
+              else if (value !== preferenceRow.currentValue)
+                window.controller.preferences.setValue(durationEditor.field.key, value)
+            }
+          }
+        }
+        RowLayout {
+          visible: durationEditor.custom
+          Layout.alignment: Qt.AlignRight
+          SettingsTextField {
+            id: customDelay
+            controller: window.controller
+            Layout.preferredWidth: 96
+            Accessible.name: durationEditor.label + " in " + delayUnit.text
+            validator: IntValidator {
+              bottom: durationEditor.field.values[0] / durationEditor.unit
+              top: durationEditor.field.values[1] / durationEditor.unit
+              locale: "C"
+            }
+            text: String(preferenceRow.currentValue / durationEditor.unit)
+            onActiveFocusChanged: {
+              if (!activeFocus && !acceptableInput)
+                text = Qt.binding(() => String(preferenceRow.currentValue / durationEditor.unit))
+            }
+            onEditingFinished: {
+              const seconds = Number(text) * durationEditor.unit
+              if (text.trim() && seconds !== preferenceRow.currentValue)
+                window.controller.preferences.setValue(durationEditor.field.key, seconds)
+              text = Qt.binding(() => String(preferenceRow.currentValue / durationEditor.unit))
+            }
+          }
+          Label { id: delayUnit; text: durationEditor.unit === 60 ? "minutes" : "seconds" }
+        }
+      }
+    }
+    Loader {
+      Layout.fillWidth: true
+      active: preferenceRow.modelData.kind !== "boolean" && !preferenceRow.duration
       visible: active
       focus: true
       sourceComponent: GridLayout {
