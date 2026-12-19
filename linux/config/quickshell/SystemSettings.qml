@@ -1240,14 +1240,16 @@ FloatingWindow {
       Layout.fillWidth: true
       iconName: "clock"
       title: "Quiet hours"
-        + (window.service.dndScheduleEnabled ? " · Scheduled" : " · Off")
+      summary: window.service.dndScheduleEnabled ? repeatDays.displayText + " · "
+        + window.service.formatScheduleTime(window.service.dndStartMinutes) + "–"
+        + window.service.formatScheduleTime(window.service.dndEndMinutes) : "Off"
       description: "Schedule Do Not Disturb and choose whether critical alerts can interrupt it."
       collapsible: true
       expanded: notificationOptions.quietHoursExpanded
       onToggled: notificationOptions.toggleDetails("quietHoursExpanded")
     Toggle {
       Layout.fillWidth: true
-      text: "Scheduled DND"
+      text: "Schedule Do Not Disturb"
       iconName: "clock"
       description: "Quiet hours use local time. Manual DND changes last until the next scheduled boundary. Disabling the schedule leaves the current DND state unchanged."
       checked: window.service.dndScheduleEnabled
@@ -1279,6 +1281,7 @@ FloatingWindow {
       }
       Label { text: "Repeat" }
       Choice {
+        id: repeatDays
         Layout.fillWidth: true
         Layout.minimumWidth: 0
         model: [
@@ -1311,6 +1314,7 @@ FloatingWindow {
       Layout.fillWidth: true
       iconName: "volume-2"
       title: "Notification sound"
+      summary: window.service.notificationSoundsMuted ? "Muted" : window.service.notificationSoundName
       description: "Choose, preview or reset the notification sound. Current sound: " + window.service.notificationSoundName
       collapsible: true
       expanded: notificationOptions.soundExpanded
@@ -1365,7 +1369,8 @@ FloatingWindow {
     SettingsSubsection {
       Layout.fillWidth: true
       iconName: "settings"
-      title: "Popup placement & behavior"
+      title: "Popups"
+      summary: popupPosition.displayText + " · " + popupDuration.displayText
       description: "Choose where popups appear, how long they stay and whether notifications animate."
       collapsible: true
       expanded: notificationOptions.presentationExpanded
@@ -1385,6 +1390,7 @@ FloatingWindow {
       }
       Label { text: "Popup corner" }
       Choice {
+        id: popupPosition
         Layout.fillWidth: true
         Layout.minimumWidth: 0
         model: [
@@ -1409,6 +1415,7 @@ FloatingWindow {
       Choice {
         Layout.fillWidth: true
         Layout.minimumWidth: 0
+        id: popupDuration
         model: [
           { label: "5 seconds", value: 5 },
           { label: "10 seconds", value: 10 },
@@ -1436,6 +1443,7 @@ FloatingWindow {
       Layout.fillWidth: true
       iconName: "lock"
       title: "Privacy & history"
+      summary: retention.displayText
       description: "Control message previews, lock-screen visibility and how long notification history is kept."
       collapsible: true
       expanded: notificationOptions.privacyExpanded
@@ -1485,6 +1493,7 @@ FloatingWindow {
       Choice {
         Layout.fillWidth: true
         Layout.minimumWidth: 0
+        id: retention
         model: [
           { label: "No age limit", value: 0 },
           { label: "1 day", value: 1 },

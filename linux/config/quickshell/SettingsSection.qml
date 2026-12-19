@@ -11,6 +11,7 @@ Rectangle {
   required property string title
   required property string iconName
   property string description: title
+  property string summary: ""
   property bool collapsible: false
   property bool expanded: true
   property bool framed: true
@@ -35,7 +36,7 @@ Rectangle {
       implicitHeight: Math.max(Design.panel.headerHeight, contentItem.implicitHeight)
       enabled: subsection.collapsible
       Accessible.name: subsection.title
-      Accessible.description: subsection.description
+      Accessible.description: [subsection.description, summaryLabel.text].filter(Boolean).join(". ")
       Accessible.role: subsection.collapsible ? Accessible.Button : Accessible.Heading
       Accessible.checkable: subsection.collapsible
       Accessible.checked: subsection.expanded
@@ -48,15 +49,33 @@ Rectangle {
           source: subsection.controller.icon(subsection.iconName)
           color: subsection.controller.controlActiveIcon
         }
-        Text {
+        GridLayout {
           Layout.fillWidth: true
-          text: subsection.title
-          font.family: subsection.controller.fontFamily
-          font.pixelSize: Design.typography.section
-          font.bold: true
-          color: subsection.controller.controlPrimaryText
-          textFormat: Text.PlainText
-          wrapMode: Text.Wrap
+          columns: width >= titleLabel.implicitWidth + summaryLabel.implicitWidth + columnSpacing ? 2 : 1
+          columnSpacing: Design.spacing.row
+          rowSpacing: Design.spacing.tight
+          Text {
+            id: titleLabel
+            Layout.fillWidth: true
+            text: subsection.title
+            font.family: subsection.controller.fontFamily
+            font.pixelSize: Design.typography.section
+            font.bold: true
+            color: subsection.controller.controlPrimaryText
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+          }
+          Text {
+            id: summaryLabel
+            Layout.fillWidth: parent.columns === 1
+            visible: text !== ""
+            text: subsection.expanded ? "" : subsection.summary
+            font.family: subsection.controller.fontFamily
+            font.pixelSize: Design.typography.body
+            color: subsection.controller.controlSecondaryText
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+          }
         }
         LucideIcon {
           Layout.preferredWidth: Design.icon.header
