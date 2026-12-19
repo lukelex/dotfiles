@@ -374,7 +374,7 @@ QtObject {
             return false
           const properties = source.properties && typeof source.properties === "object" ? source.properties : {}
           return properties["device.class"] !== "monitor" && properties["media.class"] !== "Audio/Sink"
-            && !(typeof source.monitor_of_sink === "string" && source.monitor_of_sink !== "")
+            && (source.monitor_of_sink == null || source.monitor_of_sink === "" || source.monitor_of_sink === 4294967295)
             && !source.name.endsWith(".monitor")
         })
         .map(source => ({
@@ -405,25 +405,27 @@ QtObject {
       if (service.error === "Audio devices are unavailable.")
         service.error = ""
 
-      if (service.pendingSink && service.pendingSink === nextDefaultSink && !setOutputProcess.running) {
-        service.pendingSink = ""
-        service.error = service._selectionWarning
-        service.outputSelectionTimeout.stop()
-      } else if (service.pendingSink && !setOutputProcess.running
+      // The device lists and defaults are separate reads; a stale default alone
+      // cannot confirm a target that disappeared during a switch.
+      if (service.pendingSink && !setOutputProcess.running
           && !nextOutputs.some(output => output.name === service.pendingSink)) {
         service.pendingSink = ""
         service.error = "That output device is no longer available."
         service.outputSelectionTimeout.stop()
+      } else if (service.pendingSink && service.pendingSink === nextDefaultSink && !setOutputProcess.running) {
+        service.pendingSink = ""
+        service.error = service._selectionWarning
+        service.outputSelectionTimeout.stop()
       }
 
-      if (service.pendingSource && service.pendingSource === nextDefaultSource && !setInputProcess.running) {
-        service.pendingSource = ""
-        service.error = service._selectionWarning
-        service.inputSelectionTimeout.stop()
-      } else if (service.pendingSource && !setInputProcess.running
+      if (service.pendingSource && !setInputProcess.running
           && !nextInputs.some(input => input.name === service.pendingSource)) {
         service.pendingSource = ""
         service.error = "That input device is no longer available."
+        service.inputSelectionTimeout.stop()
+      } else if (service.pendingSource && service.pendingSource === nextDefaultSource && !setInputProcess.running) {
+        service.pendingSource = ""
+        service.error = service._selectionWarning
         service.inputSelectionTimeout.stop()
       }
     } catch (_) {

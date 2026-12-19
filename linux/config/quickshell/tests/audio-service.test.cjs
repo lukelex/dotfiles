@@ -206,6 +206,20 @@ test('an absent microphone does not hide outputs, but incomplete defaults cannot
   assert.ok(service.error);
 });
 
+test('stale default names cannot confirm disconnected devices or system audio as a microphone', () => {
+  for (const pending of ['pendingSink', 'pendingSource']) {
+    const service = serviceState({ [pending]: 'gone' });
+    const accept = loadFunction('_accept', {
+      service, setOutputProcess: { running: false }, setInputProcess: { running: false },
+    });
+    accept(audioPayload([], 'gone', [{ name: 'gone', monitor_of_sink: 0 },
+      { name: 'mic', monitor_of_sink: 4294967295 }], 'gone'));
+    assert.deepEqual([...service.inputs.map(input => input.name)], ['mic']);
+    assert.equal(service[pending], '');
+    assert.match(service.error, /no longer available/);
+  }
+});
+
 test('input discovery excludes monitor sources and labels the active mic port', () => {
   const service = serviceState();
   loadFunction('_accept', {
