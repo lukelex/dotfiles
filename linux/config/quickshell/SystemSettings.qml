@@ -641,28 +641,11 @@ FloatingWindow {
             function onDisclosureToggled() { preferenceScroll.preservePosition() }
           }
         }
-        SettingsSubsection {
-          Layout.fillWidth: true
-          visible: window.section === "audio"
+        FieldSection {
+          sectionKey: "audio"
           title: "Keyboard volume steps"
           iconName: "keyboard"
-          Repeater {
-            model: window.controller.preferences.fields.filter(field => field.key.startsWith("audio."))
-            delegate: ColumnLayout {
-              id: audioField
-              required property var modelData
-              required property int index
-              Layout.fillWidth: true
-              spacing: 12
-              Rectangle {
-                Layout.fillWidth: true
-                implicitHeight: 1
-                visible: audioField.index > 0
-                color: window.controller.controlSurfaceBorder
-              }
-              PreferenceField { modelData: audioField.modelData }
-            }
-          }
+          prefix: "audio."
         }
         OptionalModule {
           id: wifiSettingsLoader
@@ -754,23 +737,11 @@ FloatingWindow {
             }
           }
         }
-        SettingsSubsection {
-          Layout.fillWidth: true
-          visible: window.section === "bluetooth"
+        FieldSection {
+          sectionKey: "bluetooth"
           title: "Battery alerts"
           iconName: "battery-low"
-          Repeater {
-            model: window.controller.preferences.fields.filter(field => field.key.startsWith("connectivity.bluetooth"))
-            delegate: ColumnLayout {
-              id: bluetoothField
-              required property var modelData
-              required property int index
-              Layout.fillWidth: true
-              spacing: 12
-              Rectangle { Layout.fillWidth: true; implicitHeight: 1; visible: bluetoothField.index > 0; color: window.controller.controlSurfaceBorder }
-              PreferenceField { modelData: bluetoothField.modelData }
-            }
-          }
+          prefix: "connectivity.bluetooth"
         }
         SettingsSubsection {
           Layout.fillWidth: true
@@ -928,6 +899,38 @@ FloatingWindow {
             text: "Advanced audio settings…"
             onClicked: advancedAudioSettings.running = true
           }
+        }
+      }
+    }
+  }
+
+  component FieldSection: Loader {
+    id: fieldSection
+    required property string sectionKey
+    required property string title
+    required property string iconName
+    required property string prefix
+    Layout.fillWidth: true
+    visible: window.section === sectionKey
+    active: window.visited.includes(sectionKey)
+    sourceComponent: SettingsSubsection {
+      title: fieldSection.title
+      iconName: fieldSection.iconName
+      Repeater {
+        model: window.controller.preferences.fields.filter(field => field.key.startsWith(fieldSection.prefix))
+        delegate: ColumnLayout {
+          id: entry
+          required property var modelData
+          required property int index
+          Layout.fillWidth: true
+          spacing: 12
+          Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: 1
+            visible: entry.index > 0
+            color: window.controller.controlSurfaceBorder
+          }
+          PreferenceField { modelData: entry.modelData }
         }
       }
     }
