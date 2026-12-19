@@ -133,12 +133,14 @@ ColumnLayout {
     property bool current: false
     property bool offline: false
     property bool confirmForget: false
+    property bool expanded: false
     readonly property bool busy: details.stateChanging || (network !== null && page.service.connectingNetwork === network)
     readonly property bool narrow: width < 370
     readonly property string identity: page.networkKey(network)
     spacing: 8
     enabled: network !== null
-    onNetworkChanged: confirmForget = false
+    onNetworkChanged: { confirmForget = false; expanded = false }
+    onIdentityChanged: expanded = false
     onVisibleChanged: { if (!visible) confirmForget = false }
 
     ConnectivityEntry {
@@ -245,6 +247,28 @@ ColumnLayout {
       }
     }
 
+    Button {
+      visible: row.current && row.details.connected && !!row.details.device.name
+      quiet: true
+      iconName: "info"
+      text: row.expanded ? "Hide connection details" : "Connection details"
+      description: text + " for " + row.details.name
+      Accessible.checkable: true
+      Accessible.checked: row.expanded
+      onClicked: {
+        page.disclosureToggled()
+        row.expanded = !row.expanded
+      }
+    }
+    Loader {
+      Layout.fillWidth: true
+      active: row.current && row.expanded && row.details.connected
+      visible: active
+      sourceComponent: WifiConnectionDetails {
+        controller: page.controller
+        adapter: row.details.device.name
+      }
+    }
     Loader {
       id: credentials
       signal focusPassword()
