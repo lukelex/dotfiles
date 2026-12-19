@@ -53,7 +53,6 @@ ColumnLayout {
 
   component SettingsSubsection: SettingsSection { controller: monitorPage.settingsWindow.controller }
 
-  property bool editing: false
   spacing: 10
   Connections {
     target: monitorPage.settingsWindow
@@ -65,9 +64,22 @@ ColumnLayout {
   }
   RowLayout {
     Layout.fillWidth: true
+    SoundButton {
+      visible: !monitors.pending
+      enabled: !monitors.busy
+      text: monitors.dirty ? "Discard" : "Reload current"
+      onClicked: { monitors.resetAfterRead = true; monitors.refresh() }
+    }
+    SoundButton {
+      visible: monitors.dirty && !monitors.pending
+      enabled: !monitors.busy
+      text: "Apply"
+      onClicked: monitors.run("apply", JSON.stringify(monitors.draft))
+    }
     Item { Layout.fillWidth: true }
     SoundButton { text: "Identify"; enabled: !!monitorPage.settingsWindow.controller.notificationService; iconName: "monitor"; onClicked: monitorIdentify.identify() }
   }
+  MonitorSettingsStatus { controller: monitorPage.settingsWindow.controller; service: monitors; actions: ["", "read", "apply", "keep", "revert"] }
   SettingsScrollView {
     id: monitorScroll
     Layout.fillWidth: true
@@ -78,7 +90,10 @@ ColumnLayout {
       enabled: !monitors.busy && !monitors.pending
       SettingsSubsection {
         Layout.fillWidth: true
-        title: "Displays"
+        title: "Connected displays · " + monitors.snapshot.outputs.length
+        collapsible: true
+        expanded: false
+        onToggled: { monitorScroll.preservePosition(); expanded = !expanded }
         iconName: "monitor"
         Label {
           Layout.fillWidth: true
@@ -129,12 +144,14 @@ ColumnLayout {
             }
           }
         }
-      MonitorSettingsStatus { controller: monitorPage.settingsWindow.controller; service: monitors; actions: ["", "read"] }
       }
       SettingsSubsection {
         id: savedProfiles
         Layout.fillWidth: true
         title: "Saved profiles"
+        collapsible: true
+        expanded: false
+        onToggled: { monitorScroll.preservePosition(); expanded = !expanded }
         iconName: "monitor"
       Label {
         Layout.fillWidth: true
@@ -208,7 +225,7 @@ ColumnLayout {
       Label {
         Layout.fillWidth: true
         visible: monitors.dirty
-        text: "Finish or reload your draft layout below before switching profiles."
+        text: "Apply or discard your changes before switching profiles."
         color: monitorPage.settingsWindow.controller.controlWarningText
       }
       Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: monitorPage.settingsWindow.controller.controlSurfaceBorder }
@@ -219,7 +236,7 @@ ColumnLayout {
         description: "Use matching saved profiles when displays connect or disconnect. A kept manual layout remains until the connected hardware changes."
         onClicked: monitors.run("automatic", JSON.stringify(!monitors.snapshot.automatic))
       }
-      MonitorSettingsStatus { controller: monitorPage.settingsWindow.controller; service: monitors; actions: monitorPage.editing ? ["automatic"] : ["automatic", "apply", "keep", "revert"] }
+      MonitorSettingsStatus { controller: monitorPage.settingsWindow.controller; service: monitors; actions: ["automatic"] }
       Label {
         Layout.fillWidth: true
         visible: text !== ""
@@ -229,14 +246,9 @@ ColumnLayout {
       }
       SettingsSubsection {
         Layout.fillWidth: true
-        title: "Customize layout & profiles"
+        title: "Display arrangement"
         iconName: "settings"
-        collapsible: true
-        expanded: monitorPage.editing
-        onToggled: {
-          monitorScroll.preservePosition()
-          monitorPage.editing = !monitorPage.editing
-        }
+        visible: monitors.draft.length > 0
         Choice {
           Layout.fillWidth: true
           Accessible.name: "Profile to edit"
@@ -253,7 +265,8 @@ ColumnLayout {
       Rectangle {
         id: diagram
         Layout.fillWidth: true
-        Layout.preferredHeight: 200
+        Layout.preferredHeight: 160
+        visible: monitors.draft.length > 1
         radius: 12
         color: monitorPage.settingsWindow.controller.controlSurface
         border.color: monitorPage.settingsWindow.controller.controlSurfaceBorder
@@ -306,12 +319,13 @@ ColumnLayout {
       }
       RowLayout {
         Layout.fillWidth: true
-        Label { Layout.fillWidth: true; text: "Drag displays to arrange; edges snap."; color: monitorPage.settingsWindow.controller.controlSecondaryText }
+        visible: diagram.visible
+        Label { Layout.fillWidth: true; text: "Select a display or drag it to rearrange."; color: monitorPage.settingsWindow.controller.controlSecondaryText }
       }
       }
       SettingsSubsection {
         Layout.fillWidth: true
-        visible: monitorPage.editing
+        visible: monitors.output !== null
         title: "Display properties"
         iconName: "monitor"
       Choice {
@@ -442,18 +456,10 @@ ColumnLayout {
           + "\n" + (monitors.connectedOutput?.colorDepthReason || "Display disconnected.")
         color: monitorPage.settingsWindow.controller.controlSecondaryText
       }
-      Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: monitorPage.settingsWindow.controller.controlSurfaceBorder }
-      MonitorSettingsStatus { controller: monitorPage.settingsWindow.controller; service: monitors; actions: ["apply", "keep", "revert"] }
-      RowLayout {
-        Layout.fillWidth: true
-        SoundButton { text: "Reload current"; iconName: "refresh-cw"; onClicked: { monitors.resetAfterRead = true; monitors.refresh() } }
-        Item { Layout.fillWidth: true }
-        SoundButton { text: "Apply"; enabled: monitors.dirty; onClicked: monitors.run("apply", JSON.stringify(monitors.draft)) }
-      }
       }
       SettingsSubsection {
         Layout.fillWidth: true
-        visible: monitorPage.editing
+        visible: monitors.output !== null
         title: "Connection details"
         iconName: "gauge"
         statusText: monitors.action === "details" ? monitors.error || (monitors.busy ? "Loading connection details…" : "") : ""
@@ -490,7 +496,6 @@ ColumnLayout {
       }
       SettingsSubsection {
         Layout.fillWidth: true
-        visible: monitorPage.editing
         title: "Save & manage profiles"
         iconName: "boxes"
       SettingsTextField {
