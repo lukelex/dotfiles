@@ -18,6 +18,6 @@ def command(*args, timeout=10, ok=(0,)):
 
 def serve(handler):
   try:
-    print(json.dumps(handler(sys.argv[1], json.loads(sys.argv[2]))))
+    print(json.dumps(handler(sys.argv[1], json.loads(sys.stdin.readline()))))
   except (ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError, ImportError) as error:
     sys.exit(str(error))

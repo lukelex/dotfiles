@@ -5,9 +5,19 @@ from unittest.mock import patch
 
 import default_apps
 import startup_apps
+import user_environment
 
 
 class DesktopPages(unittest.TestCase):
+  def test_environment_rejects_injection_and_stale_updates(self):
+    with patch.object(user_environment, 'FILE', self.config / 'test.conf'):
+      args = {'name': 'EDITOR', 'value': 'my editor', 'previous': None}
+      user_environment.handle('save', args)
+      for previous, value in [(None, 'new'), ('my editor', 'a\nB=b'), ('my editor', '$HOME')]:
+        with self.assertRaises(ValueError):
+          user_environment.handle('save', dict(args, previous=previous, value=value))
+      self.assertEqual(user_environment.FILE.read_text(), 'EDITOR="my editor"\n')
+
   def setUp(self):
     directory = tempfile.TemporaryDirectory()
     self.addCleanup(directory.cleanup)

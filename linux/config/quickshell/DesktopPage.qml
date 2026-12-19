@@ -16,18 +16,22 @@ ColumnLayout {
   property string notice: ""
   readonly property bool busy: request.running
   property int timeoutSeconds: 15
+  property string payload
   default property alias sections: body.data
   spacing: Design.spacing.card
   function run(action = "read", args = {}) {
     if (!helper || busy) return
     error = ""
     notice = ""
+    payload = JSON.stringify(args)
     request.command = ["timeout", "--kill-after=2", String(timeoutSeconds), "python3", "-B",
-      Quickshell.env("HOME") + "/dotfiles/linux/config/system-settings/" + helper + ".py", action, JSON.stringify(args)]
+      Quickshell.env("HOME") + "/dotfiles/linux/config/system-settings/" + helper + ".py", action]
     request.running = true
   }
   Component.onCompleted: run()
   property Process request: Process {
+    stdinEnabled: true
+    onStarted: { write(page.payload + "\n"); page.payload = "" }
     stdout: StdioCollector { id: output }
     stderr: StdioCollector { id: errors }
     onExited: (code, status) => {

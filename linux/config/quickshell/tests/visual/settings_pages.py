@@ -72,9 +72,11 @@ def prepare(base):
       property var stdout
       property var stderr
       signal exited(int code, int status)
+      signal started()
       onRunningChanged: if (running && command[4] === "-B") Qt.callLater(finish)
       function finish() {
         const samples = {
+          "user_environment.py": { variables: [{ name: "EDITOR", value: "nano" }] },
           "date_time.py": { zone: "UTC", zones: ["UTC"], locale: "C", locales: ["C"], canNtp: true, ntp: true, synced: true },
           "appearance.py": { mode: "dark", choices: [{ key: "cursor-size", label: "Cursor size", current: 24, options: [24, 32], writable: true }] },
           "startup_apps.py": { apps: [{ key: "app", label: "Calendar", available: true, enabled: true }], services: [] },
