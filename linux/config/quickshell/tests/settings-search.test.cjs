@@ -2,7 +2,8 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const search = vm.runInNewContext(fs.readFileSync(require.resolve('../SettingsSearch.js'), 'utf8') + '\nresults');
+const { prepare, results } = vm.runInNewContext(fs.readFileSync(require.resolve('../SettingsSearch.js'), 'utf8') + '\n({ prepare, results })');
+const search = (query, ...args) => results(query, prepare(...args));
 
 test('search resolves shared preference namespaces and display tabs without opening a page', () => {
   const sections = ['monitors', 'bluetooth', 'weather', 'connectivity'].map(key => ({ key, label: key }));

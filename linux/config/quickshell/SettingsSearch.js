@@ -1,7 +1,8 @@
-function results(query, sections, fields, battery) {
-  const normalize = text => text.toLowerCase().replace(/[- &]+/g, "");
-  const needle = normalize(query.trim());
-  if (!needle) return [];
+function normalize(text) {
+  return text.toLowerCase().replace(/[- &]+/g, "");
+}
+
+function prepare(sections, fields, battery) {
   const aliases = {
     system: "system information cpu memory kernel",
     monitors: "resolution scale refresh rate orientation profiles",
@@ -11,16 +12,30 @@ function results(query, sections, fields, battery) {
     bluetooth: "pair device",
     input: "keyboard mouse trackpad"
   };
-  const pages = sections.filter(page => normalize(page.label + " " + (aliases[page.key] || "")).includes(needle))
-    .map(page => ({ section: page.key, label: page.label, key: "" }));
+  const labels = new Map();
+  const entries = sections.map(page => {
+    labels.set(page.key, page.label);
+    return { terms: normalize(page.label + " " + (aliases[page.key] || "")),
+      result: { section: page.key, label: page.label, key: "" } };
+  });
   for (const field of fields) {
-    if (!normalize(field.label).includes(needle)) continue;
     const prefix = field.key.split(".")[0];
     if (prefix === "power" && !battery) continue;
     const section = field.key.startsWith("connectivity.bluetooth") ? "bluetooth"
       : prefix === "clock" ? "weather" : prefix;
-    const page = sections.find(item => item.key === (section === "display" ? "monitors" : section));
-    if (page) pages.push({ section, label: page.label + " · " + field.label, key: field.key });
+    const label = labels.get(section === "display" ? "monitors" : section);
+    if (label !== undefined) entries.push({ terms: normalize(field.label),
+      result: { section, label: label + " · " + field.label, key: field.key } });
   }
-  return pages;
+  return entries;
+}
+
+function results(query, entries) {
+  const needle = normalize(query.trim());
+  if (!needle) return [];
+  const matches = [];
+  for (const entry of entries) {
+    if (entry.terms.includes(needle)) matches.push(entry.result);
+  }
+  return matches;
 }

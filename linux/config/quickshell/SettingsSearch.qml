@@ -14,10 +14,12 @@ SettingsTextField {
   signal chosen(var result)
   placeholderText: "Search settings"
   Accessible.name: placeholderText
-  readonly property var matches: text.trim() ? Search.results(text, sections, fields, controller.batteryAvailable) : []
+  readonly property bool searching: text.trim().length > 0
+  readonly property var entries: searching ? Search.prepare(sections, fields, controller.batteryAvailable) : []
+  readonly property var matches: Search.results(text, entries)
   onMatchesChanged: results.currentIndex = matches.length ? 0 : -1
-  onTextChanged: {
-    if (text.trim()) popup.open()
+  onSearchingChanged: {
+    if (searching) popup.open()
     else popup.close()
   }
   onVisibleChanged: if (!visible) clear()
