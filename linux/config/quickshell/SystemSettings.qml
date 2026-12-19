@@ -953,6 +953,14 @@ FloatingWindow {
                 }
               }
             }
+            SettingsTextField {
+              Layout.fillWidth: true
+              visible: preferenceGroup.modelData.fields[0]?.key === "input.repeatDelay"
+              controller: window.controller
+              placeholderText: "Hold a key here to test repeat speed"
+              Accessible.name: "Test keyboard repeat"
+              onActiveFocusChanged: if (!activeFocus) clear()
+            }
             Flow {
               Layout.fillWidth: true
               visible: preferenceGroup.modelData.fields[0]?.key === "wallpaper.folder"
@@ -1055,6 +1063,13 @@ FloatingWindow {
     required property var modelData
     readonly property var currentValue: window.controller.preferences.value(modelData.key, "")
     readonly property bool duration: modelData.key.startsWith("idle.") && modelData.kind === "number"
+    readonly property var rangeLabels: ({
+      "input.sensitivity": ["Slow", "Fast", 0.01],
+      "input.repeatDelay": ["Short", "Long", 10],
+      "input.repeatRate": ["Slow", "Fast", 1],
+      "display.dayTemperature": ["Warm", "Cool", 100],
+      "display.nightTemperature": ["Warm", "Cool", 100]
+    })[modelData.key]
     Layout.fillWidth: true
     spacing: 6
     enabled: window.controller.preferences.ready && !window.controller.preferences.busy
@@ -1218,47 +1233,67 @@ FloatingWindow {
     }
     Loader {
       Layout.fillWidth: true
-      active: preferenceRow.modelData.key.endsWith("Temperature")
+      active: !!preferenceRow.rangeLabels
       visible: active
       focus: true
-      sourceComponent: Controls.Slider {
-        id: temperatureSlider
-        from: 2500
-        to: 10000
-        stepSize: 100
-        value: Number(preferenceRow.currentValue) || 2500
+      sourceComponent: ColumnLayout {
+        spacing: Design.spacing.tight
+        RowLayout {
+          Label { text: preferenceRow.rangeLabels[0]; color: window.controller.controlSecondaryText }
+          Label {
+            Layout.fillWidth: true
+            horizontalAlignment: Text.AlignHCenter
+            text: adjustment.pressed ? String(adjustment.rounded) : ""
+          }
+          Label { text: preferenceRow.rangeLabels[1]; color: window.controller.controlSecondaryText }
+        }
+        Controls.Slider {
+        id: adjustment
+        Layout.fillWidth: true
+        from: preferenceRow.modelData.values[0]
+        to: preferenceRow.modelData.values[1]
+        stepSize: preferenceRow.rangeLabels[2]
+        snapMode: Controls.Slider.SnapAlways
+        value: Number(preferenceRow.currentValue)
+        readonly property real rounded: Number(value.toFixed(2))
         Accessible.name: preferenceRow.modelData.label
+        property bool edited: false
+        function commit() {
+          if (edited && visible && enabled && rounded !== preferenceRow.currentValue)
+            window.controller.preferences.setValue(preferenceRow.modelData.key, rounded)
+          edited = false
+        }
         onPressedChanged: {
-          if (!pressed && visible && value !== preferenceRow.currentValue)
-            window.controller.preferences.setValue(preferenceRow.modelData.key, Math.round(value))
+          if (!pressed) commit()
         }
         onMoved: {
-          if (!pressed && visible)
-            window.controller.preferences.setValue(preferenceRow.modelData.key, Math.round(value))
+          edited = true
+          if (!pressed) commit()
         }
         background: Rectangle {
-          x: temperatureSlider.leftPadding
-          y: temperatureSlider.topPadding + temperatureSlider.availableHeight / 2 - height / 2
-          width: temperatureSlider.availableWidth
+          x: adjustment.leftPadding
+          y: adjustment.topPadding + adjustment.availableHeight / 2 - height / 2
+          width: adjustment.availableWidth
           height: 6
           radius: 3
           color: window.controller.controlSliderTrack
           Rectangle {
-            width: temperatureSlider.visualPosition * parent.width
+            width: adjustment.visualPosition * parent.width
             height: parent.height
             radius: 3
             color: window.controller.controlActiveIcon
           }
         }
         handle: Rectangle {
-          x: temperatureSlider.leftPadding + temperatureSlider.visualPosition * (temperatureSlider.availableWidth - width)
-          y: temperatureSlider.topPadding + temperatureSlider.availableHeight / 2 - height / 2
+          x: adjustment.leftPadding + adjustment.visualPosition * (adjustment.availableWidth - width)
+          y: adjustment.topPadding + adjustment.availableHeight / 2 - height / 2
           implicitWidth: 18
           implicitHeight: 18
           radius: 9
           color: window.controller.controlPrimaryText
-          border.width: temperatureSlider.activeFocus ? 2 : 0
+          border.width: adjustment.activeFocus ? 2 : 0
           border.color: window.controller.controlActiveIcon
+        }
         }
       }
     }
