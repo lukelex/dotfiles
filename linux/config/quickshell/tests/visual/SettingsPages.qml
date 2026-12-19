@@ -267,6 +267,9 @@ TestCase {
     for (const key of app.sections.map(s => s.key).concat(["display"])) {
       app.navigate(key)
       tryVerify(() => !!app.currentPage?.viewport, 1000, key)
+      if (app.sections.find(section => section.key === key)?.page) {
+        tryVerify(() => !!app.currentPage.desktopPage && !app.currentPage.desktopPage.busy, 1000, key)
+      }
       if (key === "system") {
         verify(app.currentPage.loading)
         waitForRendering(app)

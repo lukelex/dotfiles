@@ -60,6 +60,7 @@ FloatingWindow {
     { key: "desktop", label: "Desktop & bar", icon: "settings", group: "Personalization" },
     { key: "wallpaper", label: "Wallpaper", icon: "gallery-horizontal-end", group: "Personalization" },
     { key: "weather", label: "Clock & weather", icon: "calendar", group: "Personalization" },
+    { key: "defaults", label: "Default applications", icon: "boxes", group: "Preferences", page: "DefaultApplications" },
     { key: "notifications", label: "Notifications", icon: "bell", group: "Preferences" },
     { key: "lockScreen", label: "Lock screen", icon: "lock", group: "Preferences" },
     { key: "idle", label: "Idle & locking", icon: "clock", group: "Preferences" }
@@ -694,6 +695,7 @@ FloatingWindow {
 
   component PreferencesPage: ColumnLayout {
     id: preferencesPage
+    readonly property var desktopPage: desktopLoader.item
     readonly property alias viewport: preferenceScroll.flickable
     spacing: 12
     Label {
@@ -757,6 +759,14 @@ FloatingWindow {
       ColumnLayout {
         width: preferenceScroll.availableWidth
         spacing: 16
+        Loader {
+          id: desktopLoader
+          Layout.fillWidth: true
+          readonly property string page: window.sections.find(entry => entry.key === window.section)?.page ?? ""
+          active: window.visible && !!page
+          visible: active
+          onPageChanged: if (page) setSource(page + ".qml", { settingsWindow: window })
+        }
         Loader {
           Layout.fillWidth: true
           active: window.visible && window.section === "modified"

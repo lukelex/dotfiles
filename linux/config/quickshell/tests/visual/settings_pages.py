@@ -70,6 +70,16 @@ def prepare(base):
       property var stdout
       property var stderr
       signal exited(int code, int status)
+      onRunningChanged: if (running && command[4] === "-B") Qt.callLater(finish)
+      function finish() {
+        const samples = {
+          "default_apps.py": { roles: [{ title: "Browser", detail: "text/html", current: "browser",
+            options: [{ name: "Example Browser", id: "browser" }] }] }
+        }
+        stdout.text = JSON.stringify(samples[command[5].split("/").pop()] || {})
+        running = false
+        exited(0, 0)
+      }
       function write(text) {}
     }''',
     'StdioCollector': 'QtObject { property string text: ""; signal streamFinished() }',
@@ -105,8 +115,9 @@ def main():
       cwd=args.output, check=True, env={**os.environ, 'HOME': work, 'QT_QPA_PLATFORM': 'offscreen',
         'QT_QUICK_BACKEND': 'software', 'QT_SCALE_FACTOR': '1', 'LC_ALL': 'C'})
   images = sorted(args.output.glob('*.png'))
-  if len(images) != (16 + 17 + 4) * 4:
-    raise SystemExit(f'Expected 148 captures, got {len(images)}')
+  expected = (16 + 17 + 4 + 2 * 1) * 4
+  if len(images) != expected:
+    raise SystemExit(f'Expected {expected} captures, got {len(images)}')
   if args.compare:
     changed = [p.name for p in images if not (args.compare / p.name).is_file()
       or not filecmp.cmp(p, args.compare / p.name, shallow=False)]

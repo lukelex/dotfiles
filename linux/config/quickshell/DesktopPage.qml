@@ -1,0 +1,70 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Layouts
+import Quickshell
+import Quickshell.Io
+import "DesignTokens.js" as Design
+
+ColumnLayout {
+  id: page
+  required property var settingsWindow
+  readonly property var controller: settingsWindow.controller
+  property string helper: ""
+  property var snapshot: null
+  property string error: ""
+  property string notice: ""
+  readonly property bool busy: request.running
+  property int timeoutSeconds: 15
+  default property alias sections: body.data
+  spacing: Design.spacing.card
+  function run(action = "read", args = {}) {
+    if (!helper || busy) return
+    error = ""
+    notice = ""
+    request.command = ["timeout", "--kill-after=2", String(timeoutSeconds), "python3", "-B",
+      Quickshell.env("HOME") + "/dotfiles/linux/config/system-settings/" + helper + ".py", action, JSON.stringify(args)]
+    request.running = true
+  }
+  Component.onCompleted: run()
+  property Process request: Process {
+    stdout: StdioCollector { id: output }
+    stderr: StdioCollector { id: errors }
+    onExited: (code, status) => {
+      if (code || status) {
+        page.error = code === 124 ? "Request timed out." : errors.text.trim() || "Request failed."
+        return
+      }
+      try {
+        page.snapshot = JSON.parse(output.text)
+        page.notice = page.snapshot.notice ?? ""
+      } catch (_) {
+        page.error = "Could not read the response."
+      }
+    }
+  }
+  property RowLayout statusRow: RowLayout {
+    parent: page
+    Layout.fillWidth: true
+    visible: !!page.helper
+    PageText {
+      controller: page.controller
+      text: page.busy ? "Working…" : page.error || page.notice
+      color: page.error ? page.controller.controlWarningText : page.controller.controlSecondaryText
+    }
+    SettingsButton {
+      controller: page.controller
+      text: "Refresh"
+      iconName: "refresh-cw"
+      enabled: !page.busy
+      onClicked: page.run()
+    }
+  }
+  property ColumnLayout content: ColumnLayout {
+    id: body
+    parent: page
+    Layout.fillWidth: true
+    spacing: Design.spacing.card
+    enabled: !page.busy
+  }
+}
