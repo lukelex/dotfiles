@@ -19,27 +19,32 @@ QtObject {
   property var request: ({})
   property bool refreshQueued: false
   property bool received: false
+  property string lastSnapshot: ""
   property ListModel applications: ListModel {}
 
   function accept(text) {
     try {
-      const data = JSON.parse(text)
-      if (!Array.isArray(data.devices) || !Array.isArray(data.streams) || !Array.isArray(data.cards))
-        throw new Error("Invalid mixer response")
-      mixer.devices = data.devices.map(device => {
-        if (!device.monitor && mixer.deviceLabel && device.labelData)
-          device.description = mixer.deviceLabel(device.labelData, device.kind === "input")
-        return device
-      })
-      mixer.cards = data.cards
-      mixer.targetTokens = data.devices.concat(data.streams, data.cards).map(target => target.token)
-      const groups = new Map()
-      for (const stream of data.streams) {
-        if (!groups.has(stream.appKey))
-          groups.set(stream.appKey, { key: stream.appKey, name: stream.app, streams: [] })
-        groups.get(stream.appKey).streams.push(stream)
+      if (!text || text !== mixer.lastSnapshot) {
+        const data = JSON.parse(text)
+        if (!Array.isArray(data.devices) || !Array.isArray(data.streams) || !Array.isArray(data.cards))
+          throw new Error("Invalid mixer response")
+        const groups = new Map()
+        for (const stream of data.streams) {
+          if (!groups.has(stream.appKey))
+            groups.set(stream.appKey, { key: stream.appKey, name: stream.app, streams: [] })
+          groups.get(stream.appKey).streams.push(stream)
+        }
+        const tokens = data.devices.concat(data.streams, data.cards).map(target => target.token)
+        mixer.devices = data.devices.map(device => {
+          if (!device.monitor && mixer.deviceLabel && device.labelData)
+            device.description = mixer.deviceLabel(device.labelData, device.kind === "input")
+          return device
+        })
+        mixer.cards = data.cards
+        mixer.targetTokens = tokens
+        mixer.syncModel(mixer.applications, Array.from(groups.values()))
+        mixer.lastSnapshot = mixer.active ? text : ""
       }
-      mixer.syncModel(mixer.applications, Array.from(groups.values()))
       mixer.received = true
       if (!mixer.errorTarget && (mixer.error === "Application audio is unavailable." || mixer.error === "Could not read application audio."))
         mixer.error = ""
@@ -108,6 +113,7 @@ QtObject {
     if (active)
       refresh()
     else {
+      mixer.lastSnapshot = ""
       mixer.queue = []
       dispatch.stop()
     }

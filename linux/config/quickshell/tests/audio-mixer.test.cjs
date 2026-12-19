@@ -189,6 +189,28 @@ function extract(name, context) {
   return vm.runInNewContext(`(${match[0]})`, context);
 }
 
+test('a repeated mixer snapshot clears read errors without republishing or losing target errors', () => {
+  let syncs = 0;
+  const mixer = { active: true, syncModel() { syncs++; } };
+  const accept = extract('accept', { mixer });
+  const snapshot = JSON.stringify({ devices: [{ token: 'speaker' }], streams: [], cards: [] });
+  accept(snapshot);
+  const devices = mixer.devices;
+  accept('{');
+  assert.ok(mixer.error);
+  accept(snapshot);
+  assert.equal(mixer.error, '');
+  assert.equal(mixer.devices, devices);
+  assert.equal(syncs, 1);
+  mixer.error = 'Could not change audio.';
+  mixer.errorTarget = 'speaker';
+  accept(snapshot);
+  assert.equal(mixer.error, 'Could not change audio.');
+  accept(snapshot.replace('speaker', 'headphones'));
+  assert.equal(mixer.devices[0].token, 'headphones');
+  assert.equal(syncs, 2);
+});
+
 test('slider queue coalesces by captured object and channel, without losing independent controls', () => {
   let restarts = 0;
   const mixer = { queue: [] };
