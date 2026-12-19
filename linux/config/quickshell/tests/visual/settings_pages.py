@@ -75,6 +75,11 @@ def prepare(base):
     'StdioCollector': 'QtObject { property string text: ""; signal streamFinished() }',
     'SplitParser': 'QtObject { signal read(string line) }'
   })
+  module(base, 'Quickshell.Services.Pipewire', {'PwNodePeakMonitor': '''QtObject {
+    property bool enabled
+    property var node
+    readonly property real peak: node ? node.peak : 0
+  }'''})
   module(base, 'Quickshell.Bluetooth', {'singleton Bluetooth': '''import Quickshell as QS
     QtObject {
       property QS.ObjectModel adapters: QS.ObjectModel {}

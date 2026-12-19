@@ -57,7 +57,12 @@ TestCase {
       return overrides[key] ?? fixed[key] ?? field?.resetValue ?? (field?.kind === "boolean" ? true : field?.values[0] ?? fallback)
     }
   }
-  AudioMixer { id: mixer }
+  readonly property var microphone: ({ kind: "input", name: "mic", description: "Desk microphone",
+    token: "mic1", muted: false, volume: 65, channels: [{ name: "mono", value: 65 }], ports: [] })
+  AudioMixer {
+    id: mixer
+    devices: test.laptop ? [test.microphone] : []
+  }
   QtObject {
     id: audio
     property bool mixerSettingsActive
@@ -66,9 +71,10 @@ TestCase {
     property bool loaded: true
     property string error: ""
     property string defaultSink: ""
-    property string defaultSource: ""
+    property string defaultSource: "mic"
+    property var defaultMicrophone: ({ name: "mic", ready: true, peak: 0.5, audio: { muted: false } })
     property var outputs: []
-    property var inputs: []
+    property var inputs: test.laptop ? [test.microphone] : []
   }
   readonly property var fixtureMixer: mixer
   QtObject {
@@ -116,6 +122,32 @@ TestCase {
       if (found) return found
     }
     return null
+  }
+  Component {
+    id: meter
+    MicrophoneTest {
+      width: 300
+      controller: test.theme
+      device: test.microphone
+    }
+  }
+  function test_meter() {
+    const item = createTemporaryObject(meter, test)
+    waitForRendering(item)
+    compare(item.testing, false)
+    mouseClick(button(item, "Test microphone"))
+    fuzzyCompare(item.db, -6.02, 0.01)
+    item.device = Object.assign({}, microphone, { muted: true })
+    compare(item.testing, false)
+    compare(item.db, -60)
+    item.device = microphone
+    compare(item.testing, false)
+    item.testing = true
+    item.device = Object.assign({}, microphone, { token: "replacement" })
+    compare(item.testing, false)
+    item.testing = true
+    item.visible = false
+    compare(item.testing, false)
   }
   function test_sectionReset() {
     narrow = false

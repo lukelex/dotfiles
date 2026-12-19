@@ -965,6 +965,7 @@ FloatingWindow {
           Layout.fillWidth: true
           initialProperties: () => ({
             controller: window.controller, mixer: Qt.binding(() => window.controller.audioService?.mixer),
+            deviceTests: true,
             keyboardEnabled: true
           })
           Connections {

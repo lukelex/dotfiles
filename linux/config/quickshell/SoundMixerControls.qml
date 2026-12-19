@@ -9,6 +9,7 @@ Column {
   required property var controller
   required property var mixer
   required property bool keyboardEnabled
+  property bool deviceTests: false
   signal interacted()
   signal disclosureToggled()
   spacing: 16
@@ -247,6 +248,15 @@ Column {
           width: parent.width
           enabled: !view.audio.busy
           target: JSON.parse(payload)
+        }
+      }
+      Loader {
+        width: parent.width
+        active: view.deviceTests && !current.output && current.matching.length > 0
+        visible: active
+        sourceComponent: MicrophoneTest {
+          controller: view.controller
+          device: current.matching[0]
         }
       }
     }
