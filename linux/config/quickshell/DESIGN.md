@@ -187,6 +187,27 @@ in favor of supported behavior, truthful state and keyboard access.
    rendering pass from lint or a mock. Commit independently reviewable changes
    separately, with the tests for each behavior in the same commit.
 
+### Settings visual regression workflow
+
+Run from the repo root on the base revision. Inspect the PNGs, then run the
+second command on the change. Use new output directories outside the repo:
+
+```sh
+python linux/config/quickshell/tests/visual/settings_visual.py /tmp/opencode/settings-base
+python linux/config/quickshell/tests/visual/settings_visual.py /tmp/opencode/settings-change --compare /tmp/opencode/settings-base
+```
+
+The comparison uses exact PNGs from the same render environment. It fails on
+missing or changed images. The matrix exercises shared controls, errors, focus,
+long values, empty state, bar and lock samples, and disclosure in both palettes
+at compact and comfortable sizes. The session names describe fixture content;
+these offscreen samples cannot validate native services or GPU blur.
+
+For a full visual pass, open each page in sidebar order (including both display
+tabs) on each available desktop. Check default and minimum sizes, both themes,
+and keyboard access. Check the primary task, the first scroll boundary and any
+expanded cards. Keep real device lists and personal images out of baselines.
+
 ### Settings sections
 
 - Use `Design.settings.label` for setting names, `Design.typography.body` for
