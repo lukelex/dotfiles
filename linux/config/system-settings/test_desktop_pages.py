@@ -6,9 +6,18 @@ from unittest.mock import patch
 import default_apps
 import startup_apps
 import user_environment
+import updates
 
 
 class DesktopPages(unittest.TestCase):
+  def test_package_inventory_does_not_check_network_on_open(self):
+    with patch.object(updates, 'command', return_value='linux 6.12') as run:
+      self.assertIsNone(updates.handle('read', {})['updates'])
+      run.assert_called_once_with('pacman', '-Q')
+      run.return_value = ''
+      self.assertEqual(updates.handle('check', {})['updates'], [])
+      run.assert_called_with('checkupdates', timeout=100, ok=(0, 2))
+
   def test_environment_rejects_injection_and_stale_updates(self):
     with patch.object(user_environment, 'FILE', self.config / 'test.conf'):
       args = {'name': 'EDITOR', 'value': 'my editor', 'previous': None}

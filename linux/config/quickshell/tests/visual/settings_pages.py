@@ -76,6 +76,7 @@ def prepare(base):
       onRunningChanged: if (running && command[4] === "-B") Qt.callLater(finish)
       function finish() {
         const samples = {
+          "updates.py": { installed: ["linux 6.12", "pacman 7.0"], canCheck: true, canUpgrade: true },
           "user_environment.py": { variables: [{ name: "EDITOR", value: "nano" }] },
           "date_time.py": { zone: "UTC", zones: ["UTC"], locale: "C", locales: ["C"], canNtp: true, ntp: true, synced: true },
           "appearance.py": { mode: "dark", choices: [{ key: "cursor-size", label: "Cursor size", current: 24, options: [24, 32], writable: true }] },

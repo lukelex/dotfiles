@@ -6,6 +6,7 @@ function pages(hasLockAppearance) {
     { key: "storage", label: "Storage", icon: "hard-drive", group: "System" },
     { key: "diagnostics", label: "Diagnostics", icon: "info", group: "System" },
     { key: "dateTime", label: "Date & time", icon: "calendar", group: "System", page: "DateTimeSettings" },
+    { key: "updates", label: "Updates", icon: "refresh-cw", group: "System", page: "UpdatesSettings" },
     { key: "connectivity", label: "Wi-Fi", icon: "wifi", group: "Connectivity" },
     { key: "bluetooth", label: "Bluetooth", icon: "bluetooth", group: "Connectivity" },
     { key: "monitors", label: "Displays", icon: "monitor", group: "Hardware" },
@@ -113,6 +114,7 @@ function destination(name, sections, fields, battery, apps) {
 
 function prepare(sections, fields, battery, applications = []) {
   const aliases = {
+    updates: "pacman packages upgrade versions",
     environment: "variables systemd environment.d",
     defaults: "browser editor terminal email file manager pdf mime",
     startup: "autostart login user services",
