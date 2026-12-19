@@ -63,6 +63,17 @@ FloatingWindow {
     { key: "idle", label: "Idle & locking", icon: "clock", group: "Preferences" }
   ].filter(entry => entry.key !== "lockScreen" || hasLockAppearance)
   readonly property bool hasLockAppearance: Quickshell.env("XDG_SESSION_TYPE") === "wayland"
+  function sidebarStatus(key) {
+    switch (key) {
+    case "power": return controller.batteryAvailable ? controller.batteryPercentage + "%" : ""
+    case "connectivity": return connectivity?.wifiSsid || (connectivity?.wifiAvailable ? connectivity.wifiEnabled ? "Offline" : "Off" : "")
+    case "bluetooth": return bluetooth?.bluetoothEnabled ? (bluetooth.connectedBluetoothDevices?.length ?? 0) + " connected"
+      : bluetooth?.bluetoothAvailable ? "Off" : ""
+    case "audio": return controller.audioService?.outputs.find(output => output.name === controller.audioService.defaultSink)?.description ?? ""
+    case "notifications": return service?.doNotDisturb ? "Do Not Disturb" : ""
+    default: return ""
+    }
+  }
   readonly property var supportedFields: controller.preferences.fields.filter(field =>
     !field.session || field.session === Quickshell.env("XDG_SESSION_TYPE")
     || Quickshell.env("XDG_SESSION_TYPE") === "x11" && field.key.startsWith("input.")
@@ -446,6 +457,7 @@ FloatingWindow {
               }
               Controls.Button {
               id: sectionButton
+              readonly property string summary: window.sidebarStatus(modelData.key)
               readonly property var modelData: sectionEntry.modelData
               width: sidebar.width - 12
               height: Math.max(34, contentItem.implicitHeight + 12)
@@ -454,14 +466,15 @@ FloatingWindow {
               text: modelData.label
               Accessible.role: Accessible.PageTab
               Accessible.name: text
+              Accessible.description: summary
               Accessible.selected: window.sidebarSection === modelData.key
               onClicked: window.navigate(modelData.key)
               onActiveFocusChanged: if (activeFocus) sidebar.revealSelection(sectionEntry.index)
               Keys.onUpPressed: if (sectionEntry.index > 0) nextItemInFocusChain(false).forceActiveFocus(Qt.BacktabFocusReason)
               Keys.onDownPressed: if (sectionEntry.index + 1 < sectionEntries.count) nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason)
               Hint {
-                requested: sidebar.compact && (sectionButton.hovered || sectionButton.activeFocus)
-                text: sectionButton.text
+                requested: (sidebar.compact || !!sectionButton.summary) && (sectionButton.hovered || sectionButton.activeFocus)
+                text: [sectionButton.text, sectionButton.summary].filter(Boolean).join(" · ")
               }
               background: Rectangle {
                 radius: 8
@@ -480,10 +493,22 @@ FloatingWindow {
                 }
                 Label {
                   visible: !sidebar.compact
-                  Layout.fillWidth: true
+                  Layout.fillWidth: !statusLabel.visible
                   text: sectionButton.text
                   font.pixelSize: Design.settings.label
                   font.bold: window.sidebarSection === sectionButton.modelData.key
+                }
+                Label {
+                  id: statusLabel
+                  visible: !sidebar.compact && !!text
+                  Layout.fillWidth: true
+                  Layout.preferredWidth: 1
+                  text: sectionButton.summary
+                  elide: Text.ElideRight
+                  maximumLineCount: 1
+                  wrapMode: Text.NoWrap
+                  horizontalAlignment: Text.AlignRight
+                  color: window.controller.controlSecondaryText
                 }
               }
               }
