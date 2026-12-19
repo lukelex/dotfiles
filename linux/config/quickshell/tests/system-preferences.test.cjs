@@ -111,6 +111,18 @@ function fixture(t, session = 'x11') {
   return { root, file, env, run, data };
 }
 
+test('reset values stay independent of user edits and pass backend validation', t => {
+  const f = fixture(t);
+  assert.equal(f.run('set', 'input.repeatRate', '19').status, 0);
+  const { fields } = JSON.parse(f.run('describe').stdout);
+  const patch = Object.fromEntries(fields.filter(field => 'resetValue' in field).map(field => [field.key, field.resetValue]));
+  assert.equal(patch['input.repeatRate'], 35);
+  for (const key of ['display.latitude', 'display.longitude', 'wallpaper.folder', 'weather.city'])
+    assert.equal(key in patch, false);
+  assert.equal(f.run('patch', JSON.stringify(patch)).status, 0);
+  assert.equal(f.data().input.repeatRate, 35);
+});
+
 test('preferences are clone-portable and contain no history or transient DND override', t => {
   const f = fixture(t);
   assert.equal(f.run('validate').status, 0);

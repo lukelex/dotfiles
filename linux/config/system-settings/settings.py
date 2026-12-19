@@ -81,6 +81,23 @@ FIELDS = [
   ("desktop.hoverPreviews", "Open panels on hover", "boolean", [], ""),
   ("desktop.hoverCloseDelayMs", "Hover close grace period (ms)", "number", [200, 2000], ""),
 ]
+# Explicit, portable reset targets. Never derive these from a user's live file.
+RESET_VALUES = {
+  "audio.volumeStep": 2, "audio.microphoneStep": 2,
+  "desktop.density": "comfortable", "desktop.hoverPreviews": True, "desktop.hoverCloseDelayMs": 600,
+  "clock.hourFormat": "24", "clock.firstDay": 1, "clock.dateFormat": "dd MMM - dddd",
+  "display.dayTemperature": 6500, "display.nightTemperature": 4000,
+  "display.brightnessStep": 5, "display.lockBrightness": 5, "display.osdDurationMs": 1500,
+  "input.repeatDelay": 300, "input.repeatRate": 35, "input.sensitivity": 0.6,
+  "input.acceleration": "flat", "input.naturalScroll": True, "input.touchpadNaturalScroll": True,
+  "input.tapToClick": True, "input.disableWhileTyping": True,
+  "idle.dimSeconds": 120, "idle.lockSeconds": 300, "idle.screenOffSeconds": 360,
+  "idle.x11LockSeconds": 600, "idle.x11ScreenOffSeconds": 1200,
+  "lockScreen.wallpaperBlur": 7, "lockScreen.wallpaperBlurPasses": 3, "lockScreen.wallpaperBrightness": 78,
+  "connectivity.bluetoothBatteryThreshold": 15, "connectivity.minimumImprovement": 15,
+  "connectivity.suggestionDelaySeconds": 15,
+}
+
 NOTIFICATIONS = {
   "soundFilePath": (str, None), "popupCorner": (str, ["top-right", "top-left", "bottom-right", "bottom-left"]),
   "popupDurationSeconds": (int, [0, 5, 10, 20, 30, 60]), "popupMonitor": (str, None),
@@ -274,7 +291,11 @@ def main():
       raise ValueError('X11 input requires an X11 session')
     x11_input.apply(data['input'])
   elif args.command == 'describe':
-    print(json.dumps({'data': data, 'fields': [dict(zip(['key', 'label', 'kind', 'values', 'session'], f)) for f in FIELDS]}))
+    fields = [dict(zip(['key', 'label', 'kind', 'values', 'session'], f)) for f in FIELDS]
+    for field in fields:
+      if field['key'] in RESET_VALUES:
+        field['resetValue'] = RESET_VALUES[field['key']]
+    print(json.dumps({'data': data, 'fields': fields}))
   elif args.command == 'get':
     for key in args.key.split('.') if args.key else []:
       data = data[key]

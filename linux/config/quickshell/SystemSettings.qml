@@ -1274,17 +1274,7 @@ FloatingWindow {
           text: preferenceRow.modelData.label
           font.pixelSize: Design.settings.label
         }
-        function labelFor(value) {
-          const labels = {
-            automatic: "Automatic (IP location)", fixed: "Fixed city",
-            metric: "Celsius · metres/second", imperial: "Fahrenheit · miles/hour",
-            flat: "Off (flat)", adaptive: "Adaptive", comfortable: "Comfortable", compact: "Compact",
-            random: "Random from folder", restore: "Restore saved image",
-            "24": "24-hour", "12": "12-hour", "0": "Sunday", "1": "Monday"
-          }
-          return preferenceRow.modelData.key === "clock.dateFormat"
-            ? Qt.formatDate(new Date(), String(value)) : labels[String(value)] || String(value)
-        }
+        function labelFor(value) { return preferenceRow.choiceLabel(value) }
         Loader {
           Layout.fillWidth: !fieldLayout.inlineEditor
           Layout.preferredWidth: fieldLayout.inlineEditor ? fieldLayout.editorWidth : -1
@@ -1411,6 +1401,32 @@ FloatingWindow {
       text: preferenceRow.problem || preferenceRow.dependency
       visible: !!text
       color: preferenceRow.problem ? window.controller.controlWarningText : window.controller.controlSecondaryText
+    }
+    function choiceLabel(value) {
+      const labels = {
+        automatic: "Automatic (IP location)", fixed: "Fixed city",
+        metric: "Celsius · metres/second", imperial: "Fahrenheit · miles/hour",
+        flat: "Off (flat)", adaptive: "Adaptive", comfortable: "Comfortable", compact: "Compact",
+        random: "Random from folder", restore: "Restore saved image",
+        "24": "24-hour", "12": "12-hour", "0": "Sunday", "1": "Monday"
+      }
+      return modelData.key === "clock.dateFormat"
+        ? Qt.formatDate(new Date(), String(value)) : labels[String(value)] || String(value)
+    }
+    Loader {
+      Layout.alignment: Qt.AlignRight
+      active: preferenceRow.modelData.resetValue !== undefined && preferenceRow.currentValue !== preferenceRow.modelData.resetValue
+      visible: active
+      sourceComponent: SoundButton {
+        readonly property var value: preferenceRow.modelData.resetValue
+        readonly property string target: preferenceRow.duration ? value / 60 + " minutes"
+          : preferenceRow.modelData.kind === "choice" ? preferenceRow.choiceLabel(value)
+          : typeof value === "boolean" ? (value ? "On" : "Off") : String(value)
+        text: "Reset to " + target
+        description: "Reset " + preferenceRow.modelData.label + " to " + target
+        quiet: true
+        onClicked: window.controller.preferences.setValue(preferenceRow.modelData.key, value)
+      }
     }
     PreferenceStatus { controller: window.controller; preferences: window.controller.preferences; keys: [preferenceRow.modelData.key] }
   }
