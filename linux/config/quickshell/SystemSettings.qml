@@ -1109,6 +1109,23 @@ FloatingWindow {
             Layout.fillWidth: true
             title: modelData.title
             iconName: modelData.icon
+            Label {
+              Layout.fillWidth: true
+              visible: preferenceGroup.modelData.title === "When inactive"
+              color: window.controller.controlSecondaryText
+              text: {
+                if (!visible) return ""
+                const steps = preferenceGroup.modelData.fields.map(field => ({
+                  seconds: window.controller.preferences.value(field.key, 0),
+                  name: field.label.split(" after")[0]
+                })).filter(step => step.seconds > 0).sort((a, b) => a.seconds - b.seconds)
+                return ["Active"].concat(steps.map(step => {
+                  const mins = Math.floor(step.seconds / 60)
+                  const secs = step.seconds % 60
+                  return [mins ? mins + " min" : "", secs ? secs + " sec" : "", step.name].filter(Boolean).join(" ")
+                })).join("  →  ")
+              }
+            }
             Loader {
               Layout.fillWidth: true
               active: preferenceGroup.modelData.fields[0]?.key === "desktop.density"
