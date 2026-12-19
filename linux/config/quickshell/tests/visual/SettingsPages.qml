@@ -171,7 +171,7 @@ TestCase {
     mouseClick(button(app, "Reset section…"))
     waitForRendering(app)
     mouseClick(button(app, "Reset 2 settings"))
-    tryVerify(() => !!app.savedEdit)
+    tryVerify(() => !!button(app, "Undo"))
     compare(prefs.value("audio.volumeStep"), 2)
     compare(prefs.value("audio.microphoneStep"), 2)
     compare(prefs.value("desktop.hoverPreviews"), false)
