@@ -13,6 +13,8 @@ Scope {
   property int batteryPercentage: 0
   property string batteryTime: ""
   property bool batteryAvailable: false
+  readonly property real batteryCapacity: batteryAvailable ? UPower.displayDevice.energyCapacity : 0
+  readonly property real batteryEnergy: batteryAvailable ? UPower.displayDevice.energy : 0
   property real batteryHealth: 0
   property bool batteryHealthAvailable: false
   property real batteryWatts: 0

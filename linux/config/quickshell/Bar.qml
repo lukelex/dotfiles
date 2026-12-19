@@ -272,6 +272,8 @@ Scope {
   readonly property int batteryPercentage: powerLoader.item?.batteryPercentage ?? 0
   readonly property string batteryTime: powerLoader.item?.batteryTime ?? ""
   readonly property bool batteryAvailable: powerLoader.item?.batteryAvailable ?? false
+  readonly property real batteryCapacity: powerLoader.item?.batteryCapacity ?? 0
+  readonly property real batteryEnergy: powerLoader.item?.batteryEnergy ?? 0
   readonly property real batteryHealth: powerLoader.item?.batteryHealth ?? 0
   readonly property bool batteryHealthAvailable: powerLoader.item?.batteryHealthAvailable ?? false
   readonly property real batteryWatts: powerLoader.item?.batteryWatts ?? 0

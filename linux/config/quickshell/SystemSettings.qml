@@ -813,6 +813,11 @@ FloatingWindow {
             Label { text: window.controller.batteryWatts.toFixed(1) + " W" }
           }
           RowLayout {
+            visible: window.controller.batteryCapacity > 0 && window.controller.batteryEnergy >= 0
+            Label { Layout.fillWidth: true; text: "Stored energy / full capacity" }
+            Label { text: parent.visible ? window.controller.batteryEnergy.toFixed(1) + " / " + window.controller.batteryCapacity.toFixed(1) + " Wh" : "" }
+          }
+          RowLayout {
             visible: window.controller.batteryHealthAvailable
             Label { Layout.fillWidth: true; text: "Battery health" }
             Label { text: Math.round(window.controller.batteryHealth) + "%" }
