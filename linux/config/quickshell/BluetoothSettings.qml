@@ -212,7 +212,11 @@ ColumnLayout {
       Layout.fillWidth: true
       controller: page.controller
       title: row.deviceName
-      iconName: "bluetooth"
+      iconName: ({
+        "audio-headset": "headphones", "audio-headphones": "headphones",
+        "audio-card": "speaker", "audio-speakers": "speaker", "input-keyboard": "keyboard",
+        "input-mouse": "mouse", phone: "smartphone", computer: "laptop", "input-tablet": "tablet"
+      })[row.target?.icon] || "bluetooth"
       iconColor: row.connected ? page.controller.controlActiveIcon : page.controller.controlSecondaryText
       current: row.connected
       Flow {
