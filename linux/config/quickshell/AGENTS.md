@@ -69,13 +69,15 @@ Run appropriate checks from the repository root:
 ```sh
 node --test linux/config/quickshell/tests/*.test.cjs
 QT_QPA_PLATFORM=offscreen /usr/lib/qt6/bin/qmltestrunner -input linux/config/quickshell/tests/tst_OptionalModule.qml
-/usr/lib/qt6/bin/qmllint linux/config/quickshell/<changed-file>.qml
+python3 linux/config/quickshell/tests/lint_qml.py
+python3 -B -m unittest discover -s linux/config/system-settings -p 'test_*.py'
 git diff --check -- linux/config/quickshell linux/config/lucide
 quickshell list --all
 quickshell log --pid <current-pid> --tail 30
 ```
 
 - Lint every changed QML file with Qt 6. Inspect and report native-type metadata warnings rather than calling a warning-producing run clean. Consult installed `.qmltypes` and matching upstream source when API semantics are uncertain.
+- On Arch, `tests/lint_qml.py` resolves missing Quickshell type references in a temporary import tree and forwards Qt diagnostics unfiltered. `PanelWindow` is instantiated by the platform plugin even though its shared interface is marked uncreatable. Check live reload for platform errors.
 - Node tests mock native services and cover logic, not rendering, focus, D-Bus or hardware. Test normal/narrow layouts, light/dark themes, relevant sessions and multi-monitor behavior as applicable. Exercise disclosures, hover/pin transitions, Escape, rapid reversal and list updates.
 - Configs are symlinked and reload live. Inspect the existing instance and confirm a reload newer than the edit; atomic replacement can leave a stale watcher. Do not launch another full shell or run provisioning merely to test a component.
 - Use isolated fixtures for backend tests. Do not change real layouts, radios, routes, audio levels, settings or notification history merely to validate UI without approval. Disclose what was not live-tested.
