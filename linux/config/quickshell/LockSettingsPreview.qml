@@ -41,7 +41,8 @@ SettingsSection {
     id: frame
     property real aspect: 16 / 9
     Layout.alignment: Qt.AlignHCenter
-    Layout.preferredWidth: Math.min(parent.width, 420 * aspect)
+    Layout.fillWidth: true
+    Layout.maximumWidth: 420 * aspect
     implicitHeight: width / aspect
     clip: true
     color: "black"
