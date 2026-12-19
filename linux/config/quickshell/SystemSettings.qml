@@ -1418,24 +1418,26 @@ FloatingWindow {
     }
     RowLayout {
       Layout.fillWidth: true
-      visible: !!edits.savedEdit && window.controller.preferences.matches(edits.savedEdit.changes)
+      visible: !!edits.message
       Label {
         Layout.fillWidth: true
-        text: edits.savedEdit?.message ?? ""
+        text: edits.ready && !edits.canUndo && !edits.canRedo && (edits.last || edits.next)
+          ? "Settings changed elsewhere." : edits.message
         Accessible.role: Accessible.StaticText
       }
       SoundButton {
         text: "Undo"
-        enabled: !window.controller.preferences.busy
-        onActiveFocusChanged: {
-          if (activeFocus) edits.paused = true
-          else edits.paused = false
-        }
-        onClicked: {
-          const change = edits.savedEdit
-          if (change) window.controller.preferences.guardedEdit(change.changes, change.previous)
-          edits.savedEdit = null
-        }
+        visible: !!edits.last
+        enabled: edits.canUndo
+        description: "Undo: " + (edits.last?.label ?? "")
+        onClicked: edits.undo()
+      }
+      SoundButton {
+        text: "Redo"
+        visible: !!edits.next
+        enabled: edits.canRedo
+        description: "Redo: " + (edits.next?.label ?? "")
+        onClicked: edits.redo()
       }
     }
     function firstEditor(item) {

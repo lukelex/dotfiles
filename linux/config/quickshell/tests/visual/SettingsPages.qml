@@ -143,6 +143,32 @@ TestCase {
     keyClick(Qt.Key_0, Qt.ControlModifier)
     compare(app.zoomPercent, 100)
   }
+  Component {
+    id: history
+    SettingsEdits { preferences: prefs; active: true }
+  }
+  function test_history() {
+    const edits = createTemporaryObject(history, test)
+    const field = { key: "audio.volumeStep", label: "Volume step" }
+    edits.edit(field, 6)
+    tryVerify(() => edits.canUndo)
+    edits.edit(field, 7)
+    tryVerify(() => edits.canUndo)
+    edits.undo()
+    tryVerify(() => edits.canRedo)
+    compare(prefs.value(field.key), 6)
+    edits.undo()
+    tryVerify(() => edits.canRedo)
+    compare(prefs.value(field.key), 2)
+    edits.redo()
+    tryVerify(() => edits.canUndo)
+    edits.edit(field, 10)
+    tryVerify(() => edits.canUndo)
+    verify(!edits.canRedo)
+    prefs.overrides = { "audio.volumeStep": 11 }
+    verify(!edits.canUndo)
+    prefs.overrides = {}
+  }
   function test_meter() {
     const item = createTemporaryObject(meter, test)
     waitForRendering(item)
@@ -190,6 +216,11 @@ TestCase {
     tryCompare(prefs, "busy", false)
     compare(prefs.value("audio.volumeStep"), 6)
     compare(prefs.value("audio.microphoneStep"), 8)
+    waitForRendering(app)
+    mouseClick(button(app, "Redo"))
+    tryCompare(prefs, "busy", false)
+    compare(prefs.value("audio.volumeStep"), 2)
+    compare(prefs.value("audio.microphoneStep"), 2)
     prefs.overrides = {}
   }
   function test_pages_data() {
