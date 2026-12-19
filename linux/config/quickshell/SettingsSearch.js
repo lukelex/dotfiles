@@ -2,8 +2,15 @@ function normalize(text) {
   return text.toLowerCase().replace(/[- &]+/g, "");
 }
 
+function sectionFor(key) {
+  const prefix = key.split(".")[0];
+  return key.startsWith("connectivity.bluetooth") ? "bluetooth"
+    : prefix === "clock" ? "weather" : prefix;
+}
+
 function prepare(sections, fields, battery, applications = []) {
   const aliases = {
+    modified: "changed preferences reset defaults",
     system: "system information cpu memory kernel",
     monitors: "resolution scale refresh rate orientation profiles",
     audio: "volume mixer microphone speakers",
@@ -38,8 +45,7 @@ function prepare(sections, fields, battery, applications = []) {
   for (const field of fields) {
     const prefix = field.key.split(".")[0];
     if (prefix === "power" && !battery) continue;
-    const section = field.key.startsWith("connectivity.bluetooth") ? "bluetooth"
-      : prefix === "clock" ? "weather" : prefix;
+    const section = sectionFor(field.key);
     const label = labels.get(section === "display" ? "monitors" : section);
     if (label !== undefined) entries.push({ terms: normalize(field.label + " " + (synonyms[field.key] || "")),
       result: { section, label: label + " · " + field.label, key: field.key } });

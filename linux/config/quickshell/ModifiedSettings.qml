@@ -1,0 +1,85 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Layouts
+import "SettingsSearch.js" as Search
+import "DesignTokens.js" as Design
+
+ColumnLayout {
+  id: page
+  required property var controller
+  required property var sections
+  required property var fields
+  signal openSetting(string section, string key)
+  readonly property var prefs: controller.preferences
+  readonly property var groups: {
+    const changed = new Map()
+    for (const field of fields) {
+      if (field.resetValue === undefined) continue
+      const value = prefs.value(field.key, undefined)
+      if (value === undefined || value === field.resetValue) continue
+      const section = Search.sectionFor(field.key)
+      if (!changed.has(section)) changed.set(section, [])
+      changed.get(section).push({ field, value })
+    }
+    return sections.map(entry => {
+      const key = entry.key === "monitors" ? "display" : entry.key
+      return { key, label: entry.label, icon: entry.icon, rows: changed.get(key) }
+    }).filter(group => group.rows)
+  }
+  spacing: Design.spacing.card
+
+  function format(field, value) {
+    if (typeof value === "boolean") return value ? "On" : "Off"
+    if (field.key === "clock.firstDay") return value ? "Monday" : "Sunday"
+    if (field.key === "clock.hourFormat") return value + "-hour"
+    if (field.key.startsWith("idle.") && value === 0) return "Disabled"
+    return String(value)
+  }
+  component Caption: Text {
+    Layout.fillWidth: true
+    wrapMode: Text.Wrap
+    textFormat: Text.PlainText
+    font.family: page.controller.fontFamily
+    font.pixelSize: Design.typography.body
+    color: page.controller.controlSecondaryText
+  }
+  Caption {
+    text: !page.prefs.ready ? "Loading preferences…"
+      : !page.groups.length ? "All supported settings with a defined default are at their defaults."
+      : "Only settings with a defined default for this session are shown."
+  }
+  Repeater {
+    model: page.groups
+    delegate: SettingsSection {
+      id: group
+      required property var modelData
+      Layout.fillWidth: true
+      controller: page.controller
+      title: modelData.label
+      iconName: modelData.icon
+      Repeater {
+        model: group.modelData.rows
+        delegate: RowLayout {
+          id: row
+          required property var modelData
+          readonly property var field: modelData.field
+          Layout.fillWidth: true
+          ColumnLayout {
+            Layout.fillWidth: true
+            Caption { text: row.field.label; color: page.controller.controlPrimaryText }
+            Caption {
+              text: page.format(row.field, row.modelData.value) + "  →  " + page.format(row.field, row.field.resetValue) + " (default)"
+            }
+          }
+          SettingsButton {
+            controller: page.controller
+            text: "Edit"
+            description: "Edit " + row.field.label
+            onClicked: page.openSetting(group.modelData.key, row.field.key)
+          }
+        }
+      }
+    }
+  }
+}

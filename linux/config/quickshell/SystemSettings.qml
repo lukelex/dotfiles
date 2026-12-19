@@ -47,6 +47,7 @@ FloatingWindow {
   }
   readonly property var sections: [
     { key: "system", label: "Overview", icon: "cpu", group: "System" },
+    { key: "modified", label: "Modified settings", icon: "sliders", group: "System" },
     { key: "power", label: "Power & battery", icon: "battery", group: "System" },
     { key: "storage", label: "Storage", icon: "hard-drive", group: "System" },
     { key: "connectivity", label: "Wi-Fi", icon: "wifi", group: "Connectivity" },
@@ -151,6 +152,16 @@ FloatingWindow {
     content.forceActiveFocus()
   }
 
+  function showSetting(destination, key) {
+    content.forceActiveFocus()
+    navigate(destination)
+    if (destination === "connectivity" && key && key !== "connectivity.wifiSuggestions")
+      connectivityAdvanced = true
+    searchReveal.destination = destination
+    searchReveal.key = key === "weather.city" && controller.preferences.value("weather.locationMode", "automatic") !== "fixed"
+      ? "weather.locationMode" : key
+    searchReveal.restart()
+  }
   function remember() {
     if (viewport && navigation[position])
       navigation[position].offset = Math.max(0, viewport.contentY - viewport.originY)
@@ -390,17 +401,7 @@ FloatingWindow {
         applications: searching ? window.service?.applications ?? [] : []
         fields: window.supportedFields
         Layout.preferredWidth: Math.min(300, content.width * 0.44)
-        onChosen: result => {
-          content.forceActiveFocus()
-          window.navigate(result.section)
-          if (result.section === "connectivity" && result.key && result.key !== "connectivity.wifiSuggestions")
-            window.connectivityAdvanced = true
-          const key = result.key === "weather.city" && window.controller.preferences.value("weather.locationMode", "automatic") !== "fixed"
-            ? "weather.locationMode" : result.key
-          searchReveal.destination = result.section
-          searchReveal.key = key
-          searchReveal.restart()
-        }
+        onChosen: result => window.showSetting(result.section, result.key)
       }
       Controls.Button {
         id: closeButton
@@ -733,6 +734,17 @@ FloatingWindow {
       ColumnLayout {
         width: preferenceScroll.availableWidth
         spacing: 16
+        Loader {
+          Layout.fillWidth: true
+          active: window.visible && window.section === "modified"
+          visible: active
+          sourceComponent: ModifiedSettings {
+            controller: window.controller
+            sections: window.sections
+            fields: window.supportedFields
+            onOpenSetting: (section, key) => window.showSetting(section, key)
+          }
+        }
         SettingsSubsection {
           id: preferenceStatus
           readonly property var preferences: window.controller.preferences
