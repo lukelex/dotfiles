@@ -18,12 +18,13 @@ QtObject {
   property var queue: []
   property var request: ({})
   property bool refreshQueued: false
-  property bool received: false
   property string lastSnapshot: ""
   property ListModel applications: ListModel {}
 
-  function accept(text) {
+  function accept(text, expectedToken = "") {
     try {
+      if (expectedToken && text === mixer.lastSnapshot && !mixer.targetTokens.includes(expectedToken))
+        return false
       if (!text || text !== mixer.lastSnapshot) {
         const data = JSON.parse(text)
         if (!Array.isArray(data.devices) || !Array.isArray(data.streams) || !Array.isArray(data.cards))
@@ -35,6 +36,8 @@ QtObject {
           groups.get(stream.appKey).streams.push(stream)
         }
         const tokens = data.devices.concat(data.streams, data.cards).map(target => target.token)
+        if (expectedToken && !tokens.includes(expectedToken))
+          return false
         mixer.devices = data.devices.map(device => {
           if (!device.monitor && mixer.deviceLabel && device.labelData)
             device.description = mixer.deviceLabel(device.labelData, device.kind === "input")
@@ -45,12 +48,13 @@ QtObject {
         mixer.syncModel(mixer.applications, Array.from(groups.values()))
         mixer.lastSnapshot = mixer.active ? text : ""
       }
-      mixer.received = true
       if (!mixer.errorTarget && (mixer.error === "Application audio is unavailable." || mixer.error === "Could not read application audio."))
         mixer.error = ""
+      return true
     } catch (_) {
       mixer.error = "Could not read application audio."
       mixer.errorTarget = ""
+      return false
     }
   }
 
@@ -84,7 +88,6 @@ QtObject {
     }
     mixer.loading = true
     mixer.refreshQueued = false
-    mixer.received = false
     snapshot.running = true
   }
 
@@ -134,13 +137,14 @@ QtObject {
   }
   property Process snapshot: Process {
     command: ["python3", Quickshell.shellPath("audio-mixer.py")]
-    stdout: StdioCollector { onStreamFinished: mixer.accept(this.text) }
-    onExited: code => {
+    stdout: StdioCollector { id: snapshotOutput }
+    onExited: (code, status) => {
       mixer.loading = false
-      if (code !== 0 || !mixer.received) {
+      if (code !== 0 || status !== 0) {
         mixer.error = "Application audio is unavailable."
         mixer.errorTarget = ""
-      }
+      } else
+        mixer.accept(snapshotOutput.text)
       if (mixer.queue.length)
         mixer.dispatch.restart()
       else if (mixer.refreshQueued) {
@@ -149,21 +153,25 @@ QtObject {
       }
     }
   }
+  function finishAction(text, failed, diagnostic) {
+    // The helper returns a full snapshot after re-reading and verifying the target.
+    const confirmed = !failed && mixer.accept(text, mixer.request.token)
+    if (!confirmed) {
+      mixer.error = diagnostic.trim() || "Could not change audio."
+      mixer.errorTarget = mixer.request.token
+      mixer.queue = mixer.queue.filter(item => item.request.token !== mixer.request.token)
+    }
+    mixer.pendingTarget = ""
+    if (mixer.queue.length)
+      mixer.dispatch.restart()
+    else if (!confirmed || mixer.refreshQueued)
+      mixer.refresh()
+  }
+
   property Process action: Process {
     command: ["python3", Quickshell.shellPath("audio-mixer.py"), JSON.stringify(mixer.request)]
-    stdout: StdioCollector { onStreamFinished: { if (this.text.trim()) mixer.accept(this.text) } }
-    stderr: StdioCollector { onStreamFinished: { if (this.text.trim()) mixer.error = this.text.trim() } }
-    onExited: code => {
-      if (code !== 0) {
-        mixer.error = mixer.error || "Could not change audio."
-        mixer.errorTarget = mixer.request.token
-        mixer.queue = mixer.queue.filter(item => item.request.token !== mixer.request.token)
-      }
-      mixer.pendingTarget = ""
-      if (mixer.queue.length)
-        mixer.dispatch.restart()
-      else
-        mixer.refresh()
-    }
+    stdout: StdioCollector { id: actionOutput }
+    stderr: StdioCollector { id: actionError }
+    onExited: (code, status) => mixer.finishAction(actionOutput.text, code !== 0 || status !== 0, actionError.text)
   }
 }

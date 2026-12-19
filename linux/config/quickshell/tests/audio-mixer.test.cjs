@@ -211,6 +211,29 @@ test('a repeated mixer snapshot clears read errors without republishing or losin
   assert.equal(syncs, 2);
 });
 
+test('confirmed mixer actions reuse the readback; failures and concurrent events still refresh', () => {
+  let reads = 0;
+  const mixer = { active: true, request: { token: 'speaker' }, queue: [], syncModel() {}, refresh() { reads++; } };
+  mixer.accept = extract('accept', { mixer });
+  const finish = extract('finishAction', { mixer });
+  const good = JSON.stringify({ devices: [{ token: 'speaker', volume: 23 }], streams: [], cards: [] });
+  finish(good, false, '');
+  assert.equal(reads, 0);
+  assert.equal(mixer.devices[0].volume, 23);
+  mixer.refreshQueued = true;
+  finish(good, false, '');
+  assert.equal(reads, 1);
+  mixer.refreshQueued = false;
+  finish(good.replace('23', '99'), true, 'failed to verify');
+  assert.equal(mixer.errorTarget, 'speaker');
+  assert.equal(mixer.error, 'failed to verify');
+  assert.equal(mixer.devices[0].volume, 23);
+  finish(good.replace('speaker', 'replacement'), false, '');
+  assert.equal(mixer.devices[0].token, 'speaker');
+  finish('', false, '');
+  assert.equal(reads, 4);
+});
+
 test('slider queue coalesces by captured object and channel, without losing independent controls', () => {
   let restarts = 0;
   const mixer = { queue: [] };
