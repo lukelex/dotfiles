@@ -367,7 +367,7 @@ ColumnLayout {
       text: "Reduce notification motion"
       iconName: "bell"
       checked: notifications.settingsWindow.service.reduceMotion
-      description: "Skip popup slides, notification history animations and settings switch motion."
+      description: "Skip popup slides, notification history animations and settings transitions."
       onClicked: notifications.settingsWindow.service.setReduceMotion(!notifications.settingsWindow.service.reduceMotion)
     }
     }

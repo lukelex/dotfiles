@@ -37,6 +37,7 @@ FloatingWindow {
   }
   onSectionChanged: {
     restorePage.stop()
+    if (visible && service?.reduceMotion === false) pageFade.restart()
     if (visible && navigation[position]?.section !== section) {
       navigation = navigation.slice(0, position + 1).concat([{ section }]).slice(-50)
       position = navigation.length - 1
@@ -481,7 +482,7 @@ FloatingWindow {
           }
         Column {
           width: sidebar.width - 12
-          spacing: 2
+          spacing: sidebar.compact ? 2 : 1
           Repeater {
             id: sectionEntries
             model: window.sections
@@ -491,11 +492,11 @@ FloatingWindow {
               required property int index
               readonly property bool startsGroup: index === 0 || window.sections[index - 1].group !== modelData.group
               width: sidebar.width - 12
-              spacing: 4
+              spacing: 2
               Label {
                 visible: sectionEntry.startsGroup && !sidebar.compact
                 width: parent.width
-                topPadding: sectionEntry.index === 0 ? 4 : 8
+                topPadding: sectionEntry.index === 0 ? 2 : 5
                 bottomPadding: 2
                 leftPadding: 10
                 rightPadding: 10
@@ -520,7 +521,7 @@ FloatingWindow {
               readonly property string summary: window.sidebarStatus(modelData.key)
               readonly property var modelData: sectionEntry.modelData
               width: sidebar.width - 12
-              height: Math.max(34, contentItem.implicitHeight + 12)
+              height: Math.max(sidebar.compact ? 34 : 32, contentItem.implicitHeight + 10)
               padding: 10
               verticalPadding: 6
               text: modelData.label
@@ -540,6 +541,10 @@ FloatingWindow {
                 radius: 8
                 color: window.sidebarSection === sectionButton.modelData.key ? window.controller.controlActive
                   : sectionButton.hovered ? window.controller.controlHover : "transparent"
+                Behavior on color {
+                  enabled: window.service?.reduceMotion === false
+                  ColorAnimation { duration: 100 }
+                }
                 border.width: sectionButton.activeFocus ? 1 : 0
                 border.color: window.controller.controlActiveIcon
               }
@@ -579,9 +584,19 @@ FloatingWindow {
       }
 
       ColumnLayout {
+        id: pageContent
         Layout.fillWidth: true
         Layout.fillHeight: true
         spacing: 12
+        NumberAnimation {
+          id: pageFade
+          target: pageContent
+          property: "opacity"
+          from: 0.84
+          to: 1
+          duration: 110
+          easing.type: Easing.OutQuad
+        }
         Label {
           visible: window.displayPage
           Layout.fillWidth: true
