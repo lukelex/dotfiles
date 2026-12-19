@@ -28,9 +28,9 @@ function normalize(data) {
   const title = object("Title"), host = object("Host"), os = object("OS");
   const cpu = object("CPU"), kernel = object("Kernel"), wm = object("WM");
   const memory = object("Memory"), packages = object("Packages");
-  const hardware = [row("cpu", "Processor", cpu.cpu)];
-  if (cpu.cores)
-    hardware.push(row("cpu", "Cores / threads", cpu.cores.physical + " cores · " + cpu.cores.logical + " threads"));
+  const cores = cpu.cores?.physical && cpu.cores?.logical
+    ? cpu.cores.physical + " cores · " + cpu.cores.logical + " threads" : "";
+  const hardware = [row("cpu", "Processor", [cpu.cpu, cores].filter(Boolean).join("\n"))];
   for (const gpu of list("GPU"))
     hardware.push(row("monitor", "Graphics", [gpu.name, gpu.type, gpu.driver].filter(Boolean).join(" · ")));
   hardware.push(metric("memory-stick", "Memory", memory.used, memory.total));
@@ -61,12 +61,12 @@ function normalize(data) {
   const uptime = Number.isFinite(minutes)
     ? (minutes >= 1440 ? Math.floor(minutes / 1440) + "d " : "") + Math.floor(minutes % 1440 / 60) + "h " + minutes % 60 + "m" : "";
   const session = [
-    row("box", "Operating system", os.prettyName || os.name),
+    row("clock", "Uptime", uptime),
     row("cpu", "Kernel", [kernel.name, kernel.release, kernel.architecture].filter(Boolean).join(" · ")),
-    row("monitor", "Desktop / session", [object("DE").prettyName, wm.prettyName, wm.version, wm.protocolName].filter(Boolean).join(" · ")),
+    row("monitor", "Desktop", [object("DE").prettyName, wm.prettyName, wm.version].filter(Boolean).join(" · ")),
+    row("monitor", "Session", wm.protocolName),
     row("box", "Login shell", title.userShell),
-    row("box", "Packages", Number.isFinite(packages.all) ? String(packages.all) : ""),
-    row("clock", "Uptime", uptime)
+    row("box", "Packages", Number.isFinite(packages.all) ? String(packages.all) : "")
   ];
   return {
     hostname: title.hostName || "This computer",

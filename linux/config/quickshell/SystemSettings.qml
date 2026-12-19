@@ -468,6 +468,7 @@ FloatingWindow {
         Layout.fillHeight: true
         initialProperties: () => ({
           controller: window.controller,
+          openStorage: () => { window.section = "storage" },
           active: Qt.binding(() => window.visible && window.section === "system")
         })
       }

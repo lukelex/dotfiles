@@ -72,7 +72,8 @@ test('uses login shell and separates hardware and session information', () => {
   assert.equal(info.hostname, 'test-host');
   const session = info.groups.find(g => g.title === 'Desktop & session').rows;
   assert.equal(session.find(r => r.label === 'Login shell').value, '/usr/bin/zsh');
-  assert.equal(session.find(r => r.label === 'Desktop / session').value, 'i3 · X11');
+  assert.equal(session.find(r => r.label === 'Desktop').value, 'i3');
+  assert.equal(session.find(r => r.label === 'Session').value, 'X11');
   assert.equal(session.find(r => r.label === 'Uptime').value, '1d 1h 1m');
 });
 

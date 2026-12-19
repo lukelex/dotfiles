@@ -10,6 +10,7 @@ import "DesignTokens.js" as Design
 ColumnLayout {
   id: page
   required property var controller
+  required property var openStorage
   property bool active: false
   property var snapshot: null
   property string error: ""
@@ -18,7 +19,7 @@ ColumnLayout {
 
   onActiveChanged: {
     if (active) {
-      scroll.contentItem.contentY = 0
+      scroll.resetPosition()
       refresh()
     }
   }
@@ -72,31 +73,35 @@ ColumnLayout {
     id: infoRow
     required property var entry
     spacing: 8
-    RowLayout {
+    GridLayout {
       Layout.fillWidth: true
-      spacing: 10
-      LucideIcon {
-        Layout.preferredWidth: 18
-        Layout.preferredHeight: 18
+      columns: width >= 420 ? 2 : 1
+      columnSpacing: 16
+      rowSpacing: 4
+      Label {
+        Layout.preferredWidth: parent.columns === 2 ? 150 : -1
+        Layout.fillWidth: parent.columns === 1
         Layout.alignment: Qt.AlignTop
-        source: page.controller.icon(infoRow.entry.icon)
+        text: infoRow.entry.label
         color: page.controller.controlSecondaryText
       }
-      ColumnLayout {
+      TextEdit {
         Layout.fillWidth: true
-        spacing: 4
-        Label {
-          Layout.fillWidth: true
-          text: infoRow.entry.label
-          color: page.controller.controlSecondaryText
-          font.pixelSize: 11
-        }
-        Label { Layout.fillWidth: true; text: infoRow.entry.value }
+        Layout.minimumWidth: 0
+        text: infoRow.entry.value
+        Accessible.name: infoRow.entry.label
+        font.family: page.controller.fontFamily
+        font.pixelSize: Design.settings.label
+        color: page.controller.controlPrimaryText
+        textFormat: TextEdit.PlainText
+        wrapMode: TextEdit.Wrap
+        readOnly: true
+        selectByMouse: true
       }
     }
     Rectangle {
       Layout.fillWidth: true
-      Layout.leftMargin: 28
+      Layout.leftMargin: infoRow.width >= 420 ? 166 : 0
       implicitHeight: 6
       radius: 3
       visible: infoRow.entry.usage >= 0
@@ -142,17 +147,10 @@ ColumnLayout {
     color: page.error ? page.controller.controlWarningText : page.controller.controlSecondaryText
     font.pixelSize: 11
   }
-  Controls.ScrollView {
+  SettingsScrollView {
     id: scroll
     Layout.fillWidth: true
     Layout.fillHeight: true
-    contentWidth: availableWidth
-    clip: true
-    Binding {
-      target: scroll.contentItem
-      property: "boundsBehavior"
-      value: Flickable.StopAtBounds
-    }
     ColumnLayout {
       width: scroll.availableWidth
       spacing: 16
@@ -187,41 +185,30 @@ ColumnLayout {
         // The groups and rows are read-only. Keep their controls when only
         // values change; rebuild the affected list when its size changes.
         model: page.snapshot?.groups.length ?? 0
-        delegate: Rectangle {
+        delegate: SettingsSection {
           id: group
           required property int index
           readonly property var dataGroup: page.snapshot.groups[index]
           Layout.fillWidth: true
-          implicitHeight: groupContent.implicitHeight + 28
-          radius: 18
-          color: page.controller.controlSurface
-          border.color: page.controller.controlSurfaceBorder
-          ColumnLayout {
-            id: groupContent
-            anchors.fill: parent
-            anchors.margins: 14
-            spacing: 14
-            RowLayout {
-              spacing: 10
-              LucideIcon {
-                Layout.preferredWidth: 20
-                Layout.preferredHeight: 20
-                source: page.controller.icon(group.dataGroup.icon)
-                color: page.controller.controlActiveIcon
-              }
-              Label { text: group.dataGroup.title; font.pixelSize: 14; font.bold: true }
+          controller: page.controller
+          title: dataGroup.title
+          iconName: dataGroup.icon
+          Repeater {
+            model: group.dataGroup.rows.length
+            delegate: ColumnLayout {
+              id: detail
+              required property int index
+              Layout.fillWidth: true
+              spacing: 12
+              Rectangle { visible: detail.index > 0; Layout.fillWidth: true; implicitHeight: 1; color: page.controller.controlSurfaceBorder }
+              InfoRow { Layout.fillWidth: true; entry: group.dataGroup.rows[detail.index] }
             }
-            Repeater {
-              model: group.dataGroup.rows.length
-              delegate: ColumnLayout {
-                id: detail
-                required property int index
-                Layout.fillWidth: true
-                spacing: 12
-                Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: page.controller.controlSurfaceBorder }
-                InfoRow { Layout.fillWidth: true; entry: group.dataGroup.rows[detail.index] }
-              }
-            }
+          }
+          SettingsButton {
+            visible: group.dataGroup.title === "Storage"
+            controller: page.controller
+            text: "Manage drives…"
+            onClicked: page.openStorage()
           }
         }
       }
