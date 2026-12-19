@@ -10,7 +10,7 @@ QtObject {
   property string error: ""
   property string action: ""
   property var linkDetails: null
-  property var snapshot: ({ outputs: [], profiles: [], automatic: true, pending: null, session: Quickshell.env("XDG_SESSION_TYPE") })
+  property var snapshot: ({ outputs: [], profiles: [], automatic: true, pending: null, session: Quickshell.env("XDG_SESSION_TYPE") || "x11" })
   property var draft: []
   property bool dirty: false
   property string selectedProfile: ""
@@ -126,47 +126,60 @@ QtObject {
         bitDepth: o.bitDepth })) }), replaceName)
   }
 
+  function acceptSnapshot(text, failed, diagnostics) {
+    const duplicate = text && text === service.lastSnapshotText
+    let next = duplicate ? service.snapshot : null
+    if (!failed && !duplicate) {
+      try { next = JSON.parse(text) }
+      catch (_) { next = null }
+    }
+    if (failed || !Array.isArray(next?.outputs) || !Array.isArray(next.profiles)
+        || next.session !== service.snapshot.session
+        || (next.pending !== null && (typeof next.pending?.token !== "string" || !next.pending.token || !Number.isFinite(next.pending.deadline)))
+        || (!duplicate && next.outputs.some(o => !o?.connector || typeof o.mode !== "string" || !(o.scale > 0)))) {
+      if (!service.busy && (!service.error || service.action === "read")) {
+        service.action = "read"
+        service.error = diagnostics.trim() || "Could not read monitor configuration."
+      }
+      return
+    }
+    if (service.action === "read") {
+      service.error = ""
+      service.action = ""
+    }
+
+    // A requested reload must reset the draft even if the hardware hasn't changed.
+    if (!duplicate) {
+      const topology = JSON.stringify(next.outputs.map(o => o.identity || o.connector).sort())
+      if (service.dirty && service.previousTopology && topology !== service.previousTopology) {
+        service.action = ""
+        service.error = "Connected displays changed. Reload the current layout before applying."
+      }
+      const ended = service.snapshot.pending && !next.pending
+      const outputsChanged = JSON.stringify(service.snapshot.outputs) !== JSON.stringify(next.outputs)
+      if (outputsChanged)
+        service.linkDetails = null
+      service.snapshot = next
+      service.lastSnapshotText = text
+      service.previousTopology = topology
+      if (!service.resetAfterRead && (ended || (!service.dirty && outputsChanged)))
+        service.resetDraft(!ended)
+    }
+    if (service.resetAfterRead) {
+      service.resetDraft(service.preserveProfileAfterRead)
+      if (!service.action)
+        service.error = ""
+      service.resetAfterRead = false
+      service.preserveProfileAfterRead = false
+    }
+  }
+
   property Process reader: Process {
     command: ["python3", service.helper, "snapshot"]
-    stdout: StdioCollector {
-      onStreamFinished: {
-        // Explicit reload and completed actions must still reconcile the draft.
-        if (text && text === service.lastSnapshotText && !service.resetAfterRead)
-          return
-        try {
-          const next = JSON.parse(text)
-          const topology = JSON.stringify(next.outputs.map(o => o.identity || o.connector).sort())
-          if (service.dirty && service.previousTopology && topology !== service.previousTopology) {
-            service.action = ""
-            service.error = "Connected displays changed. Reload the current layout before applying."
-          }
-          const ended = service.snapshot.pending && !next.pending
-          const outputsChanged = JSON.stringify(service.snapshot.outputs) !== JSON.stringify(next.outputs)
-          if (outputsChanged)
-            service.linkDetails = null
-          if (text !== service.lastSnapshotText)
-            service.snapshot = next
-          service.lastSnapshotText = text
-          service.previousTopology = topology
-          if ((!service.dirty && outputsChanged) || service.resetAfterRead || ended)
-            service.resetDraft(service.preserveProfileAfterRead || (!service.resetAfterRead && !ended))
-          service.resetAfterRead = false
-          service.preserveProfileAfterRead = false
-        } catch (_) {
-          if (!service.error) {
-            service.action = ""
-            service.error = "Could not read monitor configuration."
-          }
-        }
-      }
-    }
-    stderr: StdioCollector { onStreamFinished: {
-      if (text.trim()) {
-        service.action = ""
-        service.error = text.trim()
-      }
-    } }
-    onExited: {
+    stdout: StdioCollector { id: snapshotOutput }
+    stderr: StdioCollector { id: snapshotErrors }
+    onExited: (code, status) => {
+      service.acceptSnapshot(snapshotOutput.text, code !== 0 || status !== 0, snapshotErrors.text)
       if (service.queuedCommand) {
         service.writer.command = service.queuedCommand
         service.queuedCommand = null

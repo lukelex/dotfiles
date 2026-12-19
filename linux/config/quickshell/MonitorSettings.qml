@@ -129,7 +129,7 @@ ColumnLayout {
             }
           }
         }
-      MonitorSettingsStatus { controller: monitorPage.settingsWindow.controller; service: monitors; actions: [""] }
+      MonitorSettingsStatus { controller: monitorPage.settingsWindow.controller; service: monitors; actions: ["", "read"] }
       }
       SettingsSubsection {
         id: savedProfiles
