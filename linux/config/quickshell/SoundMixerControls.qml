@@ -178,7 +178,7 @@ Column {
             onClicked: targetRow.amplification = !targetRow.amplification
           }
           Label { visible: targetRow.amplification; text: "Amplification can distort audio and be unexpectedly loud." }
-          ListModel { id: channelRecords; dynamicRoles: true }
+          ListModel { id: channelRecords }
           readonly property var channels: targetRow.target.channels
           onChannelsChanged: view.mixer.syncModel(channelRecords, channels.map(channel => ({
             key: channel.name, name: channel.name, value: channel.value
@@ -268,7 +268,7 @@ Column {
           onExpandedChanged: if (expanded && !visited) syncStreams()
           width: applicationContent.width
           spacing: 8
-          ListModel { id: streams; dynamicRoles: true }
+          ListModel { id: streams }
           onEntryChanged: if (visited || entry.streams.length <= 2) syncStreams()
           function syncStreams() {
             view.mixer.syncModel(streams, entry.streams)
@@ -310,8 +310,8 @@ Column {
       property bool visited: false
       Layout.fillWidth: true
       spacing: 12
-      ListModel { id: devices; dynamicRoles: true }
-      ListModel { id: cards; dynamicRoles: true }
+      ListModel { id: devices }
+      ListModel { id: cards }
       Connections {
         target: view.mixer
         enabled: deviceSettings.visited

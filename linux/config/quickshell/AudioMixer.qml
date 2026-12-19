@@ -19,7 +19,7 @@ QtObject {
   property var request: ({})
   property bool refreshQueued: false
   property bool received: false
-  property ListModel applications: ListModel { dynamicRoles: true }
+  property ListModel applications: ListModel {}
 
   function accept(text) {
     try {
@@ -51,17 +51,20 @@ QtObject {
 
   // Preserve surviving delegates and their order, focus and expanded state.
   function syncModel(model, entries) {
-    const available = new Map(entries.map(entry => [entry.key || entry.token, entry]))
+    const available = new Map()
+    for (const entry of entries)
+      available.set(entry.key || entry.token, entry)
     for (let i = model.count - 1; i >= 0; i--) {
-      if (!available.has(model.get(i).identity))
+      const row = model.get(i)
+      const entry = available.get(row.identity)
+      if (!entry) {
         model.remove(i)
-    }
-    for (let i = 0; i < model.count; i++) {
-      const entry = available.get(model.get(i).identity)
+        continue
+      }
       const payload = JSON.stringify(entry)
-      if (payload !== model.get(i).payload)
+      if (payload !== row.payload)
         model.setProperty(i, "payload", payload)
-      available.delete(model.get(i).identity)
+      available.delete(row.identity)
     }
     for (const [identity, entry] of available)
       model.append({ identity, payload: JSON.stringify(entry) })
