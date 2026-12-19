@@ -57,6 +57,7 @@ FloatingWindow {
     { key: "monitors", label: "Displays", icon: "monitor", group: "Hardware" },
     { key: "audio", label: "Sound", icon: "volume-2", group: "Hardware" },
     { key: "input", label: "Keyboard & pointer", icon: "keyboard", group: "Hardware" },
+    { key: "appearance", label: "Appearance", icon: "sparkles", group: "Personalization", page: "AppearanceSettings" },
     { key: "desktop", label: "Desktop & bar", icon: "settings", group: "Personalization" },
     { key: "wallpaper", label: "Wallpaper", icon: "gallery-horizontal-end", group: "Personalization" },
     { key: "weather", label: "Clock & weather", icon: "calendar", group: "Personalization" },
