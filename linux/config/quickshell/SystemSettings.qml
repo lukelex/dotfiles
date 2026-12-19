@@ -6,6 +6,7 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Dialogs
 import QtQuick.Controls.Basic as Controls
+import "DesignTokens.js" as Design
 
 FloatingWindow {
   id: window
@@ -29,26 +30,27 @@ FloatingWindow {
     connectivityAdvanced = false
   }
   readonly property var sections: [
-    { key: "system", label: "System information", icon: "cpu", group: "System" },
+    { key: "system", label: "Overview", icon: "cpu", group: "System" },
     { key: "power", label: "Power & battery", icon: "battery", group: "System" },
-    { key: "connectivity", label: "Wi-Fi", icon: "wifi", group: "Devices & connections" },
-    { key: "bluetooth", label: "Bluetooth", icon: "bluetooth", group: "Devices & connections" },
-    { key: "storage", label: "Storage & mounts", icon: "hard-drive", group: "Devices & connections" },
-    { key: "monitors", label: "Displays", icon: "monitor", group: "Devices & connections" },
-    { key: "audio", label: "Sound", icon: "volume-2", group: "Devices & connections" },
-    { key: "input", label: "Keyboard & pointer", icon: "keyboard", group: "Devices & connections" },
-    { key: "desktop", label: "Desktop & bar", icon: "settings", group: "Desktop & appearance" },
-    { key: "wallpaper", label: "Wallpaper", icon: "gallery-horizontal-end", group: "Desktop & appearance" },
-    { key: "lockScreen", label: "Lock screen appearance", icon: "lock", group: "Desktop & appearance" },
-    { key: "notifications", label: "Notifications", icon: "bell", group: "Behavior" },
-    { key: "idle", label: "Idle & locking", icon: "clock", group: "Behavior" },
-    { key: "weather", label: "Clock & weather", icon: "calendar", group: "Behavior" }
-  ]
+    { key: "storage", label: "Storage", icon: "hard-drive", group: "System" },
+    { key: "connectivity", label: "Wi-Fi", icon: "wifi", group: "Connectivity" },
+    { key: "bluetooth", label: "Bluetooth", icon: "bluetooth", group: "Connectivity" },
+    { key: "monitors", label: "Displays", icon: "monitor", group: "Hardware" },
+    { key: "audio", label: "Sound", icon: "volume-2", group: "Hardware" },
+    { key: "input", label: "Keyboard & pointer", icon: "keyboard", group: "Hardware" },
+    { key: "desktop", label: "Desktop & bar", icon: "settings", group: "Personalization" },
+    { key: "wallpaper", label: "Wallpaper", icon: "gallery-horizontal-end", group: "Personalization" },
+    { key: "weather", label: "Clock & weather", icon: "calendar", group: "Personalization" },
+    { key: "notifications", label: "Notifications", icon: "bell", group: "Preferences" },
+    { key: "lockScreen", label: "Lock screen", icon: "lock", group: "Preferences" },
+    { key: "idle", label: "Idle & locking", icon: "clock", group: "Preferences" }
+  ].filter(entry => entry.key !== "lockScreen" || hasLockAppearance)
+  readonly property bool hasLockAppearance: Quickshell.env("XDG_SESSION_TYPE") === "wayland"
 
   title: "Quickshell System Settings"
   visible: false
-  implicitWidth: 760
-  implicitHeight: 640
+  implicitWidth: Math.max(420, Math.min(960, (screen?.width ?? 1024) - 64))
+  implicitHeight: Math.max(480, Math.min(760, (screen?.height ?? 856) - 96))
   minimumSize: Qt.size(420, 480)
   color: Qt.rgba(controller.controlBackground.r, controller.controlBackground.g, controller.controlBackground.b, 1)
   onVisibleChanged: {
@@ -264,8 +266,8 @@ FloatingWindow {
 
       Rectangle {
         id: sidebar
-        readonly property bool compact: content.width < 620
-        Layout.preferredWidth: compact ? 48 : 172
+          readonly property bool compact: content.width < 660
+          Layout.preferredWidth: compact ? 48 : 216
         Layout.fillHeight: true
         radius: 12
         color: window.controller.controlSurface
@@ -372,6 +374,7 @@ FloatingWindow {
                   visible: !sidebar.compact
                   Layout.fillWidth: true
                   text: sectionButton.text
+                  font.pixelSize: Design.settings.label
                   font.bold: window.sidebarSection === sectionButton.modelData.key
                 }
               }
@@ -390,7 +393,7 @@ FloatingWindow {
           visible: window.displayPage
           Layout.fillWidth: true
           text: "Displays"
-          font.pixelSize: 16
+          font.pixelSize: Design.settings.title
           font.bold: true
         }
         RowLayout {
@@ -477,8 +480,8 @@ FloatingWindow {
     Label {
       Layout.fillWidth: true
       visible: !window.displayPage
-      text: window.sections.find(entry => entry.key === window.section)?.label || ""
-      font.pixelSize: 16
+      text: window.sections.find(entry => entry.key === window.section)?.label || "Lock screen"
+      font.pixelSize: Design.settings.title
       font.bold: true
     }
     SettingsScrollView {
@@ -882,8 +885,8 @@ FloatingWindow {
             onClicked: window.section = "notifications"
           }
           SoundButton {
-            visible: window.section === "idle"
-            text: "Lock screen appearance…"
+            visible: window.section === "idle" && window.hasLockAppearance
+            text: "Lock screen…"
             onClicked: window.section = "lockScreen"
           }
         }
@@ -1393,7 +1396,7 @@ FloatingWindow {
     spacing: 12
     Label {
       text: "Notifications"
-      font.pixelSize: 16
+      font.pixelSize: Design.settings.title
       font.bold: true
       Accessible.description: "Apps appear here after sending a notification and stay listed after their history is cleared."
     }

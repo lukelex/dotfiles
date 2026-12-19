@@ -5,6 +5,7 @@ import QtQuick.Layouts
 import QtQuick.Controls.Basic as Controls
 import Quickshell.Io
 import "SystemInformation.js" as Information
+import "DesignTokens.js" as Design
 
 ColumnLayout {
   id: page
@@ -111,7 +112,7 @@ ColumnLayout {
 
   RowLayout {
     Layout.fillWidth: true
-    Label { Layout.fillWidth: true; text: "System information"; font.pixelSize: 16; font.bold: true }
+    Label { Layout.fillWidth: true; text: "Overview"; font.pixelSize: Design.settings.title; font.bold: true }
     Controls.Button {
       id: refreshButton
       implicitWidth: 32
