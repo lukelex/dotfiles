@@ -16,7 +16,7 @@ FloatingWindow {
   required property var service
   required property var connectivity
   required property var bluetooth
-  readonly property var monitors: monitorLoader.item?.monitorService ?? null
+  readonly property var monitors: monitorLoader.page?.monitorService ?? null
   property string section: "system"
   // Keep visited stateful pages alive for drafts, device actions and display rollback.
   property var visited: []
@@ -72,8 +72,9 @@ FloatingWindow {
 
   title: "Quickshell System Settings"
   visible: false
-  implicitWidth: Math.max(420, Math.min(960, (screen?.width ?? 1024) - 64))
-  implicitHeight: Math.max(480, Math.min(760, (screen?.height ?? 856) - 96))
+  readonly property var targetScreen: screen
+  implicitWidth: Math.max(420, Math.min(960, (targetScreen?.width ?? 1024) - 64))
+  implicitHeight: Math.max(480, Math.min(760, (targetScreen?.height ?? 856) - 96))
   minimumSize: Qt.size(420, 480)
   color: Qt.rgba(controller.controlBackground.r, controller.controlBackground.g, controller.controlBackground.b, 1)
   onVisibleChanged: {
@@ -517,6 +518,7 @@ FloatingWindow {
       }
       OptionalModule {
         id: monitorLoader
+        readonly property var page: item
         // Compile off the opening path without starting discovery before a visit.
         readonly property Component compiled: Qt.createComponent(module, Component.Asynchronous)
         active: window.visited.includes("monitors")
