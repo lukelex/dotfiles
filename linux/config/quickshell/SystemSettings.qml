@@ -19,12 +19,18 @@ FloatingWindow {
   property string section: "system"
   // Keep visited stateful pages alive for drafts, device actions and display rollback.
   property var visited: []
+  property var navigation: []
+  property int position: 0
   readonly property bool displayPage: section === "monitors" || section === "display"
   readonly property string sidebarSection: displayPage ? "monitors" : section
   property string connectivityAnchor: "networks"
   property bool connectivityAdvanced: false
   readonly property bool wifiDiscoveryActive: visible && section === "connectivity"
   onSectionChanged: {
+    if (visible && navigation[position] !== section) {
+      navigation = navigation.slice(0, position + 1).concat([section]).slice(-50)
+      position = navigation.length - 1
+    }
     if (!visited.includes(section)) visited = visited.concat([section])
     connectivityAnchor = "networks"
     connectivityAdvanced = false
@@ -91,11 +97,31 @@ FloatingWindow {
 
   function open(targetScreen) {
     visible = false
+    navigation = [section]
+    position = 0
     if (targetScreen)
       screen = targetScreen
     minimized = false
     visible = true
     content.forceActiveFocus()
+  }
+
+  function go(offset) {
+    searchReveal.stop()
+    settingsSearch.clear()
+    content.forceActiveFocus()
+    position += offset
+    section = navigation[position]
+  }
+  Shortcut {
+    sequence: "Alt+Left"
+    enabled: window.visible && window.position > 0
+    onActivated: window.go(-1)
+  }
+  Shortcut {
+    sequence: "Alt+Right"
+    enabled: window.visible && window.position + 1 < window.navigation.length
+    onActivated: window.go(1)
   }
 
   component Label: Text {
@@ -308,9 +334,8 @@ FloatingWindow {
         radius: 12
         color: window.controller.controlSurface
 
-        function revealSelection() {
+        function revealSelection(index = window.sections.findIndex(entry => entry.key === window.sidebarSection)) {
           if (!window.visible) return
-          const index = window.sections.findIndex(entry => entry.key === window.sidebarSection)
           const entry = sectionEntries.itemAt(index)
           const flick = sidebarScroll.contentItem as Flickable
           if (!entry || !flick || flick.moving) return
@@ -388,6 +413,9 @@ FloatingWindow {
               Accessible.name: text
               Accessible.selected: window.sidebarSection === modelData.key
               onClicked: window.section = modelData.key
+              onActiveFocusChanged: if (activeFocus) sidebar.revealSelection(sectionEntry.index)
+              Keys.onUpPressed: if (sectionEntry.index > 0) nextItemInFocusChain(false).forceActiveFocus(Qt.BacktabFocusReason)
+              Keys.onDownPressed: if (sectionEntry.index + 1 < sectionEntries.count) nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason)
               Hint {
                 requested: sidebar.compact && (sectionButton.hovered || sectionButton.activeFocus)
                 text: sectionButton.text
