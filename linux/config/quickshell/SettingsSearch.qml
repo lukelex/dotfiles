@@ -17,7 +17,21 @@ SettingsTextField {
   readonly property bool searching: text.trim().length > 0
   readonly property var entries: searching ? Search.prepare(sections, fields, controller.batteryAvailable) : []
   readonly property var matches: Search.results(text, entries)
-  onMatchesChanged: results.currentIndex = matches.length ? 0 : -1
+  // Update visible labels in place; replacing the whole model discards every delegate.
+  ListModel { id: rows }
+  onMatchesChanged: {
+    if (rows.count > matches.length)
+      rows.remove(matches.length, rows.count - matches.length)
+    for (let i = 0; i < matches.length; i++) {
+      if (i === rows.count)
+        rows.append({ label: matches[i].label })
+      else
+        rows.setProperty(i, "label", matches[i].label)
+    }
+    results.currentIndex = matches.length ? 0 : -1
+    if (results.contentY !== results.originY)
+      results.positionViewAtBeginning()
+  }
   onSearchingChanged: {
     if (searching) popup.open()
     else popup.close()
@@ -57,7 +71,7 @@ SettingsTextField {
       id: results
       clip: true
       boundsBehavior: Flickable.StopAtBounds
-      model: search.matches
+      model: rows
       Controls.ScrollBar.vertical: Controls.ScrollBar {}
       Text {
         anchors.centerIn: parent
@@ -70,18 +84,25 @@ SettingsTextField {
       delegate: Controls.ItemDelegate {
         id: result
         required property int index
-        required property var modelData
+        required property string label
+        property var pressedMatch
         width: results.width
         padding: 10
-        Accessible.name: modelData.label
-        onClicked: search.choose(index)
+        Accessible.name: label
+        onPressed: pressedMatch = search.matches[index]
+        onCanceled: pressedMatch = null
+        onClicked: {
+          const target = pressedMatch
+          pressedMatch = null
+          if (!target || target === search.matches[index]) search.choose(index)
+        }
         background: Rectangle {
           radius: Design.radius.control
           color: result.ListView.isCurrentItem ? search.controller.controlActive
             : result.hovered ? search.controller.controlHover : "transparent"
         }
         contentItem: Text {
-          text: result.modelData.label
+          text: result.label
           wrapMode: Text.Wrap
           textFormat: Text.PlainText
           font.family: search.controller.fontFamily

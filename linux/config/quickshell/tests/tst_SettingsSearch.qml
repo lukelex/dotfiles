@@ -28,7 +28,7 @@ TestCase {
   function test_liveCapabilities() {
     search.forceActiveFocus()
     keyClick(Qt.Key_L)
-    tryCompare(search.matches, "length", 3)
+    compare(search.matches.length, 3)
     tryVerify(() => search.Overlay.overlay.children.some(child => child.visible && child.width > 0))
     keyClick(Qt.Key_Down)
     keyClick(Qt.Key_Return)
@@ -45,5 +45,21 @@ TestCase {
     compare(search.matches[0].section, "display")
     keyClick(Qt.Key_Escape)
     compare(search.text, "")
+  }
+
+  function test_mouseTarget() {
+    test.battery = true
+    chosen.clear()
+    search.forceActiveFocus()
+    search.text = "low"
+    waitForRendering(search)
+    mousePress(search, 20, search.height + 24)
+    search.text = "lock"
+    mouseRelease(search, 20, search.height + 24)
+    compare(chosen.count, 0)
+    compare(search.text, "lock")
+    mouseClick(search, 20, search.height + 24)
+    compare(chosen.count, 1)
+    compare(chosen.signalArguments[0][0].key, "display.lockBrightness")
   }
 }
