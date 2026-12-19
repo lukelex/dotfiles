@@ -117,16 +117,22 @@ declare -A ICON_LIST=(
   ["null"]="󰖐"
 )
 
-preferences=$(python3 "$(dirname "$(readlink -f "$0")")/../../system-settings/settings.py" get weather)
-SYSTEM=$(jq -r '.units' <<< "$preferences")
+script=$(readlink -f "$0")
+preferences=$(python3 -S "${script%/*}/../../system-settings/settings.py" get weather)
+settings=$(jq -er '.units, .locationMode, ([.locationMode, .city, .units] | tojson)' <<< "$preferences")
+mapfile -t values <<< "$settings"
+SYSTEM=${values[0]}
+location_mode=${values[1]}
+cache_key=${values[2]}
 UNIT="°C"
 [[ $SYSTEM == imperial ]] && UNIT="°F"
-cache_key=$(jq -c '[.locationMode, .city, .units]' <<< "$preferences")
-if [[ -f "$CACHE_DIR/preferences" && $(< "$CACHE_DIR/preferences") != "$cache_key" ]]; then
-  rm -f "$CACHE_DIR/"{current,forecast,location}.json "$CACHE_DIR/"{current,forecast,location}.json.failed
+if [[ ! -f "$CACHE_DIR/preferences" || $(< "$CACHE_DIR/preferences") != "$cache_key" ]]; then
+  if [[ -f "$CACHE_DIR/preferences" ]]; then
+    rm -f "$CACHE_DIR/"{current,forecast,location}.json "$CACHE_DIR/"{current,forecast,location}.json.failed
+  fi
+  printf '%s\n' "$cache_key" > "$CACHE_DIR/preferences"
 fi
-printf '%s\n' "$cache_key" > "$CACHE_DIR/preferences"
-if [[ $(jq -r '.locationMode' <<< "$preferences") == fixed ]]; then
+if [[ $location_mode == fixed ]]; then
   LOCATION_DATA=$(jq '{success: true, city: .city}' <<< "$preferences")
   printf '%s\n' "$LOCATION_DATA" > "$CACHE_DIR/location.json"
 else
