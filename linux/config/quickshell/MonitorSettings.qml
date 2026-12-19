@@ -81,17 +81,10 @@ ColumnLayout {
     SoundButton { text: "Identify"; enabled: !!monitorPage.settingsWindow.controller.notificationService; iconName: "monitor"; onClicked: monitorIdentify.identify() }
   }
   MonitorSettingsStatus { controller: monitorPage.settingsWindow.controller; service: monitors; actions: ["", "read", "apply", "keep", "revert"] }
-  SettingsScrollView {
-    id: monitorScroll
-    Layout.fillWidth: true
-    Layout.fillHeight: true
-    ColumnLayout {
-      width: monitorScroll.availableWidth
-      spacing: 16
-      enabled: !monitors.busy && !monitors.pending
-      SettingsSubsection {
+  component AppliedDisplays: SettingsSubsection {
         Layout.fillWidth: true
-        title: "Connected displays · " + monitors.snapshot.outputs.length
+        title: "Connected displays"
+        summary: monitors.snapshot.outputs.length + " detected"
         collapsible: true
         expanded: false
         onToggled: { monitorScroll.preservePosition(); expanded = !expanded }
@@ -145,11 +138,14 @@ ColumnLayout {
             }
           }
         }
-      }
-      SettingsSubsection {
+  }
+  component SavedProfiles: SettingsSubsection {
         id: savedProfiles
         Layout.fillWidth: true
         title: "Saved profiles"
+        summary: monitors.snapshot.profiles.find(profile => profile.current)?.name || ""
+        statusText: monitors.snapshot.automationError || ""
+        statusError: statusText !== ""
         collapsible: true
         expanded: false
         onToggled: { monitorScroll.preservePosition(); expanded = !expanded }
@@ -157,7 +153,7 @@ ColumnLayout {
       Label {
         Layout.fillWidth: true
         text: monitors.snapshot.profiles.length ? "Choose a detected setup. Keep the new layout within 20 seconds to confirm."
-          : "No saved profiles yet. Customize your layout below to save one."
+          : "No saved profiles yet. Save the current layout below."
         color: monitorPage.settingsWindow.controller.controlSecondaryText
       }
       GridLayout {
@@ -238,16 +234,18 @@ ColumnLayout {
         onClicked: monitors.run("automatic", JSON.stringify(!monitors.snapshot.automatic))
       }
       MonitorSettingsStatus { controller: monitorPage.settingsWindow.controller; service: monitors; actions: ["automatic"] }
-      Label {
-        Layout.fillWidth: true
-        visible: text !== ""
-        text: monitors.snapshot.automationError || ""
-        color: monitorPage.settingsWindow.controller.controlWarningText
-      }
-      }
+  }
+  SettingsScrollView {
+    id: monitorScroll
+    Layout.fillWidth: true
+    Layout.fillHeight: true
+    ColumnLayout {
+      width: monitorScroll.availableWidth
+      spacing: 16
+      enabled: !monitors.busy && !monitors.pending
       SettingsSubsection {
         Layout.fillWidth: true
-        title: "Display arrangement"
+        title: monitors.draft.length > 1 ? "Display arrangement" : "Layout"
         iconName: "settings"
         visible: monitors.draft.length > 0
         Choice {
@@ -408,6 +406,25 @@ ColumnLayout {
           onChosen: value => monitors.edit("rotation", value)
         }
       }
+      Toggle {
+        Layout.fillWidth: true
+        visible: monitors.snapshot.session === "x11"
+        text: "Primary display"
+        checked: monitors.output?.primary ?? false
+        enabled: monitors.output?.enabled ?? false
+        onClicked: monitors.edit("primary", !monitors.output.primary)
+      }
+      }
+      AppliedDisplays {}
+      SavedProfiles {}
+      SettingsSubsection {
+        Layout.fillWidth: true
+        visible: monitors.output !== null
+        title: "Advanced display properties"
+        iconName: "sliders"
+        collapsible: true
+        expanded: false
+        onToggled: { monitorScroll.preservePosition(); expanded = !expanded }
         Repeater {
           model: ["x", "y"]
           delegate: SettingsGrid {
@@ -433,14 +450,6 @@ ColumnLayout {
             }
           }
         }
-      Toggle {
-        Layout.fillWidth: true
-        visible: monitors.snapshot.session === "x11"
-        text: "Primary display"
-        checked: monitors.output?.primary ?? false
-        enabled: monitors.output?.enabled ?? false
-        onClicked: monitors.edit("primary", !monitors.output.primary)
-      }
       Toggle {
         Layout.fillWidth: true
         visible: monitors.snapshot.session === "wayland"
