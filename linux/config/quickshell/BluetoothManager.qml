@@ -6,6 +6,14 @@ import QtQuick
 
 QtObject {
   id: manager
+  required property var backend
+  readonly property BackendChannel channel: BackendChannel {
+    backend: manager.backend
+    module: "bluetooth"
+    active: manager.active
+    onReceived: payload => manager.accept(JSON.stringify(payload))
+    onInterrupted: manager.interrupt()
+  }
   property bool active: false
   property bool ready: false
   property bool closing: false
@@ -23,9 +31,26 @@ QtObject {
   property int scanId: 0
 
   function send(request) {
+    if (backend?.enabled) {
+      if (!channel.request(request)) interrupt()
+      return
+    }
     if (!process.running || closing) return
     // PINs/passkeys go through stdin only, never argv, preferences or logs.
     process.write(JSON.stringify(request) + "\n")
+  }
+
+  function interrupt() {
+    ready = false
+    scanning = false
+    seen = []
+    prompt = null
+    pendingPath = ""
+    pendingAction = ""
+    pendingId = 0
+    scanId = 0
+    startup.stop()
+    if (active) error = "Bluetooth helper stopped. Reconnecting…"
   }
 
   function run(action, path = "") {
@@ -59,8 +84,9 @@ QtObject {
   function accept(line) {
     let event
     try { event = JSON.parse(line) } catch (_) { return }
-    if (closing || !active) return
+    if (closing || !active || !event || typeof event !== "object") return
     if (event.event === "ready") {
+      error = ""
       ready = true
       startup.stop()
     } else if (event.event === "fatal") {
@@ -102,7 +128,7 @@ QtObject {
     scanError = ""
     scanning = false
     seen = []
-    process.running = true
+    if (!backend?.enabled) process.running = true
     startup.restart()
   }
 
@@ -112,6 +138,8 @@ QtObject {
       ready = false
       prompt = null
       scanning = false
+      pendingId = 0
+      scanId = 0
       startup.stop()
       if (process.running) {
         process.write(JSON.stringify({ action: "shutdown" }) + "\n")
@@ -124,7 +152,8 @@ QtObject {
     interval: 20000
     onTriggered: {
       manager.error = "Bluetooth helper did not respond. Reopen Bluetooth settings to retry."
-      manager.process.running = false
+      if (manager.backend?.enabled) manager.channel.stop()
+      else manager.process.running = false
     }
   }
   property Timer shutdown: Timer { interval: 2000; onTriggered: manager.process.running = false }

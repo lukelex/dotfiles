@@ -10,6 +10,7 @@ ColumnLayout {
   required property bool pageActive
   required property Flickable viewport
   readonly property UsbStorageService service: UsbStorageService {
+    backend: page.preferences.backend
     visible: page.pageActive
     onChanging: state => page.rememberPosition(state)
   }
@@ -127,7 +128,8 @@ ColumnLayout {
               text: volumeRow.entry.mounts.length ? "Unmount safely" : "Mount"
               enabled: !page.service.busy
               description: text + " " + volumeRow.entry.name
-              onClicked: page.service.run(volumeRow.entry.mounts.length ? "unmount" : "mount", volumeRow.entry.path)
+              onClicked: page.service.run(volumeRow.entry.mounts.length ? "unmount" : "mount",
+                volumeRow.entry.path, volumeRow.entry.diskSequence ?? "")
             }
           }
         }
@@ -173,7 +175,7 @@ ColumnLayout {
             text: "Unmount safely"
             enabled: !page.service.busy
             description: "Unmount " + fstabRow.entry.target + " safely"
-            onClicked: page.service.run("unmount-fstab", fstabRow.entry.target)
+            onClicked: page.service.run("unmount-fstab", fstabRow.entry.target, fstabRow.entry.mountId ?? "")
           }
         }
       }

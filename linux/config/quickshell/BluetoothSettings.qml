@@ -28,7 +28,11 @@ ColumnLayout {
   }
   readonly property bool resultHasRow: known.concat(discovered).some(device => device.dbusPath === manager.resultPath)
 
-  BluetoothManager { id: manager; active: page.active }
+  BluetoothManager {
+    id: manager
+    backend: page.controller.preferences.backend
+    active: page.active
+  }
   ListModel { id: knownRows }
   ListModel { id: discoveredRows }
 

@@ -1,0 +1,16 @@
+[package]
+name = "qs-backend"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+dbus = "0.9"
+rustix = { version = "1", features = ["event", "fs"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+signal-hook = { version = "0.3", default-features = false }
+x11rb = { version = "0.13", features = ["xinput"] }
+
+[dev-dependencies]
+tempfile = { version = "3", default-features = false }

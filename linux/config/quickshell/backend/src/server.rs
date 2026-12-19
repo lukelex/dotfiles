@@ -1,0 +1,254 @@
+//! One process, one blocking worker per subscribed module. Slow inventory
+//! commands never share an event loop with the privacy monitor.
+use crate::{bluetooth, storage, webcam, x11};
+use rustix::event::{poll, PollFd, PollFlags};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use signal_hook::{
+  consts::{SIGINT, SIGTERM},
+  low_level::pipe,
+};
+use std::{
+  collections::HashMap,
+  io::{self, Write},
+  os::unix::net::UnixStream,
+  path::Path,
+  sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc,
+  },
+  thread,
+  time::Duration,
+};
+
+#[derive(Clone, Copy, Deserialize, Serialize, PartialEq, Eq, Hash)]
+#[serde(rename_all = "kebab-case")]
+enum Module {
+  Webcam,
+  #[serde(rename = "x11-input")]
+  X11,
+  Bluetooth,
+  UsbStorage,
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize)]
+struct Subscription {
+  module: Module,
+  generation: u64,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Operation {
+  Start,
+  Stop,
+  Request,
+}
+
+#[derive(Deserialize)]
+struct Command {
+  #[serde(flatten)]
+  subscription: Subscription,
+  op: Operation,
+  #[serde(default)]
+  data: Value,
+}
+
+#[derive(Clone, Copy, Default)]
+pub struct Output(Option<Subscription>);
+
+impl Output {
+  pub fn data(self, data: impl Serialize) -> io::Result<()> {
+    if let Some(sub) = self.0 {
+      sub.event("data", data)
+    } else {
+      line(&data)
+    }
+  }
+  pub fn standalone(self) -> bool {
+    self.0.is_none()
+  }
+}
+
+fn line(value: &impl Serialize) -> io::Result<()> {
+  let mut output = io::stdout().lock();
+  serde_json::to_writer(&mut output, value)?;
+  output.write_all(b"\n")?;
+  output.flush()
+}
+
+impl Subscription {
+  fn event(self, event: &str, data: impl Serialize) -> io::Result<()> {
+    #[derive(Serialize)]
+    struct Frame<'a, T> {
+      #[serde(flatten)]
+      sub: Subscription,
+      event: &'a str,
+      data: T,
+    }
+    line(&Frame {
+      sub: self,
+      event,
+      data,
+    })
+  }
+
+  fn run(self, input: UnixStream) -> bool {
+    let out = Output(Some(self));
+    match self.module {
+      Module::Webcam => webcam::stream(
+        Path::new("/sys/class/video4linux"),
+        Path::new("/proc"),
+        &input,
+        out,
+      )
+      .is_ok(),
+      Module::X11 => x11::stream(&input, out).is_ok(),
+      Module::UsbStorage => storage::stream(&input, out).is_ok(),
+      Module::Bluetooth => bluetooth::stream(&input, None, out),
+    }
+  }
+}
+
+struct Worker {
+  generation: u64,
+  control: Option<UnixStream>,
+  done: Arc<AtomicBool>,
+  thread: thread::JoinHandle<()>,
+}
+
+impl Worker {
+  fn start(sub: Subscription) -> io::Result<Self> {
+    let (control, input) = UnixStream::pair()?;
+    control.set_write_timeout(Some(Duration::from_millis(100)))?;
+    let done = Arc::new(AtomicBool::new(false));
+    let finished = Arc::clone(&done);
+    let thread = thread::Builder::new().spawn(move || {
+      let success = std::panic::catch_unwind(|| sub.run(input)).unwrap_or(false);
+      // Permit a new generation only after the old agent has released its resources.
+      finished.store(true, Ordering::Release);
+      let _ = sub.event(if success { "stopped" } else { "failed" }, ());
+    })?;
+    Ok(Self {
+      generation: sub.generation,
+      control: Some(control),
+      done,
+      thread,
+    })
+  }
+}
+
+#[derive(Default)]
+struct Server(HashMap<Module, Worker>);
+impl Server {
+  fn command(&mut self, cmd: Command) -> io::Result<()> {
+    let sub = cmd.subscription;
+    let worker = self.0.get_mut(&sub.module);
+    if matches!(cmd.op, Operation::Start) {
+      if let Some(old) = worker {
+        if old.generation >= sub.generation || !old.done.load(Ordering::Acquire) {
+          return sub.event("rejected", "already running or stale generation");
+        }
+      }
+      match Worker::start(sub) {
+        Ok(new) => {
+          self.0.insert(sub.module, new);
+        }
+        Err(_) => return sub.event("failed", ()),
+      }
+      return Ok(());
+    }
+    let Some(worker) =
+      worker.filter(|w| w.generation == sub.generation && !w.done.load(Ordering::Acquire))
+    else {
+      return sub.event("rejected", "inactive generation");
+    };
+    if matches!(cmd.op, Operation::Stop) {
+      worker.control.take();
+      return Ok(());
+    }
+    let Some(control) = worker.control.as_mut() else {
+      return sub.event("rejected", "stopping");
+    };
+    if !matches!(sub.module, Module::Bluetooth | Module::UsbStorage) || !cmd.data.is_object() {
+      return sub.event("rejected", "unsupported request");
+    }
+    let mut bytes = serde_json::to_vec(&cmd.data)?;
+    bytes.push(b'\n');
+    if control.write_all(&bytes).is_err() {
+      // Never retry or append another command after a partial write.
+      worker.control.take();
+      return sub.event("rejected", "agent unavailable");
+    }
+    Ok(())
+  }
+}
+impl Drop for Server {
+  fn drop(&mut self) {
+    for worker in self.0.values_mut() {
+      worker.control.take();
+    }
+    for (_, worker) in self.0.drain() {
+      let _ = worker.thread.join();
+    }
+  }
+}
+
+pub fn shutdown_pipe() -> io::Result<UnixStream> {
+  let (shutdown, sender) = UnixStream::pair()?;
+  pipe::register(SIGTERM, sender.try_clone()?)?;
+  pipe::register(SIGINT, sender)?;
+  Ok(shutdown)
+}
+
+pub fn serve() -> io::Result<()> {
+  let mut server = Server::default();
+  let shutdown = shutdown_pipe()?;
+  let stdin = io::stdin();
+  let stdout = io::stdout();
+  let mut pending = Vec::new();
+  let mut oversized = false;
+  line(&json!({"event":"ready","version":1}))?;
+  loop {
+    let mut fds = [
+      PollFd::new(&stdin, PollFlags::IN),
+      PollFd::new(&shutdown, PollFlags::IN),
+      PollFd::new(&stdout, PollFlags::empty()),
+    ];
+    match poll(&mut fds, None) {
+      Err(rustix::io::Errno::INTR) => continue,
+      r => r?,
+    };
+    if !fds[1].revents().is_empty() || !fds[2].revents().is_empty() {
+      return Ok(());
+    }
+    let mut chunk = [0; 8192];
+    let n = rustix::io::read(&stdin, &mut chunk[..])?;
+    if n == 0 {
+      return Ok(());
+    }
+    for &byte in &chunk[..n] {
+      if oversized {
+        if byte == b'\n' {
+          oversized = false;
+          line(&json!({"event":"invalid"}))?;
+        }
+        continue;
+      }
+      if byte != b'\n' {
+        if pending.len() == 65536 {
+          pending.clear();
+          oversized = true;
+          continue;
+        }
+        pending.push(byte);
+        continue;
+      }
+      match serde_json::from_slice(&pending) {
+        Ok(cmd) => server.command(cmd)?,
+        Err(_) => line(&json!({"event":"invalid"}))?,
+      }
+      pending.clear();
+    }
+  }
+}

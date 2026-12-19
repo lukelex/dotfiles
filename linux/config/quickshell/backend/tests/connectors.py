@@ -1,0 +1,151 @@
+"""Run the actual services in an isolated windowless Quickshell config."""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from statistics import median
+from types import SimpleNamespace
+
+from benchmark import ROOT, bluez, compare, report
+
+
+def tree(pid):
+  proc = Path('/proc') / str(pid)
+  fields = (proc / 'stat').read_text().rsplit(')', 1)[1].split()
+  ticks = sum(map(int, fields[11:15]))  # user, system and reaped children
+  pss, private = report(pid)[2:]
+  for path in proc.glob('task/*/children'):
+    for child in path.read_text().split():
+      cpu, shared, own = tree(child)
+      ticks += cpu
+      pss += shared
+      private += own
+  return ticks, pss, private
+
+
+def verify_monitors(pid, implementation):
+  children = Path(f'/proc/{pid}/task/{pid}/children').read_text().split()
+  commands = []
+  for child in children:
+    try:
+      commands.append(Path(f'/proc/{child}/cmdline').read_bytes().split(b'\0'))
+    except (FileNotFoundError, ProcessLookupError):
+      continue
+  for name in (b'qs-backend', b'webcam-status.py', b'x11_input.py', b'bluetooth-agent.py'):
+    count = sum(any(arg.rsplit(b'/', 1)[-1] == name for arg in args) for args in commands)
+    expected = (name == b'qs-backend' if implementation == 'rust'
+                else name in (b'webcam-status.py', b'x11_input.py'))
+    assert count == int(expected), (name, count, implementation)
+
+
+def measure(command, env, seconds):
+  env['QS_FIXTURE_SECONDS'] = str(seconds)
+  with tempfile.TemporaryFile(mode='w+') as log, subprocess.Popen(
+      command, env=env, stdout=log, stderr=subprocess.STDOUT) as child:
+    try:
+      samples = []
+      start = time.monotonic()
+      while child.poll() is None and time.monotonic() - start < seconds + 20:
+        if b'MEASURING' in os.pread(log.fileno(), 65536, 0):
+          if not samples and env.get('QS_ISOLATED_DESKTOP') == '1':
+            verify_monitors(child.pid, env['QS_BACKEND'])
+          try:
+            samples.append((time.monotonic(), *tree(child.pid)))
+          except (ProcessLookupError, FileNotFoundError, KeyError):
+            pass  # A short-lived child exited during the sample.
+        try:
+          child.wait(timeout=0.7)
+        except subprocess.TimeoutExpired:
+          continue
+      log.seek(0)
+      output = log.read()
+      assert child.returncode == 0 and 'MEASURED' in output and len(samples) >= 2, output[-3000:]
+      assert not any(error in output for error in ('TypeError:', 'ReferenceError:', 'ERROR qml:')), output[-3000:]
+      elapsed = samples[-1][0] - samples[0][0]
+      cpu = (samples[-1][1] - samples[0][1]) / os.sysconf('SC_CLK_TCK')
+      return dict(cpu_pct=100*cpu/elapsed, pss_kib=median(s[2] for s in samples),
+                  private_kib=median(s[3] for s in samples))
+    finally:
+      if child.poll() is None:
+        child.kill()
+
+
+def check(tmp, implementation, session, address):
+  home = Path(tmp)
+  config = home / 'dotfiles/linux/config'
+  qs = config / 'quickshell'
+  settings = config / 'system-settings'
+  settings.mkdir(parents=True)
+  (qs / 'scripts').mkdir(parents=True)
+  (qs / 'backend/target/release').mkdir(parents=True)
+  (qs / 'backend/target/release/qs-backend').symlink_to(Path(sys.argv[1]).resolve())
+  for name in ['SystemPreferences', 'BackendService', 'BackendChannel', 'BluetoothManager', 'UsbStorageService', 'WebcamService']:
+    shutil.copy(ROOT.parent / (name + '.qml'), qs)
+  shutil.copy(ROOT / 'tests/connectors.qml', qs / 'shell.qml')
+  shutil.copy(ROOT.parent / 'bluetooth-agent.py', qs)
+  shutil.copy(ROOT.parent / 'scripts/webcam-status.py', qs / 'scripts')
+  shutil.copy(ROOT.parent.parent / 'system-settings/usb-storage.py', settings)
+  shutil.copy(ROOT.parent.parent / 'system-settings/preferences.json', settings)
+  # Stub preferences application so no live keyboard/mouse settings can be changed.
+  (settings / 'settings.py').write_text('''import json, os, sys
+def load(): return json.load(open(os.environ['DOTFILES_PREFERENCES']))
+if __name__ == '__main__':
+  if sys.argv[1] == 'describe': print(json.dumps(dict(fields=[{}], data=load())))
+  elif sys.argv[1] == 'describe-input': print('{"devices":[],"keys":[],"error":""}')
+''')
+  shutil.copy(ROOT.parent.parent / 'system-settings/x11_input.py', settings)
+  disks = {'blockdevices': [{'type':'disk','tran':'usb','path':'/dev/example','disk-seq':22,
+                            'children':[{'type':'part','path':'/dev/example1'}]}]}
+  for name, script in [('lsblk', "echo '" + json.dumps(disks) + "'"), ('findmnt','exit 1'),
+                       ('udisksctl', 'echo "$@" >> "$HOME/actions"; echo "fixture mounted"')]:
+    path = home / name
+    path.write_text('#!/bin/sh\n' + script + '\n')
+    path.chmod(0o755)
+  env = dict(os.environ, HOME=tmp, XDG_CONFIG_HOME=tmp, XDG_SESSION_TYPE=session, QS_FIXTURE_SECONDS='0',
+             XAUTHORITY=os.environ.get('XAUTHORITY', str(Path.home()/'.Xauthority')),
+             DOTFILES_PREFERENCES=str(settings/'preferences.json'), DBUS_SYSTEM_BUS_ADDRESS=address,
+             PATH=tmp+':/usr/bin:/bin', QS_BACKEND=implementation, QT_QPA_PLATFORM=platform)
+  command = ['quickshell', '--no-color', '--path', qs/'shell.qml']
+  if seconds:
+    return measure(command, env, seconds)
+  process = subprocess.run(command, env=env,
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=22, text=True)
+  assert 'CONNECTORS_OK' in process.stdout and process.returncode == 0, process.stdout
+  assert 'ERROR qml:' not in process.stdout and 'TypeError:' not in process.stdout, process.stdout
+  assert (home / 'actions').read_text().splitlines() == ['mount --block-device /dev/example1']
+  print(implementation, session, platform, 'ok')
+
+
+def desktop(implementation):
+  return measure(['quickshell', '--no-color', '--path', ROOT.parent / 'shell.qml'],
+                 dict(os.environ, QS_BACKEND=implementation), seconds)
+
+
+platform = sys.argv[2] if len(sys.argv) > 2 else 'offscreen'
+seconds = int(sys.argv[3]) if len(sys.argv) > 3 else 0
+if platform == 'desktop':
+  if os.getenv('QS_ISOLATED_DESKTOP') != '1' or seconds < 4:
+    sys.exit('Use tests/desktop.py inside its isolated session')
+  compare('desktop', {'python': 'python', 'rust': 'rust'}, SimpleNamespace(runs=3), desktop)
+  sys.exit()
+sessions = {'wayland': ['wayland'], 'xcb': ['x11'],
+            'offscreen': ['x11', 'wayland'] if os.getenv('DISPLAY') else ['wayland']}
+address = os.environ['DBUS_SESSION_BUS_ADDRESS']
+bus, loop = bluez(address)
+try:
+  for session in sessions[platform]:
+    def run(implementation):
+      with tempfile.TemporaryDirectory() as tmp:
+        return check(tmp, implementation, session, address)
+    if seconds:
+      compare(session, {'python': 'python', 'rust': 'rust'}, SimpleNamespace(runs=3), run)
+    else:
+      run('python')
+      run('rust')
+finally:
+  loop.quit()
+  bus.close_sync(None)

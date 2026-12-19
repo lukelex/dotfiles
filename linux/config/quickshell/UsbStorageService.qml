@@ -4,6 +4,16 @@ import QtQuick
 
 QtObject {
   id: service
+  required property var backend
+  property int requestId: 0
+  property string pendingPath: ""
+  readonly property BackendChannel channel: BackendChannel {
+    backend: service.backend
+    module: "usb-storage"
+    active: service.visible || service.busy
+    onReceived: payload => service.receive(payload)
+    onInterrupted: service.interrupt()
+  }
   readonly property string helper: Quickshell.env("HOME") + "/dotfiles/linux/config/system-settings/usb-storage.py"
   property bool visible: false
   property bool busy: false
@@ -18,14 +28,45 @@ QtObject {
   property bool obsolete: false
   signal changing(var state)
 
+  function interrupt() {
+    ready = false
+    if (busy) actionError = "Storage helper stopped. Check the device before retrying."
+    busy = false
+    pendingPath = ""
+    readError = "Storage helper unavailable. Reconnecting…"
+  }
+
+  function receive(payload) {
+    if (payload?.event === "result") {
+      if (!busy || payload.id !== requestId || payload.path !== pendingPath) return
+      if (typeof payload.error !== "string" || typeof payload.message !== "string") {
+        interrupt()
+        return
+      }
+      actionError = payload.error
+      result = actionError ? "" : payload.message
+      pendingPath = ""
+      ready = false
+      busy = false
+    } else if (!busy && visible) {
+      acceptSnapshot(JSON.stringify(payload))
+    }
+  }
+
   function refresh() {
+    if (backend?.enabled) return
     if (!reader.running && !writer.running) reader.running = true
   }
-  function run(action, path = "") {
+  function run(action, path = "", identity = "") {
     if (!ready || busy || writer.running) return
     busy = true
     actionError = ""
     result = ""
+    if (backend?.enabled) {
+      pendingPath = action === "automount" ? (automount ? "off" : "on") : path
+      if (!channel.request({ action, path: pendingPath, identity, id: ++requestId })) interrupt()
+      return
+    }
     obsolete = reader.running
     writer.command = action === "automount"
       ? ["python3", helper, action, automount ? "off" : "on"]
@@ -80,9 +121,12 @@ QtObject {
   }
   property Timer poll: Timer {
     interval: 2500
-    running: service.visible
+    running: service.visible && !service.backend?.enabled
     repeat: true
     onTriggered: service.refresh()
   }
-  onVisibleChanged: if (visible) refresh()
+  onVisibleChanged: {
+    if (backend?.enabled) ready = false
+    else if (visible) refresh()
+  }
 }

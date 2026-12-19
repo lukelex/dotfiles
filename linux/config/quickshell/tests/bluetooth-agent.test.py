@@ -213,10 +213,28 @@ class AgentTests(unittest.TestCase):
 
 class PrivateBusTests(unittest.TestCase):
   def test_real_agent_transport_on_isolated_dbus(self):
-    """Exercise Gio export, async calls and stdin protocol without real BlueZ."""
+    self.exercise("pair")
+
+  def test_partial_discovery_and_termination(self):
+    self.exercise("terminate")
+
+  def test_display_passkey_and_owner_loss(self):
+    self.exercise("restart")
+
+  def test_device_removal_and_forget(self):
+    self.exercise("remove")
+
+  @unittest.skipUnless(os.getenv("QS_TEST_DISCOVERY_DEADLINE"), "one-minute discovery test")
+  def test_discovery_deadline(self):
+    self.exercise("deadline")
+
+  def exercise(self, scenario):
+    """Exercise agent export, async calls and stdin protocol without real BlueZ."""
     try:
       from gi.repository import Gio, GLib
     except ImportError:
+      if os.getenv("QS_TEST_RUST_BACKEND"):
+        self.fail("Private bus parity requires python-gobject")
       self.skipTest("python-gobject is not installed")
     test_bus = Gio.TestDBus.new(Gio.TestDBusFlags.NONE)
     test_bus.up()
@@ -225,29 +243,47 @@ class PrivateBusTests(unittest.TestCase):
     connection.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "RequestName",
                          GLib.Variant("(su)", ("org.bluez", 0)), None, Gio.DBusCallFlags.NONE, 5000, None)
     methods = []
+    discovery = []
+    held = queue.Queue()
+    second = "/org/bluez/hci1"
     registration = {}
+    fail = set()
     prompt_methods = iter([("RequestConfirmation", "(ou)", (D, 1234)),
                            ("RequestPinCode", "(o)", (D,)),
                            ("RequestPasskey", "(o)", (D,)),
+                           ("RequestAuthorization", "(o)", (D,)),
+                           ("RequestAuthorization", "(o)", (D,)),
+                           ("RequestAuthorization", "(o)", (D,)),
                            ("RequestConfirmation", "(ou)", (D, 5678))])
     answers = []
     xml = """<node>
       <interface name="org.freedesktop.DBus.ObjectManager"><method name="GetManagedObjects"><arg type="a{oa{sa{sv}}}" direction="out"/></method></interface>
       <interface name="org.bluez.AgentManager1"><method name="RegisterAgent"><arg type="o" direction="in"/><arg type="s" direction="in"/></method><method name="UnregisterAgent"><arg type="o" direction="in"/></method></interface>
-      <interface name="org.bluez.Device1"><method name="Pair"/><method name="Connect"/><method name="CancelPairing"/></interface>
+      <interface name="org.bluez.Adapter1"><method name="StartDiscovery"/><method name="StopDiscovery"/><method name="RemoveDevice"><arg type="o" direction="in"/></method></interface>
+      <interface name="org.bluez.Device1"><method name="Pair"/><method name="Connect"/><method name="Disconnect"/><method name="CancelPairing"/></interface>
       <interface name="org.freedesktop.DBus.Properties"><method name="Set"><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="v" direction="in"/></method></interface>
       </node>"""
     errors = []
 
     def method(bus, sender, path, interface, name, parameters, invocation):
       methods.append(name)
-      if name == "GetManagedObjects":
+      if name in ("StartDiscovery", "StopDiscovery"):
+        discovery.append((name, path))
+      if name in fail or path == second:
+        invocation.return_dbus_error("org.bluez.Error.Failed", "Fixture failure")
+      elif name == "GetManagedObjects":
         objects = {A: {module.ADAPTER: {"Powered": GLib.Variant("b", True)}},
                    D: {module.DEVICE: {"Adapter": GLib.Variant("o", A), "Paired": GLib.Variant("b", False)}}}
+        if scenario == "terminate":
+          objects[second] = objects[A]
         invocation.return_value(GLib.Variant("(a{oa{sa{sv}}})", (objects,)))
       elif name == "RegisterAgent":
         registration["sender"] = sender
         invocation.return_value(GLib.Variant("()", ()))
+      elif scenario == "remove" and name in ("Connect", "RemoveDevice"):
+        held.put((path, parameters.unpack(), invocation))
+      elif scenario == "restart" and name == "Pair":
+        held.put(invocation)
       elif name == "Pair":
         if sender != registration["sender"]:
           errors.append("Pair did not use the registered agent's D-Bus connection")
@@ -266,12 +302,18 @@ class PrivateBusTests(unittest.TestCase):
 
     for interface in Gio.DBusNodeInfo.new_for_xml(xml).interfaces:
       path = "/" if interface.name.endswith("ObjectManager") else "/org/bluez" if interface.name.endswith("AgentManager1") else D
+      if interface.name == module.ADAPTER:
+        path = A
+        if scenario == "terminate":
+          connection.register_object(second, interface, method, None, None)
       connection.register_object(path, interface, method, None, None)
     loop = GLib.MainLoop()
     thread = threading.Thread(target=loop.run, daemon=True)
     thread.start()
     env = dict(os.environ, DBUS_SYSTEM_BUS_ADDRESS=test_bus.get_bus_address())
-    process = subprocess.Popen(["python3", "-B", str(HELPER)], stdin=subprocess.PIPE,
+    binary = os.getenv("QS_TEST_RUST_BACKEND")
+    command = [binary, "bluetooth"] if binary else ["python3", "-B", str(HELPER)]
+    process = subprocess.Popen(command, stdin=subprocess.PIPE,
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
     events = queue.Queue()
     reader = threading.Thread(target=lambda: [events.put(json.loads(line)) for line in process.stdout], daemon=True)
@@ -288,11 +330,105 @@ class PrivateBusTests(unittest.TestCase):
       process.stdin.flush()
     try:
       receive("ready")
+      if scenario == "deadline":
+        import time
+        start = time.monotonic()
+        send({"id": 1, "action": "scan"})
+        self.assertTrue(receive("scan")["active"])
+        self.assertEqual(receive("result")["error"], "")
+        stopped = events.get(timeout=65)
+        self.assertEqual(stopped, {"event": "scan", "active": False, "seen": []})
+        self.assertAlmostEqual(time.monotonic() - start, 60, delta=3)
+        send({"action": "shutdown"})
+        self.assertEqual(process.wait(timeout=5), 0)
+        self.assertEqual(discovery, [("StartDiscovery", A), ("StopDiscovery", A)])
+        return
+
+      if scenario == "terminate":
+        send({"id": 1, "action": "scan"})
+        self.assertTrue(receive("scan")["active"])
+        self.assertIn("hci1", receive("result")["error"])
+        process.terminate()
+        self.assertEqual(process.wait(timeout=5), 0)
+        self.assertEqual([path for method, path in discovery if method == "StopDiscovery"], [A])
+        self.assertIn("UnregisterAgent", methods)
+        return
+
+      if scenario == "restart":
+        send({"id": 1, "action": "pair", "path": D})
+        pairing = held.get(timeout=4)
+        tokens = []
+        for count in (0, 3):
+          connection.call_sync(registration["sender"], module.AGENT, "org.bluez.Agent1",
+            "DisplayPasskey", GLib.Variant("(ouq)", (D, 123456, count)), None,
+            Gio.DBusCallFlags.NONE, 3000, None)
+          prompt = receive("prompt")["prompt"]
+          if prompt is None:
+            prompt = receive("prompt")["prompt"]
+          self.assertEqual(prompt["entered"], count)
+          self.assertEqual(prompt["kind"], "DisplayPasskey")
+          tokens.append(prompt["token"])
+        self.assertEqual(tokens[0], tokens[1])
+        connection.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+          "ReleaseName", GLib.Variant("(s)", ("org.bluez",)), None, Gio.DBusCallFlags.NONE, 3000, None)
+        self.assertEqual(events.get(timeout=4)["event"], "fatal")
+        self.assertEqual(process.wait(timeout=5), 0)
+        self.assertNotIn("Set", methods)
+        pairing.return_dbus_error("org.bluez.Error.Canceled", "Service stopped")
+        return
+
+      if scenario == "remove":
+        def remove():
+          connection.emit_signal(None, "/", "org.freedesktop.DBus.ObjectManager", "InterfacesRemoved",
+            GLib.Variant("(oas)", (D, [module.DEVICE])))
+        send({"id": 1, "action": "connect", "path": D})
+        _, _, late = held.get(timeout=4)
+        remove()
+        self.assertIn("disappeared", receive("result")["error"])
+        # Use the scan event as a barrier for reappearance at the same path.
+        send({"id": 2, "action": "scan"})
+        self.assertEqual(receive("result")["error"], "")
+        connection.emit_signal(None, "/", "org.freedesktop.DBus.ObjectManager", "InterfacesAdded",
+          GLib.Variant("(oa{sa{sv}})", (D, {module.DEVICE: {"Adapter": GLib.Variant("o", A)}})))
+        self.assertEqual(receive("scan")["seen"], [D])
+        send({"id": 3, "action": "forget", "path": D})
+        adapter, args, forget = held.get(timeout=4)
+        self.assertEqual((adapter, args), (A, (D,)))
+        late.return_value(GLib.Variant("()", ()))
+        remove()
+        result = receive("result")
+        self.assertEqual((result["id"], result["error"], result["message"]), (3, "", "Device forgotten."))
+        forget.return_value(GLib.Variant("()", ()))
+        send({"id": 4, "action": "connect", "path": D})
+        self.assertIn("no longer available", receive("result")["error"])
+        send({"action": "shutdown"})
+        self.assertEqual(process.wait(timeout=5), 0)
+        return
+      send({"id": 10, "action": "scan"})
+      self.assertTrue(receive("scan")["active"])
+      self.assertEqual(receive("result")["error"], "")
+      self.assertEqual(methods[-1], "StartDiscovery")
+      def sighting():
+        connection.emit_signal(None, D, module.PROPERTIES, "PropertiesChanged",
+          GLib.Variant("(sa{sv}as)", (module.DEVICE, {"RSSI": GLib.Variant("n", -50)}, [])))
+      sighting()
+      self.assertEqual(receive("scan")["seen"], [D])
+      sighting()
+      send({"action": "stopScan"})
+      self.assertFalse(receive("scan")["active"])
+      for action in ("disconnect", "connect"):
+        send({"id": 11, "action": action, "path": D})
+        self.assertEqual(receive("result")["error"], "")
+        self.assertEqual(methods[-1], action.capitalize())
+      self.assertIn("StopDiscovery", methods)
       send({"id": 1, "action": "pair", "path": D})
       prompt = receive("prompt")
       if prompt["prompt"] is None:
         prompt = receive("prompt")
       self.assertEqual(prompt["prompt"]["value"], 1234)
+      send({"action": "reply", "token": 999, "accept": False})
+      send({"id": 12, "action": "disconnect", "path": D})
+      self.assertIn("pending", receive("result")["error"])
       send({"action": "reply", "token": prompt["prompt"]["token"], "accept": True})
       result = receive("result")
       self.assertEqual(result["error"], "")
@@ -303,9 +439,33 @@ class PrivateBusTests(unittest.TestCase):
         prompt = receive("prompt")
         while prompt["prompt"] is None:
           prompt = receive("prompt")
+        send({"action": "reply", "token": prompt["prompt"]["token"], "accept": True, "value": "é" * 9})
         send({"action": "reply", "token": prompt["prompt"]["token"], "accept": True, "value": value})
         self.assertEqual(receive("result")["error"], "")
       self.assertEqual(answers, [(), ("synthetic-pin",), (42,)])
+      for step, expected in [("Set", "automatic reconnection"), ("Connect", "connection failed")]:
+        fail.add(step)
+        send({"id": 13, "action": "pair", "path": D})
+        prompt = receive("prompt")
+        while prompt["prompt"] is None:
+          prompt = receive("prompt")
+        send({"action": "reply", "token": prompt["prompt"]["token"], "accept": True})
+        self.assertIn(expected, receive("result")["error"])
+        self.assertEqual(methods[-1], step)
+        fail.clear()
+      send({"id": 14, "action": "pair", "path": D})
+      prompt = receive("prompt")
+      while prompt["prompt"] is None:
+        prompt = receive("prompt")
+      send({"action": "cancel"})
+      self.assertIn("canceled", receive("result")["error"])
+      send({"action": "reply", "token": prompt["prompt"]["token"], "accept": True})
+      # Round-trip through the same bus after cancellation before retrying.
+      send({"id": 15, "action": "scan"})
+      self.assertEqual(receive("result")["error"], "")
+      self.assertEqual(methods[-3:], ["Pair", "CancelPairing", "StartDiscovery"])
+      send({"action": "stopScan"})
+      self.assertFalse(receive("scan")["active"])
       send({"id": 4, "action": "pair", "path": D})
       prompt = receive("prompt")
       while prompt["prompt"] is None:
@@ -313,7 +473,7 @@ class PrivateBusTests(unittest.TestCase):
       # EOF models the settings process exiting/reloading during a pending prompt.
       process.stdin.close()
       self.assertEqual(process.wait(timeout=5), 0)
-      self.assertIn("CancelPairing", methods)
+      self.assertEqual(methods.count("CancelPairing"), 2)
       self.assertIn("UnregisterAgent", methods)
       self.assertEqual(process.stderr.read(), "")
     finally:

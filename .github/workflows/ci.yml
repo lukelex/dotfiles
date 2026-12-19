@@ -60,9 +60,14 @@ jobs:
         with:
           node-version: "lts/*"
       - name: Install Quickshell test dependencies
-        run: sudo apt-get update && sudo apt-get install -y imagemagick python3-gi gir1.2-glib-2.0 dbus
+        run: sudo apt-get update && sudo apt-get install -y imagemagick python3-gi gir1.2-glib-2.0 dbus libdbus-1-dev pkg-config xvfb xinput
       - name: Run quickshell test suite
         run: node --test linux/config/quickshell/tests/*.test.cjs
+      - name: Compare Rust backend with Quickshell helper fixtures
+        working-directory: linux/config/quickshell/backend
+        run: |
+          cargo test --locked
+          cargo test --locked x11_virtual_devices -- --ignored
 
   shellcheck:
     runs-on: ubuntu-latest

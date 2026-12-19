@@ -7,6 +7,7 @@ import Quickshell.Services.Pipewire
 
 QtObject {
   id: service
+  required property var backend
 
   readonly property var cameraNodes: Pipewire.nodes.values.filter(node => node.type === PwNodeType.VideoSource)
   readonly property var cameraLinks: Pipewire.linkGroups.values.filter(group => service.isCamera(group.source) && !service.isEffectsDaemon(group.target))
@@ -67,10 +68,26 @@ QtObject {
     objects: service.cameraNodes.concat(service.cameraLinks, service.cameraLinks.map(group => group.target))
   }
 
+  function acceptUsage(usage) {
+    watchdog.restart()
+    const valid = Array.isArray(usage) && usage.every(entry => entry && typeof entry.name === "string"
+      && entry.name.length > 0 && typeof entry.devicePath === "string" && typeof entry.deviceName === "string")
+    directMonitorReady = valid
+    const next = valid ? usage : []
+    if (JSON.stringify(next) !== JSON.stringify(directUsage)) directUsage = next
+  }
+
   // Direct V4L2 users (including browsers on X11) do not appear in PipeWire.
+  readonly property BackendChannel channel: BackendChannel {
+    backend: service.backend
+    module: "webcam"
+    active: true
+    onReceived: payload => service.acceptUsage(payload)
+    onInterrupted: service.acceptUsage(null)
+  }
   readonly property Process directAccess: Process {
     command: ["python3", "-S", Quickshell.shellPath("scripts/webcam-status.py")]
-    running: true
+    running: !service.backend.enabled
     onExited: {
       service.directMonitorReady = false
       service.directUsage = []
@@ -83,11 +100,7 @@ QtObject {
         if (service.directMonitorReady && line === previous) return
         previous = line
         try {
-          const usage = JSON.parse(line)
-          service.directMonitorReady = Array.isArray(usage)
-          service.directUsage = Array.isArray(usage)
-            ? usage.filter(entry => entry && typeof entry.name === "string" && entry.name.length > 0
-              && typeof entry.devicePath === "string" && typeof entry.deviceName === "string") : []
+          service.acceptUsage(JSON.parse(line))
         } catch (error) {
           service.directMonitorReady = false
           service.directUsage = []
@@ -98,7 +111,7 @@ QtObject {
 
   readonly property Timer retry: Timer {
     interval: 1000
-    onTriggered: service.directAccess.running = true
+    onTriggered: if (!service.backend.enabled) service.directAccess.running = true
   }
 
   // Each sample is a heartbeat, including when no camera is connected.
@@ -109,7 +122,9 @@ QtObject {
     onTriggered: {
       service.directMonitorReady = false
       service.directUsage = []
-      if (service.directAccess.running)
+      if (service.backend.enabled) {
+        if (service.backend.ready) service.backend.restart()
+      } else if (service.directAccess.running)
         service.directAccess.signal(9)
       else
         service.retry.restart()

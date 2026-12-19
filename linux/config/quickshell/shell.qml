@@ -22,7 +22,11 @@ Scope {
     })
   }
   OptionalModule { id: audioLoader; module: "AudioService.qml" }
-  OptionalModule { id: webcamLoader; module: "WebcamService.qml" }
+  OptionalModule {
+    id: webcamLoader
+    module: "WebcamService.qml"
+    initialProperties: () => ({ backend: systemPreferences.backend })
+  }
   OptionalModule { id: headsets; module: "HeadsetService.qml" }
   OptionalModule { id: openEffects; module: "OpenEffectsService.qml" }
   OptionalModule { id: timezone; module: "TimezoneService.qml" }

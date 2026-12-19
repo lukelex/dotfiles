@@ -17,7 +17,7 @@ function inventory(t) {
   const env = { ...process.env, PATH: `${dir}:/usr/bin:/bin`, XDG_RUNTIME_DIR: dir,
     DOTFILES_PREFERENCES: file, FSTAB: '{"filesystems":[]}', MOUNTS: '{"filesystems":[]}' };
   fs.writeFileSync(path.join(dir, 'lsblk'), `#!/bin/sh
-echo '{"blockdevices":[{"type":"disk","name":"fixture","tran":"usb","path":"/dev/example","children":[{"type":"part","path":"/dev/example1"}]}]}'
+echo '{"blockdevices":[{"type":"disk","disk-seq":9007199254740993,"name":"fixture","tran":"usb","path":"/dev/example","children":[{"type":"part","path":"/dev/example1"}]}]}'
 `, { mode: 0o755 });
   fs.writeFileSync(path.join(dir, 'findmnt'), `#!/bin/sh
 if [ "$1" = --fstab ]; then
@@ -29,9 +29,66 @@ else
   echo "$MOUNTS"
 fi
 `, { mode: 0o755 });
-  const run = (...args) => spawnSync('python3', ['-B', '-S', path.join(config, 'usb-storage.py'), ...args],
+  const binary = process.env.QS_TEST_RUST_BACKEND;
+  for (const name of ['umount', 'udisksctl']) {
+    fs.writeFileSync(path.join(dir, name), `#!/bin/sh
+printf '%s\\n' "$@" > "$XDG_RUNTIME_DIR/action"
+if [ -n "$ACTION_FAIL" ]; then exit 1; fi
+`, { mode: 0o755 });
+  }
+  const run = (...args) => spawnSync(binary || 'python3',
+    binary ? ['usb-storage', ...args] : ['-B', '-S', path.join(config, 'usb-storage.py'), ...args],
     { env, encoding: 'utf8', timeout: 5000 });
   return { run, file, data, env, queried: () => fs.existsSync(path.join(dir, 'queried')) };
+}
+
+test('startup respects automount preference and reuses the managed process', t => {
+  const { run, env, file, data } = inventory(t);
+  const pidfile = path.join(env.XDG_RUNTIME_DIR, `dotfiles-usb-storage-${process.getuid()}.pid`);
+  fs.writeFileSync(path.join(env.XDG_RUNTIME_DIR, 'udiskie'), '#!/bin/sh\nexec sleep 3\n', { mode: 0o755 });
+  data.storage.usbAutomount = false;
+  fs.writeFileSync(file, JSON.stringify(data));
+  assert.equal(run('startup').status, 0);
+  assert.equal(fs.existsSync(pidfile), false);
+  data.storage.usbAutomount = true;
+  fs.writeFileSync(file, JSON.stringify(data));
+  assert.equal(run('startup').status, 0);
+  const pid = fs.readFileSync(pidfile, 'utf8');
+  assert.match(pid, /^\d+$/);
+  assert.equal(run('startup').status, 0);
+  assert.equal(fs.readFileSync(pidfile, 'utf8'), pid);
+  assert.equal(fs.existsSync(path.join(env.XDG_RUNTIME_DIR, 'action')), false);
+});
+
+test('storage actions preserve target arguments and propagate command failure', t => {
+  const { run, env } = inventory(t);
+  const args = () => fs.readFileSync(path.join(env.XDG_RUNTIME_DIR, 'action'), 'utf8').trim().split('\n');
+  for (const action of ['mount', 'unmount']) {
+    assert.equal(run(action, '/dev/example1').status, 0);
+    assert.deepEqual(args(), [action, '--block-device', '/dev/example1']);
+  }
+  env.FSTAB = env.MOUNTS = JSON.stringify({ filesystems: [{ target: '/mnt/test share', fstype: 'nfs' }] });
+  assert.equal(run('unmount-fstab', '/mnt/test share').stdout.trim(), 'Unmounted /mnt/test share');
+  assert.deepEqual(args(), ['--', '/mnt/test share']);
+  env.ACTION_FAIL = 'yes';
+  assert.equal(run('mount', '/dev/example1').status, 1);
+});
+
+if (process.env.QS_TEST_RUST_BACKEND) {
+  test('a captured disk generation rejects a replacement at the same path', t => {
+    const { run, env } = inventory(t);
+    assert.equal(run('mount', '/dev/example1', '9007199254740992').status, 1);
+    assert.equal(fs.existsSync(path.join(env.XDG_RUNTIME_DIR, 'action')), false);
+    assert.equal(run('mount', '/dev/example1', '9007199254740993').status, 0);
+    assert.equal(fs.existsSync(path.join(env.XDG_RUNTIME_DIR, 'action')), true);
+  });
+  test('disappearing volumes and system mounts never reach action commands', t => {
+    const { run, env } = inventory(t);
+    env.FSTAB = env.MOUNTS = JSON.stringify({ filesystems: [{ target: '/home' }] });
+    assert.equal(run('unmount', '/dev/stale').status, 1);
+    assert.equal(run('unmount-fstab', '/home').status, 1);
+    assert.equal(fs.existsSync(path.join(env.XDG_RUNTIME_DIR, 'action')), false);
+  });
 }
 
 test('an empty fstab preserves USB volumes but a failed read rejects the snapshot', t => {
@@ -75,11 +132,43 @@ test('storage uses validated preferences and updates only the automount key', t 
   assert.equal(run('snapshot').status, 1);
 });
 
+test('Rust storage ignores stale results and never replays interrupted actions', () => {
+  const source = fs.readFileSync(path.resolve(__dirname, '../UsbStorageService.qml'), 'utf8');
+  const sent = [];
+  const context = vm.createContext({
+    backend: { enabled: true }, channel: { request: data => sent.push(data) },
+    writer: {}, ready: true, busy: false, requestId: 0, visible: true, obsolete: false,
+    devices: [], fstabMounts: [], changing() {},
+  });
+  for (const name of ['run', 'receive', 'interrupt', 'acceptSnapshot'])
+    vm.runInContext(source.match(new RegExp(`  function ${name}\\([^]*?\\n  \\}`))[0], context);
+  const snapshot = { devices: [], fstabMounts: [], automount: true };
+  const result = { event: 'result', path: '/dev/example', id: 1, message: 'Mounted', error: '' };
+  context.run('mount', result.path, '9007199254740993');
+  assert.equal(sent[0].identity, '9007199254740993');
+  context.receive(snapshot);
+  context.receive({ ...result, id: 2 });
+  context.receive({ ...result, path: '/dev/other' });
+  assert.equal(context.busy, true);
+  context.receive(result);
+  assert.equal(context.ready, false);
+  context.run('unmount', result.path, '12');
+  assert.equal(sent.length, 1);
+  context.receive(snapshot);
+  context.run('unmount', result.path, '12');
+  context.interrupt();
+  context.receive({ ...result, id: 2 });
+  context.receive(snapshot);
+  assert.match(context.actionError, /Check the device/);
+  assert.equal(context.result, '');
+  assert.equal(sent.length, 2);
+});
+
 test('a snapshot started before an action never restores old mounts or messages', () => {
   const source = fs.readFileSync(path.resolve(__dirname, '../UsbStorageService.qml'), 'utf8');
   const calls = [];
   const context = vm.createContext({
-    devices: [], fstabMounts: [], reader: { running: true }, writer: {}, helper: 'fixture',
+    backend: { enabled: false }, devices: [], fstabMounts: [], reader: { running: true }, writer: {}, helper: 'fixture',
     busy: false, obsolete: false, result: 'Previous success', Qt: { callLater: fn => fn() },
     service: { refresh: () => calls.push('refresh') }, changing: () => calls.push('changed'),
   });

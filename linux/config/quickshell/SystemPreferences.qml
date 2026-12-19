@@ -4,6 +4,7 @@ import Quickshell.Io
 
 QtObject {
   id: preferences
+  readonly property BackendService backend: BackendService {}
   readonly property string helper: Quickshell.env("HOME") + "/dotfiles/linux/config/system-settings/settings.py"
   readonly property string path: Quickshell.env("DOTFILES_PREFERENCES") || Quickshell.env("HOME") + "/dotfiles/linux/config/system-settings/preferences.json"
   property var data: ({})
@@ -23,9 +24,20 @@ QtObject {
   property var x11Input: ({ devices: [], keys: [], error: "Detecting X11 pointing devices…" })
 
   readonly property bool x11: Quickshell.env("XDG_SESSION_TYPE") === "x11"
+  property bool watchingInput: false
+  readonly property BackendChannel inputChannel: BackendChannel {
+    backend: preferences.backend
+    module: "x11-input"
+    active: preferences.x11
+    onReceived: payload => {
+      if (payload === "ready") preferences.watchingInput = true
+      if (payload === "changed") preferences.hotplug.restart()
+    }
+    onInterrupted: preferences.watchingInput = false
+  }
   property Process inputEvents: Process {
     command: ["python3", "-S", Quickshell.env("HOME") + "/dotfiles/linux/config/system-settings/x11_input.py"]
-    running: preferences.x11
+    running: preferences.x11 && !preferences.backend.enabled
     stdout: SplitParser {
       onRead: line => {
         if (line === "changed") preferences.hotplug.restart()
@@ -45,7 +57,7 @@ QtObject {
     }
   }
   property Timer inputRefresh: Timer {
-    interval: preferences.inputEvents.running ? 60000 : 10000
+    interval: (preferences.inputEvents.running || preferences.watchingInput) ? 60000 : 10000
     running: preferences.x11
     repeat: true
     triggeredOnStart: true

@@ -8,7 +8,7 @@ function harness() {
   const source = fs.readFileSync(path.join(__dirname, '../BluetoothManager.qml'), 'utf8');
   const writes = [];
   const context = vm.createContext({
-    active: true, ready: true, closing: false, scanning: false, seen: [], prompt: null,
+    backend: { enabled: false }, active: true, ready: true, closing: false, scanning: false, seen: [], prompt: null,
     pendingPath: '', pendingAction: '', resultPath: '', error: '', message: '', scanError: '',
     serial: 0, pendingId: 0, scanId: 0,
     process: { running: true, write: value => writes.push(JSON.parse(value)) },

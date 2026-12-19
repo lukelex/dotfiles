@@ -8,6 +8,50 @@ const { test } = require('node:test');
 
 const launcher = path.resolve(__dirname, '../scripts/quickshell');
 
+test('missing Rust binary selects Python before any service starts', async t => {
+  const { run, home } = await fixture(t);
+  const absent = run([], { QS_BACKEND: 'rust' });
+  assert.equal(absent.calls.at(-1).env.QS_BACKEND, 'python');
+  assert.match(absent.stderr, /Rust backend missing/);
+  const binary = path.join(home, 'dotfiles/linux/config/quickshell/backend/target/release/qs-backend');
+  fs.mkdirSync(path.dirname(binary), { recursive: true });
+  fs.writeFileSync(binary, '', { mode: 0o755 });
+  assert.equal(run([], { QS_BACKEND: 'rust' }).calls.at(-1).env.QS_BACKEND, 'rust');
+});
+
+test('switching builds before activation and rolls back without a Rust toolchain', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'qs-backend-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const scripts = path.join(root, 'scripts');
+  fs.mkdirSync(scripts);
+  const helper = path.join(scripts, 'backend');
+  fs.copyFileSync(path.join(path.dirname(launcher), 'backend'), helper);
+  fs.writeFileSync(path.join(root, 'systemctl'), '#!/bin/sh\necho "$*" >> "$HOME/calls"\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(root, 'cargo'), `#!/bin/sh
+set -eu
+[ "$1 $2 $3" = 'build --locked --release' ]
+[ -z "$FAIL" ] || exit 1
+mkdir -p "$HOME/backend/target/release"
+touch "$HOME/backend/target/release/qs-backend"
+chmod +x "$HOME/backend/target/release/qs-backend"
+`, { mode: 0o755 });
+  const run = (action, fail = '') => spawnSync('/usr/bin/bash', [helper, action], {
+    env: { HOME: root, PATH: `${root}:/usr/bin:/bin`, FAIL: fail }, encoding: 'utf8',
+  });
+  assert.equal(run('rust', 'yes').status, 1);
+  assert.equal(run('status').stdout.trim(), 'python (default)');
+  assert.equal(fs.existsSync(path.join(root, 'calls')), false);
+  assert.equal(run('rust').status, 0);
+  assert.equal(run('status').stdout.trim(), 'rust');
+  assert.equal(run('rebuild', 'yes').status, 1);
+  assert.equal(run('status').stdout.trim(), 'rust');
+  assert.equal(run('python', 'yes').status, 0);
+  assert.equal(run('status').stdout.trim(), 'python');
+  assert.deepEqual(fs.readFileSync(path.join(root, 'calls'), 'utf8').trim().split('\n'),
+    ['--user daemon-reload', '--user try-restart quickshell.service',
+      '--user daemon-reload', '--user try-restart quickshell.service']);
+});
+
 async function fixture(t) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'qs-startup-'));
   const socket = path.join(directory, 'i3.sock');

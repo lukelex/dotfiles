@@ -1,0 +1,39 @@
+#!/usr/bin/bash
+# Build or select the monitor backend without editing portable preferences.
+set -Eeuo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+dropin="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/quickshell.service.d"
+selection="$dropin/60-dotfiles-backend.conf"
+
+build() {
+  cargo build --locked --release --manifest-path "$root/backend/Cargo.toml" \
+    --target-dir "$root/backend/target"
+  test -x "$root/backend/target/release/qs-backend"
+}
+
+case "${1:-status}" in
+  build) build ;;
+  rebuild)
+    build
+    systemctl --user try-restart quickshell.service
+    ;;
+  python|rust)
+    if [[ "$1" == rust ]]; then build; fi
+    mkdir -p "$dropin"
+    temporary="$(mktemp "$dropin/.backend.XXXXXX")"
+    trap 'rm -f "$temporary"' EXIT
+    printf '[Service]\nEnvironment=QS_BACKEND=%s\n' "$1" > "$temporary"
+    mv -f "$temporary" "$selection"
+    systemctl --user daemon-reload
+    systemctl --user try-restart quickshell.service
+    ;;
+  status)
+    if [[ -f "$selection" ]]; then
+      sed -n 's/^Environment=QS_BACKEND=//p' "$selection"
+    else
+      echo 'python (default)'
+    fi
+    ;;
+  *) echo 'Usage: backend [build|rebuild|python|rust|status]' >&2; exit 2 ;;
+esac

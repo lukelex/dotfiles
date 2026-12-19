@@ -158,6 +158,17 @@ from pathlib import Path
 scan = runpy.run_path(${JSON.stringify(script)})['in_use']
 apps = runpy.run_path(${JSON.stringify(script)})['applications']
 usage = runpy.run_path(${JSON.stringify(script)})['usage']
+import json, os, subprocess
+if binary := os.getenv('QS_TEST_RUST_BACKEND'):
+  reference = usage
+  def usage(sysfs, proc):
+    actual = json.loads(subprocess.check_output([binary, 'webcam-snapshot', sysfs, proc], timeout=2))
+    assert actual == reference(sysfs, proc), actual
+    return actual
+  def apps(sysfs, proc):
+    return sorted({row['name'] for row in usage(sysfs, proc)}, key=str.casefold)
+  def scan(sysfs, proc):
+    return bool(usage(sysfs, proc))
 with tempfile.TemporaryDirectory(prefix='webcam-test-') as root:
   root = Path(root)
   sysfs, proc = root / 'sys', root / 'proc'
