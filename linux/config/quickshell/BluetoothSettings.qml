@@ -109,28 +109,6 @@ ColumnLayout {
       text: "Starting Bluetooth management…"
       color: page.controller.controlSecondaryText
     }
-  }
-
-  Section {
-    Layout.fillWidth: true
-    title: "Your devices"
-    iconName: "bluetooth"
-    Label {
-      Layout.fillWidth: true
-      visible: knownRows.count === 0
-      text: "No connected or paired devices. Choose Add device to pair one."
-      color: page.controller.controlSecondaryText
-    }
-    Repeater {
-      model: knownRows
-      delegate: DeviceRow {
-        required property var device
-        required property int index
-        target: device
-        divider: index > 0
-        Layout.fillWidth: true
-      }
-    }
     Button {
       text: "Add device…"
       enabled: manager.ready && page.service.bluetoothEnabled && !manager.pendingPath && !page.adding
@@ -161,16 +139,6 @@ ColumnLayout {
       text: "No new devices discovered."
       color: page.controller.controlSecondaryText
     }
-    Repeater {
-      model: discoveredRows
-      delegate: DeviceRow {
-        required property var device
-        required property int index
-        target: device
-        divider: index > 0
-        Layout.fillWidth: true
-      }
-    }
     Flow {
       Layout.fillWidth: true
       spacing: 8
@@ -187,6 +155,38 @@ ColumnLayout {
           page.adding = false
           page.disclosureToggled()
         }
+      }
+    }
+    Repeater {
+      model: discoveredRows
+      delegate: DeviceRow {
+        required property var device
+        required property int index
+        target: device
+        divider: index > 0
+        Layout.fillWidth: true
+      }
+    }
+  }
+
+  Section {
+    Layout.fillWidth: true
+    title: "Your devices"
+    iconName: "bluetooth"
+    Label {
+      Layout.fillWidth: true
+      visible: knownRows.count === 0
+      text: "No connected or paired devices."
+      color: page.controller.controlSecondaryText
+    }
+    Repeater {
+      model: knownRows
+      delegate: DeviceRow {
+        required property var device
+        required property int index
+        target: device
+        divider: index > 0
+        Layout.fillWidth: true
       }
     }
   }
