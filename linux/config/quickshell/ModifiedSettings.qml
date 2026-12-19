@@ -11,6 +11,9 @@ ColumnLayout {
   required property var sections
   required property var fields
   signal openSetting(string section, string key)
+  signal resetSection(string label, var previous, var changes)
+  property string reviewing: ""
+  onGroupsChanged: reviewing = ""
   readonly property var prefs: controller.preferences
   readonly property var groups: {
     const changed = new Map()
@@ -46,7 +49,7 @@ ColumnLayout {
   }
   Caption {
     text: !page.prefs.ready ? "Loading preferences…"
-      : !page.groups.length ? "All supported settings with a defined default are at their defaults."
+      : !page.groups.length ? "No changes to reset in this session."
       : "Only settings with a defined default for this session are shown."
   }
   Repeater {
@@ -54,6 +57,7 @@ ColumnLayout {
     delegate: SettingsSection {
       id: group
       required property var modelData
+      readonly property bool confirming: page.reviewing === modelData.key
       Layout.fillWidth: true
       controller: page.controller
       title: modelData.label
@@ -77,6 +81,49 @@ ColumnLayout {
             text: "Edit"
             description: "Edit " + row.field.label
             onClicked: page.openSetting(group.modelData.key, row.field.key)
+          }
+        }
+      }
+      Caption {
+        visible: group.confirming
+        text: "Restore the listed defaults for " + group.modelData.label + "?"
+        color: page.controller.controlPrimaryText
+      }
+      RowLayout {
+        Layout.alignment: Qt.AlignRight
+        enabled: page.prefs.ready && !page.prefs.busy
+        SettingsButton {
+          controller: page.controller
+          visible: !group.confirming
+          text: "Reset section…"
+          description: "Review defaults for " + group.modelData.label
+          onClicked: {
+            page.reviewing = group.modelData.key
+            cancel.forceActiveFocus()
+          }
+        }
+        SettingsButton {
+          id: cancel
+          controller: page.controller
+          visible: group.confirming
+          text: "Cancel"
+          onClicked: page.reviewing = ""
+        }
+        SettingsButton {
+          controller: page.controller
+          visible: group.confirming
+          text: group.modelData.rows.length === 1 ? "Reset 1 setting" : "Reset " + group.modelData.rows.length + " settings"
+          description: text + " in " + group.modelData.label
+          onClicked: {
+            if (!group.confirming) return
+            const previous = {}
+            const changes = {}
+            for (const row of group.modelData.rows) {
+              previous[row.field.key] = row.value
+              changes[row.field.key] = row.field.resetValue
+            }
+            page.reviewing = ""
+            page.resetSection(group.modelData.label, previous, changes)
           }
         }
       }

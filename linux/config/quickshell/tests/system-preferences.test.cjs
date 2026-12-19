@@ -123,6 +123,17 @@ test('reset values stay independent of user edits and pass backend validation', 
   assert.equal(f.data().input.repeatRate, 35);
 });
 
+test('a stale section reset rejects the entire batch before writing', t => {
+  const f = fixture(t);
+  const before = f.data().input;
+  const expected = { 'input.repeatDelay': before.repeatDelay, 'input.repeatRate': before.repeatRate };
+  const changes = { 'input.repeatDelay': 470, 'input.repeatRate': 20 };
+  assert.equal(f.run('set', 'input.repeatRate', '27').status, 0);
+  assert.notEqual(f.run('patch', JSON.stringify(changes), JSON.stringify(expected)).status, 0);
+  assert.equal(f.data().input.repeatDelay, before.repeatDelay);
+  assert.equal(f.data().input.repeatRate, 27);
+});
+
 test('undo cannot overwrite an intervening edit or discard changes to other fields', t => {
   const f = fixture(t);
   const change = (before, after) => f.run('patch', JSON.stringify({ 'input.repeatRate': after }),

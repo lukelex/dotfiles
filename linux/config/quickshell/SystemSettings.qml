@@ -73,10 +73,13 @@ FloatingWindow {
   property var savedEdit: null
   function edit(field, value) {
     const previous = controller.preferences.value(field.key, undefined)
-    if (previous === value || previous === undefined || pendingEdit) return
-    if (!controller.preferences.guardedEdit(field.key, previous, value)) return
+    if (previous === value || previous === undefined) return
+    saveEdit(field.label + " saved", { [field.key]: previous }, { [field.key]: value })
+  }
+  function saveEdit(message, previous, changes) {
+    if (pendingEdit || !controller.preferences.guardedEdit(previous, changes)) return
     savedEdit = null
-    pendingEdit = { field, previous, value }
+    pendingEdit = { message, previous, changes }
   }
   Connections {
     target: window.controller.preferences
@@ -91,7 +94,7 @@ FloatingWindow {
     if (prefs.busy || !pendingEdit) return
     const change = pendingEdit
     pendingEdit = null
-    if (visible && !prefs.error && prefs.value(change.field.key, undefined) === change.value) {
+    if (visible && !prefs.error && prefs.matches(change.changes)) {
       savedEdit = change
       dismissUndo.restart()
     }
@@ -743,12 +746,14 @@ FloatingWindow {
             sections: window.sections
             fields: window.supportedFields
             onOpenSetting: (section, key) => window.showSetting(section, key)
+            onResetSection: (label, previous, changes) => window.saveEdit(label + " reset", previous, changes)
           }
         }
         SettingsSubsection {
           id: preferenceStatus
           readonly property var preferences: window.controller.preferences
-          readonly property bool failed: preferences.error !== "" && (preferences.errorKeys.length === 0 || preferences.errorKeys.includes(window.section))
+          readonly property bool failed: preferences.error !== "" && (window.section === "modified"
+            || preferences.errorKeys.length === 0 || preferences.errorKeys.includes(window.section))
           Layout.fillWidth: true
           visible: failed
           title: "Preferences"
@@ -761,7 +766,7 @@ FloatingWindow {
           SoundButton {
             text: "Retry applying settings"
             visible: preferenceStatus.preferences.retryCommand.length > 0
-              && preferenceStatus.preferences.errorKeys.includes(window.section)
+              && (window.section === "modified" || preferenceStatus.preferences.errorKeys.includes(window.section))
             enabled: !preferenceStatus.preferences.busy
             onClicked: preferenceStatus.preferences.retryApply()
           }
@@ -1400,10 +1405,10 @@ FloatingWindow {
     }
     RowLayout {
       Layout.fillWidth: true
-      visible: !!window.savedEdit && window.controller.preferences.value(window.savedEdit.field.key, undefined) === window.savedEdit.value
+      visible: !!window.savedEdit && window.controller.preferences.matches(window.savedEdit.changes)
       Label {
         Layout.fillWidth: true
-        text: window.savedEdit ? window.savedEdit.field.label + " saved" : ""
+        text: window.savedEdit?.message ?? ""
         Accessible.role: Accessible.StaticText
       }
       SoundButton {
@@ -1415,7 +1420,7 @@ FloatingWindow {
         }
         onClicked: {
           const change = window.savedEdit
-          if (change) window.controller.preferences.guardedEdit(change.field.key, change.value, change.previous)
+          if (change) window.controller.preferences.guardedEdit(change.changes, change.previous)
           window.savedEdit = null
         }
       }

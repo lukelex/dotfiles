@@ -35,13 +35,26 @@ TestCase {
     property var errorKeys: []
     property var retryCommand: []
     property var activeKeys: []
+    property var overrides: ({})
+    function matches(values) {
+      return Object.keys(values).every(key => value(key) === values[key])
+    }
+    function guardedEdit(expected, changes) {
+      if (busy || !matches(expected)) return false
+      busy = true
+      Qt.callLater(() => {
+        overrides = Object.assign({}, overrides, changes)
+        busy = false
+      })
+      return true
+    }
     property var x11Input: ({ keys: [], error: "" })
     function value(key, fallback) {
       const field = fields.find(f => f.key === key)
       const fixed = { "wallpaper.folder": "~/Pictures", "weather.city": "Example,DK",
         "desktop.density": test.narrow ? "compact" : "comfortable",
         "power.lowThreshold": 20, "power.criticalThreshold": 15, "power.urgentThreshold": 10, "power.finalThreshold": 5 }
-      return fixed[key] ?? field?.resetValue ?? (field?.kind === "boolean" ? true : field?.values[0] ?? fallback)
+      return overrides[key] ?? fixed[key] ?? field?.resetValue ?? (field?.kind === "boolean" ? true : field?.values[0] ?? fallback)
     }
   }
   AudioMixer { id: mixer }
@@ -95,6 +108,45 @@ TestCase {
       width: test.narrow ? 420 : 960
       height: test.narrow ? 480 : 760
     }
+  }
+  function button(item, label) {
+    if (item.visible && item.text === label && item.clicked) return item
+    for (const child of item.children) {
+      const found = button(child, label)
+      if (found) return found
+    }
+    return null
+  }
+  function test_sectionReset() {
+    narrow = false
+    prefs.overrides = { "audio.volumeStep": 5, "audio.microphoneStep": 8, "desktop.hoverPreviews": false }
+    const app = createTemporaryObject(settings, test)
+    app.open(null)
+    app.navigate("modified")
+    waitForRendering(app)
+    mouseClick(button(app, "Reset section…"))
+    waitForRendering(app)
+    mouseClick(button(app, "Cancel"))
+    waitForRendering(app)
+    compare(prefs.value("audio.volumeStep"), 5)
+    mouseClick(button(app, "Reset section…"))
+    verify(!!button(app, "Reset 2 settings"))
+    prefs.overrides = Object.assign({}, prefs.overrides, { "audio.volumeStep": 6 })
+    verify(!button(app, "Reset 2 settings"))
+    waitForRendering(app)
+    mouseClick(button(app, "Reset section…"))
+    waitForRendering(app)
+    mouseClick(button(app, "Reset 2 settings"))
+    tryVerify(() => !!app.savedEdit)
+    compare(prefs.value("audio.volumeStep"), 2)
+    compare(prefs.value("audio.microphoneStep"), 2)
+    compare(prefs.value("desktop.hoverPreviews"), false)
+    waitForRendering(app)
+    mouseClick(button(app, "Undo"))
+    tryCompare(prefs, "busy", false)
+    compare(prefs.value("audio.volumeStep"), 6)
+    compare(prefs.value("audio.microphoneStep"), 8)
+    prefs.overrides = {}
   }
   function test_pages_data() {
     const matrix = []

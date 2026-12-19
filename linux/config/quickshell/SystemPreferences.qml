@@ -105,9 +105,13 @@ QtObject {
     runNext()
   }
 
-  function guardedEdit(key, expected, value) {
-    if (!ready || busy || preferences.value(key, undefined) !== expected) return false
-    queue.push(["patch", JSON.stringify({ [key]: value }), JSON.stringify({ [key]: expected })])
+  function matches(values) {
+    return Object.keys(values).every(key => preferences.value(key, undefined) === values[key])
+  }
+
+  function guardedEdit(expected, changes) {
+    if (!ready || busy || !matches(expected)) return false
+    queue.push(["patch", JSON.stringify(changes), JSON.stringify(expected)])
     Qt.callLater(preferences.runNext)
     return true
   }
