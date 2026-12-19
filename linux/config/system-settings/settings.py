@@ -178,7 +178,7 @@ def atomic_write(path, text):
       os.unlink(name)
 
 
-def update(changes):
+def update(changes, expected=None):
   import fcntl
 
   if not isinstance(changes, dict) or not all(isinstance(key, str) and key.count('.') == 1 for key in changes):
@@ -188,6 +188,13 @@ def update(changes):
   with lock.open('a') as stream:
     fcntl.flock(stream, fcntl.LOCK_EX)
     data = load()
+    if expected is not None:
+      if not isinstance(expected, dict) or expected.keys() != changes.keys():
+        raise ValueError('Expected values must match the edited keys')
+      for key, old in expected.items():
+        section, name = key.split('.', 1)
+        if data[section][name] != old:
+          raise ValueError('This setting changed elsewhere. Review the current value and try again.')
     for key, value in changes.items():
       section, name = key.split('.', 1)
       if key == 'wallpaper.folder' and isinstance(value, str):
@@ -302,7 +309,8 @@ def main():
     print(json.dumps(data, ensure_ascii=False))
   elif args.command in ('set', 'patch'):
     changes = {args.key: json.loads(args.value)} if args.command == 'set' else json.loads(args.key)
-    print(json.dumps(update(changes)))
+    expected = json.loads(args.value) if args.command == 'patch' and args.value else None
+    print(json.dumps(update(changes, expected)))
   elif args.command == 'apply':
     apply(data, args.key or 'all')
   elif args.command == 'run-night-light':

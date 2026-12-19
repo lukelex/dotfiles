@@ -11,6 +11,12 @@ QtObject {
   property bool ready: false
   property string error: ""
   property var errorKeys: []
+  property var retryCommand: []
+  function retryApply() {
+    if (busy || !error || !retryCommand.length) return
+    queue.push(retryCommand)
+    runNext()
+  }
   property var activeKeys: []
   property var queue: []
   property bool busy: false
@@ -76,7 +82,7 @@ QtObject {
       preferences.x11Input = result
 
     // A matching snapshot after reconnect can still need device settings reapplied.
-    if ((changed || preferences.inputReader.reconnected) && preferences.ready && !result.error && result.keys.length > 0
+    if ((changed || inputProbe.reconnected) && preferences.ready && !result.error && result.keys.length > 0
         && !preferences.hotplug.running && !preferences.queue.some(command => command[0] === "apply-x11-input")) {
       preferences.queue.push(["apply-x11-input"])
       preferences.runNext()
@@ -99,6 +105,13 @@ QtObject {
     runNext()
   }
 
+  function guardedEdit(key, expected, value) {
+    if (!ready || busy || preferences.value(key, undefined) !== expected) return false
+    queue.push(["patch", JSON.stringify({ [key]: value }), JSON.stringify({ [key]: expected })])
+    Qt.callLater(preferences.runNext)
+    return true
+  }
+
   function needsApply(section, previous, next) {
     if (section === "display")
       return ["dayTemperature", "nightTemperature", "latitude", "longitude"]
@@ -111,7 +124,7 @@ QtObject {
       return
     // Only combine adjacent edits within a section. An explicit apply is a barrier.
     const last = queue[queue.length - 1]
-    const pending = last?.[0] === "patch" ? JSON.parse(last[1]) : null
+    const pending = last?.[0] === "patch" && last.length === 2 ? JSON.parse(last[1]) : null
     const keys = Object.keys(changes)
     const section = keys[0].split(".")[0]
     if (pending && keys.concat(Object.keys(pending)).every(key => key.startsWith(section + ".")))
@@ -208,6 +221,7 @@ QtObject {
     stderr: StdioCollector { onStreamFinished: {
       if (text.trim()) {
         preferences.errorKeys = preferences.activeKeys.slice()
+        preferences.retryCommand = preferences.writer.command[2] === "patch" ? [] : preferences.writer.command.slice(2)
         preferences.error = text.trim()
       }
     } }

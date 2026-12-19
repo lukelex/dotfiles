@@ -64,6 +64,38 @@ FloatingWindow {
       && controller.preferences.x11Input.keys.includes(field.key.split(".")[1]))
   signal revealField(string key)
   signal revealRow(Item row)
+  property var pendingEdit: null
+  property var savedEdit: null
+  function edit(field, value) {
+    const previous = controller.preferences.value(field.key, undefined)
+    if (previous === value || previous === undefined || pendingEdit) return
+    if (!controller.preferences.guardedEdit(field.key, previous, value)) return
+    savedEdit = null
+    pendingEdit = { field, previous, value }
+  }
+  Connections {
+    target: window.controller.preferences
+    function onBusyChanged() {
+      if (window.controller.preferences.busy || !window.pendingEdit) return
+      // A readback can immediately enqueue an apply action.
+      Qt.callLater(window.finishEdit)
+    }
+  }
+  function finishEdit() {
+    const prefs = controller.preferences
+    if (prefs.busy || !pendingEdit) return
+    const change = pendingEdit
+    pendingEdit = null
+    if (visible && !prefs.error && prefs.value(change.field.key, undefined) === change.value) {
+      savedEdit = change
+      dismissUndo.restart()
+    }
+  }
+  Timer {
+    id: dismissUndo
+    interval: 8000
+    onTriggered: window.savedEdit = null
+  }
   // A newly selected page needs a layout pass before the row has scroll coordinates.
   Timer {
     id: searchReveal
@@ -84,6 +116,8 @@ FloatingWindow {
   color: Qt.rgba(controller.controlBackground.r, controller.controlBackground.g, controller.controlBackground.b, 1)
   onVisibleChanged: {
     if (!visible) {
+      savedEdit = null
+      pendingEdit = null
       soundFileDialog.close()
       wallpaperFileDialog.close()
       wallpaperFolderDialog.close()
@@ -666,6 +700,13 @@ FloatingWindow {
             text: preferenceStatus.preferences.error
             color: window.controller.controlWarningText
           }
+          SoundButton {
+            text: "Retry applying settings"
+            visible: preferenceStatus.preferences.retryCommand.length > 0
+              && preferenceStatus.preferences.errorKeys.includes(window.section)
+            enabled: !preferenceStatus.preferences.busy
+            onClicked: preferenceStatus.preferences.retryApply()
+          }
         }
         Label {
           Layout.fillWidth: true
@@ -1161,6 +1202,28 @@ FloatingWindow {
         }
       }
     }
+    RowLayout {
+      Layout.fillWidth: true
+      visible: !!window.savedEdit && window.controller.preferences.value(window.savedEdit.field.key, undefined) === window.savedEdit.value
+      Label {
+        Layout.fillWidth: true
+        text: window.savedEdit ? window.savedEdit.field.label + " saved" : ""
+        Accessible.role: Accessible.StaticText
+      }
+      SoundButton {
+        text: "Undo"
+        enabled: !window.controller.preferences.busy
+        onActiveFocusChanged: {
+          if (activeFocus) dismissUndo.stop()
+          else if (window.savedEdit) dismissUndo.restart()
+        }
+        onClicked: {
+          const change = window.savedEdit
+          if (change) window.controller.preferences.guardedEdit(change.field.key, change.value, change.previous)
+          window.savedEdit = null
+        }
+      }
+    }
     function firstEditor(item) {
       if (!item.visible || !item.enabled) return null
       if (item.activeFocusOnTab) return item
@@ -1228,7 +1291,7 @@ FloatingWindow {
     Keys.onPressed: event => {
       if (event.key === Qt.Key_R && event.modifiers === (Qt.ControlModifier | Qt.ShiftModifier) && modified && enabled) {
         event.accepted = true
-        window.controller.preferences.setValue(modelData.key, modelData.resetValue)
+        window.edit(modelData, modelData.resetValue)
       }
     }
     property string problem: ""
@@ -1240,7 +1303,7 @@ FloatingWindow {
       problem = Input.validate(modelData, text, window.controller.preferences.data, unit)
       if (problem) return false
       const value = modelData.kind === "number" ? Number(text) * unit : text.trim()
-      if (value !== currentValue) window.controller.preferences.setValue(modelData.key, value)
+      if (value !== currentValue) window.edit(modelData, value)
       return true
     }
     onCurrentValueChanged: problem = ""
@@ -1269,7 +1332,7 @@ FloatingWindow {
           : window.section === "lockScreen" ? "Changes apply on the next lock. Hiding a widget removes its label or image and stops its helper from running. Authentication, date/time and explicit locking are unchanged."
           : window.section === "connectivity" ? "Only offers a stronger saved network on the same adapter. Clicking Switch rechecks your current preferences and network availability." : "")
         showHint: !preferenceRow.help
-        onClicked: window.controller.preferences.setValue(preferenceRow.modelData.key, !preferenceRow.currentValue)
+        onClicked: window.edit(preferenceRow.modelData, !preferenceRow.currentValue)
       }
     }
     Loader {
@@ -1306,7 +1369,7 @@ FloatingWindow {
               durationEditor.editingCustom = value === -1
               if (value === -1) customDelay.forceActiveFocus()
               else if (value !== preferenceRow.currentValue)
-                window.controller.preferences.setValue(durationEditor.field.key, value)
+                window.edit(durationEditor.field, value)
             }
           }
         }
@@ -1380,7 +1443,7 @@ FloatingWindow {
                 primary: modelData === preferenceRow.currentValue
                 Accessible.role: Accessible.RadioButton
                 Accessible.checked: primary
-                onClicked: if (!primary) window.controller.preferences.setValue(preferenceRow.modelData.key, modelData)
+                onClicked: if (!primary) window.edit(preferenceRow.modelData, modelData)
               }
             }
           }
@@ -1391,7 +1454,7 @@ FloatingWindow {
             model: preferenceRow.modelData.values.map(value => ({ label: fieldLayout.labelFor(value), value }))
             selectedValue: preferenceRow.currentValue
             Accessible.name: preferenceRow.modelData.label
-            onChosen: value => window.controller.preferences.setValue(preferenceRow.modelData.key, value)
+            onChosen: value => window.edit(preferenceRow.modelData, value)
           }
         }
         Component {
@@ -1446,7 +1509,7 @@ FloatingWindow {
         property bool edited: false
         function commit() {
           if (edited && visible && enabled && rounded !== preferenceRow.currentValue)
-            window.controller.preferences.setValue(preferenceRow.modelData.key, rounded)
+            window.edit(preferenceRow.modelData, rounded)
           edited = false
         }
         onPressedChanged: {
@@ -1515,7 +1578,7 @@ FloatingWindow {
         text: "Reset to " + target
         description: "Reset " + preferenceRow.modelData.label + " to " + target + " (Ctrl+Shift+R)"
         quiet: true
-        onClicked: window.controller.preferences.setValue(preferenceRow.modelData.key, value)
+        onClicked: window.edit(preferenceRow.modelData, value)
       }
     }
     PreferenceStatus { controller: window.controller; preferences: window.controller.preferences; keys: [preferenceRow.modelData.key] }

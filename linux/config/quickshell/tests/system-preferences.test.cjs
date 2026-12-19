@@ -32,7 +32,7 @@ test('identical X11 scans preserve the snapshot but reconnects still apply once'
   const snapshot = { devices: [{ id: 7 }], keys: ['sensitivity'], error: '' };
   const preferences = { x11Input: snapshot, ready: true, queue: [], inputReader: { reconnected: false },
     hotplug: { running: false }, runNext() {} };
-  const accept = load('acceptInput', { preferences });
+  const accept = load('acceptInput', { preferences, inputProbe: preferences.inputReader });
   accept(JSON.stringify(snapshot));
   assert.equal(preferences.x11Input, snapshot);
   assert.equal(preferences.queue.length, 0);
@@ -121,6 +121,19 @@ test('reset values stay independent of user edits and pass backend validation', 
     assert.equal(key in patch, false);
   assert.equal(f.run('patch', JSON.stringify(patch)).status, 0);
   assert.equal(f.data().input.repeatRate, 35);
+});
+
+test('undo cannot overwrite an intervening edit or discard changes to other fields', t => {
+  const f = fixture(t);
+  const change = (before, after) => f.run('patch', JSON.stringify({ 'input.repeatRate': after }),
+    JSON.stringify({ 'input.repeatRate': before }));
+  assert.equal(change(35, 17).status, 0);
+  assert.equal(f.run('set', 'input.repeatDelay', '400').status, 0);
+  assert.equal(change(17, 35).status, 0);
+  assert.equal(f.data().input.repeatDelay, 400);
+  assert.equal(f.run('set', 'input.repeatRate', '26').status, 0);
+  assert.notEqual(change(17, 35).status, 0);
+  assert.equal(f.data().input.repeatRate, 26);
 });
 
 test('preferences are clone-portable and contain no history or transient DND override', t => {
