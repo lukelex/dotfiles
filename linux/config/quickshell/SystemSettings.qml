@@ -922,6 +922,12 @@ FloatingWindow {
             Layout.fillWidth: true
             title: modelData.title
             iconName: modelData.icon
+            Loader {
+              Layout.fillWidth: true
+              active: preferenceGroup.modelData.fields[0]?.key === "desktop.density"
+              visible: active
+              sourceComponent: BarSettingsPreview { controller: window.controller }
+            }
             Label {
               Layout.fillWidth: true
               visible: preferenceGroup.modelData.fields[0]?.key === "clock.hourFormat"
@@ -1163,7 +1169,8 @@ FloatingWindow {
       focus: true
       sourceComponent: GridLayout {
         id: fieldLayout
-        readonly property real editorWidth: preferenceRow.modelData.kind === "choice"
+        readonly property bool density: preferenceRow.modelData.key === "desktop.density"
+        readonly property real editorWidth: density ? 244 : preferenceRow.modelData.kind === "choice"
           ? Math.max(140, ...preferenceRow.modelData.values.map(value => fieldMetrics.advanceWidth(labelFor(value)) + 56))
           : preferenceRow.modelData.kind === "number"
           ? Math.max(100, ...preferenceRow.modelData.values.map(value => fieldMetrics.advanceWidth(String(value)) + 28))
@@ -1199,7 +1206,26 @@ FloatingWindow {
           Layout.preferredWidth: fieldLayout.inlineEditor ? fieldLayout.editorWidth : -1
           Layout.alignment: Qt.AlignRight
           focus: true
-          sourceComponent: preferenceRow.modelData.kind === "choice" ? choiceEditor : textEditor
+          sourceComponent: fieldLayout.density ? densityEditor : preferenceRow.modelData.kind === "choice" ? choiceEditor : textEditor
+        }
+        Component {
+          id: densityEditor
+          RowLayout {
+            spacing: Design.spacing.tight
+            Repeater {
+              model: preferenceRow.modelData.values
+              delegate: SoundButton {
+                required property string modelData
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                text: fieldLayout.labelFor(modelData)
+                primary: modelData === preferenceRow.currentValue
+                Accessible.role: Accessible.RadioButton
+                Accessible.checked: primary
+                onClicked: if (!primary) window.controller.preferences.setValue(preferenceRow.modelData.key, modelData)
+              }
+            }
+          }
         }
         Component {
           id: choiceEditor
