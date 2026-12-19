@@ -869,6 +869,16 @@ FloatingWindow {
             Layout.fillWidth: true
             title: modelData.title
             iconName: modelData.icon
+            Label {
+              Layout.fillWidth: true
+              visible: preferenceGroup.modelData.fields[0]?.key === "clock.hourFormat"
+              horizontalAlignment: Text.AlignHCenter
+              font.pixelSize: Design.typography.section
+              text: visible ? Qt.formatTime(window.controller.currentDate,
+                window.controller.preferences.value("clock.hourFormat", "24") === "12" ? "h:mm AP" : "HH:mm")
+                + "  ·  " + Qt.formatDate(window.controller.currentDate,
+                  window.controller.preferences.value("clock.dateFormat", "dd MMM - dddd")) : ""
+            }
             Repeater {
               model: preferenceGroup.modelData.fields
               delegate: ColumnLayout {
@@ -876,6 +886,7 @@ FloatingWindow {
                 required property var modelData
                 required property int index
                 Layout.fillWidth: true
+                visible: modelData.key !== "weather.city" || window.controller.preferences.value("weather.locationMode", "automatic") === "fixed"
                 spacing: 12
                 Rectangle {
                   Layout.fillWidth: true
