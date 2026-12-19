@@ -31,6 +31,10 @@ FloatingWindow {
   property string connectivityAnchor: "networks"
   property bool connectivityAdvanced: false
   readonly property bool wifiDiscoveryActive: visible && section === "connectivity"
+  KmonadService {
+    id: keyboardManager
+    pageActive: window.visible && window.section === "input"
+  }
   onSectionChanged: {
     restorePage.stop()
     if (visible && navigation[position]?.section !== section) {
@@ -1042,6 +1046,20 @@ FloatingWindow {
           iconName: "settings"
           Label { Layout.fillWidth: true; text: "Open Blueman for additional adapter and service controls." }
           SoundButton { text: "Advanced Bluetooth settings…"; onClicked: Quickshell.execDetached(["blueman-manager"]) }
+        }
+        Loader {
+          id: keyboardSettings
+          property bool showDisconnected: false
+          Layout.fillWidth: true
+          active: keyboardManager.pageActive
+          visible: active
+          sourceComponent: KmonadSettings {
+            controller: window.controller
+            backend: keyboardManager
+            showDisconnected: keyboardSettings.showDisconnected
+            onDisconnectedToggled: keyboardSettings.showDisconnected = !keyboardSettings.showDisconnected
+            onToggled: preferenceScroll.preservePosition()
+          }
         }
         SettingsSubsection {
           Layout.fillWidth: true
