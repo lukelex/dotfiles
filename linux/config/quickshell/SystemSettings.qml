@@ -448,6 +448,8 @@ FloatingWindow {
       }
       OptionalModule {
         id: monitorLoader
+        // Compile off the opening path without starting discovery before a visit.
+        readonly property Component compiled: Qt.createComponent(module, Component.Asynchronous)
         active: window.visited.includes("monitors")
         module: "MonitorSettings.qml"
         initialProperties: () => ({ settingsWindow: window })
