@@ -25,3 +25,15 @@ test('search omits unavailable pages and battery controls on desktops', () => {
   assert.equal(search('battery', pages, fields, false).length, 0);
   assert.equal(search('battery', pages, fields, true).length, 1);
 });
+
+test('everyday search terms resolve to the supported editor or notification disclosure', () => {
+  const pages = ['idle', 'input', 'notifications'].map(key => ({ key, label: key }));
+  const fields = [
+    { key: 'idle.x11ScreenOffSeconds', label: 'Screen off after' },
+    { key: 'input.sensitivity', label: 'Pointer sensitivity' }
+  ];
+  for (const [term, key] of [['mouse speed', 'input.sensitivity'], ['sleep', 'idle.x11ScreenOffSeconds'],
+    ['screen timeout', 'idle.x11ScreenOffSeconds'], ['history', 'privacy'], ['quiet hours', 'quietHours']])
+    assert.equal(search(term, pages, fields, true)[0].key, key);
+  assert.equal(search('mouse speed', pages, [], true).length, 0);
+});

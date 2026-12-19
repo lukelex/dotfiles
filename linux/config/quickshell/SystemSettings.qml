@@ -1405,6 +1405,15 @@ FloatingWindow {
     property bool soundExpanded: false
     property bool presentationExpanded: false
     property bool privacyExpanded: false
+    Connections {
+      target: window
+      function onRevealField(key) {
+        const card = ({ quietHours: quietCard, sound: soundCard, presentation: popupCard, privacy: privacyCard })[key]
+        if (!card) return
+        notificationOptions[key + "Expanded"] = true
+        notificationOptions.scrollView.restoreHeaderOffset(card.y)
+      }
+    }
     function toggleDetails(key) {
       const offset = scrollView.contentY - scrollView.originY
       notificationOptions[key] = !notificationOptions[key]
@@ -1436,6 +1445,7 @@ FloatingWindow {
     }
     }
     SettingsSubsection {
+      id: quietCard
       Layout.fillWidth: true
       iconName: "clock"
       title: "Quiet hours"
@@ -1510,6 +1520,7 @@ FloatingWindow {
     }
     }
     SettingsSubsection {
+      id: soundCard
       Layout.fillWidth: true
       iconName: "volume-2"
       title: "Notification sound"
@@ -1566,6 +1577,7 @@ FloatingWindow {
     }
     }
     SettingsSubsection {
+      id: popupCard
       Layout.fillWidth: true
       iconName: "settings"
       title: "Popups"
@@ -1639,6 +1651,7 @@ FloatingWindow {
     }
     }
     SettingsSubsection {
+      id: privacyCard
       Layout.fillWidth: true
       iconName: "lock"
       title: "Privacy & history"
