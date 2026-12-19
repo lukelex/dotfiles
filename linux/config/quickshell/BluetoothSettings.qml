@@ -1,6 +1,6 @@
 pragma ComponentBehavior: Bound
 
-import Quickshell
+import Quickshell as QS
 import Quickshell.Bluetooth
 import QtQuick
 import QtQuick.Layouts
@@ -15,13 +15,15 @@ ColumnLayout {
   signal disclosureToggled()
   signal revealRequested(var item)
   spacing: 16
-  readonly property bool multipleAdapters: Bluetooth.adapters.values.length > 1
-  readonly property bool someAdaptersOff: Bluetooth.adapters.values.some(adapter => !adapter.enabled)
-  readonly property var known: Bluetooth.devices.values.filter(device => device.connected || device.paired || device.bonded)
+  readonly property QS.ObjectModel adapters: Bluetooth.adapters
+  readonly property QS.ObjectModel devices: Bluetooth.devices
+  readonly property bool multipleAdapters: adapters.values.length > 1
+  readonly property bool someAdaptersOff: adapters.values.some(adapter => !adapter.enabled)
+  readonly property var known: devices.values.filter(device => device.connected || device.paired || device.bonded)
   readonly property var discovered: {
     if (!page.adding || !manager.seen.length) return []
     const seen = new Set(manager.seen)
-    return Bluetooth.devices.values.filter(device => !device.connected && !device.paired
+    return devices.values.filter(device => !device.connected && !device.paired
       && !device.bonded && seen.has(device.dbusPath))
   }
   readonly property bool resultHasRow: known.concat(discovered).some(device => device.dbusPath === manager.resultPath)
