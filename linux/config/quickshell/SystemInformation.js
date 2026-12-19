@@ -46,6 +46,7 @@ function normalize(data) {
     const key = disk.mountFrom && disk.filesystem === "btrfs"
       ? disk.mountFrom + ":" + disk.filesystem : disk.mountpoint;
     if (disks.has(key)) {
+      disks.get(key).mounts.push(disk.mountpoint);
       disks.get(key).label += ", " + disk.mountpoint;
       continue;
     }
@@ -54,6 +55,7 @@ function normalize(data) {
     const used = disk.bytes?.used ?? (Number.isFinite(total) && Number.isFinite(free)
       && free >= 0 && free <= total ? total - free : undefined);
     const entry = metric("hard-drive", disk.mountpoint || "Storage", used, total);
+    entry.mounts = [disk.mountpoint];
     entry.value += disk.filesystem ? " · " + disk.filesystem : "";
     disks.set(key, entry);
   }

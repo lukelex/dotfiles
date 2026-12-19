@@ -64,29 +64,7 @@ ColumnLayout {
   SettingsSection {
     Layout.fillWidth: true
     controller: page.controller
-    title: "USB storage"
-    iconName: "usb"
-    SettingsToggle {
-      Layout.fillWidth: true
-      controller: page.controller
-      text: "Automatically mount USB drives"
-      checked: page.service.automount
-      enabled: page.service.ready && !page.service.busy && page.preferences.ready && !page.preferences.busy
-      description: "When off, new drives stay unmounted. Turning it on also mounts connected drives that are currently unmounted."
-      onClicked: page.service.run("automount")
-    }
-    Label {
-      Layout.fillWidth: true
-      visible: page.service.ready
-      text: page.service.automount ? "Automatic mounting is on." : "Automatic mounting is off. Mounted drives stay mounted until you unmount them."
-      color: page.controller.controlSecondaryText
-    }
-  }
-
-  SettingsSection {
-    Layout.fillWidth: true
-    controller: page.controller
-    title: "Connected drives"
+    title: "USB drives"
     iconName: "hard-drive"
     Label {
       Layout.fillWidth: true
@@ -147,7 +125,7 @@ ColumnLayout {
     Layout.fillWidth: true
     visible: page.service.fstabMounts.length > 0
     controller: page.controller
-    title: "Remote Volumes"
+    title: "Other mounted volumes"
     iconName: "network"
     Label {
       Layout.fillWidth: true
@@ -199,6 +177,27 @@ ColumnLayout {
     visible: page.service.result !== ""
     text: page.service.result
     color: page.controller.controlSecondaryText
+  }
+
+  SettingsSection {
+    Layout.fillWidth: true
+    controller: page.controller
+    title: "USB preferences"
+    iconName: "usb"
+    SettingsToggle {
+      Layout.fillWidth: true
+      controller: page.controller
+      text: "Automatically mount USB drives"
+      checked: page.service.automount
+      enabled: page.service.ready && !page.service.busy && page.preferences.ready && !page.preferences.busy
+      onClicked: page.service.run("automount")
+    }
+    Label {
+      Layout.fillWidth: true
+      visible: page.service.ready
+      text: page.service.automount ? "Turning this off leaves mounted drives connected." : "Turning this on also mounts connected USB drives."
+      color: page.controller.controlSecondaryText
+    }
   }
 
   function formatSize(bytes) {

@@ -443,9 +443,9 @@ FloatingWindow {
         text: "Notifications unavailable"
       }
       Loader {
-        readonly property bool selected: !["system", "notifications", "monitors"].includes(window.section)
+        readonly property bool selected: !["system", "storage", "notifications", "monitors"].includes(window.section)
         visible: selected
-        active: selected || window.visited.includes("storage") || window.visited.includes("bluetooth")
+        active: selected || window.visited.includes("bluetooth")
         sourceComponent: Component { PreferencesPage {} }
         Layout.fillWidth: true
         Layout.fillHeight: true
@@ -463,14 +463,15 @@ FloatingWindow {
       }
       OptionalModule {
         module: "SystemInformation.qml"
-        active: window.visible && window.section === "system"
-        visible: window.section === "system" && status === Loader.Ready
+        active: (window.visible && window.section === "system") || window.visited.includes("storage")
+        visible: ["system", "storage"].includes(window.section) && status === Loader.Ready
         Layout.fillWidth: true
         Layout.fillHeight: true
         initialProperties: () => ({
           controller: window.controller,
           openStorage: () => { window.section = "storage" },
-          active: Qt.binding(() => window.visible && window.section === "system")
+          storage: Qt.binding(() => window.section === "storage"),
+          active: Qt.binding(() => window.visible && ["system", "storage"].includes(window.section))
         })
       }
       }
@@ -677,17 +678,6 @@ FloatingWindow {
             target: wifiSettingsLoader.item
             function onDisclosureToggled() { preferenceScroll.preservePosition() }
           }
-        }
-        OptionalModule {
-          module: "UsbStorageSettings.qml"
-          active: window.visited.includes("storage")
-          Layout.fillWidth: true
-          visible: window.section === "storage" && status === Loader.Ready
-          initialProperties: () => ({
-            controller: window.controller, preferences: window.controller.preferences,
-            pageActive: Qt.binding(() => window.visible && window.section === "storage"),
-            viewport: preferenceScroll.flickable
-          })
         }
         SettingsSubsection {
           id: connectivityPreferences

@@ -11,6 +11,13 @@ ColumnLayout {
   id: page
   required property var controller
   required property var openStorage
+  property bool storage: false
+  property bool storageVisited: false
+  onStorageChanged: {
+    if (storage) storageVisited = true
+    scroll.resetPosition()
+    if (active) refresh()
+  }
   property bool active: false
   property var snapshot: null
   property string error: ""
@@ -82,7 +89,17 @@ ColumnLayout {
         Layout.preferredWidth: parent.columns === 2 ? 150 : -1
         Layout.fillWidth: parent.columns === 1
         Layout.alignment: Qt.AlignTop
-        text: infoRow.entry.label
+        readonly property bool shared: !!infoRow.entry.mounts && infoRow.entry.mounts.length > 1
+        text: shared ? (infoRow.entry.mounts.includes("/") ? "System" : infoRow.entry.mounts[0])
+          + " · " + infoRow.entry.mounts.length + " mounts" : infoRow.entry.label
+        activeFocusOnTab: shared
+        Accessible.description: infoRow.entry.label
+        HoverHandler { id: pathHover }
+        SettingsHint {
+          controller: page.controller
+          text: infoRow.entry.label
+          requested: parent.shared && (pathHover.hovered || parent.activeFocus)
+        }
         color: page.controller.controlSecondaryText
       }
       TextEdit {
@@ -117,7 +134,7 @@ ColumnLayout {
 
   RowLayout {
     Layout.fillWidth: true
-    Label { Layout.fillWidth: true; text: "Overview"; font.pixelSize: Design.settings.title; font.bold: true }
+    Label { Layout.fillWidth: true; text: page.storage ? "Storage" : "Overview"; font.pixelSize: Design.settings.title; font.bold: true }
     Controls.Button {
       id: refreshButton
       implicitWidth: 32
@@ -157,7 +174,7 @@ ColumnLayout {
       Rectangle {
         Layout.fillWidth: true
         implicitHeight: summary.implicitHeight + 32
-        visible: page.snapshot !== null
+        visible: !page.storage && page.snapshot !== null
         radius: 18
         color: page.controller.controlSurface
         border.color: page.controller.controlSurfaceBorder
@@ -189,9 +206,11 @@ ColumnLayout {
           id: group
           required property int index
           readonly property var dataGroup: page.snapshot.groups[index]
+          readonly property bool capacity: dataGroup.title === "Storage"
+          visible: !page.storage || capacity
           Layout.fillWidth: true
           controller: page.controller
-          title: dataGroup.title
+          title: page.storage && capacity ? "Filesystem usage" : dataGroup.title
           iconName: dataGroup.icon
           Repeater {
             model: group.dataGroup.rows.length
@@ -205,12 +224,23 @@ ColumnLayout {
             }
           }
           SettingsButton {
-            visible: group.dataGroup.title === "Storage"
+            visible: !page.storage && group.capacity
             controller: page.controller
             text: "Manage drives…"
             onClicked: page.openStorage()
           }
         }
+      }
+      OptionalModule {
+        module: "UsbStorageSettings.qml"
+        active: page.storageVisited || page.storage
+        visible: page.storage && status === Loader.Ready
+        Layout.fillWidth: true
+        initialProperties: () => ({
+          controller: page.controller, preferences: page.controller.preferences,
+          pageActive: Qt.binding(() => page.active && page.storage),
+          viewport: scroll.flickable
+        })
       }
     }
   }
