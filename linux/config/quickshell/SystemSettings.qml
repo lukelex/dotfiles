@@ -283,6 +283,9 @@ FloatingWindow {
       id: wallpaperAction
       property string error: ""
       property string preview: ""
+      property bool crop: false
+      property int gravity: 1
+      onPreviewChanged: { crop = false; gravity = 1 }
       property string dimensions: ""
       property Process inspect: Process {
         id: imageInfo
@@ -330,6 +333,8 @@ FloatingWindow {
         error = ""
         process.command = ["python3", Quickshell.env("HOME") + "/dotfiles/linux/config/system-settings/wallpaper.py", action]
           .concat(path ? [path] : [])
+          .concat(action === "choose" && crop ? ["--crop", window.targetScreen.width + "x" + window.targetScreen.height,
+            ["NorthWest", "Center", "SouthEast"][gravity]] : [])
         process.running = true
       }
     }
@@ -1166,15 +1171,36 @@ FloatingWindow {
           title: wallpaperAction.preview ? "Wallpaper preview · Not applied" : "Saved wallpaper"
           iconName: "gallery-horizontal-end"
           Loader {
+            id: wallpaperFrame
+            readonly property real ratio: wallpaperAction.crop ? window.targetScreen.width / window.targetScreen.height : 16 / 9
             Layout.fillWidth: true
+            Layout.alignment: Qt.AlignHCenter
+            Layout.maximumWidth: wallpaperAction.crop ? 240 * ratio : Infinity
             active: window.visible && window.section === "wallpaper" && !wallpaperAction.process.running
-            Layout.preferredHeight: Math.min(240, width * 9 / 16)
+            Layout.preferredHeight: Math.min(240, width / ratio)
             sourceComponent: Image {
+              clip: true
               asynchronous: true
               cache: false
               sourceSize.width: 1024
               source: wallpaperAction.preview || "file://" + Quickshell.env("HOME") + "/wallpaper.png"
-              fillMode: Image.PreserveAspectFit
+              fillMode: wallpaperAction.crop ? Image.PreserveAspectCrop : Image.PreserveAspectFit
+              horizontalAlignment: [Image.AlignLeft, Image.AlignHCenter, Image.AlignRight][wallpaperAction.gravity]
+              verticalAlignment: [Image.AlignTop, Image.AlignVCenter, Image.AlignBottom][wallpaperAction.gravity]
+              DropArea {
+                anchors.fill: parent
+                onDropped: drop => {
+                  if (drop.urls.length !== 1) return
+                  const url = drop.urls[0].toString()
+                  if (!/^file:\/\/\/.*\.(png|jpe?g|webp|bmp|gif)$/i.test(url)) {
+                    wallpaperAction.error = "Drop a local PNG, JPEG, WebP, BMP or GIF image."
+                    return
+                  }
+                  wallpaperAction.preview = url
+                  wallpaperAction.error = ""
+                  drop.accept(Qt.CopyAction)
+                }
+              }
               Accessible.name: wallpaperAction.preview ? "Selected wallpaper preview" : "Saved wallpaper preview"
               Label {
                 anchors.centerIn: parent
@@ -1183,6 +1209,28 @@ FloatingWindow {
                 color: window.controller.controlSecondaryText
               }
             }
+          }
+          Label {
+            Layout.fillWidth: true
+            text: "Drop an image on the preview or choose a file."
+            visible: !wallpaperAction.preview
+            color: window.controller.controlSecondaryText
+          }
+          Toggle {
+            Layout.fillWidth: true
+            visible: !!wallpaperAction.preview
+            text: "Crop a copy to this screen"
+            checked: wallpaperAction.crop
+            onClicked: wallpaperAction.crop = !wallpaperAction.crop
+          }
+          SettingsChoice {
+            controller: window.controller
+            Layout.fillWidth: true
+            visible: wallpaperAction.crop
+            Accessible.name: "Wallpaper crop position"
+            model: ["Top / left", "Center", "Bottom / right"]
+            currentIndex: wallpaperAction.gravity
+            onActivated: index => wallpaperAction.gravity = index
           }
           Label {
             Layout.fillWidth: true

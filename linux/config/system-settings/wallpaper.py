@@ -38,7 +38,7 @@ def restore():
     run('xwallpaper', '--zoom', str(path))
 
 
-def choose(path, skip_current=False):
+def choose(path, skip_current=False, crop=None):
   path = local_path(str(path))
   if not path.is_file() or path.suffix.lower() not in EXTENSIONS:
     raise ValueError('Choose a supported image file')
@@ -47,7 +47,14 @@ def choose(path, skip_current=False):
   os.close(fd)
   backup = None
   try:
-    shutil.copyfile(path, name)
+    if crop:
+      geometry, gravity = crop
+      if not re.fullmatch(r'[1-9]\d{0,4}x[1-9]\d{0,4}', geometry) or gravity not in ('NorthWest', 'Center', 'SouthEast'):
+        raise ValueError('Invalid wallpaper crop.')
+      run('magick', str(path.resolve()) + '[0]', '-auto-orient', '-resize', geometry + '^',
+        '-gravity', gravity, '-extent', geometry, 'png:' + name)
+    else:
+      shutil.copyfile(path, name)
     if skip_current and destination.is_file() and filecmp.cmp(name, destination, shallow=False):
       return False
     if destination.is_file():
@@ -168,12 +175,13 @@ def main():
   parser = argparse.ArgumentParser(description=__doc__)
   parser.add_argument('action', choices=['startup', 'restore', 'random', 'choose'])
   parser.add_argument('path', nargs='?')
+  parser.add_argument('--crop', nargs=2, metavar=('SIZE', 'GRAVITY'))
   args = parser.parse_args()
   preferences = load()['wallpaper']
   if args.action == 'choose':
     if not args.path:
       raise ValueError('Choose requires an image path')
-    choose(args.path)
+    choose(args.path, crop=args.crop)
     selected = local_path(args.path)
   elif args.action == 'restore' or args.action == 'startup' and preferences['startupMode'] == 'restore':
     restore()
