@@ -49,11 +49,58 @@ DesktopPage {
   SettingsSection {
     Layout.fillWidth: true
     controller: page.controller
-    title: "DNS and connection profiles"
+    title: "DNS for active connections"
     iconName: "network"
     PageText {
       controller: page.controller
-      text: page.snapshot?.dns.join("\n") || "No DNS servers reported."
+      text: connections.count ? "Saved changes take effect on reconnect. Clear the list and allow automatic DNS to reset."
+        : "No editable active profiles."
+    }
+    Repeater {
+      id: connections
+      model: page.snapshot?.profiles.filter(row => row.active && row.families.length) ?? []
+      delegate: ColumnLayout {
+        id: profile
+        required property var modelData
+        Layout.fillWidth: true
+        PageText { controller: page.controller; text: profile.modelData.name; font.bold: true }
+        PageText {
+          controller: page.controller
+          text: "In use: " + (profile.modelData.dns.join(", ") || "No DNS servers reported")
+        }
+        Repeater {
+          model: profile.modelData.families
+          delegate: ColumnLayout {
+            id: family
+            required property var modelData
+            readonly property string label: "IPv" + modelData.version
+            Layout.fillWidth: true
+            SettingsTextField {
+              id: servers
+              Layout.fillWidth: true
+              controller: page.controller
+              text: family.modelData.servers
+              placeholderText: family.label + " DNS servers, comma separated"
+              Accessible.name: profile.modelData.name + " " + placeholderText
+            }
+            SettingsToggle {
+              id: automatic
+              Layout.fillWidth: true
+              controller: page.controller
+              text: "Allow automatic " + family.label + " DNS"
+              checked: !family.modelData.ignore
+            }
+            SettingsButton {
+              controller: page.controller
+              text: "Save " + family.label + " DNS"
+              enabled: (automatic.checked || !!servers.text.trim())
+                && (servers.text !== family.modelData.servers || automatic.checked === family.modelData.ignore)
+              onClicked: page.run("dns", { uuid: profile.modelData.uuid, previous: family.modelData,
+                servers: servers.text, ignore: !automatic.checked })
+            }
+          }
+        }
+      }
     }
     SettingsButton {
       controller: page.controller

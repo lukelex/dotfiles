@@ -76,7 +76,9 @@ def prepare(base):
       onRunningChanged: if (running && command[4] === "-B") Qt.callLater(finish)
       function finish() {
         const samples = {
-          "network_settings.py": { editor: true, dns: ["192.0.2.1"], proxy: { mode: "none", writable: true } },
+          "network_settings.py": { editor: true, profiles: [{ name: "Ethernet", uuid: "wired", active: true,
+            dns: ["192.0.2.1"], families: [{ version: 4, servers: "", ignore: false }] }],
+            proxy: { mode: "none", writable: true } },
           "updates.py": { installed: ["linux 6.12", "pacman 7.0"], canCheck: true, canUpgrade: true },
           "user_environment.py": { variables: [{ name: "EDITOR", value: "nano" }] },
           "date_time.py": { zone: "UTC", zones: ["UTC"], locale: "C", locales: ["C"], canNtp: true, ntp: true, synced: true },
