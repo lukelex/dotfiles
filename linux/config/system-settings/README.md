@@ -17,6 +17,24 @@ last valid snapshot active. Fix the file to resume updates.
 
 From the repository root:
 
+### Open settings from the desktop
+
+Right-click a bar indicator to open its settings on that screen. Run the
+repository's `linux/scripts/settings` directly, or use `u_settings` once the
+desktop helper links have been installed:
+
+```sh
+u_settings open audio
+u_settings open display.nightTemperature
+u_settings open notifications.privacy
+u_settings search brightness
+```
+
+`open` requires an exact available page or preference. `search` uses the
+interactive search box, including typo suggestions. Neither edits a preference.
+
+### Preference commands
+
 ```sh
 python3 linux/config/system-settings/settings.py get
 python3 linux/config/system-settings/settings.py get input.repeatRate

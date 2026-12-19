@@ -5,6 +5,20 @@ const vm = require('node:vm');
 const { prepare, results } = vm.runInNewContext(fs.readFileSync(require.resolve('../SettingsRegistry.js'), 'utf8') + '\n({ prepare, results })');
 const search = (query, ...args) => results(query, prepare(...args));
 
+test('deep links use exact supported destinations rather than fuzzy search', () => {
+  const { destination, pages } = vm.runInNewContext(fs.readFileSync(require.resolve('../SettingsRegistry.js'), 'utf8')
+    + '\n({ destination, pages })');
+  const resolve = name => destination(name, pages(false), [
+    { key: 'display.nightTemperature', label: 'Night temperature' },
+    { key: 'power.lowThreshold', label: 'Low battery' }
+  ], false);
+  assert.equal(resolve('wifi').section, 'connectivity');
+  assert.equal(resolve('display.nightTemperature').section, 'display');
+  assert.equal(resolve('notifications.privacy').key, 'privacy');
+  for (const key of ['dispaly', 'power.lowThreshold', 'lockScreen', '__proto__', ''])
+    assert.equal(resolve(key), undefined);
+});
+
 test('registered groups contain unique fields routed to their own section', () => {
   const registry = vm.runInNewContext(fs.readFileSync(require.resolve('../SettingsRegistry.js'), 'utf8')
     + '\n({ pages, fieldGroups, sectionFor })');

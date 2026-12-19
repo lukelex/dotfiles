@@ -144,6 +144,21 @@ TestCase {
     keyClick(Qt.Key_0, Qt.ControlModifier)
     compare(app.zoomPercent, 100)
   }
+  function test_keyboardSearch() {
+    narrow = true
+    const app = createTemporaryObject(settings, test)
+    app.open(null)
+    waitForRendering(app)
+    app.startSearch("Night temperature")
+    keyClick(Qt.Key_Return)
+    tryCompare(app, "section", "display")
+    tryVerify(() => test.Window.activeFocusItem?.Accessible.name?.includes("Night temperature"))
+    const editor = test.Window.activeFocusItem
+    keyClick(Qt.Key_Tab)
+    verify(test.Window.activeFocusItem !== editor)
+    keyClick(Qt.Key_Tab, Qt.ShiftModifier)
+    compare(test.Window.activeFocusItem, editor)
+  }
   Component {
     id: history
     SettingsEdits { preferences: prefs; active: true }

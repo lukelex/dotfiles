@@ -122,6 +122,9 @@ FloatingWindow {
   }
 
   function open(targetScreen) {
+    searchReveal.stop()
+    restorePage.stop()
+    settingsSearch.clear()
     visible = false
     navigation = [{ section }]
     position = 0
@@ -132,6 +135,14 @@ FloatingWindow {
     content.forceActiveFocus()
   }
 
+  function resolveRoute(name) {
+    return Registry.destination(name, sections, supportedFields, controller.batteryAvailable, service?.applications ?? [])
+  }
+  function startSearch(query) {
+    settingsSearch.forceActiveFocus(Qt.ShortcutFocusReason)
+    settingsSearch.text = query
+    settingsSearch.selectAll()
+  }
   function showSetting(destination, key) {
     content.forceActiveFocus()
     navigate(destination)

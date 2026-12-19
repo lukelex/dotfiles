@@ -8,6 +8,7 @@ import Quickshell.Networking
 
 QtObject {
   id: service
+  property var openWifiSettings: null
 
   // NetworkManager's connectivity is system-wide, not a per-interface link test.
   readonly property string internetStatus: service.internetStatusText(
@@ -261,10 +262,19 @@ QtObject {
     }
   }
 
+  readonly property Process failureNotice: Process {
+    stdout: StdioCollector { id: failureAction }
+    onExited: (code, status) => {
+      if (!code && !status && failureAction.text.trim() === "settings") service.openWifiSettings?.()
+    }
+  }
   function notifyWifiSwitchFailure(error: string): void {
-    Quickshell.execDetached(["notify-send", "-a", "Wi-Fi", "-u", "normal",
+    if (failureNotice.running) return
+    failureNotice.command = ["timeout", "60", "notify-send", "-a", "Wi-Fi", "-u", "normal",
+      "-A", "settings=Open Wi-Fi settings", "-t", "15000",
       "-i", Quickshell.env("HOME") + "/dotfiles/linux/config/lucide/svg/wifi-low.svg",
-      "--", "Wi-Fi switch failed", service.wifiNotificationText(error)])
+      "--", "Wi-Fi switch failed", service.wifiNotificationText(error)]
+    failureNotice.running = true
   }
 
   readonly property var _wifiDevices: Networking.devices.values.filter(device => device.type === DeviceType.Wifi)

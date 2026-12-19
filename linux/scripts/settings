@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+  echo 'Usage: u_settings [open [page|preference.key] | search words...]'
+}
+
+action=${1:-open}
+case "$action" in
+  open)
+    if (( $# > 2 )); then usage >&2; exit 2; fi
+    value=${2:-system}
+    ;;
+  search)
+    shift
+    if [[ -z "$*" ]]; then usage >&2; exit 2; fi
+    value=$*
+    ;;
+  -h|--help) usage; exit 0 ;;
+  *) usage >&2; exit 2 ;;
+esac
+
+result=$(timeout 5 qs -p "$HOME/dotfiles/linux/config/quickshell/shell.qml" ipc call settings "$action" "$value")
+if [[ "$result" != ok ]]; then
+  echo "$result" >&2
+  exit 1
+fi

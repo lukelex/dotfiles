@@ -73,6 +73,7 @@ Scope {
     id: networkLoader
     module: "ConnectivityService.qml"
     initialProperties: () => ({
+      openWifiSettings: () => root.openSystemSettings(null, "wifi"),
       preferences: root.preferences,
       wifiScanningEnabled: Qt.binding(() => root.connectivityTarget !== null && root.connectivityTarget.visible),
       wifiDiscoveryEnabled: Qt.binding(() => root.wifiSettingsOpen),
@@ -759,6 +760,23 @@ Scope {
   }
 
   IpcHandler {
+    target: "settings"
+    function open(name: string): string {
+      const route = root.systemSettings?.resolveRoute(name)
+      if (!route) return "Unknown or unavailable setting: " + name
+      root.openSystemSettings(null, route.section)
+      if (route.key) root.systemSettings.showSetting(route.section, route.key)
+      return "ok"
+    }
+    function search(query: string): string {
+      if (!root.systemSettings) return "Settings unavailable"
+      root.openSystemSettings(null)
+      root.systemSettings.startSearch(query)
+      return "ok"
+    }
+  }
+
+  IpcHandler {
     target: "bar"
 
     function openCalendar() { root.openCalendarFromKeyboard() }
@@ -1259,6 +1277,7 @@ Scope {
               onEntered: { if (root.preferences.value("desktop.hoverPreviews", true)) panel.openDateTime() }
               onExited: panel.todayCenter?.scheduleClose()
               onClicked: panel.openDateTime(true)
+              TapHandler { acceptedButtons: Qt.RightButton; onTapped: root.openSystemSettings(panel.screen, "weather") }
             }
           }
 
@@ -1305,6 +1324,7 @@ Scope {
               onEntered: { if (root.preferences.value("desktop.hoverPreviews", true)) panel.openDateTime() }
               onExited: panel.todayCenter?.scheduleClose()
               onClicked: panel.openDateTime(true)
+              TapHandler { acceptedButtons: Qt.RightButton; onTapped: root.openSystemSettings(panel.screen, "weather") }
             }
           }
         }
@@ -1357,6 +1377,7 @@ Scope {
             cursorShape: Qt.PointingHandCursor
             hoverEnabled: true
             onClicked: panel.openAudioOutput(true)
+            TapHandler { acceptedButtons: Qt.RightButton; onTapped: root.openSystemSettings(panel.screen, "audio") }
           }
           PrivacyHint {
             controller: root
@@ -1436,6 +1457,7 @@ Scope {
             onEntered: { if (root.preferences.value("desktop.hoverPreviews", true)) panel.openConnectivity() }
             onExited: connectivityCenter.scheduleClose()
             onClicked: panel.openConnectivity(true)
+            TapHandler { acceptedButtons: Qt.RightButton; onTapped: root.openSystemSettings(panel.screen, "wifi") }
           }
         }
 
@@ -1459,6 +1481,7 @@ Scope {
             onEntered: { if (root.preferences.value("desktop.hoverPreviews", true)) panel.openBluetooth() }
             onExited: bluetoothCenter.scheduleClose()
             onClicked: panel.openBluetooth(true)
+            TapHandler { acceptedButtons: Qt.RightButton; onTapped: root.openSystemSettings(panel.screen, "bluetooth") }
           }
         }
 
@@ -1473,6 +1496,7 @@ Scope {
           Accessible.name: "Battery " + root.batteryPercentage + "%"
             + (root.batteryTime ? ", " + root.batteryTime
               + (root.batteryState === "charging" ? " until full" : root.batteryState === "discharging" ? " remaining" : "") : "")
+          TapHandler { acceptedButtons: Qt.RightButton; onTapped: root.openSystemSettings(panel.screen, "power") }
         }
         OptionalModule {
           module: "HeadphoneBatteryModule.qml"
@@ -1507,6 +1531,7 @@ Scope {
             onEntered: { if (root.preferences.value("desktop.hoverPreviews", true)) panel.openAudioOutput() }
             onExited: panel.audioOutputCenter?.scheduleClose()
             onClicked: panel.openAudioOutput(true)
+            TapHandler { acceptedButtons: Qt.RightButton; onTapped: root.openSystemSettings(panel.screen, "audio") }
           }
         }
 
@@ -1551,6 +1576,7 @@ Scope {
             }
             onExited: panel.notificationCenter?.requestHoverClose()
             onClicked: root.toggleDoNotDisturb()
+            TapHandler { acceptedButtons: Qt.RightButton; onTapped: root.openSystemSettings(panel.screen, "notifications") }
           }
         }
 
@@ -1572,6 +1598,7 @@ Scope {
             onEntered: { if (root.preferences.value("desktop.hoverPreviews", true)) panel.openControlCenter() }
             onExited: panel.requestHoverClose()
             onClicked: panel.openControlCenter()
+            TapHandler { acceptedButtons: Qt.RightButton; onTapped: root.openSystemSettings(panel.screen, "system") }
           }
         }
       }

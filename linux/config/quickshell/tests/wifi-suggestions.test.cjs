@@ -21,6 +21,7 @@ function setup() {
     _state: { pending: false }, _connectionTimeout: { restart() {}, stop() {} },
   };
   const context = vm.createContext({ service,
+    failureNotice: { set running(value) { if (value) calls.push(this.command); } },
     ConnectionState: { Connecting: 1 },
     Quickshell: { env: () => '/home/test', execDetached: command => calls.push(command) },
   });
@@ -127,6 +128,7 @@ test('switch errors notify once and network names cannot inject body markup or s
   service._finishConnection('Credentials <invalid>');
   assert.equal(calls.length, 2);
   assert.equal(calls[1].at(-1), 'Credentials &lt;invalid&gt;');
+  assert.ok(calls[1].includes('settings=Open Wi-Fi settings'));
   service._finishConnection('Another event');
   assert.equal(calls.length, 2);
 });

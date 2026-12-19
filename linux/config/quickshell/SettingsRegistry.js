@@ -96,6 +96,18 @@ function sectionFor(key) {
     : prefix === "clock" ? "weather" : prefix;
 }
 
+function destination(name, sections, fields, battery, apps) {
+  const alias = { wifi: "connectivity", sound: "audio", displays: "monitors", overview: "system" };
+  const key = Object.prototype.hasOwnProperty.call(alias, name) ? alias[name] : name;
+  if (sections.some(page => page.key === key) || (key === "display" && sections.some(page => page.key === "monitors")))
+    return { section: key, key: "" };
+  return prepare(sections, fields, battery, apps).find(entry => {
+    const result = entry.result;
+    if (!result.key) return false;
+    return (result.section === "notifications" ? "notifications." + result.key : result.key) === key;
+  })?.result;
+}
+
 function prepare(sections, fields, battery, applications = []) {
   const aliases = {
     modified: "changed preferences reset defaults profiles import export",
