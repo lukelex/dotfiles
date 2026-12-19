@@ -8,6 +8,7 @@ function pages(hasLockAppearance) {
     { key: "dateTime", label: "Date & time", icon: "calendar", group: "System", page: "DateTimeSettings" },
     { key: "updates", label: "Updates", icon: "refresh-cw", group: "System", page: "UpdatesSettings" },
     { key: "connectivity", label: "Wi-Fi", icon: "wifi", group: "Connectivity" },
+    { key: "network", label: "Network", icon: "network", group: "Connectivity", page: "NetworkSettings" },
     { key: "bluetooth", label: "Bluetooth", icon: "bluetooth", group: "Connectivity" },
     { key: "monitors", label: "Displays", icon: "monitor", group: "Hardware" },
     { key: "audio", label: "Sound", icon: "volume-2", group: "Hardware" },
@@ -114,6 +115,7 @@ function destination(name, sections, fields, battery, apps) {
 
 function prepare(sections, fields, battery, applications = []) {
   const aliases = {
+    network: "ethernet wired vpn dns proxy",
     updates: "pacman packages upgrade versions",
     environment: "variables systemd environment.d",
     defaults: "browser editor terminal email file manager pdf mime",

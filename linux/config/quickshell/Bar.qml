@@ -295,7 +295,8 @@ Scope {
   OptionalModule {
     id: vpnLoader
     module: "VpnService.qml"
-    initialProperties: () => ({ monitoring: Qt.binding(() => root.connectivityTarget !== null && root.connectivityTarget.visible) })
+    initialProperties: () => ({ monitoring: Qt.binding(() => !!root.connectivityTarget?.visible
+      || (!!root.systemSettings?.visible && root.systemSettings.section === "network")) })
   }
   property real cpuUsage: NaN
   property int memoryPercentage: 0
