@@ -112,6 +112,25 @@ test('service resolves 1Password once for both weather requests and ignores lega
   assert.equal(fs.readFileSync(path.join(f.root, 'resolutions'), 'utf8'), 'resolve\n');
 });
 
+test('fresh weather caches need no credentials and a forecast-only miss resolves once', t => {
+  const credentials = { inheritedKey: '', resolvedKey: 'weather-test-key' };
+  const f = fixture(t, 19800, credentials);
+  const first = f.run('snapshot');
+  const resolutions = path.join(f.root, 'resolutions');
+  fs.unlinkSync(resolutions);
+  fs.writeFileSync(path.join(f.root, 'resolver-failed'), '');
+  const cached = f.run('snapshot');
+  assert.equal(cached.stale, false);
+  assert.deepEqual(cached.forecast, first.forecast);
+  assert.equal(fs.existsSync(resolutions), false);
+  assert.equal(f.requests(), 3);
+  fs.unlinkSync(path.join(f.root, 'resolver-failed'));
+  fs.unlinkSync(path.join(f.root, 'cache/weather/forecast.json'));
+  assert.equal(f.run('snapshot').stale, false);
+  assert.equal(fs.readFileSync(resolutions, 'utf8'), 'resolve\n');
+  assert.equal(f.requests(), 4);
+});
+
 test('explicit inherited weather key skips 1Password and legacy secrets', t => {
   const f = fixture(t, 19800, { localKey: 'weather-other-test-key', resolvedKey: 'unused-op-key' });
   assert.equal(f.run('snapshot').stale, false);
@@ -146,6 +165,8 @@ test('missing credentials are explicit and do not send unauthenticated provider 
   assert.equal(result.stale, true);
   assert.match(result.error, /API key is not configured/);
   assert.equal(f.requests(), 1, 'only location is requested');
+  assert.match(f.run('snapshot').error, /API key is not configured/);
+  assert.equal(fs.readFileSync(path.join(f.root, 'resolutions'), 'utf8'), 'resolve\n');
 });
 
 test('fixed location avoids IP geolocation and changing units invalidates cached weather', t => {

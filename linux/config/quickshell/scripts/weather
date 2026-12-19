@@ -4,8 +4,12 @@ set -eu
 
 source "$HOME/dotfiles/linux/variables.env"
 
-# Resolve once, privately in memory: systemd does not inherit interactive secrets.
-if [[ -z ${OPEN_WEATHER_API_KEY:-} ]]; then
+# Resolve once per invocation, only when a provider request needs the key.
+key_checked=false
+key_missing=false
+resolve_key() {
+  if $key_checked || [[ -n ${OPEN_WEATHER_API_KEY:-} ]]; then return; fi
+  key_checked=true
   OPEN_WEATHER_API_KEY=$(
     exec 2>/dev/null
     op_args="${DOTFILES:-$HOME/dotfiles}/linux/config/oprefs/op-run-args.sh"
@@ -15,7 +19,7 @@ if [[ -z ${OPEN_WEATHER_API_KEY:-} ]]; then
     timeout --kill-after=1s 5s op run "${OP_RUN_ARGS[@]}" --no-masking -- \
       /usr/bin/bash -c 'printf "%s" "${OPEN_WEATHER_API_KEY:-}"'
   ) || OPEN_WEATHER_API_KEY=""
-fi
+}
 
 CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/weather"
 CACHE_TTL=1200
@@ -66,10 +70,12 @@ fetch_cached() {
   fi
 
   if [[ -f $path.failed ]] && (( EPOCHSECONDS - $(stat -c %Y "$path.failed") < RETRY_TTL )); then
+    if [[ $(< "$path.failed") == missing-key ]]; then key_missing=true; fi
     if [[ -s $path ]] && valid_json "$kind" < "$path"; then result=$(< "$path"); fi
     return 0
   fi
 
+  if [[ $kind != location ]]; then resolve_key; fi
   temp=$(mktemp "$CACHE_DIR/.weather.XXXXXX")
   if [[ $kind == location || -n ${OPEN_WEATHER_API_KEY:-} ]] \
       && "$@" > "$temp" 2>/dev/null && valid_json "$kind" < "$temp"; then
@@ -78,7 +84,12 @@ fetch_cached() {
     result=$(< "$path")
   else
     rm -f "$temp"
-    touch "$path.failed"
+    if [[ $kind != location && -z ${OPEN_WEATHER_API_KEY:-} ]]; then
+      key_missing=true
+      printf 'missing-key\n' > "$path.failed"
+    else
+      : > "$path.failed"
+    fi
     if [[ -s $path ]] && valid_json "$kind" < "$path"; then result=$(< "$path"); fi
   fi
   return 0
@@ -144,7 +155,7 @@ snapshot() {
       stale=true
     fi
   done
-  if [[ -z ${OPEN_WEATHER_API_KEY:-} ]]; then
+  if $key_missing; then
     error="Weather API key is not configured."
     stale=true
   fi
