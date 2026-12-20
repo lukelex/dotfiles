@@ -123,6 +123,14 @@ class Readiness(unittest.TestCase):
 
 
 class SessionOwnership(unittest.TestCase):
+  def test_xss_lock_receives_the_graphical_session_from_the_user_unit(self):
+    with patch.dict(os.environ, XDG_SESSION_ID='7', XDG_SESSION_TYPE='x11'), \
+        patch.object(idle, 'session_alive', return_value=False), \
+        patch.object(idle.subprocess, 'run'), patch.object(idle.subprocess, 'Popen') as spawn:
+      idle.run()
+      self.assertEqual(spawn.call_args_list[0].args[0], [
+        'xss-lock', '--transfer-sleep-lock', '--session', '7', '--', str(idle.ROOT / 'scripts/exit'), 'lock'])
+
   def test_switch_clears_stale_environment_before_start(self):
     with patch.dict(os.environ, XDG_SESSION_ID='new', XDG_SESSION_TYPE='x11'), \
         patch.object(idle, 'session_alive', side_effect=lambda session=None: session is None), \

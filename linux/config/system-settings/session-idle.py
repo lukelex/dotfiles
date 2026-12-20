@@ -71,7 +71,8 @@ def run():
     if os.environ['XDG_SESSION_TYPE'] == 'x11':
       # xautolock alone owns idle timing; disable X's independent screensaver.
       subprocess.run(['xset', 's', 'off'], check=True, timeout=2)
-      processes.append(subprocess.Popen(['xss-lock', '--transfer-sleep-lock', '--',
+      # A user service PID is outside the graphical session's scope.
+      processes.append(subprocess.Popen(['xss-lock', '--transfer-sleep-lock', '--session', os.environ['XDG_SESSION_ID'], '--',
         str(ROOT / 'scripts/exit'), 'lock']))
     processes.append(subprocess.Popen([sys.executable, str(Path(__file__).with_name('settings.py')), 'run-idle']))
     while session_alive():

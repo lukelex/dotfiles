@@ -107,7 +107,9 @@ def idle(binary, root, env, desktop):
   for cmd in ['hypridle','xautolock']:
     executable(root/cmd,'echo idle $$\nexec sleep 30')
   executable(root/'xset', 'test "$*" = "s off" || test "$1" = dpms')
-  executable(root/'xss-lock', 'test "$1" = --transfer-sleep-lock || exit 1\necho lock $$\nexec sleep 30')
+  executable(root/'xss-lock', '''test "$*" = "--transfer-sleep-lock --session test -- $HOME/dotfiles/linux/scripts/exit lock" || exit 1
+    echo lock $$
+    exec sleep 30''')
   executable(root/'systemctl','''echo "$*" >> "$HOME/units"
     case "$2" in
       show-environment) echo "XDG_SESSION_ID=$PREVIOUS" ;;

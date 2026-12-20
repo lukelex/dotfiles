@@ -184,9 +184,11 @@ pub fn run() -> io::Result<()> {
     {
       return Err(io::Error::other("Cannot disable X screensaver"));
     }
+    // The user service runs outside session-*.scope, so logind cannot
+    // infer the graphical session from xss-lock's PID.
     children.0.push(
       Command::new("xss-lock")
-        .args(["--transfer-sleep-lock", "--"])
+        .args(["--transfer-sleep-lock", "--session", &session, "--"])
         .arg(linux.join("scripts/exit"))
         .arg("lock")
         .spawn()?,
