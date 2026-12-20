@@ -13,7 +13,8 @@ writes validate types, ranges, and names; writes merge under a lock and atomical
 replace the file. Invalid edits report an error in Settings and leave the shell's
 last valid snapshot active. Fix the file to resume updates.
 
-Python is the default. From the repository root, use
+Rust is the default at startup. Missing release binaries fall back to the
+legacy helpers. From the repository root, use
 `linux/config/quickshell/scripts/backend rust` to build and switch, or
 `linux/config/quickshell/scripts/backend python` to roll back. `build` alone
 does not restart anything. Switching restarts an active Quickshell; session
@@ -249,8 +250,8 @@ and, if needed, its advertised mode. The guard retries backend failures. Trial
 state, native generated files and temporary manual overrides live in a
 session-specific runtime directory, outside Git.
 
-Desktop autostart and i3 use `quickshell/scripts/backend run displays`. The default
-is `monitors.py watch`. With the Rust backend selected, the session owner listens
+Desktop autostart and i3 use `quickshell/scripts/backend run displays`. The
+Python fallback is `monitors.py watch`. The default Rust session owner listens
 for RandR, Hyprland and profile changes. `qs-backend monitors` handles discovery,
 validation, profile edits, apply, verification and independent rollback. The
 two implementations share trial files and locks so a pending trial survives

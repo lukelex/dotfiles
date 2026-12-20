@@ -63,7 +63,7 @@ case "${1:-status}" in
     esac
     if [[ $1 != keyboard-repeat && $1 != autolocking ]]; then legacy=(/usr/bin/python3 "${legacy[@]}"); fi
     shift
-    if [[ -x "${native[0]}" && -f "$selection" ]] && grep -qx 'Environment=QS_BACKEND=rust' "$selection"; then
+    if [[ -x "${native[0]}" ]] && { [[ ! -f "$selection" ]] || grep -qx 'Environment=QS_BACKEND=rust' "$selection"; }; then
       exec "${native[@]}" "$@"
     fi
     exec "${legacy[@]}" "$@"
@@ -87,7 +87,7 @@ case "${1:-status}" in
     if [[ -f "$selection" ]]; then
       sed -n 's/^Environment=QS_BACKEND=//p' "$selection"
     else
-      echo 'python (default)'
+      echo 'rust (default)'
     fi
     ;;
   *) echo 'Usage: backend [build|rebuild|python|rust|status]' >&2; exit 2 ;;

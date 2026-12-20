@@ -54,7 +54,8 @@ if [[ "${1:-}" == --session-start ]]; then
 fi
 
 release="$HOME/dotfiles/linux/config/quickshell/backend/target/release"
-if [[ "${QS_BACKEND:-python}" == rust && ( ! -x "$release/qs-backend" || ! -x "$release/qs-audio" || ! -x "$release/qs-desktop" ) ]]; then
+export QS_BACKEND="${QS_BACKEND:-rust}"
+if [[ "$QS_BACKEND" == rust && ( ! -x "$release/qs-backend" || ! -x "$release/qs-audio" || ! -x "$release/qs-desktop" ) ]]; then
   echo 'quickshell: Rust backend missing; using Python. Run scripts/backend rebuild.' >&2
   export QS_BACKEND=python
 fi

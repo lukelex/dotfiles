@@ -8,9 +8,9 @@ const { test } = require('node:test');
 
 const launcher = path.resolve(__dirname, '../scripts/quickshell');
 
-test('missing Rust binary selects Python before any service starts', async t => {
-  const { run, home } = await fixture(t);
-  const absent = run([], { QS_BACKEND: 'rust' });
+test('Rust is the session default with Python override and missing-binary fallback', async t => {
+  const { run, home, hyprland } = await fixture(t);
+  const absent = run();
   assert.equal(absent.calls.at(-1).env.QS_BACKEND, 'python');
   assert.match(absent.stderr, /Rust backend missing/);
   const binary = path.join(home, 'dotfiles/linux/config/quickshell/backend/target/release/qs-backend');
@@ -20,6 +20,11 @@ test('missing Rust binary selects Python before any service starts', async t => 
   fs.writeFileSync(path.join(path.dirname(binary), 'qs-audio'), '', { mode: 0o755 });
   assert.equal(run([], { QS_BACKEND: 'rust' }).calls.at(-1).env.QS_BACKEND, 'python');
   fs.writeFileSync(path.join(path.dirname(binary), 'qs-desktop'), '', { mode: 0o755 });
+  assert.equal(run().calls.at(-1).env.QS_BACKEND, 'rust');
+  const wayland = run([], { XDG_RUNTIME_DIR: hyprland.runtime, HYPRLAND_INSTANCE_SIGNATURE: hyprland.signature,
+    WAYLAND_DISPLAY: 'wayland-1', XDG_SESSION_TYPE: 'wayland', DISPLAY: undefined, I3SOCK: undefined });
+  assert.equal(wayland.calls.at(-1).env.QS_BACKEND, 'rust');
+  assert.equal(run([], { QS_BACKEND: 'python' }).calls.at(-1).env.QS_BACKEND, 'python');
   assert.equal(run([], { QS_BACKEND: 'rust' }).calls.at(-1).env.QS_BACKEND, 'rust');
 });
 
@@ -45,13 +50,21 @@ done
     env: { HOME: root, PATH: `${root}:/usr/bin:/bin`, FAIL: fail }, encoding: 'utf8',
   });
   assert.equal(run('rust', 'yes').status, 1);
-  assert.equal(run('status').stdout.trim(), 'python (default)');
+  assert.equal(run('status').stdout.trim(), 'rust (default)');
   assert.equal(fs.existsSync(path.join(root, 'calls')), false);
-  assert.equal(run('rust').status, 0);
-  assert.equal(run('status').stdout.trim(), 'rust');
   const owner = (...args) => spawnSync('/usr/bin/bash', [helper, 'run', ...args], {
     env: { HOME: root, PATH: `${root}:/usr/bin:/bin` }, encoding: 'utf8',
   }).stdout.trim();
+  assert.equal(run('build').status, 0);
+  assert.equal(owner('session-lock', 'serve'), 'qs-backend session-lock serve');
+  assert.equal(owner('session-idle'), 'qs-backend session-idle');
+  assert.equal(owner('displays'), 'qs-backend displays');
+  assert.equal(owner('keyboard-repeat'), 'qs-backend keyboard-repeat');
+  assert.equal(owner('network-monitor', '--once'), 'network-monitor --once');
+  assert.equal(owner('updates', 'scheduled'), 'qs-desktop updates scheduled');
+  assert.equal(fs.existsSync(path.join(root, 'calls')), false);
+  assert.equal(run('rust').status, 0);
+  assert.equal(run('status').stdout.trim(), 'rust');
   assert.equal(owner('network-monitor', '--once'), 'network-monitor --once');
   assert.equal(owner('session-idle'), 'qs-backend session-idle');
   assert.equal(owner('session-idle', 'start'), 'qs-backend session-idle start');

@@ -1,8 +1,8 @@
 # Quickshell backend migration
 
 Goal: reduce total desktop CPU time and private memory without losing events,
-privacy indicators or supported actions. Python stays the reference and live
-default. Build alongside it in `linux/config/quickshell/backend`.
+privacy indicators or supported actions. Rust is the startup default; Python
+remains the reference and fallback. Build in `linux/config/quickshell/backend`.
 
 ## Standalone comparison
 
@@ -172,7 +172,7 @@ Desktop resource sync builds the locked release when the config link is in
 place. From `linux/config/quickshell`:
 
 ```sh
-scripts/backend status    # configured selection (default: Python)
+scripts/backend status    # configured selection (default: Rust)
 scripts/backend build     # no restart
 scripts/backend rust      # build, select Rust and restart an active service
 scripts/backend rebuild   # rebuild and restart without changing selection

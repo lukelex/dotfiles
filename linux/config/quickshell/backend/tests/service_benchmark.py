@@ -171,7 +171,7 @@ def locking(root,args):
   }.items():
     executable(root/name,body)
   native=[binary,'autolocking']
-  legacy=[scripts/'autolocking']
+  legacy=[scripts/'autolocking','--legacy']
   def invoke(cmd, *params, local=env):
     return subprocess.check_output([*cmd,*params],env=local,timeout=5,stderr=subprocess.PIPE)
   for cmd in [legacy,native]:
