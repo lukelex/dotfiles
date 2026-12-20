@@ -7,7 +7,7 @@ import Quickshell
 DesktopPage {
   id: page
   helper: "updates"
-  timeoutSeconds: 110
+  timeoutSeconds: 130
   SettingsSection {
     controller: page.controller
     Layout.fillWidth: true
@@ -17,7 +17,15 @@ DesktopPage {
       controller: page.controller
       text: !page.snapshot ? "Arch Linux packages" : !page.snapshot.canCheck ? "Install pacman-contrib to check for updates."
         : !page.snapshot.updates ? "Not checked yet. Checks exclude AUR packages."
-        : page.snapshot.updates.length ? page.snapshot.updates.length + " updates available" : "No repository updates available."
+        : page.snapshot.updates.time + " · " + page.snapshot.updates.packages.length + " updates found"
+    }
+    SettingsToggle {
+      controller: page.controller
+      Layout.fillWidth: true
+      text: "Check daily and notify me"
+      visible: page.snapshot?.scheduled != null && (page.snapshot.canCheck || page.snapshot.scheduled)
+      checked: !!page.snapshot?.scheduled
+      onClicked: page.run("schedule", { enabled: !page.snapshot.scheduled })
     }
     SettingsButton {
       controller: page.controller
@@ -33,8 +41,49 @@ DesktopPage {
     }
     PageText {
       controller: page.controller
-      visible: !!page.snapshot?.updates?.length
-      text: page.snapshot?.updates?.join("\n") ?? ""
+      visible: !!page.snapshot?.updates?.packages.length
+      text: page.snapshot?.updates?.packages.join("\n") ?? ""
+    }
+  }
+  SettingsSection {
+    controller: page.controller
+    Layout.fillWidth: true
+    visible: !!page.snapshot?.canAur
+    title: "Arch User Repository"
+    iconName: "box"
+    PageText {
+      controller: page.controller
+      text: !page.snapshot?.aur ? "Check manually with yay."
+        : page.snapshot.aur.time + " · " + page.snapshot.aur.packages.length + " updates found"
+    }
+    SettingsButton {
+      controller: page.controller
+      text: "Check AUR"
+      onClicked: page.run("aur")
+    }
+    SettingsButton {
+      controller: page.controller
+      visible: !!page.snapshot?.terminal
+      text: "Review upgrade with yay"
+      onClicked: Quickshell.execDetached(["kitty", "--hold", "yay", "-Syu"])
+    }
+    PageText {
+      controller: page.controller
+      visible: !!page.snapshot?.aur?.packages.length
+      text: page.snapshot?.aur?.packages.join("\n") ?? ""
+    }
+  }
+  SettingsSection {
+    controller: page.controller
+    Layout.fillWidth: true
+    title: "Recent package changes"
+    iconName: "clock"
+    collapsible: true
+    expanded: false
+    onToggled: expanded = !expanded
+    PageText {
+      controller: page.controller
+      text: page.snapshot?.history?.join("\n") || "No recent pacman transactions available."
     }
   }
   SettingsSection {

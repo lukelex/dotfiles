@@ -84,12 +84,39 @@ class DesktopPages(unittest.TestCase):
     self.assertTrue(result['services'][0]['enabled'])
 
   def test_package_inventory_does_not_check_network_on_open(self):
-    with patch.object(updates, 'command', return_value='linux 6.12') as run:
+    with patch.object(updates, 'CACHE', self.config), patch.object(updates, 'schedule', return_value=False), \
+        patch.object(updates, 'command', return_value='linux 6.12') as run:
       self.assertIsNone(updates.handle('read', {})['updates'])
       run.assert_called_once_with('pacman', '-Q')
       run.return_value = ''
-      self.assertEqual(updates.handle('check', {})['updates'], [])
+      self.assertEqual(updates.handle('check', {})['updates']['packages'], [])
       run.assert_called_with('checkupdates', timeout=100, ok=(0, 2))
+      run.return_value = 'example 1 -> 2'
+      result = updates.handle('aur', {})
+      run.assert_called_with('yay', '-Qua', '--color', 'never', timeout=100)
+      self.assertEqual(result['aur']['packages'], ['example 1 -> 2'])
+      self.assertEqual(result['updates']['packages'], [])
+      run.side_effect = ValueError('offline')
+      with self.assertRaises(ValueError):
+        updates.check('aur')
+      self.assertEqual(updates.cached('aur'), result['aur'])
+
+  def test_update_schedule_is_user_only_and_checks_readback(self):
+    with patch.object(updates, 'command') as run, patch.object(updates.shutil, 'which', return_value='checkupdates'):
+      run.return_value = 'enabled'
+      updates.set_schedule(True)
+      self.assertEqual(run.call_args_list[1].args, ('systemctl', '--user', 'enable', '--now', str(updates.TIMER)))
+      with self.assertRaises(ValueError):
+        updates.set_schedule(False)
+      self.assertEqual(run.call_args_list[-2].args, ('systemctl', '--user', 'disable', '--now', updates.TIMER.name))
+
+  def test_history_only_shows_package_changes_newest_first(self):
+    log = self.config / 'pacman.log'
+    log.write_text('[2026-01-10T08:00:00] [ALPM] upgraded linux (1 -> 2)\n'
+      '[2026-01-10T08:01:00] [PACMAN] Running arbitrary arguments\n'
+      '[2026-01-10T08:02:00] [ALPM] removed example (3)\n')
+    self.assertEqual(updates.history(log), ['2026-01-10 08:02 · removed example (3)',
+      '2026-01-10 08:00 · upgraded linux (1 -> 2)'])
 
   def test_environment_rejects_injection_and_stale_updates(self):
     with patch.object(user_environment, 'FILE', self.config / 'test.conf'):

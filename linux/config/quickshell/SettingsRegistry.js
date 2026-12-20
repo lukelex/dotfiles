@@ -116,7 +116,7 @@ function destination(name, sections, fields, battery, apps) {
 function prepare(sections, fields, battery, applications = []) {
   const aliases = {
     network: "ethernet wired vpn dns proxy",
-    updates: "pacman packages upgrade versions",
+    updates: "pacman packages upgrade versions history yay aur daily schedule",
     environment: "variables systemd environment.d",
     defaults: "browser editor terminal email file manager pdf mime",
     startup: "autostart login user services",
