@@ -531,7 +531,7 @@ def audio(root, args):
         assert snapshot(original)==updated
         change.update(token='stale')
         assert subprocess.run(mixer+[json.dumps(change)],env=env,timeout=5,capture_output=True).returncode!=0
-      if args.runs:
+      if args.runs and not os.getenv('QS_AUDIO_BEFORE'):
         compare('audio-subscribe',dict(legacy=['pactl','subscribe'],rust=[AUDIO,'subscribe']),
           args,lambda cmd:resident(cmd,env,args.seconds))
         compare('audio-devices', dict(legacy=legacy, rust=native), args, lambda cmd: batch(cmd,env,30))
@@ -563,8 +563,16 @@ def audio(root, args):
             assert time.monotonic()<end, state
             time.sleep(.05)
           if args.runs:
-            compare('audio-switch',dict(legacy=[ROOT.parent/'scripts/audio-switch','sink','other'],
-              rust=[AUDIO,'switch','sink','other']),args,lambda cmd: batch(cmd,env,10))
+            if before := os.getenv('QS_AUDIO_BEFORE'):
+              for i in range(int(os.getenv('QS_EXTRA_SINKS', '0'))):
+                subprocess.run(['pactl','load-module','module-null-sink',f'sink_name=extra{i}'],
+                               env=env,check=True,timeout=5,stdout=subprocess.DEVNULL)
+              for op in [['switch','sink','other'], ['audio-devices'], ['audio-mixer']]:
+                compare(op[0],dict(before=[before,*op], after=[AUDIO,*op]),args,
+                        lambda cmd: batch(cmd,env,12))
+            else:
+              compare('audio-switch',dict(legacy=[ROOT.parent/'scripts/audio-switch','sink','other'],
+                rust=[AUDIO,'switch','sink','other']),args,lambda cmd: batch(cmd,env,10))
           with child(['pacat','--record','--device=other.monitor'],env) as recording:
             end=time.monotonic()+5
             while True:
@@ -579,6 +587,12 @@ def audio(root, args):
             request=dict(kind='recording',token=record['token'],operation='mute',value=True)
             muted=snapshot(mixer+[json.dumps(request)])
             assert muted['streams'][1]['muted'] and muted==snapshot(original)
+            # Monitor capture explicitly targets other.monitor. The policy-only
+            # fixture does not reliably migrate it between monitor sources.
+            subprocess.run([AUDIO,'switch','source','other.monitor'],env=env,check=True,timeout=5)
+            assert subprocess.run([AUDIO,'switch','source','missing'],env=env,
+                                  capture_output=True,timeout=5).returncode != 0
+            assert snapshot(mixer)==muted
 
 
 def session(root, args, addr):

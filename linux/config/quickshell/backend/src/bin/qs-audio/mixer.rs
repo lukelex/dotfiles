@@ -1,5 +1,5 @@
 //! Pulse-compatible mixer. Preserve JSON channel order: pactl volume args are positional.
-use super::{Change, Pulse};
+use super::{Change, Inventory, Pulse};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
@@ -34,7 +34,7 @@ fn pactl_until(args: &[&str], deadline: Instant) -> io::Result<Vec<u8>> {
 // Only the two device arrays belong in the panel; never send stream metadata.
 pub fn devices(pulse: Option<&mut Pulse>) -> io::Result<()> {
   if let Some(pulse) = pulse {
-    let mut raw = pulse.list(false)?;
+    let mut raw = pulse.list(Inventory::Panel)?;
     println!(
       "{}",
       json!({"outputs":raw["sinks"].take(),"inputs":raw["sources"].take(),"defaults":raw["defaults"].take()})
@@ -210,7 +210,7 @@ fn entry(kind: &str, item: &Value) -> io::Result<Value> {
 }
 fn snapshot(pulse: Option<&mut Pulse>) -> io::Result<Value> {
   let raw: Value = match pulse {
-    Some(pulse) => pulse.list(true)?,
+    Some(pulse) => pulse.list(Inventory::Mixer)?,
     None => serde_json::from_slice(&pactl(&["-f", "json", "list"])?)?,
   };
   let mut result = json!({"devices":[],"streams":[],"cards":[]});

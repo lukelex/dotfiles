@@ -355,6 +355,35 @@ another 8 KiB but slowed 500 concurrent four-probe batches from 82.3 to
 87.2 ms median over twelve runs. Keep two arenas unless overridden through
 `MALLOC_ARENA_MAX`.
 
+### Audio switching
+
+Compared with `2ae9abad`, switching queries one named device and its
+direction's streams before and after setting the default. Both checks retain
+the object serial and index. A failed move still checks the complete stream
+inventory, even if the destination has since vanished.
+
+```sh
+PYTHONPATH=$PWD QS_AUDIO_BEFORE=/path/to/old/qs-audio QS_EXTRA_SINKS=24 \
+  dbus-run-session -- python3 -B tests/service_benchmark.py --audio --runs 9
+```
+
+Private PipeWire, null sinks, one playback stream. Nine alternating batches
+of twelve selections of the current default. Median helper CPU with two
+sinks was 4.10 → 3.68 ms. With 26 sinks it was 5.53 → 3.82 ms and 5.24 →
+3.82 ms on repetition. Wall time in the latter run was 11.30 → 8.79 ms.
+Server CPU is excluded. Device and mixer reads varied in both directions;
+in the last run they cost 4.67 → 4.89 and 4.85 → 5.04 ms. Moving JSON
+subtrees instead of rebuilding them gave no consistent win and was dropped.
+
+The fixture separately verifies playback migration and recording selection
+and mute. Both builds left an explicitly targeted `pacat` recording on
+its original monitor when switching to another monitor in the policy-only
+fixture. Migration of a real microphone stream remains unverified.
+
+Display automation retained its three-second check: a reused file buffer
+won only two of four paired signature trials (nine batches of 300 checks
+per trial, host DRM/lid state and temporary 4 KiB profile).
+
 ### Desktop helpers
 
 `scripts/native` reads the same drop-in as `scripts/backend` and executes

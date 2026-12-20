@@ -23,6 +23,14 @@ use std::{
   time::{Duration, Instant},
 };
 
+#[derive(Clone, Copy)]
+enum Inventory<'a> {
+  Panel,
+  Mixer,
+  Playback(&'a str),
+  Recording(&'a str),
+}
+
 enum Change<'a> {
   Volume(Vec<f64>),
   Mute(bool),
@@ -123,18 +131,18 @@ impl Pulse {
     Ok(())
   }
 
-  fn list(&mut self, full: bool) -> io::Result<Value> {
+  fn list(&mut self, inventory: Inventory<'_>) -> io::Result<Value> {
     let info = self.ctx.introspect();
     let data = Rc::new(RefCell::new(json!({})));
     let pending = Rc::new(Cell::new(0usize));
     let failed = Rc::new(Cell::new(false));
     // Pipeline lists, but publish only once every end-of-list was received.
     macro_rules! list {
-      ($key:literal,$method:ident,$v:ident,$item:expr) => {{
+      ($key:literal,$method:ident $(($name:expr))?,$v:ident,$item:expr) => {{
         let (data, pending, failed) = (data.clone(), pending.clone(), failed.clone());
         pending.set(pending.get() + 1);
         let mut rows = Vec::new();
-        info.$method(move |result| match result {
+        info.$method($($name,)? move |result| match result {
           ListResult::Item($v) => rows.push($item),
           ListResult::End => {
             data.borrow_mut()[$key] = Value::Array(std::mem::take(&mut rows));
@@ -144,43 +152,85 @@ impl Pulse {
         });
       }};
     }
-    list!("sinks", get_sink_info_list, d, device!(d));
-    list!("sources", get_source_info_list, d, {
-      let mut row = device!(d);
-      row["monitor_of_sink"] = json!(d.monitor_of_sink);
-      row
-    });
-    if full {
-      list!(
-        "sink_inputs",
-        get_sink_input_info_list,
-        s,
-        json!({"index":s.index,"client":s.client.map(|id|id.to_string()),"sink":s.sink,
+    // Switching needs only one direction and the identities used to
+    // detect index reuse. Keep the same two reads around the default change.
+    match inventory {
+      Inventory::Playback(name) => {
+        list!(
+          "sinks",
+          get_sink_info_by_name(name),
+          d,
+          json!({
+            "index":d.index,"name":d.name,"serial":d.proplist.get_str("object.serial")
+          })
+        );
+        list!(
+          "sink_inputs",
+          get_sink_input_info_list,
+          s,
+          json!({
+            "index":s.index,"sink":s.sink,"serial":s.proplist.get_str("object.serial")
+          })
+        );
+      }
+      Inventory::Recording(name) => {
+        list!(
+          "sources",
+          get_source_info_by_name(name),
+          d,
+          json!({
+            "index":d.index,"name":d.name,"serial":d.proplist.get_str("object.serial")
+          })
+        );
+        list!(
+          "source_outputs",
+          get_source_output_info_list,
+          s,
+          json!({
+            "index":s.index,"source":s.source,"serial":s.proplist.get_str("object.serial")
+          })
+        );
+      }
+      Inventory::Panel | Inventory::Mixer => {
+        list!("sinks", get_sink_info_list, d, device!(d));
+        list!("sources", get_source_info_list, d, {
+          let mut row = device!(d);
+          row["monitor_of_sink"] = json!(d.monitor_of_sink);
+          row
+        });
+        if matches!(inventory, Inventory::Mixer) {
+          list!(
+            "sink_inputs",
+            get_sink_input_info_list,
+            s,
+            json!({"index":s.index,"client":s.client.map(|id|id.to_string()),"sink":s.sink,
         "volume":channels(&s.channel_map,&s.volume),"mute":s.mute,"corked":s.corked,"properties":properties(&s.proplist)})
-      );
-      list!(
-        "source_outputs",
-        get_source_output_info_list,
-        s,
-        json!({"index":s.index,"client":s.client.map(|id|id.to_string()),"source":s.source,
+          );
+          list!(
+            "source_outputs",
+            get_source_output_info_list,
+            s,
+            json!({"index":s.index,"client":s.client.map(|id|id.to_string()),"source":s.source,
         "volume":channels(&s.channel_map,&s.volume),"mute":s.mute,"corked":s.corked,"properties":properties(&s.proplist)})
-      );
-      list!("cards", get_card_info_list, c, {
-        let profiles: Vec<_> = c
-          .profiles
-          .iter()
-          .map(|p| json!({"name":p.name,"description":p.description,"available":p.available}))
-          .collect();
-        json!({"index":c.index,"name":c.name,"properties":properties(&c.proplist),"profiles":profiles,
+          );
+          list!("cards", get_card_info_list, c, {
+            let profiles: Vec<_> = c
+              .profiles
+              .iter()
+              .map(|p| json!({"name":p.name,"description":p.description,"available":p.available}))
+              .collect();
+            json!({"index":c.index,"name":c.name,"properties":properties(&c.proplist),"profiles":profiles,
           "active_profile":c.active_profile.as_ref().and_then(|p|p.name.as_deref())})
-      });
-    } else {
-      let (data, pending) = (data.clone(), pending.clone());
-      pending.set(pending.get() + 1);
-      info.get_server_info(move |s|{
+          });
+        } else {
+          let (data, pending) = (data.clone(), pending.clone());
+          pending.set(pending.get() + 1);
+          info.get_server_info(move |s|{
         data.borrow_mut()["defaults"]=json!({"default_sink_name":s.default_sink_name,"default_source_name":s.default_source_name});
         pending.set(pending.get()-1);
       });
+        }
+      }
     }
     while pending.get() > 0 {
       if failed.get() {
@@ -238,17 +288,30 @@ impl Pulse {
     })
   }
   fn switch(&mut self, kind: &str, name: &str) -> io::Result<()> {
-    let (devices, streams, target) = match kind {
-      "sink" => ("sinks", "sink_inputs", "sink-input"),
-      "source" => ("sources", "source_outputs", "source-output"),
+    if name.is_empty() {
+      return Err(io::Error::other("Missing audio device name"));
+    }
+    let (inventory, devices, streams, target) = match kind {
+      "sink" => (
+        Inventory::Playback(name),
+        "sinks",
+        "sink_inputs",
+        "sink-input",
+      ),
+      "source" => (
+        Inventory::Recording(name),
+        "sources",
+        "source_outputs",
+        "source-output",
+      ),
       _ => return Err(io::Error::other("Unknown audio device kind")),
     };
-    let before = self.list(true)?;
+    let before = self.list(inventory)?;
     let device = before[devices]
       .as_array()
       .unwrap()
       .iter()
-      .find(|d| d["name"] == name && !name.is_empty())
+      .find(|d| d["name"] == name)
       .ok_or_else(|| io::Error::other("Audio device no longer available"))?;
     let index = device["index"].as_u64().unwrap() as u32;
     self.confirm(|ctx, done| {
@@ -260,11 +323,8 @@ impl Pulse {
     })?;
     // Never migrate a new stream that reused a captured index. A stream
     // that ended between enumeration and the move needs no migration.
-    let current = self.list(true)?;
-    let matches = |a: &Value, b: &Value| {
-      a["index"] == b["index"]
-        && a["properties"]["object.serial"] == b["properties"]["object.serial"]
-    };
+    let current = self.list(inventory)?;
+    let matches = |a: &Value, b: &Value| a["index"] == b["index"] && a["serial"] == b["serial"];
     if !current[devices]
       .as_array()
       .unwrap()
@@ -290,7 +350,9 @@ impl Pulse {
       }
     }
     if !failures.is_empty() {
-      let after = self.list(true)?;
+      // A failed move may itself mean the destination vanished. Recheck
+      // stream identities independently of a lookup by destination name.
+      let after = self.list(Inventory::Mixer)?;
       if after[streams]
         .as_array()
         .unwrap()
