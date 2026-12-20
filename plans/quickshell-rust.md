@@ -586,6 +586,53 @@ process with bounded pipe reads, pidfd deadlines and cancellation on close.
 | VPN status | 1.808 | 1.024 | 388 |
 | Firmware power profile | 1.743 | 0.065 | 104 |
 
+### Storage, Bluetooth and i3 events (2026-12-20)
+
+Run from the backend with two frozen release executables:
+
+```sh
+dbus-run-session -- python3 -B tests/storage_benchmark.py OLD NEW
+PYTHONPATH=. dbus-run-session -- python3 -B tests/bluez_benchmark.py OLD NEW
+python3 -B tests/i3_benchmark.py OLD NEW
+```
+
+The storage watcher keeps the previous inventory for preference-only edits.
+Eight successive changes to a temporary automount preference plus startup
+used 67.5 → 9.3 ms CPU including children (five alternating trials, reversed
+run 76.8 → 12.0 ms). Only startup reads the host inventory in the new run.
+Actions still check identity, refresh after failures and discard the cache.
+Mount, fstab, UDisks and queue overflow events still refresh inventory.
+
+BlueZ filters GATT traffic at the bus and walks changed property names
+without unpacking advertisement bytes. Seven alternating private-bus trials
+of 2,000 signals each, median receiver CPU ms, excluding bus and sender:
+
+| Receiver and signal | Before → after | Reversed run, before → after |
+| --- | ---: | ---: |
+| Pairing agent, unrelated GATT | 22.80 → 0.07 | 20.85 → 0.07 |
+| Pairing agent, RSSI and manufacturer data | 27.53 → 23.91 | 25.38 → 19.50 |
+| Notification listener, manufacturer data | 23.49 → 20.35 | 22.54 → 18.99 |
+
+The agent installs two additional match rules when opened. Borrowing the
+message paths and sender had no consistent separate CPU effect. Real radio
+traffic and pairing were outside this fixture.
+
+i3 layout and workspace listeners decode only the fields they consume.
+Seven alternating runs of 100 synthetic events each, median process CPU
+µs/event and anonymous KiB after the batch:
+
+| Fixture | CPU before → after | Memory before → after |
+| --- | ---: | ---: |
+| Layout, 8 windows | 78.0 → 43.0 | 380 → 340 |
+| Layout, 100 windows | 639.1 → 132.4 | 556 → 372 |
+| Workspace, 8 windows | 33.4 → 3.8 | 360 → 308 |
+| Workspace, 100 windows | 393.6 → 47.5 | 708 → 328 |
+
+The workspace batch uses urgency changes and a final focus event as a
+barrier, with no desktop notification process. Layout uses persistent
+`serve` requests over a private i3 socket. Both runs showed gains at both
+sizes; absolute CPU times varied with host load.
+
 ### Settings reads and validation (2026-12-20)
 
 Run `python3 -B tests/settings_benchmark.py OLD NEW` from the backend with two

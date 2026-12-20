@@ -1,7 +1,7 @@
 //! Page-scoped BlueZ agent. All calls and prompts share one private connection.
 use crate::server::Output;
 use dbus::{
-  arg::{PropMap, RefArg, Variant},
+  arg::{Dict, Iter, PropMap, RefArg, Variant},
   channel::{BusType, Channel},
   Message, MessageType, Path,
 };
@@ -25,6 +25,7 @@ const PROPS: &str = "org.freedesktop.DBus.Properties";
 const BUS: &str = "org.freedesktop.DBus";
 const OBJECTS: &str = "org.freedesktop.DBus.ObjectManager";
 type Interfaces = HashMap<String, PropMap>;
+pub(crate) type Changes<'a> = Dict<'a, &'a str, Variant<Iter<'a>>, Iter<'a>>;
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 // Native Quickshell owns device details. Don't retain advertisements, UUIDs
@@ -110,7 +111,15 @@ impl Agent {
     let daemon = |method| call(BUS, "/org/freedesktop/DBus", BUS, method);
     sync(daemon("AddMatch").append1("type='signal',sender='org.freedesktop.DBus',interface='org.freedesktop.DBus',member='NameOwnerChanged',arg0='org.bluez'"))?;
     let owner: String = sync(daemon("GetNameOwner").append1("org.bluez"))?.read1()?;
-    sync(daemon("AddMatch").append1(format!("type='signal',sender='{owner}'")))?;
+    // Leave GATT notifications and media traffic on the bus. ObjectManager
+    // still announces newly created devices before their property updates.
+    for filter in [
+      format!("interface='{OBJECTS}'"),
+      format!("interface='{PROPS}',member='PropertiesChanged',arg0='{DEVICE}'"),
+      format!("interface='{PROPS}',member='PropertiesChanged',arg0='{ADAPTER}'"),
+    ] {
+      sync(daemon("AddMatch").append1(format!("type='signal',sender='{owner}',{filter}")))?;
+    }
     let initial = sync(call(&owner, "/", OBJECTS, "GetManagedObjects"))?;
     let objects: HashMap<Path, Interfaces> = initial.read1()?;
     let objects = objects
@@ -385,7 +394,6 @@ impl Agent {
     Ok(())
   }
   fn signal(&mut self, msg: &Message) -> Result<()> {
-    let path = msg.path().ok_or("missing path")?.to_string();
     let iface = msg.interface().ok_or("missing interface")?;
     let member = msg.member().ok_or("missing member")?;
     match (&*iface, &*member) {
@@ -434,26 +442,37 @@ impl Agent {
         }
       }
       (PROPS, "PropertiesChanged") => {
-        let (name, mut changed, invalid): (String, PropMap, Vec<String>) = msg.read3()?;
+        let object = msg.path().ok_or("missing path")?;
+        let path = &*object;
+        let (name, changed, invalid): (&str, Changes, Vec<&str>) = msg.read3()?;
         // A late property signal cannot resurrect a removed device.
-        let Some(props) = self.objects.get_mut(&path).and_then(|i| i.get_mut(&name)) else {
+        let Some(props) = self.objects.get_mut(path).and_then(|i| i.get_mut(name)) else {
           return Ok(());
         };
-        if name == DEVICE
-          && ["RSSI", "ManufacturerData", "ServiceData"]
-            .iter()
-            .any(|k| changed.contains_key(*k))
-        {
-          self.scan.sighting(self.out, &path);
+        // Advertisements count as sightings regardless of their payload.
+        let mut seen = false;
+        let mut off = false;
+        for (key, mut value) in changed {
+          match (name, key) {
+            (DEVICE, "RSSI" | "ManufacturerData" | "ServiceData") => seen = true,
+            (DEVICE, "Paired" | "Adapter") | (ADAPTER, "Powered") => {
+              let value = value.0.get_refarg().ok_or("invalid property")?;
+              if key == "Powered" {
+                off = value.as_i64() != Some(1);
+              }
+              props.insert(key.into(), Variant(value));
+            }
+            _ => (),
+          }
         }
-        let off = name == ADAPTER && changed.contains_key("Powered") && !flag(&changed, "Powered");
-        keep_properties(&name, &mut changed);
-        props.extend(changed);
+        if seen {
+          self.scan.sighting(self.out, path);
+        }
         for k in invalid {
-          props.remove(&k);
+          props.remove(k);
         }
         if off {
-          self.scan.leases.remove(&path);
+          self.scan.leases.remove(path);
           if !self
             .objects
             .values()
@@ -466,7 +485,7 @@ impl Agent {
             .as_ref()
             .and_then(|p| self.objects.get(p.request["path"].as_str()?))
             .and_then(|i| i.get(DEVICE)?.get("Adapter")?.0.as_str());
-          if adapter == Some(&path) {
+          if adapter == Some(path) {
             self.cancel()?;
           }
         }
@@ -476,13 +495,12 @@ impl Agent {
     Ok(())
   }
   fn dispatch(&mut self, mut msg: Message) -> Result<()> {
-    let sender = msg.sender().map(|s| s.to_string());
-    let bluez = sender.as_deref() == Some(&self.owner);
+    let bluez = msg.sender().as_deref() == Some(&self.owner);
     match msg.msg_type() {
       MessageType::MethodCall => self.prompt_request(msg, bluez)?,
       MessageType::Signal if bluez => self.signal(&msg)?,
       MessageType::Signal
-        if sender.as_deref() == Some(BUS)
+        if msg.sender().as_deref() == Some(BUS)
           && msg.member().as_deref() == Some("NameOwnerChanged") =>
       {
         let (name, old, _): (String, String, String) = msg.read3()?;
@@ -490,7 +508,9 @@ impl Agent {
           return Err("BlueZ restarted".into());
         }
       }
-      MessageType::MethodReturn | MessageType::Error if bluez || sender.as_deref() == Some(BUS) => {
+      MessageType::MethodReturn | MessageType::Error
+        if bluez || msg.sender().as_deref() == Some(BUS) =>
+      {
         if let Some(serial) = msg.get_reply_serial() {
           let error = msg
             .as_result()

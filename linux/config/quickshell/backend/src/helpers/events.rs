@@ -1,14 +1,24 @@
 use crate::{
   bus::Bus,
-  telemetry::{i3_reply, i3_request},
+  telemetry::{i3_decode, i3_reply, i3_request},
 };
-use dbus::{
-  arg::{prop_cast, PropMap},
-  blocking::stdintf::org_freedesktop_dbus::Properties,
-  channel::BusType,
-};
+use dbus::{arg::prop_cast, blocking::stdintf::org_freedesktop_dbus::Properties, channel::BusType};
 use rustix::event::{poll, PollFd, PollFlags};
 use std::{io, os::unix::process::CommandExt, process::Command, time::Duration};
+
+#[derive(serde::Deserialize)]
+struct WorkspaceEvent {
+  change: String,
+  current: Option<Workspace>,
+}
+
+#[derive(serde::Deserialize)]
+struct Workspace {
+  #[serde(default)]
+  name: serde_json::Value,
+  #[serde(default)]
+  output: serde_json::Value,
+}
 
 pub fn workspaces() -> io::Result<()> {
   let mut socket = i3_request(2, r#"["workspace"]"#)?;
@@ -17,10 +27,12 @@ pub fn workspaces() -> io::Result<()> {
   }
   socket.set_read_timeout(None)?;
   loop {
-    let event = i3_reply(&mut socket, 1 << 31)?;
-    if event["change"] == "focus" {
-      let current = &event["current"];
-      let title = format!("{} on {}", current["name"], current["output"]);
+    let event: WorkspaceEvent = i3_decode(&mut socket, 1 << 31)?;
+    if event.change == "focus" {
+      let Some(current) = event.current else {
+        continue;
+      };
+      let title = format!("{} on {}", current.name, current.output);
       println!("{title}");
       let _ = super::notify("System", "monitor", "system", &["-t", "650", "--", &title]);
     }
@@ -35,10 +47,13 @@ pub fn bluetooth() -> io::Result<()> {
   let channel = bus.0.channel();
   loop {
     while let Some(msg) = channel.pop_message() {
-      let Ok((DEVICE, props, _)) = msg.read3::<&str, PropMap, Vec<String>>() else {
+      let Ok((DEVICE, props, _)) = msg.read3::<&str, crate::bluetooth::Changes, Vec<&str>>() else {
         continue;
       };
-      let Some(&connected) = prop_cast::<bool>(&props, "Connected") else {
+      let Some(connected) = props
+        .filter(|(key, _)| *key == "Connected")
+        .find_map(|(_, mut value)| value.0.get::<bool>())
+      else {
         continue;
       };
       let Some(path) = msg.path() else { continue };

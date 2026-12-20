@@ -182,21 +182,27 @@ pub fn inhibitors(bus: &Bus) -> io::Result<String> {
 }
 
 // Never send window names, titles or the full workspace tree to the shell.
-fn focus<'a>(node: &'a Value, parent: Option<&'a Value>) -> Option<Value> {
-  if node["focused"] == true {
-    let container = if node["type"] == "workspace" {
+#[derive(serde::Deserialize, Default)]
+#[serde(default)]
+struct Container {
+  focused: bool,
+  id: Option<u64>,
+  layout: Option<String>,
+  #[serde(rename = "type")]
+  kind: String,
+  nodes: Vec<Container>,
+}
+
+fn focus(node: &Container, parent: Option<&Container>) -> Option<Value> {
+  if node.focused {
+    let container = if node.kind == "workspace" {
       node
     } else {
       parent?
     };
-    return Some(
-      json!({"id":node["id"].as_u64()?.to_string(),"layout":container["layout"].as_str()?}),
-    );
+    return Some(json!({"id":node.id?.to_string(),"layout":container.layout.as_deref()?}));
   }
-  node["nodes"]
-    .as_array()?
-    .iter()
-    .find_map(|n| focus(n, Some(node)))
+  node.nodes.iter().find_map(|n| focus(n, Some(node)))
 }
 
 pub fn i3_request(kind: u32, payload: &str) -> io::Result<UnixStream> {
@@ -227,6 +233,13 @@ pub fn i3_request(kind: u32, payload: &str) -> io::Result<UnixStream> {
 }
 
 pub fn i3_reply(socket: &mut UnixStream, kind: u32) -> io::Result<Value> {
+  i3_decode(socket, kind)
+}
+
+pub fn i3_decode<T: serde::de::DeserializeOwned>(
+  socket: &mut UnixStream,
+  kind: u32,
+) -> io::Result<T> {
   let mut header = [0u8; 14];
   socket.read_exact(&mut header)?;
   let size = u32::from_ne_bytes(header[6..10].try_into().unwrap()) as usize;
@@ -240,12 +253,12 @@ pub fn i3_reply(socket: &mut UnixStream, kind: u32) -> io::Result<Value> {
 
 pub fn i3(mode: bool) -> io::Result<String> {
   let kind = if mode { 12 } else { 4 };
-  let reply = i3_reply(&mut i3_request(kind, "")?, kind)?;
+  let mut socket = i3_request(kind, "")?;
   Ok(
     if mode {
-      json!({"name":reply["name"]})
+      json!({"name":i3_reply(&mut socket, kind)?["name"]})
     } else {
-      focus(&reply, None).unwrap_or_else(|| json!({"id":"","layout":""}))
+      focus(&i3_decode(&mut socket, kind)?, None).unwrap_or_else(|| json!({"id":"","layout":""}))
     }
     .to_string(),
   )

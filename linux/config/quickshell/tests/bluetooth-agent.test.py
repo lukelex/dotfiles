@@ -408,12 +408,13 @@ class PrivateBusTests(unittest.TestCase):
       self.assertTrue(receive("scan")["active"])
       self.assertEqual(receive("result")["error"], "")
       self.assertEqual(methods[-1], "StartDiscovery")
-      def sighting():
+      def sighting(props):
         connection.emit_signal(None, D, module.PROPERTIES, "PropertiesChanged",
-          GLib.Variant("(sa{sv}as)", (module.DEVICE, {"RSSI": GLib.Variant("n", -50)}, [])))
-      sighting()
+          GLib.Variant("(sa{sv}as)", (module.DEVICE, props, [])))
+      sighting({"ManufacturerData": GLib.Variant("a{qv}", {1: GLib.Variant("ay", bytes(64))}),
+                "Adapter": GLib.Variant("o", A)})
       self.assertEqual(receive("scan")["seen"], [D])
-      sighting()
+      sighting({"RSSI": GLib.Variant("n", -50)})
       send({"action": "stopScan"})
       self.assertFalse(receive("scan")["active"])
       for action in ("disconnect", "connect"):

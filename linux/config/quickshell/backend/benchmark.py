@@ -108,7 +108,7 @@ def compare(mode, commands, args, measure_command):
                                  for key in rows[0]}, flush=True)
 
 
-def bluez(address):
+def bluez(address, agents=None):
   from gi.repository import Gio, GLib
   flags = Gio.DBusConnectionFlags
   bus = Gio.DBusConnection.new_for_address_sync(address, flags.AUTHENTICATION_CLIENT | flags.MESSAGE_BUS_CONNECTION, None, None)
@@ -116,6 +116,8 @@ def bluez(address):
                 'RequestName', GLib.Variant('(su)', ('org.bluez', 0)), None, 0, 3000, None)
 
   def reply(connection, sender, path, interface, method, params, invocation):
+    if method == 'RegisterAgent' and agents is not None:
+      agents.append(sender)
     value = GLib.Variant('(a{oa{sa{sv}}})', ({},)) if method == 'GetManagedObjects' else None
     invocation.return_value(value)
 
