@@ -224,7 +224,7 @@ fn main() -> io::Result<()> {
     .map_err(|_| io::Error::other("Cannot acquire network monitor lock"))?;
   let mut log = Log::open(dir.join("monitor.jsonl"))?;
   curl::init();
-  let dns = probes::Resolver::new();
+  let mut workers = probes::Workers::new();
   let mut https = probes::Https::new();
   let mut previous = Value::Null;
   let mut previous_targets = Value::Null;
@@ -232,7 +232,7 @@ fn main() -> io::Result<()> {
   let mut snapshots = Cooldown::default();
   loop {
     let start = Instant::now();
-    let sample = probes::sample(&dns, &mut https);
+    let sample = probes::sample(&mut workers, &mut https);
     let mut current = state(&sample);
     let interface = sample["interface"].as_str().map(str::to_owned);
     log.record("sample", sample)?;

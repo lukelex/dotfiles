@@ -21,8 +21,11 @@ use std::{
 };
 
 pub fn result(start: Instant, response: io::Result<String>) -> Value {
+  timed_result(start.elapsed(), response)
+}
+fn timed_result(elapsed: Duration, response: io::Result<String>) -> Value {
   let ok = response.is_ok();
-  json!({"ok":ok,"exit_code":if ok {0}else{1},"ms":start.elapsed().as_millis(),
+  json!({"ok":ok,"exit_code":if ok {0}else{1},"ms":elapsed.as_millis(),
     "output":response.unwrap_or_else(|e|e.to_string())})
 }
 
@@ -124,25 +127,46 @@ fn ping(addr: Ipv4Addr) -> Value {
 
 // Bound NSS latency without accumulating stuck threads or accepting a late
 // response as the result of the next sample.
-pub struct Resolver(SyncSender<mpsc::Sender<io::Result<String>>>);
+type Answer = (Instant, io::Result<String>);
+struct Resolver(SyncSender<mpsc::Sender<Answer>>);
 impl Resolver {
   pub fn new() -> Self {
-    let (tx, rx) = mpsc::sync_channel::<mpsc::Sender<io::Result<String>>>(1);
+    let (tx, rx) = mpsc::sync_channel::<mpsc::Sender<Answer>>(1);
     thread::spawn(move || {
       for reply in rx {
-        let _ = reply.send(lookup());
+        let answer = lookup();
+        let _ = reply.send((Instant::now(), answer));
       }
     });
     Self(tx)
   }
-  fn query(&self) -> Value {
+  // Collect after HTTPS. Judge DNS by completion time, not the time at
+  // which the main thread happens to collect its private reply.
+  fn query(&self) -> impl FnOnce() -> Value {
     let start = Instant::now();
     let (tx, rx) = mpsc::channel();
-    let answer = self.0.try_send(tx).map_err(io::Error::other).and_then(|_| {
-      rx.recv_timeout(Duration::from_secs(4))
-        .map_err(io::Error::other)?
-    });
-    result(start, answer)
+    let failure = self
+      .0
+      .try_send(tx)
+      .err()
+      .map(|e| result(start, Err(io::Error::other(e))));
+    let timeout = Duration::from_secs(4);
+    move || {
+      if let Some(error) = failure {
+        return error;
+      }
+      let answer = rx
+        .recv_timeout(timeout.saturating_sub(start.elapsed()))
+        .map_err(io::Error::other);
+      match answer {
+        Ok((end, data)) if end - start <= timeout => timed_result(end - start, data),
+        Ok(_) => timed_result(
+          timeout,
+          Err(io::Error::other(mpsc::RecvTimeoutError::Timeout)),
+        ),
+        Err(e) => timed_result(start.elapsed().min(timeout), Err(e)),
+      }
+    }
   }
 }
 
@@ -281,7 +305,53 @@ fn report(easy: &Easy2Handle<Headers>, ipv4: bool, response: Result<(), curl::Er
   json!({"ok":response.is_ok(),"exit_code":response.err().map(|e|e.code()).unwrap_or_default(),"ms":(total*1000.) as u64,"output":output})
 }
 
-pub fn sample(dns: &Resolver, https: &mut Https) -> Value {
+// Each lane handles one bounded probe at a time. No queues accumulate
+// between samples, and the gateway lane starts only on a routed link.
+struct PingWorker {
+  jobs: SyncSender<Ipv4Addr>,
+  results: mpsc::Receiver<Value>,
+}
+impl PingWorker {
+  fn new() -> Self {
+    let (send, jobs) = mpsc::sync_channel(1);
+    let (reply, results) = mpsc::sync_channel(1);
+    thread::spawn(move || {
+      for job in jobs {
+        if reply.send(ping(job)).is_err() {
+          break;
+        }
+      }
+    });
+    Self {
+      jobs: send,
+      results,
+    }
+  }
+  fn start(&mut self, addr: Ipv4Addr) -> impl FnOnce() -> Value + '_ {
+    self.jobs.send(addr).unwrap();
+    || self.results.recv().unwrap()
+  }
+}
+
+pub struct Workers {
+  cf: PingWorker,
+  google: PingWorker,
+  gateway: Option<PingWorker>,
+  dns: Resolver,
+}
+impl Workers {
+  pub fn new() -> Self {
+    let dns = Resolver::new();
+    Self {
+      cf: PingWorker::new(),
+      google: PingWorker::new(),
+      gateway: None,
+      dns,
+    }
+  }
+}
+
+pub fn sample(workers: &mut Workers, https: &mut Https) -> Value {
   let start = Instant::now();
   let (entry, route) = match route() {
     Ok(entry) => {
@@ -314,25 +384,49 @@ pub fn sample(dns: &Resolver, https: &mut Https) -> Value {
         .map(str::trim));
     }
   }
-  let probes = thread::scope(|s| {
-    let cf = s.spawn(|| ping(Ipv4Addr::new(1, 1, 1, 1)));
-    let google = s.spawn(|| ping(Ipv4Addr::new(8, 8, 8, 8)));
-    let gateway = entry["gateway"]
-      .as_str()
-      .and_then(|g| g.parse().ok())
-      .map(|g| s.spawn(move || ping(g)));
-    let lookup = s.spawn(|| dns.query());
-    let request = https.batch(&["https://example.com/"], true).pop().unwrap();
-    json!({"internet_cloudflare":cf.join().unwrap(),"internet_google":google.join().unwrap(),
-      "dns":lookup.join().unwrap(),"https":request,"gateway":gateway.map(|job|job.join().unwrap())
-        .unwrap_or_else(||json!({"ok":false,"ms":0,"output":"No IPv4 gateway on selected route"}))})
-  });
-  json!({"interface":entry["dev"],"gateway":entry["gateway"],"link":link,"route":route,"probes":probes})
+  let cf = workers.cf.start(Ipv4Addr::new(1, 1, 1, 1));
+  let google = workers.google.start(Ipv4Addr::new(8, 8, 8, 8));
+  let gateway = entry["gateway"]
+    .as_str()
+    .and_then(|g| g.parse().ok())
+    .map(|g| workers.gateway.get_or_insert_with(PingWorker::new).start(g));
+  let dns = workers.dns.query();
+  let request = https.batch(&["https://example.com/"], true).pop().unwrap();
+  let mut probes = json!({});
+  probes["internet_cloudflare"] = cf();
+  probes["internet_google"] = google();
+  probes["dns"] = dns();
+  probes["https"] = request;
+  probes["gateway"] = gateway
+    .map(|finish| finish())
+    .unwrap_or_else(|| json!({"ok":false,"ms":0,"output":"No IPv4 gateway on selected route"}));
+  let mut sample = json!({"interface":entry["dev"],"gateway":entry["gateway"]});
+  sample["link"] = link;
+  sample["route"] = route;
+  sample["probes"] = probes;
+  sample
 }
 
 #[cfg(test)]
 mod tests {
   use super::*;
+  #[test]
+  fn dns_deadline_uses_completion_and_isolates_replies() {
+    let (send, jobs) = mpsc::sync_channel(1);
+    let resolver = Resolver(send);
+    let late = resolver.query();
+    let first = jobs.recv().unwrap();
+    let next = resolver.query();
+    let second = jobs.recv().unwrap();
+    second.send((Instant::now(), Ok("fresh".into()))).unwrap();
+    first
+      .send((Instant::now() + Duration::from_secs(5), Ok("late".into())))
+      .unwrap();
+    let timeout = late();
+    assert_eq!(timeout["ok"], false);
+    assert_eq!(timeout["ms"], 4000);
+    assert_eq!(next()["output"], "fresh");
+  }
   #[test]
   fn loopback_only() {
     assert_eq!(ping(Ipv4Addr::LOCALHOST)["ok"], true);
