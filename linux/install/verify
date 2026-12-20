@@ -71,7 +71,7 @@ if [ "$session" -eq 1 ] && ! is_server; then
   check "desktop session is running" test -n "${WAYLAND_DISPLAY:-${DISPLAY:-}}"
   check "user service manager is reachable" systemctl --user show-environment
   check "idle/sleep-lock owner is running" systemctl --user is-active dotfiles-idle.service
-  check "idle owner belongs to a live graphical session" python3 "$DOTFILES/linux/config/system-settings/session-idle.py" check
+  check "idle owner belongs to a live graphical session" "$DOTFILES/linux/config/quickshell/scripts/backend" run session-idle check
   check "Quickshell is running" systemctl --user is-active quickshell.service
 fi
 
