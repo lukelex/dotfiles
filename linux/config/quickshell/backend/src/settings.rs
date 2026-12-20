@@ -2,11 +2,17 @@
 //! with settings.py, including concurrent edits by older desktop helpers.
 use qs_backend::atomic;
 use rustix::fs::{flock, FlockOperation};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{
-  collections::HashSet, env, ffi::OsString, fs, io, os::unix::process::CommandExt, path::PathBuf,
-  process::Command, sync::OnceLock,
+  collections::{HashMap, HashSet},
+  env,
+  ffi::OsString,
+  fs, io,
+  os::unix::process::CommandExt,
+  path::PathBuf,
+  process::Command,
+  sync::OnceLock,
 };
 
 mod apply;
@@ -16,25 +22,31 @@ pub(crate) use profiles::local_file;
 // Long-lived owners validate preferences too. Avoid retaining a separate
 // JSON object and key strings for every field in each process.
 #[derive(Deserialize)]
-struct Schema {
-  fields: Vec<Field>,
-  notifications: Value,
+struct Schema<'a> {
+  #[serde(borrow)]
+  fields: Vec<Field<'a>>,
+  #[serde(borrow)]
+  notifications: HashMap<&'a str, Rule<'a>>,
 }
 
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct Field {
-  key: String,
-  label: String,
-  kind: String,
+#[derive(Deserialize)]
+struct Rule<'a> {
+  kind: &'a str,
+  min: Option<i64>,
+  max: Option<i64>,
+  values: Option<Vec<Value>>,
+}
+
+#[derive(Deserialize)]
+struct Field<'a> {
+  key: &'a str,
+  kind: &'a str,
   values: Vec<Value>,
-  session: String,
-  #[serde(skip_serializing_if = "Option::is_none")]
-  reset_value: Option<Value>,
+  resettable: bool,
 }
 
-fn schema() -> &'static Schema {
-  static SCHEMA: OnceLock<Schema> = OnceLock::new();
+fn schema() -> &'static Schema<'static> {
+  static SCHEMA: OnceLock<Schema<'static>> = OnceLock::new();
   SCHEMA.get_or_init(|| {
     serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/schema.json"))).unwrap()
   })
@@ -48,15 +60,18 @@ fn object(value: &Value) -> io::Result<&serde_json::Map<String, Value>> {
 
 fn notifications(data: &Value) -> io::Result<()> {
   for (key, v) in object(data)? {
-    let rule = &schema().notifications[key];
-    let valid = match rule["kind"].as_str() {
-      Some("str") => v.is_string(),
-      Some("int") => v.as_i64().is_some_and(|n| {
-        n >= rule["min"].as_i64().unwrap_or(i64::MIN)
-          && n <= rule["max"].as_i64().unwrap_or(i64::MAX)
-      }),
-      Some("bool") => v.is_boolean(),
-      Some("list") if key == "applications" => {
+    let invalid = || io::Error::other(format!("Invalid notification preference: {key}"));
+    let rule = schema()
+      .notifications
+      .get(key.as_str())
+      .ok_or_else(invalid)?;
+    let valid = match rule.kind {
+      "str" => v.is_string(),
+      "int" => v
+        .as_i64()
+        .is_some_and(|n| n >= rule.min.unwrap_or(i64::MIN) && n <= rule.max.unwrap_or(i64::MAX)),
+      "bool" => v.is_boolean(),
+      "list" if key == "applications" => {
         let mut seen = HashSet::new();
         for app in v
           .as_array()
@@ -79,14 +94,8 @@ fn notifications(data: &Value) -> io::Result<()> {
       }
       _ => false,
     };
-    if !valid
-      || rule["values"]
-        .as_array()
-        .is_some_and(|items| !items.contains(v))
-    {
-      return Err(io::Error::other(format!(
-        "Invalid notification preference: {key}"
-      )));
+    if !valid || rule.values.as_ref().is_some_and(|items| !items.contains(v)) {
+      return Err(invalid());
     }
   }
   Ok(())
@@ -102,7 +111,7 @@ fn validate(data: &Value) -> io::Result<()> {
     let (section, name) = key.split_once('.').unwrap();
     let v = &data[section][name];
     let values = &field.values;
-    let valid = match field.kind.as_str() {
+    let valid = match field.kind {
       "boolean" => v.is_boolean(),
       "choice" => values.contains(v),
       "text" => v
@@ -248,16 +257,13 @@ pub fn run(args: &[OsString]) -> io::Result<()> {
       Some(serde_json::from_str(expected)?),
     )?,
     ["describe"] => {
-      #[derive(Serialize)]
-      struct Description {
-        data: Value,
-        fields: &'static [Field],
-      }
-      let description = Description {
-        data: load()?,
-        fields: &schema().fields,
-      };
-      println!("{}", serde_json::to_string(&description)?);
+      // Only the settings UI needs the labels and reset values. The build
+      // already serialized this static half of the response.
+      const FIELDS: &str = include_str!(concat!(env!("OUT_DIR"), "/fields.json"));
+      println!(
+        "{{\"data\":{},\"fields\":{FIELDS}}}",
+        serde_json::to_string(&load()?)?
+      );
       return Ok(());
     }
     ["validate"] => return load().map(drop),

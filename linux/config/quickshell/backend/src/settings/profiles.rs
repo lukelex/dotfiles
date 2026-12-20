@@ -39,7 +39,7 @@ fn field(key: &str) -> io::Result<(&str, &str)> {
   schema()
     .fields
     .iter()
-    .find(|f| f.key == key && f.reset_value.is_some())
+    .find(|f| f.key == key && f.resettable)
     .and_then(|_| key.split_once('.'))
     .ok_or_else(|| io::Error::other("Unsupported profile preference."))
 }

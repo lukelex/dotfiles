@@ -27,7 +27,12 @@ for key, (kind, values) in schema['NOTIFICATIONS'].items():
   elif values is not None:
     rule['values'] = values
   notifications[key] = rule
-print(json.dumps(dict(fields=fields, notifications=notifications)))
+def emit(value):
+  print(json.dumps(value, ensure_ascii=False, separators=(',', ':')))
+sys.stdout.reconfigure(encoding='utf-8')
+emit(fields)
+emit(dict(fields=[[f['key'], f['kind'], f['values'], 'resetValue' in f] for f in fields],
+          notifications=notifications))
 "#,
       source,
     ])
@@ -38,9 +43,9 @@ print(json.dumps(dict(fields=fields, notifications=notifications)))
     "{}",
     String::from_utf8_lossy(&output.stderr)
   );
-  fs::write(
-    PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("schema.json"),
-    output.stdout,
-  )
-  .unwrap();
+  let dir = PathBuf::from(env::var_os("OUT_DIR").unwrap());
+  let text = String::from_utf8(output.stdout).unwrap();
+  let (fields, validation) = text.split_once('\n').unwrap();
+  fs::write(dir.join("fields.json"), fields).unwrap();
+  fs::write(dir.join("schema.json"), validation).unwrap();
 }

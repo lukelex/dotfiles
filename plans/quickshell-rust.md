@@ -586,6 +586,37 @@ process with bounded pipe reads, pidfd deadlines and cancellation on close.
 | VPN status | 1.808 | 1.024 | 388 |
 | Firmware power profile | 1.743 | 0.065 | 104 |
 
+### Settings reads and validation (2026-12-20)
+
+Run `python3 -B tests/settings_benchmark.py OLD NEW` from the backend with two
+release directories. It checks responses before alternating builds. These are
+median CPU ms per call including children, excluding work in D-Bus services.
+Page reads use seven batches of eight; settings commands use nine batches of 40.
+
+| Read | Previous Rust | Updated Rust |
+| --- | ---: | ---: |
+| Date and time | 9.559 | 3.420 |
+| Startup apps | 5.877 | 3.129 |
+| Updates | 12.982 | 11.407 |
+| Appearance | 13.332 | 11.120 |
+| Default apps | 7.404 | 7.692 |
+| User environment | 1.568 | 1.772 |
+| Validate | 1.197 | 1.132 |
+| Describe | 1.271 | 1.199 |
+
+Direct systemd reads retain command fallbacks. Appearance reads the theme
+helper's state file directly. The desktop executable now loads libdbus even
+on unrelated pages; the environment page consistently cost ~0.15–0.20 ms
+more. Default apps also cost slightly more in the final runs. Smaller pacman
+log reads, buffered output and moving JSON subtrees gave inconsistent results.
+
+The build exports UI fields separately from validation rules. On private
+Xvfb, nine alternating keyboard-repeat starts per build gave median anonymous
+memory of 404 KiB originally, 384–388 KiB with the split, and 376–380 KiB
+with typed notification rules. Borrowing strings alone reached 392 KiB.
+PSS varied with executable sharing. The description stayed byte-identical,
+with anonymous memory 396 → 364 KiB while blocked on a 4 KiB output pipe.
+
 ### Per-operation comparisons
 
 Median CPU milliseconds per operation, legacy → locked release. Each cell
