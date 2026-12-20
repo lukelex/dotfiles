@@ -36,11 +36,10 @@ pub(crate) fn local_file(url: &str) -> io::Result<PathBuf> {
   Ok(path)
 }
 fn field(key: &str) -> io::Result<(&str, &str)> {
-  schema()["fields"]
-    .as_array()
-    .unwrap()
+  schema()
+    .fields
     .iter()
-    .find(|f| f["key"] == key && f.get("resetValue").is_some())
+    .find(|f| f.key == key && f.reset_value.is_some())
     .and_then(|_| key.split_once('.'))
     .ok_or_else(|| io::Error::other("Unsupported profile preference."))
 }

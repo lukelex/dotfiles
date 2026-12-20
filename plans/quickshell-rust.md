@@ -320,6 +320,24 @@ runtime token. The standalone repeat owner costs more resident memory
 than the sleeping shell but eliminates its five-second Python/xset loop;
 between-read memory excludes the shell's transient children.
 
+Follow-up on 2026-12-20: with the release binary shared by four live X11
+owners, keyboard repeat used 464 KiB private. Bash plus its sleeping child
+used 412 KiB on Xvfb. The original standalone result includes executable
+pages charged to a single process.
+
+Replacing the cached JSON field objects with typed settings records reduced
+anonymous memory in the repeat owner from **448 to 392 KiB**. In five
+alternating Xvfb runs, the four Rust processes together (idle, displays,
+keyboard repeat and `serve` with webcam and X11 input) used 3937 → 3854 KiB
+PSS and 1624 → 1516 KiB anonymous memory. These totals exclude the private
+logind fixture, stub idle children and X server. The display commands used
+a fixed one-output fixture. The executable grew by 34 KiB. Standalone repeat
+PSS rose from 2263 to 2418 KiB in the same build comparison.
+
+`settings validate` used 1.055 → 0.978 ms CPU and `settings describe`
+1.363 → 1.169 ms (medians of five 55-command batches per build). The
+description was byte-identical across builds.
+
 The display page fixture ran for 6.5 seconds without changes. It made four
 Python snapshot calls with the original timer versus one with the Rust event
 source (204.65 vs 5.74 ms CPU including the initial read).

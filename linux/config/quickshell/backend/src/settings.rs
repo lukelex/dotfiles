@@ -2,6 +2,7 @@
 //! with settings.py, including concurrent edits by older desktop helpers.
 use qs_backend::atomic;
 use rustix::fs::{flock, FlockOperation};
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
   collections::HashSet, env, ffi::OsString, fs, io, os::unix::process::CommandExt, path::PathBuf,
@@ -12,8 +13,28 @@ mod apply;
 mod profiles;
 pub(crate) use profiles::local_file;
 
-fn schema() -> &'static Value {
-  static SCHEMA: OnceLock<Value> = OnceLock::new();
+// Long-lived owners validate preferences too. Avoid retaining a separate
+// JSON object and key strings for every field in each process.
+#[derive(Deserialize)]
+struct Schema {
+  fields: Vec<Field>,
+  notifications: Value,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Field {
+  key: String,
+  label: String,
+  kind: String,
+  values: Vec<Value>,
+  session: String,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  reset_value: Option<Value>,
+}
+
+fn schema() -> &'static Schema {
+  static SCHEMA: OnceLock<Schema> = OnceLock::new();
   SCHEMA.get_or_init(|| {
     serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/schema.json"))).unwrap()
   })
@@ -27,7 +48,7 @@ fn object(value: &Value) -> io::Result<&serde_json::Map<String, Value>> {
 
 fn notifications(data: &Value) -> io::Result<()> {
   for (key, v) in object(data)? {
-    let rule = &schema()["notifications"][key];
+    let rule = &schema().notifications[key];
     let valid = match rule["kind"].as_str() {
       Some("str") => v.is_string(),
       Some("int") => v.as_i64().is_some_and(|n| {
@@ -75,19 +96,19 @@ fn validate(data: &Value) -> io::Result<()> {
   if data["version"].as_i64() != Some(1) {
     return Err(io::Error::other("Unsupported preferences version"));
   }
-  let fields = schema()["fields"].as_array().unwrap();
+  let fields = &schema().fields;
   for field in fields {
-    let key = field["key"].as_str().unwrap();
+    let key = &field.key;
     let (section, name) = key.split_once('.').unwrap();
     let v = &data[section][name];
-    let values = &field["values"];
-    let valid = match field["kind"].as_str() {
-      Some("boolean") => v.is_boolean(),
-      Some("choice") => values.as_array().unwrap().contains(v),
-      Some("text") => v
+    let values = &field.values;
+    let valid = match field.kind.as_str() {
+      "boolean" => v.is_boolean(),
+      "choice" => values.contains(v),
+      "text" => v
         .as_str()
         .is_some_and(|s| !s.is_empty() && s.chars().count() <= 200 && !s.bytes().any(|b| b < 32)),
-      Some("number") => v.as_f64().is_some_and(|n| {
+      "number" => v.as_f64().is_some_and(|n| {
         (matches!(name, "latitude" | "longitude" | "sensitivity") || v.is_i64())
           && (values[0].as_f64().unwrap()..=values[1].as_f64().unwrap()).contains(&n)
       }),
@@ -226,7 +247,19 @@ pub fn run(args: &[OsString]) -> io::Result<()> {
       serde_json::from_str(raw)?,
       Some(serde_json::from_str(expected)?),
     )?,
-    ["describe"] => json!({"data":load()?,"fields":schema()["fields"]}),
+    ["describe"] => {
+      #[derive(Serialize)]
+      struct Description {
+        data: Value,
+        fields: &'static [Field],
+      }
+      let description = Description {
+        data: load()?,
+        fields: &schema().fields,
+      };
+      println!("{}", serde_json::to_string(&description)?);
+      return Ok(());
+    }
     ["validate"] => return load().map(drop),
     ["get"] => load()?,
     ["get", key] => {
