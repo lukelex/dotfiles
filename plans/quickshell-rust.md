@@ -493,6 +493,16 @@ python3 -B webcam_benchmark.py /path/to/previous/qs-backend --mode idle --second
 python3 -B webcam_benchmark.py /path/to/previous/qs-backend --mode active --seconds 14
 ```
 
+For long runs on a working desktop, use `benchmark.py --isolated-camera`
+with `--module webcam` or `--module combined`. Bubblewrap mounts two
+synthetic UVC capture nodes with zero module references and ordinary files
+for inotify. It preserves the host process tree and freezes the release
+executable for the duration of the comparison. The device names cannot
+match normal `/dev/videoN` descriptors. The active webcam case still uses
+the separate 128-process fixture. This measures the idle code path without
+hardware sysfs latency. Omit the flag to measure the actual hardware;
+the benchmark rejects a nonempty camera sample in either mode.
+
 ## Preliminary helper measurements (2026-12-19)
 
 Run from `linux/config/quickshell/backend` after the release build:

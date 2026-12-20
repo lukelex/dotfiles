@@ -6,6 +6,7 @@ import os
 import resource
 from pathlib import Path
 import select
+import shutil
 from statistics import median
 import subprocess
 import sys
@@ -221,7 +222,9 @@ def measure_group(combined, env, seconds, modules):
 
 
 def bluetooth(args=None):
-  with subprocess.Popen(['dbus-daemon', '--session', '--nofork', '--print-address=1'], stdout=subprocess.PIPE) as daemon:
+  with TemporaryDirectory() as tmp, subprocess.Popen(
+      ['dbus-daemon', '--session', '--nofork', '--print-address=1', '--address=unix:dir=' + tmp],
+      stdout=subprocess.PIPE) as daemon:
     try:
       address = daemon.stdout.readline().decode().strip()
       if not address:
@@ -292,16 +295,57 @@ def measure_storage(command, seconds, reference):
   return dict(first_ms=first*1000, cpu_pct=cpu*100/elapsed, outputs=count, between_reads_private_kib=private)
 
 
+def isolated_camera(args):
+  # Keep the host process tree for descriptor scans, but never count a user's
+  # camera session as a benchmark event. Use distinct names even in /proc.
+  with TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    devices = root / 'video4linux'
+    module = root / 'uvcvideo'
+    module.mkdir()
+    (module / 'refcnt').write_text('0')
+    bind = []
+    for index in range(2):
+      name = f'video-bench-{os.getpid()}-{index}'
+      node = devices / name
+      driver = node / 'device/driver'
+      driver.mkdir(parents=True)
+      (driver / 'module').symlink_to(module)
+      (node / 'index').write_text('0')
+      (node / 'name').write_text('Fixture')
+      (root / name).touch()
+      bind.extend(['--ro-bind', root / name, '/dev/' + name])
+    # Freeze the executable for all alternating runs, even across rebuilds.
+    release = root / 'release'
+    release.mkdir()
+    shutil.copy(RUST, release)
+    work = root / 'work'
+    work.mkdir()
+    print('Isolated camera: two idle UVC fixtures, host /proc', flush=True)
+    subprocess.run(['bwrap', '--die-with-parent', '--ro-bind', '/', '/', '--dev', '/dev',
+                    '--bind', work, work, '--setenv', 'TMPDIR', work,
+                    '--ro-bind', devices, '/sys/class/video4linux', *bind,
+                    '--ro-bind', release, RUST.parent, sys.executable, '-B', __file__,
+                    '--module', args.module, '--profile', args.profile,
+                    '--runs', str(args.runs), '--seconds', str(args.seconds)], check=True)
+
+
 def main():
   parser = argparse.ArgumentParser(description=__doc__)
   parser.add_argument('--seconds', type=int, default=600)
   parser.add_argument('--runs', type=int, default=3)
+  parser.add_argument('--isolated-camera', action='store_true',
+                      help='use two synthetic idle UVC nodes in a private mount namespace')
   parser.add_argument('--profile', choices=['all', 'desktop', 'camera'], default='all',
                       help='active monitors for the combined comparison')
   parser.add_argument('--module', choices=['webcam', 'x11-input', 'bluetooth', 'usb-storage', 'combined'], default='webcam')
   args = parser.parse_args()
   if args.seconds < 4 or args.runs < 1:
     parser.error('need at least four seconds and one run')
+  if args.isolated_camera:
+    if args.module not in ('webcam', 'combined'):
+      parser.error('--isolated-camera requires webcam or combined')
+    return isolated_camera(args)
   if args.module == 'usb-storage':
     python = [sys.executable, '-B', '-S', ROOT.parent.parent / 'system-settings/usb-storage.py', 'snapshot']
     reference = json.loads(subprocess.check_output(python, timeout=15))
