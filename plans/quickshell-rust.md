@@ -302,6 +302,26 @@ Private memory rose 1708 → 2852 KiB. Executable pages shared among separate
 processes are excluded from private memory, so PSS better represents the
 group's footprint. The shared process remains the default.
 
+### Webcam inventory cache
+
+Quiet heartbeats check `/dev` and video class directory modification times.
+Refresh the inventory on a timestamp change, watch event or the four-second
+deadline. Missing timestamps, incomplete metadata, missing watches, empty
+inventories and active consumers disable reuse. Directory timestamps are
+only hints; a missed change can wait until reconciliation.
+
+Compared with `22184105`, three alternating nine-second idle trials per
+build on host UVC devices reduced median warm CPU from 0.0181% to 0.0088%
+of one core. Three concurrent pairs of `serve` processes subscribed only
+to webcam for 13 seconds measured 0.01918% → 0.00732% across worker threads.
+These short trials do not establish a memory or startup improvement.
+
+Rejected a descriptor prefix filter and PID path buffer reuse. In 240
+randomized rounds of `webcam-snapshot` with a mock viewer and host `/proc`,
+the variants beat the final cache build in 129 and 128 rounds respectively;
+another cache-only build won 124. Neither gain was distinguishable from
+run-to-run variation.
+
 ### Desktop helpers
 
 `scripts/native` reads the same drop-in as `scripts/backend` and executes

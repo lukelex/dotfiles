@@ -22,22 +22,37 @@ pub(crate) mod pids;
 mod tests;
 
 pub fn cameras(sys: &Path) -> io::Result<Devices> {
+  inventory(sys).map(|(devices, _)| devices)
+}
+
+fn inventory(sys: &Path) -> io::Result<(Devices, bool)> {
   let mut devices = Devices::new();
+  let mut complete = true;
   let nodes = match fs::read_dir(sys) {
-    Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(devices),
+    Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok((devices, false)),
     result => result?,
   };
-  for node in nodes.flatten() {
-    if !node.file_name().as_encoded_bytes().starts_with(b"video")
-      || !fs::read_to_string(node.path().join("index")).is_ok_and(|s| s.trim() == "0")
-    {
+  for node in nodes {
+    let Ok(node) = node else {
+      complete = false;
+      continue;
+    };
+    if !node.file_name().as_encoded_bytes().starts_with(b"video") {
+      continue;
+    }
+    let index = read_label(&node.path().join("index"));
+    if index.as_deref() != Some("0") {
+      complete &= index.is_some_and(|s| s.parse::<u32>().is_ok());
       continue;
     }
     let path = Path::new("/dev").join(node.file_name());
-    let name = read_label(&node.path().join("name")).unwrap_or_else(|| path.display().to_string());
+    let name = read_label(&node.path().join("name")).unwrap_or_else(|| {
+      complete = false;
+      path.display().to_string()
+    });
     devices.insert(path, name);
   }
-  Ok(devices)
+  Ok((devices, complete))
 }
 
 fn read_label(path: &Path) -> Option<String> {
@@ -238,9 +253,28 @@ pub fn stream(
 ) -> io::Result<()> {
   let mut monitor = Monitor::new();
   let mut changed = true;
+  let mut stamp = None;
   loop {
     let start = Instant::now();
-    monitor.sample(sys, &cameras(sys)?, proc, changed)?;
+    // Device opens and closes wake inotify. On quiet heartbeats avoid
+    // reopening every sysfs attribute; hotplug changes the directory
+    // timestamps. Never cache an empty, active or incompletely watched set.
+    let current = fs::metadata("/dev")
+      .and_then(|d| Ok((d.modified()?, fs::metadata(sys)?.modified()?)))
+      .ok();
+    if changed || current.is_none() || current != stamp || start >= monitor.deadline {
+      let (devices, complete) = inventory(sys)?;
+      monitor.sample(sys, &devices, proc, changed)?;
+      stamp = if complete
+        && !devices.is_empty()
+        && monitor.users.is_empty()
+        && monitor.watches.len() == devices.len()
+      {
+        current
+      } else {
+        None
+      };
+    }
     // WebcamService's watchdog requires a heartbeat even when idle.
     out.data(&monitor.users)?;
     let Some(next) = monitor.wait(

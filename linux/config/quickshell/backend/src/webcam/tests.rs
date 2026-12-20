@@ -136,6 +136,28 @@ fn incomplete_cgroup_trees_are_not_authoritative() -> io::Result<()> {
 }
 
 #[test]
+fn partial_metadata_is_never_cached() -> io::Result<()> {
+  let sys = tempfile::tempdir()?;
+  let capture = sys.path().join("video0");
+  let metadata = sys.path().join("video1");
+  fs::create_dir(&capture)?;
+  fs::create_dir(&metadata)?;
+  fs::write(capture.join("index"), "0")?;
+  fs::write(capture.join("name"), "Fixture")?;
+  for invalid in ["", "bad"] {
+    fs::write(metadata.join("index"), invalid)?;
+    let (devices, complete) = inventory(sys.path())?;
+    assert_eq!(devices.len(), 1);
+    assert!(!complete);
+  }
+  fs::write(metadata.join("index"), "1")?;
+  assert!(inventory(sys.path())?.1);
+  fs::remove_file(capture.join("name"))?;
+  assert!(!inventory(sys.path())?.1);
+  Ok(())
+}
+
+#[test]
 fn discovers_a_real_open_descriptor_without_camera_access() -> io::Result<()> {
   let file = tempfile::NamedTempFile::new()?;
   let devices = Devices::from([(file.path().to_owned(), "fixture".into())]);
