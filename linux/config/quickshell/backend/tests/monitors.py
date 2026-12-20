@@ -48,7 +48,7 @@ def exercise(root, session, args):
     if [ -f "$HOME/reject" ]; then rm "$HOME/reject"; exit 1; fi''')
   executable(root/'autorandr','''case "$1" in
     --config) cat "$HOME/layout";;
-    --fingerprint) echo 'DP-99 aabb';;
+    --fingerprint) cat "$HOME/fingerprint";;
     --load) cat "$XDG_CONFIG_HOME/autorandr/trial/config" >> "$HOME/applied"; guard-check;;
     *) exit 1;;
   esac''')
@@ -66,6 +66,18 @@ def exercise(root, session, args):
                currentFormat='XRGB2101010',availableModes=['1920x1080@60Hz','2560x1440@60.00Hz'])
   if session=='x11':
     layout.write_text('output DP-99\nmode 1920x1080\nrate 60\npos 0x0\nprimary\ntransform 0.8,0,0,0,0.8,0,0,0,1\n')
+    fingerprint=root/'fingerprint'
+    fingerprint.write_text('DP-99 --CONNECTED-BUT-EDID-UNAVAILABLE--DP-99\n')
+    missing=same('snapshot')['outputs'][0]
+    assert missing['identity']=='edid:--CONNECTED-BUT-EDID-UNAVAILABLE--DP-99'
+    assert missing['description']=='DP-99' and missing['modes']
+    for helper in (cmd,legacy):
+      run('apply',json.dumps([missing]),helper=helper,fail=True)
+    assert not applied.exists() and not list(root.glob('dotfiles-monitors-*/pending'))
+    fingerprint.write_text('DP-99 --CONNECTED-BUT-EDID-UNAVAILABLE--DP-98\n')
+    for helper in (cmd,legacy):
+      run('snapshot',helper=helper,fail=True)
+    fingerprint.write_text('DP-99 aabb\n')
     original=root/'.config/autorandr/Desk'
     original.mkdir(parents=True)
     (original/'config').write_bytes(layout.read_bytes())

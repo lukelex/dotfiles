@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
 pub const ROTATIONS: [&str; 4] = ["normal", "left", "inverted", "right"];
+pub const EDID_UNAVAILABLE: &str = "--CONNECTED-BUT-EDID-UNAVAILABLE--";
 
 #[derive(Clone, Deserialize, Serialize)]
 pub struct Output {
@@ -89,6 +90,14 @@ pub fn resolution(s: &str) -> bool {
   s.split_once('x').is_some_and(|(w, h)| valid(w) && valid(h))
 }
 impl Output {
+  pub fn edid_unavailable(&self) -> bool {
+    self
+      .identity
+      .strip_prefix("edid:")
+      .and_then(|id| id.strip_prefix(EDID_UNAVAILABLE))
+      == Some(self.connector.as_str())
+  }
+
   pub fn base(name: &str) -> Self {
     Self {
       connector: name.into(),
@@ -243,6 +252,11 @@ pub fn resolve(saved: &[Output], connected: &[Display], exact: bool) -> Result<V
       continue;
     };
     let actual = &display.output;
+    // A connector placeholder cannot distinguish replacement displays.
+    // Keep best-effort rollback available if a dock disappears mid-trial.
+    if exact && actual.edid_unavailable() {
+      return Err(format!("Display identity unavailable: {}", actual.connector).into());
+    }
     let mut o = old.clone();
     o.connector.clone_from(&actual.connector);
     o.identity.clone_from(&actual.identity);

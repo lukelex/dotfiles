@@ -122,6 +122,9 @@ def base_output(name):
     scale=1, rotation='normal', x=0, y=0, primary=False)
 
 
+EDID_UNAVAILABLE = '--CONNECTED-BUT-EDID-UNAVAILABLE--'
+
+
 def parse_autorandr(config, fingerprint):
   identities = dict(line.split(None, 1) for line in fingerprint.splitlines() if len(line.split(None, 1)) == 2)
   outputs = []
@@ -133,7 +136,12 @@ def parse_autorandr(config, fingerprint):
     key, value = parts[0], parts[1] if len(parts) > 1 else ''
     if key == 'output':
       current = base_output(value)
-      current['identity'] = 'edid:' + identities[value].lower() if value in identities else ''
+      if value in identities:
+        fingerprint_id = identities[value]
+        # Preserve autorandr's literal setup entry for recovery.
+        if fingerprint_id != EDID_UNAVAILABLE + value:
+          fingerprint_id = fingerprint_id.lower()
+        current['identity'] = 'edid:' + fingerprint_id
       outputs.append(current)
     elif current is not None:
       if key == 'mode':
@@ -208,7 +216,9 @@ def discover():
             modes[name].append(item)
   for o in outputs:
     o['modes'] = modes.get(o['connector'], [])
-    o['description'] = edid_details(bytes.fromhex(o['identity'][5:]))['monitorName'] or o['connector']
+    fingerprint_id = o['identity'][5:]
+    data = b'' if fingerprint_id.startswith(EDID_UNAVAILABLE) else bytes.fromhex(fingerprint_id)
+    o['description'] = edid_details(data)['monitorName'] or o['connector']
     if not o['enabled'] and o['modes']:
       o.update(o['modes'][0])
   return outputs
@@ -237,6 +247,8 @@ def resolve(outputs, connected, exact=True):
       continue
     o = dict(saved, connector=matches[0]['connector'], identity=matches[0]['identity'])
     actual = matches[0]
+    if exact and actual['identity'].startswith('edid:' + EDID_UNAVAILABLE):
+      raise ValueError(f"Display identity unavailable: {actual['connector']}")
     if SESSION == 'wayland' and 'bitDepth' not in o and 'bitDepth' in actual:
       o['bitDepth'] = actual['bitDepth']
     if exact and 'bitDepth' in o:

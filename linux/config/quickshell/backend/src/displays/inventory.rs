@@ -153,7 +153,14 @@ pub fn parse(config: &str, fingerprint: &str) -> Result<Vec<Output>> {
     if k == "output" {
       let mut output = Output::base(v);
       if let Some(id) = identities.get(v) {
-        output.identity = format!("edid:{}", id.trim().to_lowercase());
+        let id = id.trim();
+        // autorandr expects its connector-specific placeholder verbatim in
+        // setup files. Only actual EDID hex strings are case insensitive.
+        output.identity = if id.strip_prefix(EDID_UNAVAILABLE) == Some(v) {
+          format!("edid:{id}")
+        } else {
+          format!("edid:{}", id.to_lowercase())
+        };
       }
       outputs.push(output);
       continue;
@@ -255,7 +262,11 @@ fn x11() -> Result<Vec<Display>> {
     .into_iter()
     .map(|mut o| {
       let modes = all.remove(o.connector.as_str()).unwrap_or_default();
-      let id = &o.identity[5..];
+      let id = if o.edid_unavailable() {
+        ""
+      } else {
+        &o.identity[5..]
+      };
       if !id.is_ascii() || id.len() % 2 != 0 {
         return Err("Invalid display EDID".into());
       }

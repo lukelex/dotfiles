@@ -262,6 +262,11 @@ Existing autorandr postswitch wallpaper/feedback hooks run
 after manual confirmation and automatic changes. Gamma and software brightness
 are excluded from autorandr application so monitor edits preserve night light.
 
+If autorandr reports a connected X11 screen without EDID, the inventory shows
+its connector and modes. A connector alone cannot identify a replacement
+monitor, so new trials and automatic profile matches require the missing
+identity to return. Recovery can still use the connected screen.
+
 The manager stops its kanshi child during trials. A kept manual layout remains
 until connected hardware changes; automatic switching will not immediately undo
 it. An unmanaged kanshi process is reported instead of starting a competing
