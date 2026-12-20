@@ -68,7 +68,7 @@ test('power-source changes notify once per transition after the battery is ready
   UPower.onBattery = false;
   updatePowerSource();
   assert.deepEqual(Array.from(powerNotification.command), ['/scripts/battery', 'power', 'plugged', '72', 'discharging']);
-  assert.deepEqual(dismissed, ['battery-low', 'battery-critical']);
+  assert.deepEqual(dismissed, ['battery']);
   dismissed.length = 0;
   updatePowerSource();
   assert.deepEqual(dismissed, []);

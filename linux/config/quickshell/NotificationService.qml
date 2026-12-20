@@ -571,10 +571,16 @@ QtObject {
     }
   }
 
+  // Battery status shares one slot, but its original tag selects the icon and actions.
+  function replacementTag(tag) {
+    return ["battery-low", "battery-critical", "battery-charging"].includes(tag) ? "battery" : tag
+  }
+
   function handleNotification(notification) {
     service.refreshDndSchedule()
     const hints = notification.hints || {}
-    const tag = String(hints["wired-tag"] || "")
+    const senderTag = String(hints["wired-tag"] || "")
+    const tag = senderTag && service.replacementTag(senderTag)
     const value = typeof hints["value"] === "number" ? hints["value"] : -1
     const existingId = service.nativeIds[notification.id]
 
@@ -620,7 +626,7 @@ QtObject {
       }
     }
 
-    const record = service.buildRecord(notification, tag, value, id)
+    const record = service.buildRecord(notification, senderTag, value, id)
     if (service.isSystemOsd(record)) {
       delete service.liveDeadlines[id]
       service.replaceOsd(record)
@@ -945,7 +951,9 @@ QtObject {
   }
 
   function addHistory(record) {
-    const next = service.history.filter(entry => entry.id !== record.id && (record.tag === "" || entry.tag !== record.tag))
+    const tag = service.replacementTag(record.tag)
+    const next = service.history.filter(entry => entry.id !== record.id
+      && (!tag || service.replacementTag(entry.tag) !== tag))
     next.unshift(record)
     service.history = next.slice(0, service.historyLimit)
     historyGroupTimer.start()

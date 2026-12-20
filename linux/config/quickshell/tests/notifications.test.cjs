@@ -58,7 +58,7 @@ function serviceForTest(settings = { historyJson: '[]', githubSeenJson: '[]', do
     const functionSource = name === 'bluetoothConnectedBody' ? match[0].replace('): string', ')') : match[0];
     service[name] = vm.runInContext(`(${functionSource})`, context);
   }
-  for (const name of ['clearHistoryWithUndo', 'undoClearHistory', 'scheduleExpiry', 'replaceOsd', 'showOsd', 'applicationEntry']) {
+  for (const name of ['clearHistoryWithUndo', 'undoClearHistory', 'scheduleExpiry', 'replaceOsd', 'showOsd', 'applicationEntry', 'replacementTag']) {
     const match = source.match(new RegExp(`  function ${name}\\([^]*?\\n  \\}`));
     service[name] = vm.runInContext(`(${match[0]})`, context);
   }
@@ -611,6 +611,46 @@ test('tag replacement and tagged OSD dismissal resolve runtime IDs without persi
   assert.equal(service.osd, null);
   assert.equal(osd.dismissals, 1);
 });
+
+for (const levels of [[20, 10], [10, 5]]) {
+  test(`battery warnings at ${levels.join(' → ')}% replace each other and yield to charging`, () => {
+    const { service } = serviceForTest();
+    for (const level of levels) {
+      const low = level === 20;
+      service.handleNotification(nativeNotification(level, {
+        appName: 'System', summary: low ? 'Battery low' : 'Battery critical',
+        urgency: low ? 1 : 2, expireTimeout: low ? -1 : 86400000,
+        hints: { 'wired-tag': low ? 'battery-low' : 'battery-critical', value: level },
+      }));
+      service.syncPopup();
+      assert.deepEqual(Object.keys(service.nativeIds), [String(level)]);
+      assert.deepEqual(Array.from(service.popup, record => record.value), [level]);
+      assert.deepEqual(Array.from(service.history, record => record.value), [level]);
+    }
+    assert.equal(service.popup[0].expiresAt, 0);
+
+    const charging = nativeNotification(100, {
+      appName: 'Power connection', summary: 'Charging started', expireTimeout: -1,
+      hints: { 'wired-tag': 'battery-charging', value: levels.at(-1) },
+    });
+    const before = Date.now();
+    service.handleNotification(charging);
+    service.syncPopup();
+    assert.deepEqual(Object.keys(service.nativeIds), [String(charging.id)]);
+    assert.deepEqual(Array.from(service.popup, record => record.summary), ['Charging started']);
+    assert.deepEqual(Array.from(service.history, record => record.summary), ['Charging started']);
+    const deadline = service.popup[0].expiresAt;
+    const timeout = service.popupDurationSeconds * 1000;
+    assert.ok(deadline >= before + timeout && deadline <= Date.now() + timeout);
+    service.now = deadline - 1;
+    service.expireDue();
+    assert.equal(service.popup.length, 1);
+    service.now = deadline;
+    service.expireDue();
+    assert.equal(service.popup.length, 0);
+    assert.equal(charging.expirations, 1);
+  });
+}
 
 test('only adjacent notifications with the same app and urgency group', () => {
   const { service } = serviceForTest();
