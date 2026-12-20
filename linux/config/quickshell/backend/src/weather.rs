@@ -280,10 +280,20 @@ pub fn snapshot(force: bool) -> io::Result<()> {
   };
   let (location, located) = if p["locationMode"] == "fixed" {
     let data = json!({"success":true,"city":p["city"]});
-    save(
-      &cache.dir.join("location.json"),
-      &serde_json::to_vec(&data)?,
-    )?;
+    let path = cache.dir.join("location.json");
+    let bytes = serde_json::to_vec(&data)?;
+    // Fixed cities are authoritative on every read. Avoid replacing an
+    // identical private cache file, but repair stale or unsafe entries.
+    if !fs::symlink_metadata(&path).is_ok_and(|m| {
+      m.is_file()
+        && m.uid() == rustix::process::getuid().as_raw()
+        && m.nlink() == 1
+        && m.mode() & 0o777 == 0o600
+        && m.len() == bytes.len() as u64
+        && fs::read(&path).is_ok_and(|old| old == bytes)
+    }) {
+      save(&path, &bytes)?;
+    }
     (data, now())
   } else {
     cache.get("location", "")?

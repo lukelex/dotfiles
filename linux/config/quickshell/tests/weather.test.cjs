@@ -178,7 +178,15 @@ test('fixed location avoids IP geolocation and changing units invalidates cached
   fs.writeFileSync(preferencesPath, JSON.stringify(preferences));
   assert.equal(f.run('snapshot').units, 'metric');
   assert.equal(f.requests(), 2, 'fixed location makes only current and forecast requests');
+  const location = path.join(f.root, 'cache/weather/location.json');
+  const initial = fs.statSync(location);
   assert.equal(f.run('snapshot').units, 'metric');
+  if (process.env.QS_TEST_RUST_BACKEND) {
+    assert.equal(fs.statSync(location).ino, initial.ino);
+    fs.writeFileSync(location, 'broken');
+    assert.equal(f.run('snapshot').location.city, 'London,GB');
+    assert.equal(JSON.parse(fs.readFileSync(location)).city, 'London,GB');
+  }
   assert.equal(f.requests(), 2, 'unchanged settings reuse cached responses');
   preferences.weather.units = 'imperial';
   fs.writeFileSync(preferencesPath, JSON.stringify(preferences));
