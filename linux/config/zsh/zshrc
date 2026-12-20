@@ -3,6 +3,7 @@ bindkey -e
 set -a
 source "$HOME/dotfiles/linux/variables.env"
 set +a
+source "$DOTFILES/linux/config/session-environment.sh"
 
 # User-local binaries (dotpkg, yamlfmt, kmonad-device-manager, ...)
 case ":$PATH:" in

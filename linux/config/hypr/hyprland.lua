@@ -38,6 +38,20 @@ if appearance["cursor-theme"] then
   hl.env("XCURSOR_SIZE", appearance["cursor-size"])
 end
 
+local environment = io.open(config .. "/environment.d/90-quickshell.conf")
+if environment then
+  local shared = false
+  for line in environment:lines() do
+    if line == "# Desktop and interactive shells" then
+      shared = true
+    elseif shared then
+      local key, value = line:match('^([A-Z][A-Z0-9_]*)="([^"$\\]*)"$')
+      if key then hl.env(key, value) end
+    end
+  end
+  environment:close()
+end
+
 hl.monitor({
   output = "",
   mode = "highres",

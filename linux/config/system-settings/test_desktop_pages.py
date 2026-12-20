@@ -1,4 +1,7 @@
 import tempfile
+import os
+import shutil
+import subprocess
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -12,6 +15,29 @@ import updates
 
 
 class DesktopPages(unittest.TestCase):
+  def test_session_variables_are_opt_in_and_never_evaluated(self):
+    path = self.config / 'environment.d/90-quickshell.conf'
+    linux = Path(__file__).resolve().parents[2]
+    with patch.object(user_environment, 'FILE', path):
+      user_environment.handle('save', {'name': 'ONLY_SERVICE', 'value': 'hidden', 'previous': None})
+      literal = 'blue = `echo unexpected`'
+      user_environment.handle('save', {'name': 'SHARED_TEST', 'value': literal, 'previous': None, 'shared': True})
+      with self.assertRaises(ValueError):
+        user_environment.handle('remove', {'name': 'SHARED_TEST', 'previous': literal})
+    env = dict(os.environ, XDG_CONFIG_HOME=str(self.config))
+    for shell in ('bash', 'zsh'):
+      if shutil.which(shell):
+        output = subprocess.check_output([shell, '-c',
+          'source "$1"\nprintf "%s/%s" "$ONLY_SERVICE" "$SHARED_TEST"', 'test',
+          linux / 'config/session-environment.sh'], env=env, text=True)
+        self.assertEqual(output, '/' + literal)
+    if shutil.which('lua'):
+      script = (linux / 'config/hypr/hyprland.lua').read_text()
+      body = script[script.index('local environment ='):script.index('hl.monitor({')]
+      stub = 'local config = os.getenv("XDG_CONFIG_HOME")\nhl = {env = function(k,v) print(k .. "=" .. v) end}\n'
+      self.assertEqual(subprocess.check_output(['lua', '-'], input=stub + body, env=env, text=True),
+        'SHARED_TEST=' + literal + '\n')
+
   def test_appearance_survives_theme_changes_without_replacing_other_settings(self):
     path = self.config / 'gtk-3.0/settings.ini'
     path.parent.mkdir()
