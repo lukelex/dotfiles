@@ -401,6 +401,15 @@ shell. Explicit sleep requires lock readiness. The optional exposure meter
 uses two V4L2 control reads per sample and closes the device between samples
 to avoid keeping the privacy indicator active. It never starts capture.
 
+The battery owner ignores device property changes outside the same `BAT`
+paths it considers during enumeration. Device additions/removals and owner
+changes still invalidate the inventory, and all signals can retry a failed
+query. Two sets of five alternating private-bus runs replayed 100 mouse
+percentage changes 5 ms apart with an empty battery inventory. Excluding
+startup, median owner CPU from `/proc/PID/schedstat` fell 6.13 → 3.45 ms
+and 6.02 → 3.19 ms. `EnumerateDevices` calls fell 100 → 0. Signal delivery
+still wakes the owner. This measures a burst, not normal idle CPU.
+
 From the backend directory:
 
 ```sh

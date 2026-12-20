@@ -23,6 +23,10 @@ impl Bus {
   }
 
   pub fn signals(&self) -> io::Result<bool> {
+    self.signals_matching(|_| true)
+  }
+
+  pub fn signals_matching(&self, relevant: impl Fn(&dbus::Message) -> bool) -> io::Result<bool> {
     let channel = self.0.channel();
     channel
       .read_write(Some(Duration::ZERO))
@@ -30,7 +34,8 @@ impl Bus {
     let mut dirty = false;
     while let Some(msg) = channel.pop_message() {
       dirty |= msg.msg_type() == MessageType::Signal
-        && !matches!(msg.member().as_deref(), Some("NameAcquired" | "NameLost"));
+        && !matches!(msg.member().as_deref(), Some("NameAcquired" | "NameLost"))
+        && relevant(&msg);
     }
     Ok(dirty)
   }

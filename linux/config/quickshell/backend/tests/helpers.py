@@ -125,6 +125,14 @@ def signals(binary, root, env):
     assert len(calls) == 4
     with child([binary, 'helper', 'battery-policy'], env) as proc:
       assert queried.wait(3) and proc.poll() is None
+      queried.clear()
+      for value in range(10):
+        changed('/org/freedesktop/UPower/devices/mouse_test', power+'.Device',
+                'Percentage', 'd', float(value))
+      assert not queried.wait(.2) and proc.poll() is None
+      bus.emit_signal(None, '/org/freedesktop/UPower', power, 'DeviceAdded',
+                      GLib.Variant('(o)', (battery,)))
+      assert queried.wait(3)
       for key, value in [('Percentage', 5.1), ('State', 2), ('IsPresent', False),
                          ('Percentage', 5.0), ('IsPresent', True)]:
         queried.clear()

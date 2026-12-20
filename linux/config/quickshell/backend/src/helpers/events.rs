@@ -126,7 +126,7 @@ pub fn battery() -> io::Result<()> {
       "type='signal',sender='org.freedesktop.UPower',interface='org.freedesktop.UPower'",
       "type='signal',sender='org.freedesktop.DBus',member='NameOwnerChanged',arg0='org.freedesktop.UPower'",
     ]) else {std::thread::sleep(Duration::from_secs(30)); continue};
-    loop {
+    'sample: loop {
       // Signals only invalidate the snapshot. Never suspend on a stale or
       // partial signal payload, or a percentage belonging to a peripheral.
       let retry = match critical(&bus) {
@@ -134,14 +134,21 @@ pub fn battery() -> io::Result<()> {
         Ok(false) => None,
         Err(_) => Some(Duration::from_secs(30).try_into().unwrap()),
       };
-      match bus.signals() {
-        Ok(true) => continue,
-        Ok(false) => (),
-        Err(_) => break,
-      }
-      poll(&mut [PollFd::new(&bus, PollFlags::IN)], retry.as_ref())?;
-      if bus.signals().is_err() {
-        break;
+      loop {
+        // Only BAT paths can be selected by critical(). Keep all topology
+        // and owner changes, and allow any signal to retry a failed query.
+        match bus.signals_matching(|msg| {
+          retry.is_some()
+            || msg.member().as_deref() != Some("PropertiesChanged")
+            || msg.path().map_or(true, |p| p.contains("BAT"))
+        }) {
+          Ok(true) => continue 'sample,
+          Ok(false) => (),
+          Err(_) => break 'sample,
+        }
+        if poll(&mut [PollFd::new(&bus, PollFlags::IN)], retry.as_ref())? == 0 {
+          continue 'sample;
+        }
       }
     }
   }
