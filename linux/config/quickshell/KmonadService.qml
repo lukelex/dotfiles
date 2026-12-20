@@ -279,7 +279,9 @@ QtObject {
   property Process snapshot: Process {
     // Check both prerequisites even when the manager cannot start. Keep normal
     // CLI failures distinct from an incomplete installation.
-    command: ["timeout", "5", "/bin/sh", "-c",
+    command: Quickshell.env("QS_BACKEND") === "rust"
+      ? ["timeout", "5", Quickshell.shellPath("backend/target/release/qs-backend"), "helper", "kmonad"]
+      : ["timeout", "5", "/bin/sh", "-c",
       'missing=0; command -v kmonad >/dev/null || missing=1; '
       + 'test -x "$1" || missing=$((missing + 2)); '
       + 'if test "$missing" != 0; then exit $((80 + missing)); fi; '

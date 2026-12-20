@@ -192,6 +192,9 @@ fn startup(action: &str, args: &Value) -> Result<Value> {
 fn execute() -> Result<()> {
   let mut cli = env::args().skip(1);
   let page = cli.next().ok_or("Missing page")?;
+  if page == "theme" {
+    return interface::theme(&cli.next().unwrap_or_else(|| "toggle".into()));
+  }
   let action = cli.next().ok_or("Missing action")?;
   if page == "updates" && action == "scheduled" {
     return updates::scheduled();

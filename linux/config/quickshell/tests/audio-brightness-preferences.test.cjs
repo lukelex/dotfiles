@@ -30,7 +30,9 @@ fi
   const env = { ...process.env, HOME: root, XDG_RUNTIME_DIR: root, DOTFILES_PREFERENCES: file,
     PATH: `${root}/bin:/usr/bin:/bin` };
   const run = (script, ...args) => {
-    const result = spawnSync('bash', [path.resolve(directory, '../../scripts', script), ...args], { env, encoding: 'utf8' });
+    const rust = process.env.QS_TEST_RUST_BACKEND;
+    const result = spawnSync(rust || 'bash', rust ? ['helper', script, ...args]
+      : [path.resolve(directory, '../../scripts', script), ...args], { env, encoding: 'utf8' });
     assert.equal(result.status, 0, result.stderr);
     return result.stdout.trim();
   };

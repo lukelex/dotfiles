@@ -2,6 +2,9 @@
 
 set -eu
 
+native="$HOME/dotfiles/linux/config/quickshell/scripts/native"
+if [[ -f $native ]]; then source "$native" i3-workspaces "$@"; fi
+
 source "$HOME/dotfiles/linux/variables.env"
 
 i3-msg --type subscribe --monitor '[ "workspace" ]' | while read -r line

@@ -1,6 +1,9 @@
 #!/usr/bin/bash
 set -eu
 
+native="$HOME/dotfiles/linux/config/quickshell/scripts/native"
+if [[ -f $native ]]; then source "$native" keeb-backlight "$@"; fi
+
 ## Keyboard backlight control.
 ## Detects the device and its number of steps: most keyboards expose a few
 ## discrete levels (e.g. 0..2) rather than fine brightness control. Tools

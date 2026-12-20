@@ -1,6 +1,9 @@
 #!/usr/bin/bash
 set -eu
 
+native="$HOME/dotfiles/linux/config/quickshell/scripts/native"
+if [[ -f $native ]]; then source "$native" autobright "$@"; fi
+
 ## Auto brightness daemon: uses the built-in webcam as an ambient light meter.
 ##
 ## The exposure time the camera picks for a scene is a proxy for how bright
@@ -72,7 +75,7 @@ running() {
   read -r pid < "$PID_FILE"
   [[ "$pid" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2> /dev/null || return 1
   cmdline=$(tr '\0' ' ' < "/proc/$pid/cmdline")
-  [[ "$cmdline" == *"$SCRIPT_NAME daemon"* ]]
+  [[ "$cmdline" == *"$SCRIPT_NAME daemon"* || "$cmdline" == *"/qs-backend helper autobright daemon "* ]]
 }
 
 start() {

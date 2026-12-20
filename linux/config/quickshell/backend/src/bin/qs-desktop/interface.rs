@@ -240,6 +240,94 @@ pub fn restore(mode: &str) -> Result<()> {
   }
   sync(&overrides()?, Some(mode))
 }
+pub fn theme(action: &str) -> Result<()> {
+  let state = env::var_os("XDG_STATE_HOME")
+    .filter(|v| !v.is_empty())
+    .map(PathBuf::from)
+    .unwrap_or(home()?.join(".local/state"))
+    .join("dotfiles/color-scheme");
+  let old = if fs::read_to_string(&state).is_ok_and(|s| s.trim() == "light") {
+    "light"
+  } else {
+    "dark"
+  };
+  let mode = match action {
+    "get" => {
+      println!("{old}");
+      return Ok(());
+    }
+    "init" | "apply" => old,
+    "dark" | "light" => action,
+    "toggle" => {
+      if old == "dark" {
+        "light"
+      } else {
+        "dark"
+      }
+    }
+    _ => return Err("Invalid theme action".into()),
+  };
+  let changed = !matches!(action, "init" | "apply");
+  if changed || (action == "init" && !state.exists()) {
+    atomic(&target(&state)?, &format!("{mode}\n"))?;
+  }
+  let values = overrides()?;
+  sync(&values, Some(mode))?;
+  let dark = mode == "dark";
+  let gtk = if dark {
+    "Colloid-Teal-Dark"
+  } else {
+    "Colloid-Teal-Light"
+  };
+  atomic(
+    &target(&home()?.join(".gtkrc-2.0"))?,
+    &format!("gtk-theme-name = \"{gtk}\"\ngtk-icon-theme-name = \"Papirus-Dark\"\n"),
+  )?;
+  if let Some((schema, store)) = settings("org.gnome.desktop.interface") {
+    for (key, value) in [
+      ("color-scheme", format!("prefer-{mode}")),
+      ("gtk-theme", gtk.into()),
+      ("icon-theme", "Papirus-Dark".into()),
+    ] {
+      if key == "icon-theme" && values.contains_key(key) {
+        continue;
+      }
+      if schema.has_key(key) && store.is_writable(key) {
+        let _ = store.set_string(key, &value);
+      }
+    }
+    Settings::sync();
+  }
+  if super::available("kvantummanager") {
+    let _ = command(&[
+      "kvantummanager",
+      "--set",
+      if dark { "KvGnomeDark" } else { "KvGnome" },
+    ]);
+  }
+  if changed {
+    let icon = if dark { "moon" } else { "sun" };
+    let label = if dark { "Dark" } else { "Light" };
+    let _ = command(&[
+      "notify-send",
+      "-a",
+      "System",
+      "-i",
+      &home()?
+        .join(format!("dotfiles/linux/config/lucide/svg/{icon}.svg"))
+        .to_string_lossy(),
+      "-h",
+      "string:wired-tag:theme",
+      "-u",
+      "low",
+      "-t",
+      "3000",
+      &format!("{label} mode enabled"),
+      &format!("Applications will prefer {mode} colors."),
+    ]);
+  }
+  Ok(())
+}
 fn save(settings: &Settings, key: &str, value: &Value) -> Result<()> {
   let v = value
     .as_str()

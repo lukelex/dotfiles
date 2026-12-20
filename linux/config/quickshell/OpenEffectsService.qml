@@ -1,4 +1,5 @@
 import QtQml
+import Quickshell
 import Quickshell.Io
 
 QtObject {
@@ -45,7 +46,9 @@ QtObject {
 
   function startToggle() {
     targetBypass = !bypass
-    action.command = ["timeout", "--kill-after=1s", "5s", "openeffectsctl", "passthrough", targetBypass ? "--on" : "--off"]
+    action.command = service.probe.enabled
+      ? [Quickshell.shellPath("backend/target/release/qs-backend"), "helper", "open-effects", targetBypass ? "--on" : "--off"]
+      : ["timeout", "--kill-after=1s", "5s", "openeffectsctl", "passthrough", targetBypass ? "--on" : "--off"]
     action.running = true
   }
 

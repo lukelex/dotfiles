@@ -3,6 +3,7 @@ mod bluetooth;
 mod brightness;
 mod bus;
 mod displays;
+mod helpers;
 mod idle;
 mod lock;
 mod probes;
@@ -23,6 +24,7 @@ fn main() -> io::Result<()> {
   let args: Vec<_> = env::args_os().skip(1).collect();
   match args.as_slice() {
     [command] if command == "serve" => server::serve(),
+    [command, rest @ ..] if command == "helper" => helpers::run(rest),
     [command, rest @ ..] if command == "wallpaper" => wallpaper::run(rest),
     [command, op] if command == "weather" && op == "snapshot" => weather::snapshot(false),
     [command, op, flag] if command == "weather" && op == "snapshot" && flag == "--refresh" => {

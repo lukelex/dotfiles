@@ -2,6 +2,9 @@
 
 set -Eeuo pipefail
 
+native="$HOME/dotfiles/linux/config/quickshell/scripts/native"
+if [[ -f $native ]]; then source "$native" theme "$@"; fi
+
 source "$HOME/dotfiles/linux/variables.env"
 
 state_file="$THEME_STATE_FILE"

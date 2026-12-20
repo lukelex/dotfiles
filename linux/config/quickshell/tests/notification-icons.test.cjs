@@ -82,9 +82,9 @@ function resolver(appLookup = null, env = {}, options = {}) {
   return record => JSON.parse(JSON.stringify(service.iconFor(record)));
 }
 
-function multipleFunctions(names) {
+function multipleFunctions(names, backend = 'python') {
   const service = {};
-  const context = vm.createContext({ service });
+  const context = vm.createContext({ service, Quickshell: { env: () => backend, shellPath: path => path } });
   for (const name of names) {
     const match = source.match(new RegExp(`  function ${name}\\([^]*?\\n  \\}`));
     assert.ok(match, `Missing QML function ${name}`);
@@ -93,8 +93,8 @@ function multipleFunctions(names) {
   return service;
 }
 
-test('icon work is bounded, deduplicated and evicts old misses alongside hits', () => {
-  const service = multipleFunctions(['requestIconFile', 'finishIconLookup', 'startIconLookup']);
+for (const backend of ['python', 'rust']) test(`${backend} icon work is bounded, deduplicated and evicts old misses alongside hits`, () => {
+  const service = multipleFunctions(['requestIconFile', 'finishIconLookup', 'startIconLookup'], backend);
   Object.assign(service, {
     iconFileCache: new Map(), iconFilePending: new Set(),
     iconCacheLimit: 2, iconFileResolver: {}, iconFileLastLine: '', iconRevision: 0,
@@ -102,6 +102,7 @@ test('icon work is bounded, deduplicated and evicts old misses alongside hits', 
   for (const name of ['a', 'a', 'b', 'c']) service.requestIconFile(name);
   assert.deepEqual([...service.iconFilePending], ['a', 'b']);
   assert.equal(service.iconFileResolver.command.at(-1), 'a');
+  assert.equal(service.iconFileResolver.command.includes('backend/target/release/qs-backend'), backend === 'rust');
   service.finishIconLookup();
   assert.equal(service.iconFileResolver.command.at(-1), 'b');
   service.requestIconFile('a');

@@ -6,9 +6,23 @@ use std::{
   env, fs,
   io::{self, BufRead, Read, Write},
   os::unix::net::UnixStream,
-  path::Path,
+  path::{Path, PathBuf},
   time::Duration,
 };
+
+pub fn hypr(name: &str) -> Option<Value> {
+  let mut path = PathBuf::from(env::var_os("XDG_RUNTIME_DIR")?);
+  path.push("hypr");
+  path.push(env::var_os("HYPRLAND_INSTANCE_SIGNATURE")?);
+  let mut socket = UnixStream::connect(path.join(".socket.sock")).ok()?;
+  let timeout = Some(Duration::from_millis(350));
+  socket.set_read_timeout(timeout).ok()?;
+  socket.set_write_timeout(timeout).ok()?;
+  socket.write_all(format!("j/{name}").as_bytes()).ok()?;
+  let mut data = Vec::new();
+  socket.take(1024 * 1024).read_to_end(&mut data).ok()?;
+  serde_json::from_slice(&data).ok()
+}
 
 fn cpu(path: &Path) -> Option<String> {
   let mut line = String::new();
@@ -171,16 +185,35 @@ fn focus<'a>(node: &'a Value, parent: Option<&'a Value>) -> Option<Value> {
     .find_map(|n| focus(n, Some(node)))
 }
 
-pub fn i3(mode: bool) -> io::Result<String> {
-  let path = env::var_os("I3SOCK").ok_or_else(|| io::Error::other("No i3 socket"))?;
+pub fn i3_request(kind: u32, payload: &str) -> io::Result<UnixStream> {
+  let path = match env::var_os("I3SOCK").filter(|s| !s.is_empty()) {
+    Some(path) => path,
+    None => {
+      let result = qs_backend::query::run(
+        std::process::Command::new("i3").arg("--get-socketpath"),
+        2,
+        None,
+      )?;
+      if !result.status.success() {
+        return Err(io::Error::other("No i3 socket"));
+      }
+      String::from_utf8_lossy(&result.stdout).trim().into()
+    }
+  };
   let mut socket = UnixStream::connect(path)?;
   socket.set_read_timeout(Some(TIMEOUT))?;
   socket.set_write_timeout(Some(TIMEOUT))?;
-  let kind = if mode { 12u32 } else { 4 };
   let mut header = [0u8; 14];
   header[..6].copy_from_slice(b"i3-ipc");
+  header[6..10].copy_from_slice(&(payload.len() as u32).to_ne_bytes());
   header[10..].copy_from_slice(&kind.to_ne_bytes());
   socket.write_all(&header)?;
+  socket.write_all(payload.as_bytes())?;
+  Ok(socket)
+}
+
+pub fn i3_reply(socket: &mut UnixStream, kind: u32) -> io::Result<Value> {
+  let mut header = [0u8; 14];
   socket.read_exact(&mut header)?;
   let size = u32::from_ne_bytes(header[6..10].try_into().unwrap()) as usize;
   if &header[..6] != b"i3-ipc" || header[10..] != kind.to_ne_bytes() || size > 16 * 1024 * 1024 {
@@ -188,7 +221,12 @@ pub fn i3(mode: bool) -> io::Result<String> {
   }
   let mut bytes = vec![0; size];
   socket.read_exact(&mut bytes)?;
-  let reply: Value = serde_json::from_slice(&bytes)?;
+  Ok(serde_json::from_slice(&bytes)?)
+}
+
+pub fn i3(mode: bool) -> io::Result<String> {
+  let kind = if mode { 12 } else { 4 };
+  let reply = i3_reply(&mut i3_request(kind, "")?, kind)?;
   Ok(
     if mode {
       json!({"name":reply["name"]})

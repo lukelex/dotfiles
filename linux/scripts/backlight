@@ -1,6 +1,9 @@
 #!/usr/bin/bash
 set -eu
 
+native="$HOME/dotfiles/linux/config/quickshell/scripts/native"
+if [[ -f $native ]]; then source "$native" backlight "$@"; fi
+
 source "$HOME/dotfiles/linux/variables.env"
 
 declare -ar BRIGHTNESS_ICONS=("" "" "")

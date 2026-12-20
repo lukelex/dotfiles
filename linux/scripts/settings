@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+native="$HOME/dotfiles/linux/config/quickshell/scripts/native"
+if [[ -f $native ]]; then source "$native" settings "$@"; fi
+
 usage() {
   echo 'Usage: u_settings [open [page|preference.key] | search words...]'
 }

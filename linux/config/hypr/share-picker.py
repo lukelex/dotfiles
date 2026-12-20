@@ -1,11 +1,28 @@
 #!/usr/bin/env python3
 """Visual source chooser and crash supervisor for XDPH."""
 
-import json
 import os
+import sys
+
+# Keep the portal's installed entry point and the GTK child. Replace the
+# supervisor before importing GTK helpers or starting any capture work.
+if __name__ == "__main__" and "--picker" not in sys.argv and "--check" not in sys.argv:
+    binary = os.path.expanduser("~/dotfiles/linux/config/quickshell/backend/target/release/qs-backend")
+    config = os.getenv("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+    selection = os.path.join(config, "systemd/user/quickshell.service.d/60-dotfiles-backend.conf")
+    try:
+        with open(selection, encoding="utf-8") as file:
+            native = "Environment=QS_BACKEND=rust" in file.read().splitlines()
+    except FileNotFoundError:
+        native = True
+    except (OSError, UnicodeError):
+        native = False
+    if native and os.access(binary, os.X_OK):
+        os.execv(binary, [binary, "helper", "share-picker"])
+
+import json
 import re
 import subprocess
-import sys
 import threading
 import shutil
 import signal

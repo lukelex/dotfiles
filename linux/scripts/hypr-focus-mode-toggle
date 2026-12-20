@@ -2,6 +2,9 @@
 
 set -eu
 
+native="$HOME/dotfiles/linux/config/quickshell/scripts/native"
+if [[ -f $native ]]; then source "$native" hypr-focus-mode-toggle "$@"; fi
+
 active_window=$(hyprctl -j activewindow)
 workspace=$(jq -r '.workspace.id' <<< "$active_window")
 floating=$(jq -r '.floating' <<< "$active_window")

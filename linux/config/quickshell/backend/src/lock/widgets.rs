@@ -4,8 +4,7 @@ use qs_backend::query;
 use serde_json::Value;
 use std::{
   env, fs,
-  io::{self, Read, Write},
-  os::unix::net::UnixStream,
+  io::{self, Read},
   path::{Path, PathBuf},
   process::Command,
   time::Duration,
@@ -212,20 +211,8 @@ fn privacy() -> String {
   parts.join(" ")
 }
 pub(super) fn hypr(name: &str) -> Option<Value> {
-  hypr_socket(name).or_else(|| serde_json::from_str(&read(&["hyprctl", name, "-j"])?).ok())
-}
-fn hypr_socket(name: &str) -> Option<Value> {
-  let mut path = PathBuf::from(env::var_os("XDG_RUNTIME_DIR")?);
-  path.push("hypr");
-  path.push(env::var_os("HYPRLAND_INSTANCE_SIGNATURE")?);
-  let mut socket = UnixStream::connect(path.join(".socket.sock")).ok()?;
-  let timeout = Some(Duration::from_millis(350));
-  socket.set_read_timeout(timeout).ok()?;
-  socket.set_write_timeout(timeout).ok()?;
-  socket.write_all(format!("j/{name}").as_bytes()).ok()?;
-  let mut data = Vec::new();
-  socket.take(1024 * 1024).read_to_end(&mut data).ok()?;
-  serde_json::from_slice(&data).ok()
+  crate::telemetry::hypr(name)
+    .or_else(|| serde_json::from_str(&read(&["hyprctl", name, "-j"])?).ok())
 }
 fn network() -> Option<String> {
   use dbus::blocking::{stdintf::org_freedesktop_dbus::Properties, Connection};

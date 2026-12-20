@@ -8,7 +8,7 @@ remains the reference and fallback. Build in `linux/config/quickshell/backend`.
 
 From that directory, run `cargo test --locked` (requires Node, Python,
 python-gobject, dbus-daemon, jq, ImageMagick, pkg-config, and development files
-for libdbus, libpulse, GIO and TLS-enabled libcurl 7.68 or newer).
+for libudev, libdbus, libpulse, GIO and TLS-enabled libcurl 7.68 or newer).
 `cargo build --release --locked` builds `qs-backend`, `qs-audio`, `qs-desktop`
 and `network-monitor`. The latter three isolate libpulse, GIO and libcurl from
 the always-on shell helper. Run one command
@@ -272,6 +272,78 @@ The fixture includes Quickshell, its native services and four connectors,
 but no rendered panels. It measures a visible storage page, not the typical
 closed-settings desktop. Earlier 12-second runs measured 2.573% vs 1.066%
 CPU; use the longer measurements for comparison.
+
+### Extended comparison (2026-12-20)
+
+Three alternating ten-minute runs per implementation after the webcam
+optimization, before the additional shortcut ports. CPU is percent of one
+core. Concurrent benchmarks shared executable pages, so compare PSS and
+private memory within each pair. The XCB fixture logged portal warnings
+about an occupied document mount. Its connector checks passed.
+
+| Workload | Python → Rust CPU | PSS KiB | Private KiB |
+| --- | ---: | ---: | ---: |
+| Rendered dual screen | 0.2488 → 0.0501 | 112198 → 102841 | 94892 → 86044 |
+| Active XCB services | 6.2531 → 0.2136 | 115370 → 88073 | 101752 → 75252 |
+| Bluetooth idle | 0 → 0 | 16545 → 780 | 15676 → 308 |
+| X11 input idle | 0 → 0 | 6408 → 724 | 6120 → 300 |
+| Visible storage | 1.4689 → 0.0017 | — | 0 → 2372 between reads |
+
+Storage emitted 240 → 1 snapshots; first output took 38.22 → 10.75 ms.
+Bluetooth startup took 73.54 → 4.41 ms. Camera use interrupted the original
+webcam and combined trials; those samples are excluded.
+
+### Desktop helpers
+
+`scripts/native` reads the same drop-in as `scripts/backend` and executes
+`qs-backend helper NAME` or `qs-desktop theme`. The original Bash bodies
+remain available with the Python selection or a missing executable. The
+XDPH launcher uses the same selection for supervision; GTK presentation
+stays in Python. Existing services pick up changes on their next start.
+Neither a selection change nor a build stops a running lock or battery owner.
+
+USB uses libudev and wakes at the earlier of one second after the last
+event or three seconds after the first. BlueZ and i3 deliver changes by
+signal and IPC. Emergency suspend checks a fresh UPower snapshot for a
+present, discharging system battery at or below 5%, independently of the
+shell. Explicit sleep requires lock readiness. The optional exposure meter
+uses two V4L2 control reads per sample and closes the device between samples
+to avoid keeping the privacy indicator active. It never starts capture.
+
+From the backend directory:
+
+```sh
+PYTHONPATH=$PWD python3 -B tests/shortcut_benchmark.py --runs 3 --batch 10 --seconds 6
+```
+
+Private namespaces, mock devices, private bus, empty battery inventory,
+absent camera, stub hardware commands, no network. Medians include the Bash
+entry point, startup and child CPU. Each owner runs separately for six
+seconds after 350 ms settling. Memory sums the process tree. Standalone
+PSS includes code that other desktop owners normally share.
+
+| Owner | CPU ms Bash → Rust | Anonymous KiB | PSS KiB |
+| --- | ---: | ---: | ---: |
+| USB notifications | 13.52 → 4.53 | 1480 → 308 | 2089 → 991 |
+| Bluetooth notifications | 7.04 → 4.32 | 860 → 320 | 1080 → 1011 |
+| Battery policy | 7.97 → 4.66 | 420 → 324 | 721 → 1168 |
+| Workspace notifications | 4.00 → 4.38 | 800 → 304 | 1032 → 921 |
+| Optional exposure meter | 55.92 → 4.69 | 468 → 300 | 787 → 1182 |
+
+USB idle voluntary switches dropped from five per second to zero. The
+battery run ends before the old 30-second timer repeats.
+
+| Shortcut | CPU ms Bash → Rust |
+| --- | ---: |
+| Volume / microphone up | 68.34 → 5.30 / 74.13 → 6.71 |
+| Panel up / keyboard read / external read | 61.06 → 6.34 / 2.87 → 2.12 / 7.26 → 4.19 |
+| Firmware status / media toggle without playerctld | 1.43 → 2.10 / 2.06 → 2.78 |
+| Theme toggle / night status / missing weather cache | 17.68 → 5.39 / 3.24 → 3.26 / 1.07 → 2.00 |
+| Hyprland layout / focus mode | 6.98 → 4.94 / 10.72 → 4.16 |
+| Screenshot / empty review inbox | 15.00 → 8.19 / 7.96 → 3.20 |
+
+These measure orchestration costs. WirePlumber, DDC, NordVPN, GitHub CLI,
+Fastfetch, screenshot and clipboard tools still provide their native operations.
 
 ## Additional service measurements (2026-12-19)
 

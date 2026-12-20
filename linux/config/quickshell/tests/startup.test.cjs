@@ -107,6 +107,32 @@ done
       '--user daemon-reload', '--user try-restart quickshell.service']);
 });
 
+test('desktop shortcuts select Rust once, preserve arguments and fall back before execution', t => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'qs-shortcuts-'));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const qs = path.join(home, 'dotfiles/linux/config/quickshell');
+  const dropin = path.join(home, '.config/systemd/user/quickshell.service.d');
+  const release = path.join(qs, 'backend/target/release');
+  for (const dir of [path.join(qs, 'scripts'), dropin, release]) fs.mkdirSync(dir, { recursive: true });
+  fs.copyFileSync(path.join(__dirname, '../scripts/native'), path.join(qs, 'scripts/native'));
+  for (const name of ['qs-backend', 'qs-desktop'])
+    fs.writeFileSync(path.join(release, name), '#!/bin/sh\nprintf "%s\\n" "${0##*/}" "$@"\nexit 7\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(home, 'playerctl'), '#!/bin/sh\necho legacy\n', { mode: 0o755 });
+  const run = name => spawnSync('bash', [path.join(__dirname, '../../../scripts', name), 'toggle'], {
+    env: { HOME: home, PATH: `${home}:/usr/bin:/bin` }, encoding: 'utf8',
+  });
+  assert.equal(run('music').status, 7);
+  assert.equal(run('music').stdout, 'qs-backend\nhelper\nmusic\ntoggle\n');
+  assert.equal(run('theme').stdout, 'qs-desktop\ntheme\ntoggle\n');
+  const choice = path.join(dropin, '60-dotfiles-backend.conf');
+  fs.writeFileSync(choice, '[Service]\nEnvironment=QS_BACKEND=python\n');
+  assert.equal(run('music').stdout, 'legacy\n');
+  fs.writeFileSync(choice, '[Service]\nEnvironment=QS_BACKEND=rust\n');
+  assert.equal(run('music').status, 7);
+  fs.unlinkSync(path.join(release, 'qs-backend'));
+  assert.equal(run('music').stdout, 'legacy\n');
+});
+
 async function fixture(t) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'qs-startup-'));
   const socket = path.join(directory, 'i3.sock');

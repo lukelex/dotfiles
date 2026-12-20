@@ -1,6 +1,9 @@
 #!/usr/bin/bash
 set -eu
 
+native="$HOME/dotfiles/linux/config/quickshell/scripts/native"
+if [[ -f $native ]]; then source "$native" nightmode "$@"; fi
+
 ## Night-mode control: a master on/off switch for the gammastep user service.
 ## gammastep watches the config in ~/.config/gammastep/config.ini and applies
 ## the warm night temperature between the configured dusk and dawn times.

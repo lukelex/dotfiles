@@ -1,6 +1,9 @@
 #!/usr/bin/bash
 set -euo pipefail
 
+native="$HOME/dotfiles/linux/config/quickshell/scripts/native"
+if [[ -f $native ]]; then source "$native" performance-profile "$@"; fi
+
 PROFILE_FILE=/sys/firmware/acpi/platform_profile
 CHOICES_FILE=/sys/firmware/acpi/platform_profile_choices
 

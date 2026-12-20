@@ -92,6 +92,7 @@ def prepare(root):
   case "$*" in
     "--user show-environment") echo XDG_SESSION_ID=test ;;
     "--user start dotfiles-lock.service") exit "${FAIL:-0}" ;;
+    suspend|hibernate) echo "$*" >> "$HOME/sleep-requests" ;;
     "--user show dotfiles-lock.service -p ActiveState --value") echo active ;;
     *) exit 1 ;;
   esac''')
@@ -179,6 +180,14 @@ GLib.MainLoop().run()
     assert run()!=0
     manager.state = 'active'
     assert run()==0
+    if cmd[-1]=='session-lock':
+      def sleep_request(op, **extra):
+        return subprocess.run([cmd[0],'helper','exit',op],env=dict(env,**extra),timeout=4).returncode
+      assert sleep_request('suspend',FAIL='1')!=0
+      assert sleep_request('hibernate',XDG_SESSION_ID='wrong')!=0
+      assert not (root/'sleep-requests').exists()
+      assert sleep_request('sleep')==0 and sleep_request('hibernate')==0
+      assert (root/'sleep-requests').read_text()=='suspend\nhibernate\n'
     for fail in ('1','0'):
       reader, writer = os.pipe()
       with spawn(cmd+['client'],dict(env,XSS_SLEEP_LOCK_FD=str(writer),FAIL=fail),pass_fds=(writer,)) as client:

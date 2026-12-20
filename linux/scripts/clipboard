@@ -1,3 +1,9 @@
 #!/usr/bin/bash
 
-rofi -modi "clipboard:greenclip print" -show clipboard -run-command '{cmd}'
+if [[ ${1:-} == wayland ]]; then
+  native="$HOME/dotfiles/linux/config/quickshell/scripts/native"
+  if [[ -f $native ]]; then source "$native" clipboard "$@"; fi
+  cliphist list | u_fuzzel --dmenu --prompt="clip: " --placeholder="Search clipboard…" | cliphist decode | wl-copy
+else
+  exec rofi -modi "clipboard:greenclip print" -show clipboard -run-command '{cmd}'
+fi

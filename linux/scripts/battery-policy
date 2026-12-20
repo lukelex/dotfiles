@@ -2,6 +2,9 @@
 
 set -Eeuo pipefail
 
+native="$HOME/dotfiles/linux/config/quickshell/scripts/native"
+if [[ -f $native ]]; then source "$native" battery-policy "$@"; fi
+
 readonly CRITICAL_PERCENTAGE=5
 readonly POLL_INTERVAL=30
 

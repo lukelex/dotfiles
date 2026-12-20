@@ -1441,6 +1441,11 @@ QtObject {
     if (!startupClass)
       return []
 
+    if (Quickshell.env("QS_BACKEND") === "rust"
+        && (Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") || Quickshell.env("I3SOCK")))
+      return [Quickshell.shellPath("backend/target/release/qs-backend"), "helper", "focus",
+        service.isTeamsNotification(record) ? "teams" : "class", startupClass]
+
     const escapedClass = startupClass.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")
     const target = service.isTeamsNotification(record)
       ? "title:^(.*Microsoft Teams.*)$"
@@ -1601,7 +1606,9 @@ QtObject {
     const name = service.iconFilePending.values().next().value
     if (!name)
       return
-    service.iconFileResolver.command = ["timeout", "--kill-after=1s", "3s", "sh", "-c", service.iconLookupScript, "icons", name]
+    service.iconFileResolver.command = Quickshell.env("QS_BACKEND") === "rust"
+      ? ["timeout", "3", Quickshell.shellPath("backend/target/release/qs-backend"), "helper", "icon", name]
+      : ["timeout", "--kill-after=1s", "3s", "sh", "-c", service.iconLookupScript, "icons", name]
     service.iconFileResolver.running = true
   }
 

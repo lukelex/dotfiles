@@ -2,6 +2,9 @@
 
 set -Eeuo pipefail
 
+native="$HOME/dotfiles/linux/config/quickshell/scripts/native"
+if [[ -f $native ]]; then source "$native" github-review-notify "$@"; fi
+
 state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/github-review-notify"
 seen_reviews="$state_dir/reviews"
 mkdir -p "$state_dir"

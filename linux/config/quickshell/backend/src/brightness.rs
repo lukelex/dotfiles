@@ -21,7 +21,7 @@ fn output(cmd: &mut Command) -> Option<String> {
     .then(|| String::from_utf8_lossy(&result.stdout).trim().to_owned())
 }
 
-fn buses(text: &str) -> Vec<u32> {
+pub(crate) fn buses(text: &str) -> Vec<u32> {
   let mut valid = false;
   let mut result = Vec::new();
   for line in text.lines().map(str::trim) {
@@ -43,7 +43,7 @@ fn buses(text: &str) -> Vec<u32> {
   }
   result
 }
-fn ddc_value(text: &str) -> Option<u32> {
+pub(crate) fn ddc_value(text: &str) -> Option<u32> {
   let (_, number) = text
     .split_once("current")?
     .1

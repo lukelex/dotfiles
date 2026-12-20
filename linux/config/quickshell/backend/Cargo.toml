@@ -22,5 +22,6 @@ chrono = { version = "=0.4.41", default-features = false, features = ["std"] }
 curl = { version = "0.4", default-features = false, features = ["poll_7_68_0"] }
 signal-hook = { version = "0.3", default-features = false }
 x11rb = { version = "0.13", features = ["xinput", "randr", "xkb"] }
+udev = { version = "0.9", default-features = false }
 
 tempfile = { version = "3", default-features = false }

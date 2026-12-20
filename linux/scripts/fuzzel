@@ -1,6 +1,9 @@
 #!/usr/bin/bash
 set -euo pipefail
 
+native="$HOME/dotfiles/linux/config/quickshell/scripts/native"
+if [[ -f $native ]]; then source "$native" fuzzel "$@"; fi
+
 themes="$HOME/dotfiles/linux/config/fuzzel/themes"
 state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/fuzzel"
 theme=slate

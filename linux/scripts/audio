@@ -2,6 +2,9 @@
 
 set -eu
 
+native="$HOME/dotfiles/linux/config/quickshell/scripts/native"
+if [[ -f $native ]]; then source "$native" audio "$@"; fi
+
 source "$HOME/dotfiles/linux/variables.env"
 
 preferences=$("$(dirname "$(readlink -f "$0")")/../config/quickshell/scripts/backend" run settings get audio)

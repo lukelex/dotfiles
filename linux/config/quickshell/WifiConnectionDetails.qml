@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Layouts
+import Quickshell
 import Quickshell.Io
 import "DesignTokens.js" as Design
 
@@ -11,16 +12,23 @@ ColumnLayout {
   required property string adapter
   property var addresses: []
   property var radio: []
+  readonly property bool nativeDetails: Quickshell.env("QS_BACKEND") === "rust"
   spacing: Design.spacing.small
 
   Process {
     id: network
-    command: ["timeout", "4", "nmcli", "-t", "-e", "no", "-f",
+    command: details.nativeDetails
+      ? [Quickshell.shellPath("backend/target/release/qs-backend"), "helper", "wifi", details.adapter]
+      : ["timeout", "4", "nmcli", "-t", "-e", "no", "-f",
       "IP4.ADDRESS,IP4.GATEWAY,IP4.DNS,IP6.ADDRESS,IP6.GATEWAY,IP6.DNS", "device", "show", details.adapter]
     running: true
     stdout: StdioCollector { id: ipOutput }
     onExited: (code, status) => {
       if (code || status) return
+      if (details.nativeDetails) {
+        try { details.addresses = JSON.parse(ipOutput.text) } catch (error) { details.addresses = [] }
+        return
+      }
       const rows = []
       for (const line of ipOutput.text.split("\n")) {
         const match = /^IP([46])\.(ADDRESS|GATEWAY|DNS)(?:\[\d+\])?:(.+)$/.exec(line)
@@ -34,7 +42,7 @@ ColumnLayout {
   Process {
     id: link
     command: ["timeout", "4", "iw", "dev", details.adapter, "link"]
-    running: true
+    running: !details.nativeDetails
     stdout: StdioCollector { id: linkOutput }
     onExited: (code, status) => {
       if (code || status) return

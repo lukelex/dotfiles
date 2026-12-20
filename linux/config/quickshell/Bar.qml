@@ -667,7 +667,10 @@ Scope {
 
   Process {
     id: keepAwakeProcess
-    command: ["timeout", "--kill-after=1s", "4s", "sh", "-c", root.keepAwake
+    command: root.preferences.backend.enabled
+      ? [Quickshell.shellPath("backend/target/release/qs-backend"), "helper", "keep-awake",
+         root.keepAwake ? "on" : "off", String(root.preferences.value("idle.x11ScreenOffSeconds", 1200))]
+      : ["timeout", "--kill-after=1s", "4s", "sh", "-c", root.keepAwake
       ? "xautolock -disable; xset s off -dpms"
       : "xautolock -enable; xset s on +dpms; xset dpms " + root.preferences.value("idle.x11ScreenOffSeconds", 1200) + " 0 0"]
   }

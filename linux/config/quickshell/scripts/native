@@ -1,0 +1,23 @@
+#!/usr/bin/bash
+# Sourced by desktop shortcuts and independent services. Read the same
+# selection as scripts/backend without spawning another shell or grep.
+# Return to the original script only before an action has been attempted.
+try_native() {
+  local release="$HOME/dotfiles/linux/config/quickshell/backend/target/release"
+  local selection="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/quickshell.service.d/60-dotfiles-backend.conf"
+  local line enabled=false
+  if [[ -f $selection ]]; then
+    while IFS= read -r line; do
+      if [[ $line == Environment=QS_BACKEND=rust ]]; then enabled=true; fi
+    done < "$selection"
+    [[ $enabled == true ]] || return 0
+  fi
+  if [[ $1 == theme ]]; then
+    [[ -x $release/qs-desktop ]] || return 0
+    exec "$release/qs-desktop" "$@"
+  fi
+  [[ -x $release/qs-backend ]] || return 0
+  exec "$release/qs-backend" helper "$@"
+}
+try_native "$@"
+unset -f try_native

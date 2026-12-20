@@ -107,7 +107,7 @@ hl.bind("SHIFT + Print", hl.dsp.exec_cmd("u_screenshot window"), { repeating = t
 hl.bind("SHIFT + CTRL + Print", hl.dsp.exec_cmd("u_screenshot output"), { repeating = true })
 hl.bind("Print", hl.dsp.exec_cmd("u_screenshot region"), { repeating = true })
 hl.bind("SUPER + CTRL + r", hl.dsp.exec_cmd("kooha"))
-hl.bind("SUPER + CTRL + c", hl.dsp.exec_cmd('cliphist list | u_fuzzel --dmenu --prompt="clip: " --placeholder="Search clipboard…" | cliphist decode | wl-copy'))
+hl.bind("SUPER + CTRL + c", hl.dsp.exec_cmd("u_clipboard wayland"))
 
 -- Volume and Media
 hl.bind("XF86AudioRaiseVolume", hl.dsp.exec_cmd("u_audio volume inc &"), { locked = true, repeating = true })

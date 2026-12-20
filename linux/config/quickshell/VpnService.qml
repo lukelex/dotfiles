@@ -1,9 +1,11 @@
 import QtQml
+import Quickshell
 import Quickshell.Io
 
 QtObject {
   id: service
   property var backend: null
+  readonly property var nativeVpn: [Quickshell.shellPath("backend/target/release/qs-backend"), "helper", "vpn"]
   property bool needsStatus: false
   readonly property BackendProbe probe: BackendProbe {
     backend: service.backend
@@ -151,7 +153,9 @@ QtObject {
     service.requestedConnected = connect
     service.requestedLocation = location
     service.pending = true
-    action.command = ["env", "LC_ALL=C", "timeout", "--kill-after=2s", "45s", "nordvpn", connect ? "connect" : "disconnect"]
+    action.command = (service.backend?.enabled ? service.nativeVpn
+      : ["env", "LC_ALL=C", "timeout", "--kill-after=2s", "45s", "nordvpn"])
+      .concat([connect ? "connect" : "disconnect"])
       .concat(connect && location ? [location] : [])
     confirmationTimeout.restart()
     action.running = true
@@ -176,7 +180,8 @@ QtObject {
   }
 
   readonly property Process _probe: Process {
-    command: ["sh", "-c", "command -v nordvpn >/dev/null 2>&1"]
+    command: service.backend?.enabled ? service.nativeVpn.concat(["installed"])
+      : ["sh", "-c", "command -v nordvpn >/dev/null 2>&1"]
     running: true
     onExited: exitCode => {
       service.installed = exitCode === 0
@@ -221,7 +226,8 @@ QtObject {
 
   readonly property Process _countries: Process {
     id: countries
-    command: ["env", "LC_ALL=C", "timeout", "--kill-after=2s", "10s", "nordvpn", "countries"]
+    command: service.backend?.enabled ? service.nativeVpn.concat(["countries"])
+      : ["env", "LC_ALL=C", "timeout", "--kill-after=2s", "10s", "nordvpn", "countries"]
     stdout: StdioCollector { id: countriesOutput }
     stderr: StdioCollector { id: countriesErrors }
     onExited: exitCode => {

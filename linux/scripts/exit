@@ -1,5 +1,8 @@
 #!/usr/bin/bash
 
+native="$HOME/dotfiles/linux/config/quickshell/scripts/native"
+if [[ -f $native ]]; then source "$native" exit "$@"; fi
+
 function reset_ui {
   # Cleanup IPC must not delay locking while the compositor is suspending.
   timeout -k 0.2 1 u_music pause &> /dev/null &

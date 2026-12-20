@@ -1,5 +1,8 @@
 #!/usr/bin/bash
 
+native="$HOME/dotfiles/linux/config/quickshell/scripts/native"
+if [[ -f $native ]]; then source "$native" music "$@"; fi
+
 case $1 in
   previous)
     playerctl previous &

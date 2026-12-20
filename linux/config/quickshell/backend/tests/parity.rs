@@ -19,8 +19,29 @@ fn wallpaper_and_battery_fixtures() {
 #[test]
 fn brightness_fixtures() {
   assert!(Command::new("node")
-    .args(["--test", "../tests/brightness-routing.test.cjs"])
+    .args([
+      "--test",
+      "../tests/brightness-routing.test.cjs",
+      "../tests/audio-brightness-preferences.test.cjs"
+    ])
     .env("QS_TEST_RUST_BACKEND", env!("CARGO_BIN_EXE_qs-backend"))
+    .status()
+    .unwrap()
+    .success());
+}
+
+#[test]
+fn desktop_helpers() {
+  assert!(Command::new("dbus-run-session")
+    .args([
+      "--",
+      "python3",
+      "-B",
+      "tests/helpers.py",
+      env!("CARGO_BIN_EXE_qs-backend"),
+      env!("CARGO_BIN_EXE_qs-desktop")
+    ])
+    .env("PYTHONPATH", env!("CARGO_MANIFEST_DIR"))
     .status()
     .unwrap()
     .success());
