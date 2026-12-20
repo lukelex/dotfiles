@@ -52,6 +52,24 @@ test('wallpaper folder writes normalize shell-escaped spaces and home paths', t 
   assert.equal(JSON.parse(fs.readFileSync(f.file)).wallpaper.folder, '~/images with spaces');
 });
 
+test('login retries until the synced wallpaper folder appears and stops on success', t => {
+  for (const session of ['x11', 'wayland']) {
+    const f = fixture(t);
+    f.data.wallpaper = { startupMode: 'random', folder: '~/synced' };
+    f.save();
+    fs.writeFileSync(path.join(f.root, 'wallpaper.png'), 'old');
+    fs.writeFileSync(path.join(f.root, 'bin/sleep'), `#!/bin/sh
+mkdir "$HOME/synced" || exit 1
+printf new > "$HOME/synced/new.jpg"
+`, { mode: 0o755 });
+    const result = spawnSync(path.resolve(directory, '../../scripts/wallpaper'), ['startup'], {
+      env: { ...f.env, XDG_SESSION_TYPE: session }, encoding: 'utf8', timeout: 5000,
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(fs.readFileSync(path.join(f.root, 'wallpaper.png'), 'utf8'), 'new');
+  }
+});
+
 test('wallpaper folder choices ignore non-images and startup restore uses the saved wallpaper', t => {
   const f = fixture(t);
   const folder = path.join(f.root, 'images with spaces');

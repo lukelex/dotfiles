@@ -15,6 +15,11 @@ case ${1:-random} in
   random)
     exec "$helper" run wallpaper random "${2:-}" ;;
   startup)
+    # SeaDrive and awww start asynchronously alongside this login hook.
+    for delay in 1 2 4 8 15 30; do
+      "$helper" run wallpaper startup 2>/dev/null && exit 0
+      sleep "$delay"
+    done
     exec "$helper" run wallpaper startup ;;
   *) exit 2 ;;
 esac
