@@ -225,13 +225,14 @@ fn main() -> io::Result<()> {
   let mut log = Log::open(dir.join("monitor.jsonl"))?;
   curl::init();
   let dns = probes::Resolver::new();
+  let mut https = probes::Https::new();
   let mut previous = Value::Null;
   let mut previous_targets = Value::Null;
   let mut next_targets = Instant::now();
   let mut snapshots = Cooldown::default();
   loop {
     let start = Instant::now();
-    let sample = probes::sample(&dns);
+    let sample = probes::sample(&dns, &mut https);
     let mut current = state(&sample);
     let interface = sample["interface"].as_str().map(str::to_owned);
     log.record("sample", sample)?;
@@ -246,16 +247,10 @@ fn main() -> io::Result<()> {
       let mut data = json!({});
       let mut status = json!({});
       for chunk in targets.chunks(8) {
-        thread::scope(|s| {
-          let jobs: Vec<_> = chunk
-            .iter()
-            .map(|url| (url, s.spawn(|| probes::https(url, false))))
-            .collect();
-          for (url, job) in jobs {
-            data[url] = job.join().unwrap();
-            status[url] = data[url]["ok"].clone();
-          }
-        });
+        for (url, probe) in chunk.iter().zip(https.batch(chunk, false)) {
+          status[url] = probe["ok"].clone();
+          data[url] = probe;
+        }
       }
       log.record("target_sample", json!({"probes":data}))?;
       if status != previous_targets {

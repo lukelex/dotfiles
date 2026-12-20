@@ -1,4 +1,7 @@
-use curl::easy::{Easy, IpResolve};
+use curl::{
+  easy::{Easy2, Handler, IpResolve, WriteError},
+  multi::{Easy2Handle, Multi},
+};
 use rustix::net::{
   self, ipproto,
   netlink::SocketAddrNetlink,
@@ -10,6 +13,7 @@ use std::{
   ffi::CStr,
   fs, io,
   net::{Ipv4Addr, SocketAddrV4, ToSocketAddrs},
+  os::unix::fs::MetadataExt,
   path::Path,
   sync::mpsc::{self, SyncSender},
   thread,
@@ -154,33 +158,110 @@ fn lookup() -> io::Result<String> {
   Ok(ips.join("\n"))
 }
 
-pub fn https(url: &str, ipv4: bool) -> Value {
-  let start = Instant::now();
-  let mut easy = Easy::new();
-  let mut version = String::new();
-  let response = (|| -> Result<(), curl::Error> {
+struct Headers(String);
+impl Handler for Headers {
+  fn write(&mut self, bytes: &[u8]) -> Result<usize, WriteError> {
+    Ok(bytes.len())
+  }
+  fn header(&mut self, line: &[u8]) -> bool {
+    if let Some(status) = line.strip_prefix(b"HTTP/") {
+      self.0 = String::from_utf8_lossy(status)
+        .split_whitespace()
+        .next()
+        .unwrap_or_default()
+        .to_owned()
+    }
+    true
+  }
+}
+
+pub struct Https {
+  multi: Multi,
+  bundle: Option<(u64, u64, i64, i64)>,
+}
+
+impl Https {
+  pub fn new() -> Self {
+    Self {
+      multi: Multi::new(),
+      bundle: None,
+    }
+  }
+
+  // Share libcurl's parsed CA store only while its backing file is unchanged.
+  // A directory of issuers can change in place without changing the directory.
+  fn bundle() -> Option<(u64, u64, i64, i64)> {
+    let version = curl::Version::get();
+    if version.capath().is_some() {
+      return None;
+    }
+    let m = fs::metadata(version.cainfo()?).ok()?;
+    Some((m.dev(), m.ino(), m.ctime(), m.ctime_nsec()))
+  }
+
+  fn request(&self, url: &str, ipv4: bool) -> io::Result<Easy2Handle<Headers>> {
+    let mut easy = Easy2::new(Headers(String::new()));
     easy.url(url)?;
     easy.noproxy("*")?;
     easy.connect_timeout(Duration::from_secs(2))?;
     easy.timeout(Duration::from_secs(3))?;
     easy.fail_on_error(true)?;
+    // Diagnostics need a fresh lookup, connection and handshake every time.
+    easy.dns_cache_timeout(Duration::ZERO)?;
+    easy.fresh_connect(true)?;
+    easy.forbid_reuse(true)?;
+    easy.ssl_sessionid_cache(false)?;
     if ipv4 {
       easy.ip_resolve(IpResolve::V4)?
     }
-    let mut request = easy.transfer();
-    request.write_function(|bytes| Ok(bytes.len()))?;
-    request.header_function(|line| {
-      if let Some(status) = line.strip_prefix(b"HTTP/") {
-        version = String::from_utf8_lossy(status)
-          .split_whitespace()
-          .next()
-          .unwrap_or_default()
-          .to_owned()
+    self.multi.add2(easy).map_err(io::Error::other)
+  }
+
+  pub fn batch(&mut self, urls: &[impl AsRef<str>], ipv4: bool) -> Vec<Value> {
+    let bundle = Self::bundle();
+    if bundle.is_none() || bundle != self.bundle {
+      self.multi = Multi::new();
+      self.bundle = bundle;
+    }
+    let start = Instant::now();
+    let mut results = vec![Value::Null; urls.len()];
+    let mut handles = Vec::new();
+    for (i, url) in urls.iter().enumerate() {
+      match self.request(url.as_ref(), ipv4) {
+        Ok(handle) => handles.push((i, handle)),
+        Err(e) => results[i] = result(start, Err(e)),
       }
-      true
-    })?;
-    request.perform()
-  })();
+    }
+    let status = (|| -> Result<(), curl::MultiError> {
+      while self.multi.perform()? > 0 {
+        self.multi.poll(&mut [], Duration::from_secs(3))?;
+      }
+      Ok(())
+    })();
+    self.multi.messages(|msg| {
+      for (i, handle) in &handles {
+        if let Some(response) = msg.result_for2(handle) {
+          results[*i] = report(handle, ipv4, response);
+          break;
+        }
+      }
+    });
+    if status.is_err() {
+      self.bundle = None;
+    }
+    for row in results.iter_mut().filter(|row| row.is_null()) {
+      let error = status
+        .as_ref()
+        .err()
+        .map_or_else(|| "Missing HTTPS result".to_owned(), ToString::to_string);
+      *row = result(start, Err(io::Error::other(error)));
+    }
+    results
+  }
+}
+
+fn report(easy: &Easy2Handle<Headers>, ipv4: bool, response: Result<(), curl::Error>) -> Value {
+  let version = &easy.get_ref().0;
   let code = easy.response_code().unwrap_or_default();
   let total = easy.total_time().unwrap_or_default().as_secs_f64();
   let mut output = if ipv4 {
@@ -197,10 +278,10 @@ pub fn https(url: &str, ipv4: bool) -> Value {
   if let Err(e) = &response {
     output.push_str(&format!(" {e}"))
   }
-  json!({"ok":response.is_ok(),"exit_code":response.err().map(|e|e.code()).unwrap_or_default(),"ms":start.elapsed().as_millis(),"output":output})
+  json!({"ok":response.is_ok(),"exit_code":response.err().map(|e|e.code()).unwrap_or_default(),"ms":(total*1000.) as u64,"output":output})
 }
 
-pub fn sample(dns: &Resolver) -> Value {
+pub fn sample(dns: &Resolver, https: &mut Https) -> Value {
   let start = Instant::now();
   let (entry, route) = match route() {
     Ok(entry) => {
@@ -240,10 +321,10 @@ pub fn sample(dns: &Resolver) -> Value {
       .as_str()
       .and_then(|g| g.parse().ok())
       .map(|g| s.spawn(move || ping(g)));
-    let request = s.spawn(|| https("https://example.com/", true));
-    let dns = dns.query();
+    let lookup = s.spawn(|| dns.query());
+    let request = https.batch(&["https://example.com/"], true).pop().unwrap();
     json!({"internet_cloudflare":cf.join().unwrap(),"internet_google":google.join().unwrap(),
-      "dns":dns,"https":request.join().unwrap(),"gateway":gateway.map(|job|job.join().unwrap())
+      "dns":lookup.join().unwrap(),"https":request,"gateway":gateway.map(|job|job.join().unwrap())
         .unwrap_or_else(||json!({"ok":false,"ms":0,"output":"No IPv4 gateway on selected route"}))})
   });
   json!({"interface":entry["dev"],"gateway":entry["gateway"],"link":link,"route":route,"probes":probes})

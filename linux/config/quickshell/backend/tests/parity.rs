@@ -148,6 +148,16 @@ fn desktop_owners_and_probes() {
 #[test]
 #[ignore = "requires unprivileged user, mount and network namespaces, iputils and curl"]
 fn network_namespace() {
+  network_fixture("tests/network.py");
+}
+
+#[test]
+#[ignore = "requires private namespaces, openssl and curl-config with a default CA bundle"]
+fn network_tls() {
+  network_fixture("tests/network_tls.py");
+}
+
+fn network_fixture(script: &str) {
   assert!(Command::new("unshare")
     .args([
       "--user",
@@ -158,7 +168,7 @@ fn network_namespace() {
       "private",
       "python3",
       "-B",
-      "tests/network.py",
+      script,
       env!("CARGO_BIN_EXE_network-monitor")
     ])
     .env(

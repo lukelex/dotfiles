@@ -8,7 +8,7 @@ remains the reference and fallback. Build in `linux/config/quickshell/backend`.
 
 From that directory, run `cargo test --locked` (requires Node, Python,
 python-gobject, dbus-daemon, jq, ImageMagick, pkg-config, and development files
-for libdbus, libpulse, GIO and TLS-enabled libcurl).
+for libdbus, libpulse, GIO and TLS-enabled libcurl 7.68 or newer).
 `cargo build --release --locked` builds `qs-backend`, `qs-audio`, `qs-desktop`
 and `network-monitor`. The latter three isolate libpulse, GIO and libcurl from
 the always-on shell helper. Run one command
@@ -196,7 +196,7 @@ same rules. `status` reports the configured selection, not running processes.
 
 | Owner | Rust path | Recovery and compatibility |
 | --- | --- | --- |
-| `dotfiles-idle.service` | `session-idle start`, `check` and owner; logind signals and child pidfds | Serialize environment handoff, reject a second live graphical session and restart the pair on X11 child loss. |
+| `dotfiles-idle.service` | `session-idle start`, `check` and owner; logind signals and child pidfds | Serialize environment handoff, reject a second live graphical session and restart the pair on X11 child loss. Pass the validated session ID to `xss-lock` because logind cannot infer it from a user service PID. |
 | `dotfiles-lock.service` | `session-lock serve`, `client`, `ready`, `dim` | Require X11 readiness pipe EOF with a surviving locker or GetActive from hypridle on this compositor. The client retains the sleep inhibitor until readiness, then waits on the supervisor pidfd. |
 | i3 keyboard repeat | XKB and inotify | Shared session lock, immediate correction after a reset or preference replacement, 60-second reconciliation. |
 | Display automation | RandR, Hyprland socket, inotify and three-second kernel checks | Native discovery, profile edits, autorandr and kanshi management. Arm the independent guard before apply, enforce a 20-second monotonic deadline and verify actual outputs before Keep. Settings reads on invalidation, after writes and at 30 seconds (2 seconds without subscriptions). |
@@ -375,6 +375,42 @@ Private memory was 632 KiB for pactl vs 1112 KiB for Rust. A follow-up
 showed most of the difference was clean file-backed pages (108 vs 564 KiB);
 anonymous memory measured 540 vs 564 KiB. A size-optimized build saved
 only 60 KiB, so the normal release profile remains in use.
+
+### Restart verification and network measurements (2026-12-20)
+
+On the first X11 login checked after restart, Quickshell's shared helper,
+idle supervision, display automation, keyboard repeat and network monitoring
+were all running the release Rust executables. The Quickshell, idle and network
+units reported zero restarts. `xss-lock` held the sleep inhibitor but failed
+its session lookup by PID. After adding `--session` to both owners, the real
+`xss-lock` running under the rebuilt Rust owner requested the delay inhibitor
+and dispatched a private logind `Lock` signal to a stub locker on Xvfb.
+The running owner was left in place; verify the updated invocation at next login.
+
+The HTTPS probes now use libcurl's multi interface. Each request still does
+a fresh address lookup, connection and TLS handshake. The parsed trust store
+can be reused across samples when libcurl uses a single CA file. A change of
+device, inode or change timestamp discards the cache. The private namespace
+test checks successful probes, certificate removal and recovery, and a changed
+address within the default DNS cache lifetime:
+
+```sh
+cargo test --locked --test parity -- network_ --ignored
+PARENT_NET_NS=$(readlink /proc/self/ns/net) PARENT_MOUNT_NS=$(readlink /proc/self/ns/mnt) \
+  unshare --user --map-root-user --mount --net --propagation private \
+  python3 -B tests/network_tls.py /path/to/previous/network-monitor target/release/network-monitor
+```
+
+Three alternating runs per release binary, using local HTTPS, private hosts
+and CA files, and two successful additional targets at startup. Each run
+averages two subsequent five-second samples using the monitor's process CPU
+clock. Medians exclude the server and initial diagnostic snapshot. The test
+now also includes one refused target to check mixed results.
+
+| Network monitor | CPU ms/sample | PSS KiB | Private KiB |
+| --- | ---: | ---: | ---: |
+| Separate libcurl handles | 10.37 | 6909 | 5312 |
+| Shared libcurl multi handle | 4.38 | 5432 | 3864 |
 
 Both connectors passed on Xvfb and nested Hyprland. Remaining rollout checks:
 physical camera capture, Bluetooth pairing, USB mounting, input hotplug,
