@@ -4,9 +4,9 @@
 import os
 import sys
 
-# Keep the portal's installed entry point and the GTK child. Replace the
-# supervisor before importing GTK helpers or starting any capture work.
-if __name__ == "__main__" and "--picker" not in sys.argv and "--check" not in sys.argv:
+# Keep the portal's installed entry point. The selected backend owns both
+# supervision and presentation, including the dependency check.
+if __name__ == "__main__" and "--picker" not in sys.argv:
     binary = os.path.expanduser("~/dotfiles/linux/config/quickshell/backend/target/release/qs-backend")
     config = os.getenv("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
     selection = os.path.join(config, "systemd/user/quickshell.service.d/60-dotfiles-backend.conf")
@@ -18,7 +18,7 @@ if __name__ == "__main__" and "--picker" not in sys.argv and "--check" not in sy
     except (OSError, UnicodeError):
         native = False
     if native and os.access(binary, os.X_OK):
-        os.execv(binary, [binary, "helper", "share-picker"])
+        os.execv(binary, [binary, "helper", "share-picker"] + (["--check"] if "--check" in sys.argv else []))
 
 import json
 import re

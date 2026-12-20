@@ -21,7 +21,11 @@ Scope {
       historyBeingRead: Qt.binding(() => bar.notificationCenterOpen)
     })
   }
-  OptionalModule { id: audioLoader; module: "AudioService.qml" }
+  OptionalModule {
+    id: audioLoader
+    module: "AudioService.qml"
+    initialProperties: () => ({ backend: systemPreferences.backend })
+  }
   OptionalModule {
     id: webcamLoader
     module: "WebcamService.qml"

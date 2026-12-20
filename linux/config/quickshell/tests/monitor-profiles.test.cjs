@@ -14,7 +14,7 @@ function displayReader() {
   };
   const context = vm.createContext(service);
   service.service = service;
-  for (const name of ['acceptSnapshot', 'resetDraft', 'snap', 'move']) {
+  for (const name of ['acceptSnapshot', 'resetDraft', 'snap', 'move', 'refresh', 'run', 'finishRead']) {
     const fn = source.match(new RegExp(`  function ${name}\\([^]*?\\n  \\}`))[0];
     service[name] = vm.runInContext(`(${fn})`, context);
   }
@@ -35,6 +35,27 @@ test('the drag outline predicts edge snapping without changing the draft', () =>
 
 const display = { connector: 'DP-1', enabled: true, mode: '1920x1080', scale: 1, x: 0, y: 0 };
 const snapshot = changes => JSON.stringify({ session: 'x11', outputs: [display], profiles: [], pending: null, ...changes });
+
+test('a resident read gates standalone writes and takes priority over fallback polling', () => {
+  const service = displayReader();
+  let requests = 0;
+  Object.assign(service, {
+    helper: ['qs-backend', 'monitors'], reader: { running: false }, writer: { running: false },
+    snapshots: { request() { requests++; return true; } },
+    awaitingSnapshot: false, refreshQueued: false, busy: false, queuedCommand: null,
+  });
+  Object.defineProperty(service, 'reading', { get: () => service.awaitingSnapshot || service.reader.running });
+  service.refresh();
+  service.refresh();
+  assert.equal(requests, 1);
+  assert.equal(service.reader.running, false);
+  service.run('revert', 'trial');
+  assert.equal(service.writer.running, false);
+  service.awaitingSnapshot = false;
+  service.finishRead('', true, 'unavailable');
+  assert.equal(service.writer.running, true);
+  assert.deepEqual([...service.writer.command], [...service.helper, 'revert', 'trial', '']);
+});
 
 test('display polls preserve drafts and link details until explicit reload or topology change', () => {
   const service = displayReader();

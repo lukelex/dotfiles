@@ -8,6 +8,74 @@ import QtQml
 QtObject {
   id: service
 
+  property var backend: null
+  readonly property bool rust: channel.enabled
+  property string _switchKind: ""
+  property BackendChannel channel: BackendChannel {
+    backend: service.backend
+    module: "audio"
+    active: service.activePanels > 0 || service.mixerSettingsActive || service.busy || !!service.mixer?.pendingTarget
+    onStarted: service.refresh(true)
+    onReceived: data => service.receive(data)
+    onInterrupted: {
+      service.loading = false
+      service.error = "Audio devices are unavailable."
+      if (service._switchKind)
+        service.finishSwitch(1)
+      const mixer = service.mixer
+      if (mixer) {
+        mixer.loading = false
+        mixer.queue = []
+        if (mixer.pendingTarget)
+          mixer.finishAction("", true, "Could not confirm the audio change.")
+        else if (!mixer.errorTarget)
+          mixer.error = "Application audio is unavailable."
+      }
+    }
+  }
+
+  function receive(data) {
+    if (Number.isInteger(data.switch) && service._switchKind)
+      service.finishSwitch(data.switch)
+    if (data.devices) {
+      service._accept(JSON.stringify(data.devices))
+      service.loading = false
+    }
+    const mixer = service.mixer
+    if (!mixer)
+      return
+    if (typeof data.changed === "boolean" && mixer.pendingTarget) {
+      mixer.loading = false
+      mixer.finishAction(JSON.stringify(data.mixer), !data.changed, data.error || "")
+    } else if (mixer.active && data.mixer && !mixer.pendingTarget) {
+      mixer.loading = false
+      mixer.accept(JSON.stringify(data.mixer))
+    }
+  }
+
+  function switchDevice(kind, name) {
+    service._switchKind = kind
+    if (!channel.request({ op: "switch", kind, name }))
+      service.finishSwitch(1)
+  }
+
+  function finishSwitch(code, input = service._switchKind === "source") {
+    service._switchKind = ""
+    service._settingInput = false
+    if (code === 2)
+      service._selectionWarning = (input ? "Input" : "Output") + " changed, but some applications could not be moved. Check Advanced sound settings."
+    else if (code !== 0) {
+      if (input) {
+        service.pendingSource = ""
+        service.inputSelectionTimeout.stop()
+      } else {
+        service.pendingSink = ""
+        service.outputSelectionTimeout.stop()
+      }
+      service.error = input ? "Could not switch input device." : "Could not switch output device."
+    }
+  }
+
   readonly property bool monitoringAvailable: Pipewire.ready
   readonly property var defaultAudioSink: Pipewire.defaultAudioSink
   readonly property var defaultMicrophone: Pipewire.defaultAudioSource
@@ -28,14 +96,15 @@ QtObject {
   property bool _refreshQueued: false
   property int activePanels: 0
   property bool mixerSettingsActive: false
-  onMixerSettingsActiveChanged: { if (mixerSettingsActive) service.refresh(true) }
+  onMixerSettingsActiveChanged: {
+    if (mixerSettingsActive || (rust && channel.active)) service.refresh(true)
+  }
   readonly property var mixer: mixerLoader.item
   property OptionalModule mixerLoader: OptionalModule {
     module: "AudioMixer.qml"
     initialProperties: () => ({
       active: Qt.binding(() => service.mixerSettingsActive),
-      deviceMonitoring: Qt.binding(() => service.activePanels > 0),
-      devicesChangedCallback: () => service.queuedRefresh.restart(),
+      channel: service.channel,
       deviceLabel: (device, input) => input ? service.inputDescription(device) : service.outputDescription(device)
     })
   }
@@ -43,7 +112,7 @@ QtObject {
   property string _requestedSource: ""
   property string _selectionWarning: ""
   readonly property bool busy: pendingSink !== "" || pendingSource !== ""
-    || setOutputProcess.running || _settingInput
+    || setOutputProcess.running || _settingInput || _switchKind !== ""
   property bool _settingInput: false
   readonly property var microphoneNodes: Pipewire.nodes.values.filter(node => node.type === PwNodeType.AudioSource)
   readonly property bool allMicrophonesMuteRequested: muteIntent.allInputs
@@ -230,6 +299,10 @@ QtObject {
   }
 
   function refresh(force = false) {
+    if (service.rust) {
+      service.loading = channel.request({ op: "refresh", mixer: service.mixerSettingsActive })
+      return
+    }
     if (service.loading) {
       if (force)
         service._refreshQueued = true
@@ -409,23 +482,23 @@ QtObject {
 
       // The device lists and defaults are separate reads; a stale default alone
       // cannot confirm a target that disappeared during a switch.
-      if (service.pendingSink && !setOutputProcess.running
+      if (service.pendingSink && !service._switchKind && !setOutputProcess.running
           && !nextOutputs.some(output => output.name === service.pendingSink)) {
         service.pendingSink = ""
         service.error = "That output device is no longer available."
         service.outputSelectionTimeout.stop()
-      } else if (service.pendingSink && service.pendingSink === nextDefaultSink && !setOutputProcess.running) {
+      } else if (service.pendingSink && !service._switchKind && service.pendingSink === nextDefaultSink && !setOutputProcess.running) {
         service.pendingSink = ""
         service.error = service._selectionWarning
         service.outputSelectionTimeout.stop()
       }
 
-      if (service.pendingSource && !setInputProcess.running
+      if (service.pendingSource && !service._switchKind && !setInputProcess.running
           && !nextInputs.some(input => input.name === service.pendingSource)) {
         service.pendingSource = ""
         service.error = "That input device is no longer available."
         service.inputSelectionTimeout.stop()
-      } else if (service.pendingSource && service.pendingSource === nextDefaultSource && !setInputProcess.running) {
+      } else if (service.pendingSource && !service._switchKind && service.pendingSource === nextDefaultSource && !setInputProcess.running) {
         service.pendingSource = ""
         service.error = service._selectionWarning
         service.inputSelectionTimeout.stop()
@@ -445,7 +518,10 @@ QtObject {
     service._selectionWarning = ""
     service.pendingSink = name
     service.outputSelectionTimeout.restart()
-    setOutputProcess.running = true
+    if (service.rust)
+      service.switchDevice("sink", name)
+    else
+      setOutputProcess.running = true
   }
 
   function setDefaultSource(name) {
@@ -463,7 +539,10 @@ QtObject {
     service.pendingSource = name
     service._settingInput = true
     service.inputSelectionTimeout.restart()
-    setInputProcess.running = true
+    if (service.rust)
+      service.switchDevice("source", name)
+    else
+      setInputProcess.running = true
   }
 
   function _finishRefresh(exitCode) {
@@ -478,9 +557,7 @@ QtObject {
   }
 
   property Process listOutputsProcess: Process {
-    command: Quickshell.env("QS_BACKEND") === "rust"
-      ? [Quickshell.shellPath("backend/target/release/qs-audio"), "audio-devices"]
-      : ["timeout", "--kill-after=1s", "4s", "sh", "-c", "printf '{\"outputs\":' && pactl -f json list sinks && printf ',\"inputs\":' && pactl -f json list sources && printf ',\"defaults\":' && pactl -f json info && printf '}'"]
+    command: ["timeout", "--kill-after=1s", "4s", "sh", "-c", "printf '{\"outputs\":' && pactl -f json list sinks && printf ',\"inputs\":' && pactl -f json list sources && printf ',\"defaults\":' && pactl -f json info && printf '}'"]
     stdout: StdioCollector { id: devicesOutput }
     onExited: (code, status) => {
       if (code === 0 && status === 0) service._accept(devicesOutput.text)
@@ -489,36 +566,17 @@ QtObject {
   }
 
   property Process setOutputProcess: Process {
-    command: Quickshell.env("QS_BACKEND") === "rust"
-      ? [Quickshell.shellPath("backend/target/release/qs-audio"), "switch", "sink", service._requestedSink]
-      : ["timeout", "--kill-after=1s", "4s", Quickshell.shellPath("scripts/audio-switch"), "sink", service._requestedSink]
-    onExited: (exitCode) => {
-      const requestedSink = service._requestedSink
-      if (exitCode === 2)
-        service._selectionWarning = "Output changed, but some applications could not be moved. Check Advanced sound settings."
-      else if (service.pendingSink === requestedSink && exitCode !== 0) {
-        service.pendingSink = ""
-        service.error = "Could not switch output device."
-        service.outputSelectionTimeout.stop()
-      }
+    command: ["timeout", "--kill-after=1s", "4s", Quickshell.shellPath("scripts/audio-switch"), "sink", service._requestedSink]
+    onExited: (exitCode, status) => {
+      service.finishSwitch(status || exitCode, false)
       service.refresh(true)
     }
   }
 
   property Process setInputProcess: Process {
-    command: Quickshell.env("QS_BACKEND") === "rust"
-      ? [Quickshell.shellPath("backend/target/release/qs-audio"), "switch", "source", service._requestedSource]
-      : ["timeout", "--kill-after=1s", "4s", Quickshell.shellPath("scripts/audio-switch"), "source", service._requestedSource]
-    onExited: (exitCode) => {
-      service._settingInput = false
-      const requestedSource = service._requestedSource
-      if (exitCode === 2)
-        service._selectionWarning = "Input changed, but some applications could not be moved. Check Advanced sound settings."
-      else if (service.pendingSource === requestedSource && exitCode !== 0) {
-        service.pendingSource = ""
-        service.error = "Could not switch input device."
-        service.inputSelectionTimeout.stop()
-      }
+    command: ["timeout", "--kill-after=1s", "4s", Quickshell.shellPath("scripts/audio-switch"), "source", service._requestedSource]
+    onExited: (exitCode, status) => {
+      service.finishSwitch(status || exitCode, true)
       service.refresh(true)
     }
   }
@@ -554,7 +612,7 @@ QtObject {
   }
 
   property Timer refreshTimer: Timer {
-    interval: service.mixer?.rust && service.mixer.subscription.running ? 30000 : 5000
+    interval: service.rust ? 30000 : 5000
     running: service.activePanels > 0 || service.mixerSettingsActive
     repeat: true
     onTriggered: service.refresh()
@@ -564,6 +622,7 @@ QtObject {
     target: Pipewire.nodes
     function onValuesChanged() {
       service.syncMicrophoneMute()
+      if (service.rust) return
       if (service.mixerSettingsActive)
         service.mixer?.refresh()
       if (service.activePanels > 0 || service.mixerSettingsActive)
@@ -574,14 +633,14 @@ QtObject {
   property Connections pipewireConnections: Connections {
     target: Pipewire
     function onDefaultAudioSinkChanged() {
-      if (service.activePanels > 0 || service.mixerSettingsActive)
+      if (!service.rust && (service.activePanels > 0 || service.mixerSettingsActive))
         service.refresh(true)
     }
     function onDefaultAudioSourceChanged() {
       service._muteSource = null
       service._mutePending = false
       service.syncMicrophoneMute()
-      if (service.activePanels > 0 || service.mixerSettingsActive)
+      if (!service.rust && (service.activePanels > 0 || service.mixerSettingsActive))
         service.refresh(true)
     }
   }

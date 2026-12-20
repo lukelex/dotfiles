@@ -53,6 +53,8 @@ pub fn run(args: &[OsString]) -> io::Result<()> {
     ["fuzzel", args @ ..] => launch::fuzzel(args),
     ["clipboard", "wayland"] => launch::clipboard(),
     ["share-picker"] => picker::supervise(),
+    ["share-picker", "--picker"] => picker::dialog(),
+    ["share-picker", "--check"] => picker::check(),
     ["usb-notify"] => usb::watch(),
     ["bluetooth-notify"] => events::bluetooth(),
     ["battery-policy"] => events::battery(),

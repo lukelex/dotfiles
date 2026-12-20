@@ -7,6 +7,7 @@ use std::{
   env,
   ffi::OsString,
   fs, io,
+  io::{BufRead, BufReader},
   os::unix::net::UnixStream,
   path::PathBuf,
   process::Command,
@@ -58,7 +59,51 @@ enum Device {
   Ddc(u32),
 }
 pub fn read(stop: &UnixStream) -> io::Result<String> {
-  transaction(Some(stop), None)
+  transaction(Some(stop), None, None).map(|(text, _)| text)
+}
+
+#[derive(serde::Deserialize)]
+#[serde(tag = "op", rename_all = "lowercase")]
+enum Request {
+  Get { id: u64 },
+  Set { id: u64, value: u8 },
+}
+
+pub fn stream(input: UnixStream, out: crate::server::Output) -> io::Result<()> {
+  let mut target = None;
+  let mut sequence = 0;
+  for line in BufReader::new(&input).lines() {
+    let request: Request = serde_json::from_str(&line?)?;
+    let id = match request {
+      Request::Get { id } | Request::Set { id, .. } => id,
+    };
+    if id <= sequence {
+      continue;
+    }
+    sequence = id;
+    let result = match request {
+      // A set can already be queued behind this read. Invalidate the old
+      // target before accepting the replacement on a subsequent refresh.
+      Request::Get { .. } => transaction(Some(&input), None, target.as_deref()),
+      Request::Set { value, .. } => match target.as_deref() {
+        Some(expected) if value <= 100 => {
+          transaction(Some(&input), Some(&value.to_string()), Some(expected))
+        }
+        _ => Err(io::Error::other("Invalid brightness or missing display")),
+      },
+    };
+    match result {
+      Ok((text, detected)) => {
+        target = Some(detected);
+        out.data(serde_json::json!({"id":id, "text":text, "error":""}))?;
+      }
+      Err(error) => {
+        target = None;
+        out.data(serde_json::json!({"id":id, "text":"", "error":error.to_string()}))?;
+      }
+    }
+  }
+  Ok(())
 }
 
 pub fn run(args: &[OsString]) -> io::Result<()> {
@@ -74,18 +119,27 @@ pub fn run(args: &[OsString]) -> io::Result<()> {
     ),
     _ => return Err(io::Error::other("Expected brightness get|set LEVEL")),
   };
-  println!("{}", transaction(None, value.as_deref())?);
+  println!("{}", transaction(None, value.as_deref(), None)?.0);
   Ok(())
 }
 
-fn transaction(stop: Option<&UnixStream>, value: Option<&str>) -> io::Result<String> {
+fn transaction(
+  stop: Option<&UnixStream>,
+  value: Option<&str>,
+  expected: Option<&[u8]>,
+) -> io::Result<(String, Vec<u8>)> {
   let end = Instant::now() + Duration::from_secs(if value.is_some() { 10 } else { 4 });
   let call = |cmd: &mut Command| query::run_until(cmd, end, stop);
-  let external = match call(Command::new("ddcutil").arg("detect")) {
-    Ok(out) => buses(&String::from_utf8_lossy(&out.stdout)),
+  let detected = match call(Command::new("ddcutil").arg("detect")) {
+    Ok(out) => out.stdout,
     Err(e) if e.kind() == io::ErrorKind::NotFound => Vec::new(),
     Err(e) => return Err(e),
   };
+  // Compare the whole discovery including EDID: a replacement can reuse a bus.
+  if expected.is_some_and(|previous| previous != detected) {
+    return Err(io::Error::other("Brightness displays changed"));
+  }
+  let external = buses(&String::from_utf8_lossy(&detected));
   if let Some(level) = value {
     let panel = external.is_empty();
     let dir = env::var_os("XDG_RUNTIME_DIR")
@@ -158,12 +212,12 @@ fn transaction(stop: Option<&UnixStream>, value: Option<&str>) -> io::Result<Str
       .and_then(|s| s.parse::<u32>().ok())
       .filter(|_| out.status.success())
     {
-      return Ok(level.to_string());
+      return Ok((level.to_string(), detected));
     }
   }
   sum
     .checked_div(count)
-    .map(|n| n.to_string())
+    .map(|n| (n.to_string(), detected))
     .ok_or_else(|| io::Error::other("Brightness unavailable"))
 }
 impl Device {

@@ -13,6 +13,8 @@ codegen-units = 1
 dbus = "0.9"
 fastrand = "2"
 gio = { version = "0.20", default-features = false, features = ["v2_66"] }
+gtk = { package = "gtk4", version = "0.9", features = ["v4_8"] }
+imagesize = { version = "0.14", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
 libc = "0.2"
 libpulse-binding = { version = "2.30", features = ["pa_v14"] }
 rustix = { version = "1", features = ["event", "fs", "net", "pipe", "process", "time"] }

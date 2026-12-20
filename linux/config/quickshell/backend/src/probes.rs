@@ -35,7 +35,6 @@ pub enum Probe {
   Headset,
   Effects,
   Power,
-  Vpn,
   TimezoneSafety,
   System,
   Brightness,
@@ -138,7 +137,7 @@ impl Probe {
         "type='signal',sender='in.co.funinkina.Daemon',interface='in.co.funinkina.Effects1',member='BypassChanged'",
         "type='signal',sender='org.freedesktop.DBus',member='NameOwnerChanged',arg0='in.co.funinkina.Daemon'"
       ])?),
-      Self::Vpn | Self::TimezoneSafety => Source::Bus(Bus::connect(BusType::System, &[
+      Self::TimezoneSafety => Source::Bus(Bus::connect(BusType::System, &[
         "type='signal',sender='org.freedesktop.NetworkManager',interface='org.freedesktop.NetworkManager',member='StateChanged'",
         "type='signal',sender='org.freedesktop.NetworkManager',interface='org.freedesktop.NetworkManager',member='DeviceAdded'",
         "type='signal',sender='org.freedesktop.NetworkManager',interface='org.freedesktop.NetworkManager',member='DeviceRemoved'",
@@ -236,18 +235,9 @@ impl Probe {
         }
         command(stop, 5, &["openeffectsctl", "passthrough"])
       }
-      Self::Headset => {
-        if fs::read_dir("/dev").is_ok_and(|mut entries| {
-          !entries.any(|e| {
-            e.map_or(true, |e| {
-              e.file_name().as_encoded_bytes().starts_with(b"hidraw")
-            })
-          })
-        }) {
-          return (0, r#"{"devices":[]}"#.into(), String::new());
-        }
-        command(stop, 5, &["headsetcontrol", "-b", "-o", "json"])
-      }
+      Self::Headset => crate::headset::read(Path::new("/dev"), Path::new("/sys/class"))
+        .map(|text| native(Ok(text)))
+        .unwrap_or_else(|| command(stop, 5, &["headsetcontrol", "-b", "-o", "json"])),
       Self::Power => {
         if let Source::Profile(file) = source {
           if let Ok(status) = profile(
@@ -259,7 +249,6 @@ impl Probe {
         }
         (1, String::new(), String::new())
       }
-      Self::Vpn => command(stop, 10, &["nordvpn", "status"]),
       Self::TimezoneSafety => {
         let bus = if let Source::Bus(bus) = source {
           Some(&bus.0)
@@ -274,7 +263,6 @@ impl Probe {
   pub fn run(self, control: UnixStream, out: Output) -> io::Result<()> {
     let mut source = self.source().unwrap_or(Source::Timer);
     let mut seq = None;
-    let mut fast = false;
     let mut due = None;
     let mut pending = Vec::new();
     loop {
@@ -306,8 +294,7 @@ impl Probe {
             Self::Power => 5,
             Self::Effects if matches!(source, Source::Bus(_)) && code == 0 => 120,
             Self::Effects => 15,
-            Self::Vpn if fast => 2,
-            Self::Vpn | Self::TimezoneSafety => 10,
+            Self::TimezoneSafety => 10,
           };
           due = (seconds != 0).then(|| Instant::now() + Duration::from_secs(seconds));
           if source.drain()? {
@@ -364,7 +351,6 @@ impl Probe {
             .ok_or_else(|| io::Error::other("Missing probe sequence"))?;
           if seq.map_or(true, |last| id > last) {
             seq = Some(id);
-            fast = req["fast"] == true;
             due = Some(Instant::now());
           }
         }

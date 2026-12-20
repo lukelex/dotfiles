@@ -2,8 +2,11 @@
 
 XDPH runs `u_hypr-share-picker.py` from `xdph.conf`. The desktop manifest manages
 the link in `~/.local/bin`; its target is `linux/config/hypr/share-picker.py`.
-GTK 4, python-gobject and grim are
-declared dependencies. Changes to the script apply to the next share request.
+The launcher uses the selected Quickshell backend. By default it hands off to
+`qs-backend helper share-picker` for supervision, the GTK 4 dialog and `--check`.
+Run `linux/config/quickshell/scripts/backend build` after changing the Rust
+picker. The Python implementation runs when selected or if the binary is missing.
+GTK 4.8+, python-gobject and grim are declared dependencies.
 Changes to `xdph.conf` require restarting `xdg-desktop-portal-hyprland.service`.
 
 ## Choosing a source
@@ -23,7 +26,8 @@ Changes to `xdph.conf` require restarting `xdg-desktop-portal-hyprland.service`.
   status; selection still works. **Screens** is a separate tab.
 - The floating, centered window defaults to 760×795 logical pixels, capped to
   the focused monitor. Columns adapt to its width. The slate/cool-blue stylesheet
-  is `share-picker.css`; the GTK presentation lives in `share_picker_ui.py`.
+  is `share-picker.css`; the GTK presentation lives in
+  `../quickshell/backend/src/helpers/picker/ui.rs` and `share_picker_ui.py`.
 
 ## Health check
 

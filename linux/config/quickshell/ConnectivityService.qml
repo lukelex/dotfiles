@@ -41,8 +41,30 @@ QtObject {
   onTrafficMonitoringEnabledChanged: service.resetTraffic()
   on_TrafficDevicesChanged: service.pruneTraffic()
 
+  readonly property BackendChannel _trafficChannel: BackendChannel {
+    backend: service.preferences?.backend ?? null
+    module: "traffic"
+    active: service.trafficMonitoringEnabled && service._trafficInterfaces !== ""
+    onInterrupted: service.resetTraffic()
+    onReceived: rates => service.acceptRates(rates)
+  }
+
+  function acceptRates(rates: var): void {
+    const samples = {}
+    const speeds = {}
+    for (const device of service._trafficDevices) {
+      const name = device.name
+      if (service._trafficSamples[name]?.device === device
+          && Object.prototype.hasOwnProperty.call(rates, name))
+        speeds[name] = rates[name]
+      samples[name] = { device }
+    }
+    service._trafficSamples = samples
+    service._deviceSpeeds = speeds
+  }
+
   readonly property FileView _trafficFile: FileView {
-    path: service.trafficMonitoringEnabled && service._trafficInterfaces ? "/proc/net/dev" : ""
+    path: !service._trafficChannel.enabled && service._trafficChannel.active ? "/proc/net/dev" : ""
     onLoaded: service.sampleTraffic(service._trafficFile.text(), Date.now())
     onLoadFailed: service.resetTraffic()
   }
@@ -50,7 +72,7 @@ QtObject {
   readonly property Timer _trafficTimer: Timer {
     interval: 1000
     repeat: true
-    running: service.trafficMonitoringEnabled && service._trafficInterfaces !== ""
+    running: !service._trafficChannel.enabled && service._trafficChannel.active
     onTriggered: service._trafficFile.reload()
   }
 

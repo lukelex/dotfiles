@@ -1,13 +1,10 @@
 use super::{checked, home, query};
-use dbus::{
-  arg::{prop_cast, PropMap},
-  blocking::{stdintf::org_freedesktop_dbus::Properties, Connection},
-};
+use dbus::blocking::Connection;
 use std::{
-  env, fs,
+  env,
   io::{self, Write},
   os::unix::process::CommandExt,
-  path::{Path, PathBuf},
+  path::Path,
   process::{self, Command},
   time::Duration,
 };
@@ -134,145 +131,13 @@ pub fn keep_awake(op: &str, seconds: &str) -> io::Result<()> {
   Ok(())
 }
 
-fn children(dir: &Path) -> Vec<PathBuf> {
-  let mut paths = fs::read_dir(dir)
-    .into_iter()
-    .flatten()
-    .flatten()
-    .map(|e| e.path())
-    .collect::<Vec<_>>();
-  paths.sort_unstable();
-  paths
-}
 pub fn icon(name: &str) -> io::Result<()> {
-  if name.is_empty() || name.contains('/') || name.chars().any(char::is_control) {
-    return Err(invalid());
-  }
-  let lookup = |dir: PathBuf| {
-    ["png", "svg", "xpm"]
-      .map(|ext| dir.join(format!("{name}.{ext}")))
-      .into_iter()
-      .find(|p| p.is_file())
-  };
-  for root in [
-    home()?.join(".local/share/icons"),
-    "/usr/share/icons".into(),
-  ] {
-    let hicolor = root.join("hicolor");
-    for theme in
-      std::iter::once(hicolor.clone()).chain(children(&root).into_iter().filter(|p| *p != hicolor))
-    {
-      for size in children(&theme) {
-        if let Some(path) = lookup(size.join("apps")) {
-          println!("{}", path.display());
-          return Ok(());
-        }
-      }
-    }
-  }
-  let path = lookup("/usr/share/pixmaps".into()).ok_or_else(|| io::Error::other("Missing icon"))?;
+  let path = crate::icons::lookup(name)?.ok_or_else(|| io::Error::other("Missing icon"))?;
   println!("{}", path.display());
   Ok(())
 }
 
-fn addresses(adapter: &str) -> Result<Vec<String>, dbus::Error> {
-  const NM: &str = "org.freedesktop.NetworkManager";
-  let bus = Connection::new_system()?;
-  let proxy = |path: dbus::Path<'static>| bus.with_proxy(NM, path, Duration::from_millis(700));
-  let (path,): (dbus::Path<'static>,) = proxy("/org/freedesktop/NetworkManager".into())
-    .method_call(NM, "GetDeviceByIpIface", (adapter,))?;
-  let device = proxy(path);
-  let mut rows = vec![];
-  for family in [4, 6] {
-    let key = format!("Ip{family}Config");
-    let path: dbus::Path<'static> = device.get("org.freedesktop.NetworkManager.Device", &key)?;
-    if &*path == "/" {
-      continue;
-    }
-    let cfg = proxy(path);
-    let interface = format!("{NM}.IP{family}Config");
-    let addresses: Vec<PropMap> = cfg.get(&interface, "AddressData")?;
-    let gateway: String = cfg.get(&interface, "Gateway")?;
-    for addr in &addresses {
-      if let (Some(ip), Some(prefix)) = (
-        prop_cast::<String>(addr, "address"),
-        prop_cast::<u32>(addr, "prefix"),
-      ) {
-        rows.push(format!("IPv{family} address: {ip}/{prefix}"));
-      }
-    }
-    if !gateway.is_empty() {
-      rows.push(format!("IPv{family} gateway: {gateway}"));
-    }
-    if family == 4 {
-      let dns: Vec<PropMap> = cfg.get(&interface, "NameserverData")?;
-      for addr in &dns {
-        if let Some(ip) = prop_cast::<String>(addr, "address") {
-          rows.push(format!("IPv4 DNS: {ip}"));
-        }
-      }
-    } else {
-      // IP6Config exposes Nameservers as raw addresses, unlike IP4Config.
-      let dns: Vec<Vec<u8>> = cfg.get(&interface, "Nameservers")?;
-      for addr in dns {
-        if let Ok(bytes) = <[u8; 16]>::try_from(addr) {
-          rows.push(format!("IPv6 DNS: {}", std::net::Ipv6Addr::from(bytes)));
-        }
-      }
-    }
-  }
-  Ok(rows)
-}
-
 pub fn wifi(adapter: &str) -> io::Result<()> {
-  if adapter.is_empty() || adapter.starts_with('-') || adapter.contains('/') {
-    return Err(invalid());
-  }
-  let mut rows = addresses(adapter).unwrap_or_else(|_| {
-    let data = checked(
-      Command::new("nmcli").env("LC_ALL", "C").args([
-        "-t",
-        "-e",
-        "no",
-        "-f",
-        "IP4.ADDRESS,IP4.GATEWAY,IP4.DNS,IP6.ADDRESS,IP6.GATEWAY,IP6.DNS",
-        "device",
-        "show",
-        adapter,
-      ]),
-      4,
-    )
-    .unwrap_or_default();
-    data
-      .lines()
-      .filter_map(|s| {
-        let (key, value) = s.split_once(':')?;
-        if matches!(value, "" | "--") {
-          return None;
-        }
-        let (family, key) = key.strip_prefix("IP")?.split_once('.')?;
-        let kind = match key.split('[').next()? {
-          "ADDRESS" => "address",
-          "GATEWAY" => "gateway",
-          "DNS" => "DNS",
-          _ => return None,
-        };
-        Some(format!("IPv{family} {kind}: {value}"))
-      })
-      .collect()
-  });
-  let link = checked(Command::new("iw").args(["dev", adapter, "link"]), 4).unwrap_or_default();
-  for line in link.lines().map(str::trim) {
-    let words = line.split_whitespace().collect::<Vec<_>>();
-    match words.as_slice() {
-      ["freq:", n, ..] => rows.push(format!("Frequency: {n} MHz")),
-      [dir @ ("rx" | "tx"), "bitrate:", n, unit, ..] => rows.push(format!(
-        "{} link rate: {n} {unit}",
-        if *dir == "rx" { "Receive" } else { "Transmit" }
-      )),
-      _ => (),
-    }
-  }
-  println!("{}", serde_json::json!(rows));
+  println!("{}", serde_json::json!(crate::wifi::details(adapter)?));
   Ok(())
 }

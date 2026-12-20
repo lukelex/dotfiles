@@ -84,8 +84,8 @@ def check(tmp, implementation, session, address):
   (qs / 'backend/target/release').mkdir(parents=True)
   release = qs/'backend/target/release'
   (release/'qs-audio').symlink_to(Path(sys.argv[1]).resolve().with_name('qs-audio'))
-  # The offscreen connector may share an X server with a live desktop.
-  # Test input writes separately against the private Xvfb in x11_watch.py.
+  # Legacy CLI writes are suppressed too. Resident input operations require
+  # a private X server (see the session selection below).
   (release/'qs-backend').write_text('''#!/bin/sh
 case "$1 $2" in "settings apply"|"settings apply-x11-input") exit 0;; esac
 exec "$QS_TEST_BINARY" "$@"
@@ -117,6 +117,7 @@ if __name__ == '__main__' and sys.argv[1] in ('describe','describe-input'):
                        ('udisksctl', 'echo "$@" >> "$HOME/actions"; echo "fixture mounted"'),
                        ('pactl', '''if [ "$1" = subscribe ]; then exec sleep 45; fi
 echo '{"sinks":[],"sources":[],"sink_inputs":[],"source_outputs":[],"cards":[]}' '''),
+                       ('systemctl','exit 1'),('xset','exit 0'),
                        ('autorandr','exit 0'),('xrandr','exit 0'),('hyprctl','echo "[]"'),
                        ('headsetcontrol', '''echo '{"devices":[]}' '''),
                        ('openeffectsctl','exit 1'), ('nordvpn', 'echo "Status: Disconnected"')]:
@@ -151,8 +152,11 @@ if platform == 'desktop':
     sys.exit('Use tests/desktop.py inside its isolated session')
   compare('desktop', {'python': 'python', 'rust': 'rust'}, SimpleNamespace(runs=3), desktop)
   sys.exit()
+private_x = os.getenv('QS_ISOLATED_DESKTOP') == '1' and os.getenv('DISPLAY')
+if platform == 'xcb' and not private_x:
+  sys.exit('Run xcb inside a private X server with QS_ISOLATED_DESKTOP=1')
 sessions = {'wayland': ['wayland'], 'xcb': ['x11'],
-            'offscreen': ['x11', 'wayland'] if os.getenv('DISPLAY') else ['wayland']}
+            'offscreen': ['x11', 'wayland'] if private_x else ['wayland']}
 address = os.environ['DBUS_SESSION_BUS_ADDRESS']
 bus, loop = bluez(address)
 try:

@@ -3,7 +3,6 @@ use super::{Change, Inventory, Pulse};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
-  ffi::OsString,
   io,
   process::Command,
   time::{Duration, Instant},
@@ -19,7 +18,7 @@ const KINDS: [(&str, &str); 5] = [
 fn pactl(args: &[&str]) -> io::Result<Vec<u8>> {
   pactl_until(args, Instant::now() + Duration::from_secs(4))
 }
-fn pactl_until(args: &[&str], deadline: Instant) -> io::Result<Vec<u8>> {
+pub(super) fn pactl_until(args: &[&str], deadline: Instant) -> io::Result<Vec<u8>> {
   let result = qs_backend::query::run_until(Command::new("pactl").args(args), deadline, None)?;
   if !result.status.success() {
     return Err(io::Error::other(format!(
@@ -30,32 +29,6 @@ fn pactl_until(args: &[&str], deadline: Instant) -> io::Result<Vec<u8>> {
   Ok(result.stdout)
 }
 
-// Read both lists before the defaults, under the original single deadline.
-// Only the two device arrays belong in the panel; never send stream metadata.
-pub fn devices(pulse: Option<&mut Pulse>) -> io::Result<()> {
-  if let Some(pulse) = pulse {
-    let mut raw = pulse.list(Inventory::Panel)?;
-    println!(
-      "{}",
-      json!({"outputs":raw["sinks"].take(),"inputs":raw["sources"].take(),"defaults":raw["defaults"].take()})
-    );
-    return Ok(());
-  }
-  let deadline = Instant::now() + Duration::from_secs(4);
-  #[derive(serde::Deserialize, serde::Serialize)]
-  struct Devices {
-    #[serde(rename(deserialize = "sinks", serialize = "outputs"))]
-    outputs: Vec<Value>,
-    #[serde(rename(deserialize = "sources", serialize = "inputs"))]
-    inputs: Vec<Value>,
-    #[serde(skip_deserializing)]
-    defaults: Value,
-  }
-  let mut data: Devices = serde_json::from_slice(&pactl_until(&["-f", "json", "list"], deadline)?)?;
-  data.defaults = serde_json::from_slice(&pactl_until(&["-f", "json", "info"], deadline)?)?;
-  println!("{}", serde_json::to_string(&data)?);
-  Ok(())
-}
 fn text(v: &Value) -> &str {
   v.as_str().unwrap_or_default()
 }
@@ -208,11 +181,14 @@ fn entry(kind: &str, item: &Value) -> io::Result<Value> {
   }
   Ok(row)
 }
-fn snapshot(pulse: Option<&mut Pulse>) -> io::Result<Value> {
+pub(super) fn snapshot(pulse: Option<&mut Pulse>) -> io::Result<Value> {
   let raw: Value = match pulse {
     Some(pulse) => pulse.list(Inventory::Mixer)?,
     None => serde_json::from_slice(&pactl(&["-f", "json", "list"])?)?,
   };
+  normalize(&raw)
+}
+pub(super) fn normalize(raw: &Value) -> io::Result<Value> {
   let mut result = json!({"devices":[],"streams":[],"cards":[]});
   for (kind, singular) in KINDS {
     let key = format!("{}s", singular.replace('-', "_"));
@@ -249,7 +225,7 @@ fn resolve<'a>(state: &'a Value, kind: &str, token: &Value) -> Option<&'a Value>
     .flat_map(|k| items(&state[*k]))
     .find(|v| v["kind"] == kind && v["token"] == *token)
 }
-fn change(req: &Value, mut pulse: Option<&mut Pulse>) -> io::Result<Value> {
+pub(super) fn change(req: &Value, mut pulse: Option<&mut Pulse>) -> io::Result<(Value, Value)> {
   let kind = text(&req["kind"]);
   let singular = KINDS
     .iter()
@@ -343,7 +319,13 @@ fn change(req: &Value, mut pulse: Option<&mut Pulse>) -> io::Result<Value> {
     }
     pactl(&args.iter().map(String::as_str).collect::<Vec<_>>())?;
   }
-  let after = snapshot(pulse)?;
+  let (after, panel) = match pulse {
+    Some(connection) => {
+      let raw = connection.list(Inventory::Mixer)?;
+      (normalize(&raw)?, devices(raw))
+    }
+    None => (snapshot(None)?, Value::Null),
+  };
   let row = resolve(&after, kind, &req["token"]).ok_or_else(|| {
     io::Error::other("Audio target disappeared before the change could be confirmed")
   })?;
@@ -367,14 +349,9 @@ fn change(req: &Value, mut pulse: Option<&mut Pulse>) -> io::Result<Value> {
       "Could not confirm the audio change; refresh and try again",
     ));
   }
-  Ok(after)
+  Ok((after, panel))
 }
-pub fn run(args: &[OsString], pulse: Option<&mut Pulse>) -> io::Result<()> {
-  let data = match args {
-    [] => snapshot(pulse)?,
-    [req] => change(&serde_json::from_slice(req.as_encoded_bytes())?, pulse)?,
-    _ => return Err(io::Error::other("Expected at most one mixer request")),
-  };
-  println!("{data}");
-  Ok(())
+
+pub(super) fn devices(mut raw: Value) -> Value {
+  json!({"outputs":raw["sinks"].take(),"inputs":raw["sources"].take(),"defaults":raw["defaults"].take()})
 }

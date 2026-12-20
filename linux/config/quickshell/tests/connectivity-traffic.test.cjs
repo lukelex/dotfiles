@@ -13,7 +13,7 @@ function createService() {
     _trafficInterfaces: { get: () => service._trafficDevices.map(device => device.name).join(',') },
   });
   const context = vm.createContext({ service });
-  for (const name of ['resetTraffic', 'pruneTraffic', 'sampleTraffic', 'formatSpeed', 'connectionSpeed']) {
+  for (const name of ['resetTraffic', 'pruneTraffic', 'sampleTraffic', 'acceptRates', 'formatSpeed', 'connectionSpeed']) {
     const match = source.match(new RegExp(`^  function ${name}\\([^]*?\\n  \\}`, 'm'));
     const javascript = match[0].replace(/^[^{]+/, signature => signature.replace(/:\s*\w+/g, ''));
     service[name] = vm.runInContext(`(${javascript})`, context);
@@ -23,6 +23,19 @@ function createService() {
 }
 
 const row = (name, rx, tx) => `${name}: ${rx} 0 0 0 0 0 0 0 ${tx} 0 0 0 0 0 0 0`;
+
+test('resident rates follow connected device identities across replacement', () => {
+  const service = createService();
+  const rates = { eth0: { download: 50, upload: 5 }, tun0: { download: 100, upload: 10 } };
+  service.acceptRates({});
+  service.acceptRates(rates);
+  assert.deepEqual(Object.keys(service._deviceSpeeds), ['eth0']);
+  assert.equal(service._deviceSpeeds.eth0.download, 50);
+  service._wiredDevices = [{ name: 'eth0', connected: true }];
+  service.pruneTraffic();
+  service.acceptRates(rates);
+  assert.equal(service._deviceSpeeds.eth0, undefined);
+});
 const snapshot = (rx, tx) => [row('eth0', rx, tx), row('wlan0', rx * 2, tx * 2), row('tun0', rx * 10, tx * 10), row('lo', rx * 20, tx * 20)].join('\n');
 
 test('traffic uses elapsed time and physical interfaces without VPN/loopback duplication', () => {

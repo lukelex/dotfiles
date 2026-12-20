@@ -13,7 +13,7 @@ QtObject {
     active: service.visible || service.pending
     onReceived: event => {
       service.watching = true
-      if (event === "changed" && service.reader.running) service.refreshQueued = true
+      if (event === "changed" && service.reading) service.refreshQueued = true
       else service.refresh()
     }
     onInterrupted: service.watching = false
@@ -45,9 +45,28 @@ QtObject {
   property string lastSnapshotText: ""
   onVisibleChanged: { if (visible && !events.enabled) refresh() }
 
+  property bool awaitingSnapshot: false
+  readonly property bool reading: awaitingSnapshot || reader.running
+  readonly property BackendChannel snapshots: BackendChannel {
+    backend: service.backend
+    module: "monitor-snapshot"
+    active: service.visible || service.pending || service.awaitingSnapshot
+    onReceived: reply => {
+      if (!service.awaitingSnapshot) return
+      service.awaitingSnapshot = false
+      service.finishRead(reply?.text ?? "", typeof reply?.text !== "string", reply?.error ?? "")
+    }
+    onInterrupted: {
+      if (!service.awaitingSnapshot) return
+      service.awaitingSnapshot = false
+      service.reader.running = true
+    }
+  }
+
   function refresh() {
-    if (!reader.running && !writer.running)
-      reader.running = true
+    if (reading || writer.running) return
+    if (snapshots.request({})) awaitingSnapshot = true
+    else reader.running = true
   }
 
   function resetDraft(preserveProfile = false) {
@@ -134,7 +153,7 @@ QtObject {
     busy = true
     queuedCommand = [...helper, action, value, extra]
     writer.action = action
-    if (!reader.running) {
+    if (!reading) {
       writer.command = queuedCommand
       queuedCommand = null
       writer.running = true
@@ -196,19 +215,23 @@ QtObject {
     }
   }
 
+  function finishRead(text, failed, diagnostics) {
+    acceptSnapshot(text, failed, diagnostics)
+    const again = refreshQueued
+    refreshQueued = false
+    if (queuedCommand) {
+      writer.command = queuedCommand
+      queuedCommand = null
+      writer.running = true
+    } else if (again) refresh()
+  }
+
   property Process reader: Process {
     command: [...service.helper, "snapshot"]
     stdout: StdioCollector { id: snapshotOutput }
     stderr: StdioCollector { id: snapshotErrors }
     onExited: (code, status) => {
-      service.acceptSnapshot(snapshotOutput.text, code !== 0 || status !== 0, snapshotErrors.text)
-      const again = service.refreshQueued
-      service.refreshQueued = false
-      if (service.queuedCommand) {
-        service.writer.command = service.queuedCommand
-        service.queuedCommand = null
-        service.writer.running = true
-      } else if (again) service.refresh()
+      service.finishRead(snapshotOutput.text, code !== 0 || status !== 0, snapshotErrors.text)
     }
   }
   property Process writer: Process {

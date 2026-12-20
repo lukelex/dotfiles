@@ -8,6 +8,34 @@ const context = vm.createContext({});
 vm.runInContext(fs.readFileSync(path.join(__dirname, '../SystemInformation.js'), 'utf8'), context);
 const normalize = data => JSON.parse(JSON.stringify(context.normalize(data)));
 
+test('Rust refresh accepts ready rows directly and keeps the last snapshot on failure or timeout', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../SystemInformation.qml'), 'utf8');
+  const page = { loading: false, error: '' };
+  const fetch = { running: false };
+  const ctx = vm.createContext(Object.assign(page, { page, fetch, nativeInfo: { enabled: true } }));
+  const refresh = vm.runInContext(`(${source.match(/  function refresh\(\)[^]*?\n  \}/)[0]})`, ctx);
+  const finish = vm.runInContext(`(${source.match(/  function finishNative\([^]*?\n  \}/)[0]})`, ctx);
+  const snapshot = normalize([{ type: 'Title', result: { hostName: 'native' } }]);
+  refresh();
+  assert.equal(fetch.running, false);
+  assert.equal(page.loading, true);
+  finish(snapshot);
+  assert.equal(page.snapshot, snapshot);
+  for (const data of [null, {}, { hostname: 'bad', groups: [{}] }]) {
+    page.loading = true;
+    finish(data);
+    assert.ok(page.error);
+    assert.equal(page.loading, false);
+    assert.equal(page.snapshot, snapshot);
+  }
+  finish({ ...snapshot, hostname: 'late' });
+  assert.equal(page.snapshot, snapshot);
+  ctx.nativeInfo.enabled = false;
+  ctx.loading = false;
+  refresh();
+  assert.equal(fetch.running, true);
+});
+
 test('failed, crashed, malformed or timed-out fetches preserve the last good snapshot', () => {
   const source = fs.readFileSync(path.join(__dirname, '../SystemInformation.qml'), 'utf8');
   const page = { snapshot: { hostname: 'previous' } };

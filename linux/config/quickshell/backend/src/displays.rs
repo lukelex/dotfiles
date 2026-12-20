@@ -21,7 +21,7 @@ use sha2::{Digest, Sha256};
 use std::{
   env,
   fs::{self, OpenOptions},
-  io::{self, Read},
+  io::{self, BufRead, BufReader, Read},
   mem::MaybeUninit,
   os::{
     fd::OwnedFd,
@@ -251,6 +251,25 @@ impl Events {
       }
     }
   }
+}
+
+// Keep transactions and the rollback guard independent of the server lifetime.
+pub fn snapshots(input: UnixStream, out: Output) -> io::Result<()> {
+  for request in BufReader::new(input).lines() {
+    if request? != "{}" {
+      out.data(serde_json::json!({"error":"Expected an empty snapshot request."}))?;
+      continue;
+    }
+    let result = Paths::new()
+      .map_err(Into::into)
+      .and_then(|paths| paths.snapshot());
+    match result {
+      // Preserve the CLI text contract for cheap duplicate checks in QML.
+      Ok(snapshot) => out.data(serde_json::json!({"text":snapshot.to_string()}))?,
+      Err(error) => out.data(serde_json::json!({"error":error.to_string()}))?,
+    }
+  }
+  Ok(())
 }
 
 pub fn stream(stop: UnixStream, out: Output) -> io::Result<()> {

@@ -33,6 +33,22 @@ def exercise(child, gate, root):
     return frame.get('data')
 
   receive(None, 'ready')
+  send('wallpaper-preview', 'start')
+  picture = root / 'test image.png'
+  picture.write_bytes(b'\x89PNG\r\n\x1a\n\0\0\0\rIHDR' + (640).to_bytes(4, 'big')
+                      + (480).to_bytes(4, 'big') + bytes(40))
+  for index, expected in enumerate(([640, 480], None)):
+    send('wallpaper-preview', 'request', data=dict(id=index, path=str(picture)))
+    assert receive('wallpaper-preview', 'data') == dict(id=index, size=expected)
+    picture.write_bytes(b'invalid')
+  send('wallpaper-preview', 'stop')
+  receive('wallpaper-preview', 'stopped')
+  # Reopening the panel starts a fresh baseline, even on the same device.
+  for generation in (1, 2):
+    send('traffic', 'start', generation)
+    assert receive('traffic', 'data', generation) == {}
+    send('traffic', 'stop', generation)
+    receive('traffic', 'stopped', generation)
   child.stdin.write(b'not-json\n')
   receive(None, 'invalid')
   send('webcam', 'start')

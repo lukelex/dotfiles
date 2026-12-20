@@ -143,3 +143,58 @@ test('ambiguous status and diagnostic text cannot confirm a VPN action', () => {
   service.applyStatus('Status: Connected\nCountry: Sweden', 0, service.generation);
   assert.equal(service.pending, false);
 });
+
+function resident() {
+  const { service, action } = setup();
+  const requests = [];
+  service.backend = { enabled: true, ready: true };
+  service.channel = { generation: 1, request(data) { requests.push(data); return true; } };
+  const sample = { installed: true, state: 'connected', country: 'Sweden', city: 'Stockholm',
+    error: '', statusError: '', pending: false };
+  return { service, action, requests, sample };
+}
+
+test('resident VPN fences old snapshots and defers country refresh until confirmation', () => {
+  const { service, requests, action, sample } = resident();
+  service.selectLocation('Sweden');
+  service.toggle();
+  service.refreshLocations();
+  service.refresh();
+  service.toggle();
+  assert.equal(action.running, false);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].action, 'connect');
+  assert.equal(requests[0].location, 'Sweden');
+  service.receive({ ...sample, id: 0 });
+  assert.equal(service.state, 'disconnected');
+  service.receive({ ...sample, id: 1, pending: true, country: 'Denmark' });
+  assert.equal(service.pending, true);
+  assert.equal(service.selectedLocation, 'Sweden');
+  service.receive({ ...sample, id: 1 });
+  assert.equal(service.location, 'Sweden / Stockholm');
+  assert.equal(service.pending, false);
+  assert.equal(service.destinationEdited, false);
+  assert.equal(requests[1].countries, true);
+  service.receive({ id: 2, locations: ['Sweden'], locationsError: '' });
+  service.refreshLocations();
+  assert.equal(requests.length, 2);
+});
+
+test('resident VPN interruption never replays a mutation or drops an edited target', () => {
+  const { service, requests, sample } = resident();
+  service.selectLocation('Sweden');
+  service.toggle();
+  service.interrupted();
+  assert.equal(service.pending, false);
+  assert.equal(service.statusKnown, false);
+  assert.match(service.error, /interrupted/);
+  service.sendRequest();
+  assert.equal(requests[1].action, 'status');
+  service.receive({ ...sample, id: 2, country: 'Denmark' });
+  assert.equal(service.selectedLocation, 'Sweden');
+  service.toggle();
+  assert.equal(requests[2].action, 'disconnect');
+  service.receive({ ...sample, id: 3, error: 'permission denied' });
+  assert.equal(service.error, 'permission denied');
+  assert.equal(service.destinationEdited, true);
+});

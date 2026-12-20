@@ -8,15 +8,47 @@ const source = fs.readFileSync(path.join(__dirname, '../NotificationService.qml'
 
 function preferences(names, values = {}, globals = {}) {
   const settings = {};
-  const service = { ...values };
+  const service = { soundChannel: { request: () => false }, soundSerial: 0, ...values };
   const context = vm.createContext({ service, settings, Date, ...globals });
-  for (const name of names) {
+  for (const name of [...names, 'startSound', 'stopNotificationSound']) {
     const match = source.match(new RegExp(`  function ${name}\\([^]*?\\n  \\}`));
     assert.ok(match, name);
     service[name] = vm.runInContext(`(${match[0]})`, context);
   }
   return { service, settings };
 }
+
+test('resident alert and preview cancel independently and stale results cannot fail a new preview', () => {
+  const requests = [];
+  const { service } = preferences(['playNotificationSound', 'isDndSuppressed', 'previewNotificationSound',
+    'stopSoundPreview', 'finishSound', 'suppressDndRecords'], {
+    soundChannel: { request: data => requests.push(data) },
+    notificationSound: { running: false }, soundPreview: { running: false },
+    notificationSoundTimer: { start() {} }, history: [], pendingPopupRecords: [], saveHistory() {},
+    notificationSoundPath: '/home/test/a #1.mp3', playbackError: 'preview failed'
+  });
+  Object.defineProperty(service, 'soundPreviewPlaying', { get: () => !!service.previewId });
+  service.playNotificationSound({});
+  service.playNotificationSound({});
+  service.notificationSoundsMuted = service.doNotDisturb = true;
+  service.previewNotificationSound();
+  service.previewNotificationSound();
+  assert.equal(service.notificationSound.running || service.soundPreview.running, false);
+  assert.equal(requests[0].path, service.notificationSoundPath);
+  service.suppressDndRecords();
+  assert.equal(service.previewId, 2);
+  service.stopSoundPreview();
+  service.previewNotificationSound();
+  assert.deepEqual(requests.map(r => [r.action, r.id, r.preview]), [
+    ['play', 1, false], ['play', 2, true], ['stop', 1, false], ['stop', 2, true], ['play', 3, true]
+  ]);
+  service.finishSound({ id: 2, preview: true, ok: false });
+  assert.equal(service.soundSelectionError, '');
+  assert.equal(service.previewId, 3);
+  service.finishSound({ id: 3, preview: true, ok: false });
+  assert.equal(service.soundSelectionError, 'preview failed');
+  assert.equal(service.previewId, 0);
+});
 
 test('imported application policy suppresses matching popups without replaying them on re-enable', () => {
   const values = { applications: [{ appName: ' Mail ', enabled: false }, { appName: 'Chat', sound: false }] };

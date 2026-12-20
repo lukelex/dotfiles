@@ -24,6 +24,17 @@ use std::{
 #[derive(Clone, Copy, Deserialize, Serialize, PartialEq, Eq, Hash)]
 #[serde(rename_all = "kebab-case")]
 enum Module {
+  BrightnessSet,
+  Information,
+  MonitorSnapshot,
+  Sounds,
+  Wifi,
+  WallpaperPreview,
+  Audio,
+  Kmonad,
+  Preferences,
+  Icons,
+  Traffic,
   Webcam,
   #[serde(rename = "x11-input")]
   X11,
@@ -110,6 +121,17 @@ impl Subscription {
   fn run(self, input: UnixStream) -> bool {
     let out = Output(Some(self));
     match self.module {
+      Module::BrightnessSet => crate::brightness::stream(input, out).is_ok(),
+      Module::Information => crate::information::stream(input, out).is_ok(),
+      Module::MonitorSnapshot => crate::displays::snapshots(input, out).is_ok(),
+      Module::Sounds => crate::sounds::stream(input, out).is_ok(),
+      Module::Wifi => crate::wifi::stream(input, out).is_ok(),
+      Module::WallpaperPreview => crate::wallpaper::previews(input, out).is_ok(),
+      Module::Audio => crate::audio::stream(input, out).is_ok(),
+      Module::Kmonad => crate::kmonad::stream(input, out).is_ok(),
+      Module::Preferences => crate::preferences::stream(input, out).is_ok(),
+      Module::Icons => crate::icons::stream(input, out).is_ok(),
+      Module::Traffic => crate::traffic::stream(input, out).is_ok(),
       Module::Webcam => webcam::stream(
         Path::new("/sys/class/video4linux"),
         Path::new("/proc"),
@@ -123,7 +145,7 @@ impl Subscription {
       Module::Headset => crate::probes::Probe::Headset.run(input, out).is_ok(),
       Module::OpenEffects => crate::probes::Probe::Effects.run(input, out).is_ok(),
       Module::PowerProfile => crate::probes::Probe::Power.run(input, out).is_ok(),
-      Module::Vpn => crate::probes::Probe::Vpn.run(input, out).is_ok(),
+      Module::Vpn => crate::vpn::stream(input, out).is_ok(),
       Module::TimezoneSafety => crate::probes::Probe::TimezoneSafety.run(input, out).is_ok(),
       Module::Displays => crate::displays::stream(input, out).is_ok(),
       Module::System => crate::probes::Probe::System.run(input, out).is_ok(),
@@ -199,8 +221,10 @@ impl Server {
     let Some(control) = worker.control.as_mut() else {
       return sub.event("rejected", "stopping");
     };
-    if matches!(sub.module, Module::Webcam | Module::X11 | Module::Displays)
-      || !cmd.data.is_object()
+    if matches!(
+      sub.module,
+      Module::Webcam | Module::X11 | Module::Displays | Module::Traffic
+    ) || !cmd.data.is_object()
     {
       return sub.event("rejected", "unsupported request");
     }

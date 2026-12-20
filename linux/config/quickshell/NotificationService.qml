@@ -7,6 +7,7 @@ import "NotificationDefaults.js" as NotificationDefaults
 
 QtObject {
   id: service
+  property var backend: preferences?.backend ?? null
   property var bluetoothDevices: []
 
   property int historyLimit: 100
@@ -56,7 +57,7 @@ QtObject {
   property var applications: []
   onNotificationSoundsMutedChanged: {
     if (notificationSoundsMuted)
-      service.notificationSound.running = false
+      service.stopNotificationSound()
   }
   property var githubSeenIds: ({})
   property int githubSeenRevision: 0
@@ -102,12 +103,27 @@ QtObject {
 
   property string soundSelectionError: ""
   property bool soundPreviewCancelled: false
-  readonly property bool soundPreviewPlaying: soundPreview.running
+  readonly property bool soundPreviewPlaying: soundPreview.running || previewId !== 0
+  property int soundSerial: 0
+  property int previewId: 0
+  property int alertId: 0
+  readonly property string playbackError: "Could not play this file. Check that it exists and is a supported audio format."
+  readonly property BackendChannel soundChannel: BackendChannel {
+    backend: service.backend
+    module: "sounds"
+    active: true
+    onReceived: result => service.finishSound(result)
+    onInterrupted: {
+      service.alertId = 0
+      if (service.previewId)
+        service.finishSound({ id: service.previewId, preview: true, ok: false })
+    }
+  }
   property Process soundPreview: Process {
     command: []
     onExited: (exitCode) => {
       if (!service.soundPreviewCancelled && exitCode !== 0)
-        service.soundSelectionError = "Could not play this file. Check that it exists and is a supported audio format."
+        service.soundSelectionError = service.playbackError
     }
   }
 
@@ -123,6 +139,29 @@ QtObject {
   // requests from invalidating the icon bindings that enqueue them.
   readonly property var iconFilePending: new Set()
   property int iconRevision: 0
+  property int iconRequestId: 0
+  readonly property BackendChannel iconChannel: BackendChannel {
+    backend: service.backend
+    module: "icons"
+    active: false
+    onReceived: result => {
+      if (!service.iconTimeout.running || result?.id !== service.iconRequestId
+          || result.name !== service.iconFilePending.values().next().value
+          || !(result.path === null || (typeof result.path === "string" && result.path.startsWith("/"))))
+        return
+      service.iconTimeout.stop()
+      service.iconFileLastLine = result.path || ""
+      service.finishIconLookup()
+    }
+    onInterrupted: {
+      if (service.iconTimeout.running)
+        service.startIconLookup(true)
+    }
+  }
+  readonly property Timer iconTimeout: Timer {
+    interval: 3000
+    onTriggered: service.startIconLookup(true)
+  }
   readonly property string iconLookupScript:
     'name=$1\n' +
     'for dir in "$HOME/.local/share/icons/hicolor"/*/apps "$HOME/.local/share/icons"/*/*/apps \\\n' +
@@ -145,7 +184,7 @@ QtObject {
     onExited: service.finishIconLookup()
   }
 
-  // Process runs outside the QML thread; notification handling stays responsive while audio plays.
+  // Rate-limit alerts independently of explicit previews.
   property Timer notificationSoundTimer: Timer {
     interval: 3000
   }
@@ -657,13 +696,43 @@ QtObject {
     popupUpdateTimer.start()
   }
 
+  function startSound(preview) {
+    const id = ++service.soundSerial
+    if (service.soundChannel.request({ action: "play", id, preview, path: service.notificationSoundPath })) {
+      if (preview) service.previewId = id
+      else service.alertId = id
+    } else if (preview) {
+      service.soundPreview.command = ["play", "-q", service.notificationSoundPath, "trim", "0", "10", "vol", "0.5"]
+      service.soundPreview.running = true
+    } else {
+      service.notificationSound.running = true
+    }
+  }
+
+  function finishSound(result) {
+    if (!result?.id || typeof result.ok !== "boolean") return
+    if (result.preview === true && result.id === service.previewId) {
+      service.previewId = 0
+      if (!result.ok) service.soundSelectionError = service.playbackError
+    } else if (result.preview === false && result.id === service.alertId) {
+      service.alertId = 0
+    }
+  }
+
+  function stopNotificationSound() {
+    if (service.alertId)
+      service.soundChannel.request({ action: "stop", id: service.alertId, preview: false })
+    service.alertId = 0
+    service.notificationSound.running = false
+  }
+
   function playNotificationSound(record) {
     if (service.notificationSoundsMuted || service.isDndSuppressed(record)
-        || service.notificationSoundTimer.running || service.notificationSound.running)
+        || service.notificationSoundTimer.running || service.notificationSound.running || service.alertId)
       return
 
     service.notificationSoundIsCritical = !!record && record.urgency === "critical"
-    service.notificationSound.running = true
+    service.startSound(false)
     service.notificationSoundTimer.start()
   }
 
@@ -682,7 +751,7 @@ QtObject {
 
   function suppressDndRecords() {
     if (!service.allowCriticalDuringDnd || !service.notificationSoundIsCritical)
-      service.notificationSound.running = false
+      service.stopNotificationSound()
     // Suppression persists per record so later preference changes never replay old alerts.
     service.history = service.history.map(record => service.isDndSuppressed(record)
       ? Object.assign({}, record, { popupSuppressed: true }) : record)
@@ -764,16 +833,18 @@ QtObject {
   }
 
   function previewNotificationSound() {
-    if (service.soundPreview.running)
+    if (service.soundPreviewPlaying)
       return
     service.soundSelectionError = ""
     service.soundPreviewCancelled = false
     // Explicit preview is available even while sounds or notifications are muted.
-    service.soundPreview.command = ["play", "-q", service.notificationSoundPath, "trim", "0", "10", "vol", "0.5"]
-    service.soundPreview.running = true
+    service.startSound(true)
   }
 
   function stopSoundPreview() {
+    if (service.previewId)
+      service.soundChannel.request({ action: "stop", id: service.previewId, preview: true })
+    service.previewId = 0
     service.soundPreviewCancelled = true
     service.soundPreview.running = false
   }
@@ -1598,14 +1669,26 @@ QtObject {
         || service.iconFilePending.size >= service.iconCacheLimit)
       return
     service.iconFilePending.add(key)
-    if (service.iconFilePending.size === 1)
-      service.startIconLookup()
+    if (service.iconFilePending.size === 1) {
+      // Keep channel state and request IDs out of the calling icon binding.
+      if (service.backend?.enabled) Qt.callLater(service.startIconLookup)
+      else service.startIconLookup()
+    }
   }
 
-  function startIconLookup() {
+  function startIconLookup(fallback = false) {
     const name = service.iconFilePending.values().next().value
     if (!name)
       return
+    if (!fallback && service.backend?.enabled) {
+      service.iconChannel.active = true
+      service.iconChannel.start()
+      if (service.iconChannel.request({ id: ++service.iconRequestId, name })) {
+        service.iconTimeout.restart()
+        return
+      }
+    }
+    if (fallback) service.iconTimeout.stop()
     service.iconFileResolver.command = Quickshell.env("QS_BACKEND") === "rust"
       ? ["timeout", "3", Quickshell.shellPath("backend/target/release/qs-backend"), "helper", "icon", name]
       : ["timeout", "--kill-after=1s", "3s", "sh", "-c", service.iconLookupScript, "icons", name]

@@ -40,11 +40,15 @@ function serviceForTest(settings = { historyJson: '[]', githubSeenJson: '[]', do
     pruneHistory: () => {},
     refreshDndSchedule: () => {},
     notificationSound: { running: false },
+    soundChannel: { request: () => false }, soundSerial: 0,
   };
   const removed = [];
   service.popupRecordRemoved = id => removed.push(id);
   service.historyRecordDismissed = () => {};
   service.playNotificationSound = () => {};
+  for (const name of ['startSound', 'stopNotificationSound']) {
+    service[name] = vm.runInNewContext(`(${source.match(new RegExp(`  function ${name}\\([^]*?\\n  \\}`))[0]})`, { service });
+  }
   service.osdTimer = { restart() {}, stop() {} };
   const Bluetooth = { devices: { values: [] } };
   Object.defineProperty(service, "bluetoothDevices", { get: () => Bluetooth.devices.values });
@@ -312,9 +316,9 @@ test('connection sound defaults migrate once and preserve saved choices across r
 
 test('sound selection decodes local file URLs, preserves literal filenames and resets to ICQ', () => {
   const settings = { soundFilePath: '' };
-  const service = { soundPreview: { running: false } };
+  const service = { soundPreview: { running: false }, soundChannel: { request: () => false }, soundSerial: 0 };
   const context = vm.createContext({ service, settings });
-  for (const name of ['setNotificationSoundFile', 'stopSoundPreview', 'previewNotificationSound']) {
+  for (const name of ['setNotificationSoundFile', 'stopSoundPreview', 'previewNotificationSound', 'startSound']) {
     service[name] = vm.runInContext(`(${source.match(new RegExp(`  function ${name}\\([^]*?\\n  \\}`))[0]})`, context);
   }
   const file = '/home/test/My sounds/chime #1 $(hello).mp3';

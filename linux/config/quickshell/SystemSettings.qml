@@ -34,6 +34,7 @@ FloatingWindow {
   readonly property bool wifiDiscoveryActive: visible && section === "connectivity"
   KmonadService {
     id: keyboardManager
+    backend: window.controller.preferences?.backend ?? null
     pageActive: window.visible && window.section === "input"
   }
   onSectionChanged: {
@@ -287,6 +288,22 @@ FloatingWindow {
       property int gravity: 1
       onPreviewChanged: { crop = false; gravity = 1 }
       property string dimensions: ""
+      property int previewId: 0
+      readonly property BackendChannel metadata: BackendChannel {
+        backend: window.controller.preferences?.backend ?? null
+        module: "wallpaper-preview"
+        active: window.visible && window.section === "wallpaper"
+          && !!wallpaperAction.localPreview
+        onStarted: wallpaperAction.inspectPreview()
+        onReceived: result => {
+          if (result.id === wallpaperAction.previewId && result.size)
+            wallpaperAction.showSize(result.size[0], result.size[1])
+        }
+      }
+      function showSize(width, height) {
+        if (width > 0 && height > 0)
+          dimensions = width + " × " + height + " px · " + (width / height).toFixed(2) + ":1"
+      }
       property Process inspect: Process {
         id: imageInfo
         property string path: ""
@@ -298,14 +315,19 @@ FloatingWindow {
             return
           }
           const size = sizeOutput.text.trim().match(/^(\d+) (\d+)$/)
-          if (!code && !status && size && Number(size[2]) > 0)
-            wallpaperAction.dimensions = size[1] + " × " + size[2] + " px · " + (Number(size[1]) / Number(size[2])).toFixed(2) + ":1"
+          if (!code && !status && size)
+            wallpaperAction.showSize(Number(size[1]), Number(size[2]))
         }
       }
       readonly property string localPreview: preview.startsWith("file:///") ? decodeURIComponent(preview.slice(7)) : ""
       onLocalPreviewChanged: inspectPreview()
       function inspectPreview() {
         dimensions = ""
+        if (metadata.enabled) {
+          previewId++
+          if (localPreview) metadata.request({ id: previewId, path: localPreview })
+          return
+        }
         if (!localPreview || inspect.running) return
         imageInfo.path = localPreview
         inspect.running = true

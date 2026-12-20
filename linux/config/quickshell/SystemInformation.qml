@@ -38,7 +38,29 @@ ColumnLayout {
     if (loading) return
     error = ""
     loading = true
-    fetch.running = true
+    if (!nativeInfo.enabled) fetch.running = true
+  }
+
+  function finishNative(data) {
+    if (!page.loading) return
+    if (typeof data?.hostname === "string" && Array.isArray(data.groups) && data.groups.length
+        && data.groups.every(group => typeof group?.title === "string" && typeof group.icon === "string"
+          && Array.isArray(group.rows) && group.rows.every(row => typeof row?.label === "string"
+            && typeof row.value === "string" && Number.isFinite(row.usage)
+            && (row.usage === -1 || (row.usage >= 0 && row.usage <= 1)))))
+      page.snapshot = data
+    else
+      page.error = "Unable to read system information. Try refreshing."
+    page.loading = false
+  }
+
+  BackendChannel {
+    id: nativeInfo
+    backend: page.controller.preferences?.backend ?? null
+    module: "information"
+    active: page.loading
+    onReceived: data => page.finishNative(data)
+    onInterrupted: page.finishNative(null)
   }
 
   function finishFetch(code, status, text) {

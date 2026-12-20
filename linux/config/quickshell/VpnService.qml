@@ -1,24 +1,75 @@
 import QtQml
-import Quickshell
 import Quickshell.Io
 
 QtObject {
   id: service
   property var backend: null
-  readonly property var nativeVpn: [Quickshell.shellPath("backend/target/release/qs-backend"), "helper", "vpn"]
-  property bool needsStatus: false
-  readonly property BackendProbe probe: BackendProbe {
+  property bool needsStatus: true
+  property bool needsLocations: false
+  readonly property BackendChannel channel: BackendChannel {
     backend: service.backend
     module: "vpn"
-    fast: service.pending
-    active: service.installed && !action.running && (service.monitoring || service.pending || service.needsStatus)
-    onSampled: (text, code, error) => {
-      if (action.running) return
-      const wasPending = service.pending
-      service.applyStatus(text, code, service.generation, error)
-      service.needsStatus = false
-      if (wasPending && !service.pending && service.monitoring) service.probe.refresh()
+    active: service.needsStatus || service.pending || service.needsLocations || (service.monitoring && service.installed)
+    onStarted: service.sendRequest()
+    onReceived: sample => service.receive(sample)
+    onInterrupted: service.interrupted()
+  }
+
+  function interrupted() {
+    service.state = "unknown"
+    service.country = ""
+    service.location = ""
+    service.statusError = "Backend disconnected"
+    if (service.pending) {
+      service.pending = false
+      service.error = "NordVPN action interrupted. Refresh status before retrying."
     }
+    service.needsStatus = true
+  }
+
+  function sendRequest() {
+    if (!service.channel.generation || service.channel.stopping) return
+    const operation = service.pending ? (service.requestedConnected ? "connect" : "disconnect") : "status"
+    if (!service.channel.request({ id: ++service.generation, action: operation,
+        location: operation === "connect" ? service.requestedLocation : "",
+        countries: service.needsLocations && !service.pending }))
+      service.interrupted()
+  }
+
+  function receive(sample) {
+    if (sample?.id !== service.generation) return
+    if (Array.isArray(sample.locations)) {
+      service.locations = sample.locations
+      service.locationsError = sample.locationsError
+      service.needsLocations = false
+      return
+    }
+    if (typeof sample.installed !== "boolean" || typeof sample.pending !== "boolean"
+        || !["unknown", "connected", "disconnected", "connecting", "disconnecting"].includes(sample.state)
+        || typeof sample.country !== "string" || typeof sample.city !== "string"
+        || typeof sample.statusError !== "string" || typeof sample.error !== "string") {
+      service.interrupted()
+      service.statusError = "Invalid VPN backend response"
+      service.needsLocations = false
+      service.needsStatus = false
+      return
+    }
+    service.installed = sample.installed
+    service.state = sample.state
+    service.country = sample.country
+    service.location = sample.country + (sample.country && sample.city ? " / " + sample.city : "")
+    service.statusError = sample.statusError
+    const finished = service.pending && !sample.pending
+    if (finished) {
+      service.error = sample.error
+      if (!sample.error) service.destinationEdited = false
+      service.pending = false
+    }
+    if (!service.pending && !service.destinationEdited && service.connected)
+      service.selectedLocation = service.country.replace(/\s+/g, "_")
+    if (!service.installed) service.needsLocations = false
+    service.needsStatus = false
+    if (finished && service.needsLocations) service.sendRequest()
   }
 
   property bool monitoring: false
@@ -53,8 +104,11 @@ QtObject {
 
   onMonitoringChanged: {
     if (monitoring) {
-      service.refresh()
-      service.refreshLocations()
+      if (service.channel.enabled && !service.locations.length) service.refreshLocations()
+      else {
+        service.refresh()
+        service.refreshLocations()
+      }
     }
   }
 
@@ -77,18 +131,24 @@ QtObject {
 
   function refresh() {
     // finishAction requests fresh status; earlier samples cannot confirm it.
-    if (!service.installed || action.running || status.running)
-      return
-    if (service.probe?.enabled) {
+    if (service.backend?.enabled) {
+      if (service.pending) return
       service.needsStatus = true
-      service.probe.refresh()
+      service.sendRequest()
       return
     }
+    if (!service.installed || action.running || status.running) return
     status.generation = service.generation
     status.running = true
   }
 
   function refreshLocations() {
+    if (service.backend?.enabled) {
+      if (service.locations.length || service.needsLocations) return
+      service.needsLocations = true
+      if (!service.pending) service.sendRequest()
+      return
+    }
     if (service.installed && !service.locations.length && !countries.running)
       countries.running = true
   }
@@ -149,12 +209,16 @@ QtObject {
     if (!service.installed || service.busy || !service.statusKnown)
       return
     service.error = ""
-    service.generation++
     service.requestedConnected = connect
     service.requestedLocation = location
     service.pending = true
-    action.command = (service.backend?.enabled ? service.nativeVpn
-      : ["env", "LC_ALL=C", "timeout", "--kill-after=2s", "45s", "nordvpn"])
+    if (service.backend?.enabled) {
+      if (!service.backend.ready) service.interrupted()
+      else service.sendRequest()
+      return
+    }
+    service.generation++
+    action.command = ["env", "LC_ALL=C", "timeout", "--kill-after=2s", "45s", "nordvpn"]
       .concat([connect ? "connect" : "disconnect"])
       .concat(connect && location ? [location] : [])
     confirmationTimeout.restart()
@@ -180,9 +244,8 @@ QtObject {
   }
 
   readonly property Process _probe: Process {
-    command: service.backend?.enabled ? service.nativeVpn.concat(["installed"])
-      : ["sh", "-c", "command -v nordvpn >/dev/null 2>&1"]
-    running: true
+    command: ["sh", "-c", "command -v nordvpn >/dev/null 2>&1"]
+    running: !service.channel.enabled
     onExited: exitCode => {
       service.installed = exitCode === 0
       service.refresh()
@@ -220,14 +283,13 @@ QtObject {
   readonly property Timer _poll: Timer {
     interval: service.pending ? 2000 : 10000
     repeat: true
-    running: !service.probe.enabled && service.installed && !action.running && (service.monitoring || service.pending)
+    running: !service.channel.enabled && service.installed && !action.running && (service.monitoring || service.pending)
     onTriggered: service.refresh()
   }
 
   readonly property Process _countries: Process {
     id: countries
-    command: service.backend?.enabled ? service.nativeVpn.concat(["countries"])
-      : ["env", "LC_ALL=C", "timeout", "--kill-after=2s", "10s", "nordvpn", "countries"]
+    command: ["env", "LC_ALL=C", "timeout", "--kill-after=2s", "10s", "nordvpn", "countries"]
     stdout: StdioCollector { id: countriesOutput }
     stderr: StdioCollector { id: countriesErrors }
     onExited: exitCode => {

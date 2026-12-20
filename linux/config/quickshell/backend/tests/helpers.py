@@ -77,6 +77,11 @@ def signals(binary, root, env):
   register('/test/device',nm+'.Device','<property name="Ip4Config" type="o" access="read"/>'
            '<property name="Ip6Config" type="o" access="read"/>',
            props=lambda *a: GLib.Variant('o','/test/'+a[-1]))
+  register('/test/device', nm+'.Device.Wireless',
+           '<property name="ActiveAccessPoint" type="o" access="read"/>',
+           props=lambda *a: GLib.Variant('o', '/test/ap'))
+  register('/test/ap', nm+'.AccessPoint', '<property name="Frequency" type="u" access="read"/>',
+           props=lambda *a: GLib.Variant('u', 5180))
 
   def ip_property(conn,sender,path,iface,key):
     if key=='Gateway':
@@ -104,7 +109,7 @@ def signals(binary, root, env):
     data=subprocess.check_output([binary,'helper','wifi','wlan0'],env=env,timeout=4)
     assert json.loads(data)==['IPv4 address: 192.0.2.3/24','IPv4 gateway: 192.0.2.1',
                               'IPv4 DNS: 192.0.2.2','IPv6 address: 2001:db8::2/64',
-                              'IPv6 DNS: 2001:db8::ff'],data
+                              'IPv6 DNS: 2001:db8::ff', 'Frequency: 5180 MHz'],data
     executable(root/'systemctl', 'if [ "$2" = show ]; then echo inactive; else echo "$*" >> "$HOME/service"; fi')
     executable(root/'gammastep', 'exit 0')
     executable(root/'pidof', 'exit 1')
@@ -272,10 +277,10 @@ def main(binary, desktop):
     run('github-review-notify')
     lines = (root/'sent').read_text().splitlines()
     assert len(lines)==1 and 'https://github.com/a/b/pull/2' in lines[0] and 'status:draft' in lines[0]
-    executable(root/'iw','printf "freq: 5180\\n rx bitrate: 144.4 MBit/s MCS 1\\n"')
+    executable(root/'iw','touch "$HOME/iw-called"; exit 1')
     executable(root/'nmcli','printf "IP4.ADDRESS[1]:192.0.2.1/24\\nIP6.DNS[1]:2001:db8::ff\\n"')
-    assert json.loads(run('wifi','wlan0')) == ['IPv4 address: 192.0.2.1/24','IPv6 DNS: 2001:db8::ff',
-                                              'Frequency: 5180 MHz','Receive link rate: 144.4 MBit/s']
+    assert json.loads(run('wifi','wlan0')) == ['IPv4 address: 192.0.2.1/24','IPv6 DNS: 2001:db8::ff']
+    assert not (root/'iw-called').exists()
     icon=root/'.local/share/icons/hicolor/32x32/apps/test-helper.png'
     icon.parent.mkdir(parents=True)
     icon.touch()
@@ -322,23 +327,16 @@ def main(binary, desktop):
     run('settings','search','two','words')
     assert (root/'qs-args').read_text().endswith('settings search two words\n')
     executable(root/'hyprland-share-picker','echo "fallback $*"')
-    picker = root/'dotfiles/linux/config/hypr/share-picker.py'
-    picker.parent.mkdir(parents=True)
     env['XDPH_WINDOW_SHARING_LIST']='123[HC>]app[HT>]test[HE>]456[HA>]'
-    for output,want in [('', ''), ('[SELECTION]r/window:123','[SELECTION]r/window:123'),
-                        ('[SELECTION]r/window:456','fallback --allow-token'),
-                        ('debug\n[SELECTION]r/window:123','fallback --allow-token')]:
-      picker.write_text(f'print({output!r})')
-      assert run('share-picker') == want
-    picker.write_text('raise SystemExit(1)')
+    executable(root/'hyprctl','exit 1')
     assert run('share-picker') == 'fallback --allow-token'
-    picker.write_text('import time\nprint("ready", flush=True, file=open(__file__+".ready","w"))\ntime.sleep(15)')
+    executable(root/'hyprctl','echo ready > "$HOME/picker.ready"; exec sleep 15')
     with child([binary,'helper','share-picker'],env) as supervisor:
       for _ in range(100):
-        if Path(str(picker)+'.ready').exists():
+        if (root/'picker.ready').exists():
           break
         time.sleep(.02)
-      assert Path(str(picker)+'.ready').exists()
+      assert (root/'picker.ready').exists()
       supervisor.terminate()
       assert supervisor.wait(2)==0 and not supervisor.stdout.read()
 

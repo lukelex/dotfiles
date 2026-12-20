@@ -122,17 +122,18 @@ fn inventory(conn: &impl Connection) -> ResultX<Value> {
   Ok(json!({"devices":devices,"keys":keys,"error":""}))
 }
 
-pub fn describe() -> io::Result<()> {
+pub fn snapshot() -> io::Result<Value> {
   let (conn, _) = x11rb::connect(None).map_err(io::Error::other)?;
   conn
     .xinput_xi_query_version(2, 0)
     .map_err(io::Error::other)?
     .reply()
     .map_err(io::Error::other)?;
-  println!(
-    "{}",
-    inventory(&conn).map_err(|e| io::Error::other(e.to_string()))?
-  );
+  inventory(&conn).map_err(|e| io::Error::other(e.to_string()))
+}
+
+pub fn describe() -> io::Result<()> {
+  println!("{}", snapshot()?);
   Ok(())
 }
 

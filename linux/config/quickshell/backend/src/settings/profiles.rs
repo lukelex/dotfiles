@@ -43,7 +43,7 @@ fn field(key: &str) -> io::Result<(&str, &str)> {
     .and_then(|_| key.split_once('.'))
     .ok_or_else(|| io::Error::other("Unsupported profile preference."))
 }
-pub fn run(action: &str, url: &str, keys: &str) -> io::Result<()> {
+pub fn run(action: &str, url: &str, keys: &str) -> io::Result<String> {
   let path = local_file(url)?;
   if !path
     .extension()
@@ -74,7 +74,7 @@ pub fn run(action: &str, url: &str, keys: &str) -> io::Result<()> {
         data[section][name] = value.clone();
       }
       validate(&data)?;
-      println!("{}", profile["values"]);
+      return Ok(profile["values"].to_string());
     }
     "export" => {
       let keys: Vec<String> = serde_json::from_str(keys)?;
@@ -96,5 +96,5 @@ pub fn run(action: &str, url: &str, keys: &str) -> io::Result<()> {
     }
     _ => return Err(io::Error::other("Unknown profile action.")),
   }
-  Ok(())
+  Ok(String::new())
 }

@@ -139,7 +139,7 @@ impl Paths {
     }
     Ok(())
   }
-  fn snapshot(&self) -> Result<Value> {
+  pub(super) fn snapshot(&self) -> Result<Value> {
     let store = self.load()?;
     let outputs = discover()?;
     let mut profiles = Vec::new();

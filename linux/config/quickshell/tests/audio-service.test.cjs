@@ -102,10 +102,43 @@ for (const microphone of [false, true]) {
   });
 }
 
-test('native default-device changes refresh the audio picker immediately when open', () => {
+test('fallback watches native defaults; the resident channel owns Rust refreshes', () => {
   assert.match(serviceSource, /import Quickshell\.Services\.Pipewire/);
-  assert.match(serviceSource, /function onDefaultAudioSinkChanged\(\) \{\n\s+if \(service\.activePanels > 0 \|\| service\.mixerSettingsActive\)\n\s+service\.refresh\(true\)/);
-  assert.match(serviceSource, /function onDefaultAudioSourceChanged\(\) \{[^}]*if \(service\.activePanels > 0 \|\| service\.mixerSettingsActive\)\n\s+service\.refresh\(true\)/);
+  for (const kind of ['Sink', 'Source']) {
+    const handler = serviceSource.split(`function onDefaultAudio${kind}Changed() {`)[1].split('}')[0];
+    assert.match(handler, /if \(!service\.rust && \(service\.activePanels > 0 \|\| service\.mixerSettingsActive\)\)\s+service\.refresh\(true\)/);
+  }
+  const requests = [];
+  const service = { rust: true, mixerSettingsActive: false };
+  const refresh = loadFunction('refresh', { service, channel: { request(data) { requests.push(data); return true; } } });
+  refresh();
+  service.mixerSettingsActive = true;
+  refresh();
+  assert.deepEqual(requests.map(r => [r.op, r.mixer]), [['refresh', false], ['refresh', true]]);
+});
+
+test('only a switch response can confirm the pending target and report partial migration', () => {
+  const service = serviceState({ pendingSink: 'usb', _switchKind: 'sink', outputSelectionTimeout: { stop() {} } });
+  const globals = { service, setOutputProcess: { running: false } };
+  service.finishSwitch = loadFunction('finishSwitch', globals);
+  service._accept = loadFunction('_accept', globals);
+  const receive = loadFunction('receive', globals);
+  const devices = JSON.parse(audioPayload([{ name: 'usb' }], 'usb'));
+  receive({ devices });
+  assert.equal(service.pendingSink, 'usb');
+  receive({ devices, switch: 2 });
+  assert.equal(service.pendingSink, '');
+  assert.match(service.error, /some applications could not be moved/);
+});
+
+test('subscription snapshots cannot acknowledge a pending mixer edit', () => {
+  const replies = [];
+  const mixer = { active: true, pendingTarget: 'a', finishAction(...args) { replies.push(args); } };
+  const receive = loadFunction('receive', { service: { mixer } });
+  receive({ mixer: {} });
+  assert.equal(replies.length, 0);
+  receive({ changed: false, error: 'stale target' });
+  assert.deepEqual(replies, [[undefined, true, 'stale target']]);
 });
 
 function serviceState(overrides = {}) {

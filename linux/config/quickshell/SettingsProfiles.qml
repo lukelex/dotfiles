@@ -17,6 +17,9 @@ SettingsSection {
   property bool failed: false
   property var preview: null
   property string filename: ""
+  property int pending: 0
+  property string operation: ""
+  readonly property bool working: pending !== 0 || helper.running
   title: "Preference profiles"
   iconName: "layout-list"
   collapsible: true
@@ -31,10 +34,33 @@ SettingsSection {
     message = ""
     failed = false
     filename = decodeURIComponent(url.split("/").pop())
-    const command = prefs.backend.enabled ? [...prefs.rustCommand, "profiles"]
-      : ["python3", "-B", Quickshell.env("HOME") + "/dotfiles/linux/config/system-settings/profiles.py"]
-    helper.command = [...command, action, url, JSON.stringify(portable.map(field => field.key))]
+    operation = action
+    const keys = JSON.stringify(portable.map(field => field.key))
+    if (prefs.backend.enabled) {
+      pending = prefs.profile(action, url, keys)
+      if (!pending) finish("", "Preferences service unavailable. Try again.")
+      return
+    }
+    helper.command = ["python3", "-B",
+      Quickshell.env("HOME") + "/dotfiles/linux/config/system-settings/profiles.py", action, url, keys]
     helper.running = true
+  }
+  function finish(text, diagnostics) {
+    pending = 0
+    if (diagnostics) {
+      failed = true
+      message = diagnostics
+    } else if (operation === "export") {
+      message = "Saved " + filename
+    } else if (expanded) {
+      review(JSON.parse(text))
+    }
+  }
+  Connections {
+    target: profiles.prefs?.backend?.enabled ? profiles.prefs : null
+    function onProfileFinished(id, text, diagnostics) {
+      if (profiles.pending === id) profiles.finish(text, diagnostics)
+    }
   }
   function review(values) {
     const rows = []
@@ -61,14 +87,7 @@ SettingsSection {
     stdout: StdioCollector { id: output }
     stderr: StdioCollector { id: errors }
     onExited: (code, status) => {
-      if (code || status) {
-        profiles.failed = true
-        profiles.message = errors.text.trim() || "Unable to read or write the profile."
-      } else if (command[3] === "export") {
-        profiles.message = "Saved " + profiles.filename
-      } else if (profiles.expanded) {
-        profiles.review(JSON.parse(output.text))
-      }
+      profiles.finish(output.text, code || status ? errors.text.trim() || "Unable to read or write the profile." : "")
     }
   }
   FileDialog {
@@ -100,13 +119,13 @@ SettingsSection {
   Flow {
     Layout.fillWidth: true
     spacing: 8
-    enabled: profiles.history.ready && profiles.prefs.ready && !helper.running
+    enabled: profiles.history.ready && profiles.prefs.ready && !profiles.working
     SettingsButton { controller: profiles.controller; text: "Export profile…"; onClicked: save.open() }
     SettingsButton { controller: profiles.controller; text: "Import profile…"; onClicked: load.open() }
   }
   Caption {
     visible: !!text
-    text: helper.running ? "Working…" : profiles.message
+    text: profiles.working ? "Working…" : profiles.message
     color: profiles.failed ? profiles.controller.controlWarningText : profiles.controller.controlPrimaryText
   }
   Repeater {

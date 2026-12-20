@@ -121,7 +121,8 @@ function service() {
   const ctx = {
     Kmonad: api, binary: 'manager', unit: 'manager.service', available: false, healthy: false,
     entries: [], capabilities: [], serverId: '', operationId: '', generation: 0, busy: false,
-    failedMappings: null, pageActive: true,
+    failedMappings: null, pageActive: true, resident: false, recovering: false, requesting: false,
+    pendingRecovery: false, missing: '',
     retryDelay: 1500, request: {}, snapshot: {}, serviceJob: {}, unitState: {}, metadata: {}, events: {},
     refreshTimer: { stop() {}, restart() {} }, clearFeedback: { stop() {} }, expiry: { stop() {} },
     reconnect: { restart() { this.running = true; }, stop() { this.running = false; } }
@@ -129,6 +130,32 @@ function service() {
   vm.runInNewContext(functions.join('\n'), ctx);
   return ctx;
 }
+
+test('resident snapshots and actions never start fallback processes or retry timers', () => {
+  const backend = service();
+  const sent = [];
+  backend.resident = true;
+  backend.channel = { request(message) { sent.push(message); return true; } };
+  backend.refresh();
+  backend.receive({ kind: 'snapshot', data: snapshot(), capabilities: ['managed_configurations'], recovery: '' });
+  backend.toggleMapping(backend.entries[2]);
+  assert.equal(sent[0].kind, 'refresh');
+  assert.equal(sent[1].server, 'srv_1');
+  assert.deepEqual([...sent[1].args], ['config', 'enable', 'cfg_a', '3']);
+  assert.equal(backend.pendingRequest, true);
+  backend.receive({ kind: 'result', error: 'Revision changed' });
+  assert.equal(backend.pendingRequest, false);
+  assert.equal(backend.feedback, 'Revision changed');
+  backend.receive({ kind: 'snapshot', data: null, capabilities: [], recovery: 'start' });
+  assert.equal(backend.entries.length, 4);
+  backend.recover();
+  assert.equal(sent[2].action, 'start');
+  assert.equal(backend.pendingRecovery, true);
+  backend.receive({ kind: 'recovered', error: 'Failed' });
+  assert.equal(backend.recoveryError, 'Failed');
+  for (const name of ['events', 'snapshot', 'serviceJob', 'request', 'metadata', 'unitState', 'reconnect'])
+    assert.ok(!backend[name].running);
+});
 
 test('names survive serialization, distinguish identical keyboards and reset independently', () => {
   const first = api.renamed({}, 'dev_a', '  Left  ');

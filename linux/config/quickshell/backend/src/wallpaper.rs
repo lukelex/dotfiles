@@ -8,7 +8,8 @@ use std::{
   env,
   ffi::OsString,
   fs::{self, File},
-  io::{self, Read, Write},
+  io::{self, BufRead, BufReader, Read, Write},
+  os::unix::net::UnixStream,
   path::{Path, PathBuf},
   process::Command,
 };
@@ -176,55 +177,43 @@ fn dimensions() -> Option<(u64, u64)> {
     .find_map(|s| s.split_once('+')?.0.split_once('x'))?;
   Some((w.parse().ok()?, h.parse().ok()?))
 }
-fn matches(images: &[PathBuf], w: u64, h: u64) -> HashSet<PathBuf> {
-  let fits = |s: &str| {
-    let Some((x, y)) = s.trim().split_once(' ') else {
-      return false;
-    };
-    let (Ok(x), Ok(y)) = (x.parse::<u64>(), y.parse::<u64>()) else {
-      return false;
-    };
-    let ratio = (x as f64 * h as f64) / (y as f64 * w as f64);
-    x >= w && y >= h && (0.85..=1. / 0.85).contains(&ratio)
-  };
-  let mut selected = HashSet::new();
-  for batch in images.chunks(128) {
-    let mut cmd = Command::new("magick");
-    cmd.args(["identify", "-ping", "-format", "%i\t%w %h\n"]);
-    let mut count = 0;
-    for path in batch {
-      let mut first = path.as_os_str().to_owned();
-      first.push("[0]");
-      if path.as_os_str().as_encoded_bytes().contains(&b'\n') {
-        if checked(
-          Command::new("magick")
-            .args(["identify", "-ping", "-format", "%w %h"])
-            .arg(first),
-        )
-        .is_ok_and(|s| fits(&s))
-        {
-          selected.insert(path.clone());
-        }
-      } else {
-        cmd.arg(first);
-        count += 1;
-      }
-    }
-    if count == 0 {
-      continue;
-    }
-    // A single corrupt file can fail the batch; keep other named matches.
-    if let Ok(out) = query::run(&mut cmd, 15, None) {
-      for line in String::from_utf8_lossy(&out.stdout).lines() {
-        if let Some((name, size)) = line.rsplit_once('\t') {
-          if fits(size) {
-            selected.insert(PathBuf::from(name));
-          }
-        }
-      }
-    }
+fn image_size(path: &Path) -> Option<(u64, u64)> {
+  if !image(path) {
+    return None;
   }
-  selected
+  let size = imagesize::size(path).ok()?;
+  (size.width > 0 && size.height > 0).then_some((size.width as u64, size.height as u64))
+}
+
+pub fn previews(input: UnixStream, out: crate::server::Output) -> io::Result<()> {
+  #[derive(serde::Deserialize)]
+  struct Request {
+    id: u64,
+    path: PathBuf,
+  }
+  for line in BufReader::new(input).lines() {
+    let req: Request = serde_json::from_str(&line?)?;
+    let size = req
+      .path
+      .is_absolute()
+      .then(|| image_size(&req.path))
+      .flatten();
+    out.data(serde_json::json!({"id":req.id,"size":size}))?;
+  }
+  Ok(())
+}
+
+fn matches(images: &[PathBuf], w: u64, h: u64) -> HashSet<PathBuf> {
+  images
+    .iter()
+    .filter(|path| {
+      image_size(path).is_some_and(|(x, y)| {
+        let ratio = (x as f64 * h as f64) / (y as f64 * w as f64);
+        x >= w && y >= h && (0.85..=1. / 0.85).contains(&ratio)
+      })
+    })
+    .cloned()
+    .collect()
 }
 fn random(folder: &Path, dest: &Path) -> io::Result<PathBuf> {
   if !folder.is_dir() {

@@ -6,6 +6,15 @@ const { spawnSync } = require('node:child_process');
 const { test } = require('node:test');
 
 const directory = path.resolve(__dirname, '../../system-settings');
+// SOF0 header for the native metadata reader. The legacy command fixture
+// returns the same dimensions by filename.
+function jpeg(width, height) {
+  const bytes = Buffer.alloc(64);
+  bytes.set([0xff, 0xd8, 0xff, 0xc0, 0, 17, 8]);
+  bytes.writeUInt16BE(height, 7);
+  bytes.writeUInt16BE(width, 9);
+  return bytes;
+}
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wallpaper-power-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -107,8 +116,10 @@ test('random wallpaper prefers images large enough and close to the active displ
   fs.mkdirSync(folder);
   const nested = path.join(folder, 'landscapes', 'ultrawide');
   fs.mkdirSync(nested, { recursive: true });
-  fs.writeFileSync(path.join(nested, 'wide.jpg'), 'wide.jpg');
-  for (const name of ['bad.jpg', 'small.jpg', 'tall.jpg', 'notes.txt']) {
+  fs.writeFileSync(path.join(nested, 'wide.jpg'), jpeg(3840, 1600));
+  fs.writeFileSync(path.join(folder, 'small.jpg'), jpeg(1920, 800));
+  fs.writeFileSync(path.join(folder, 'tall.jpg'), jpeg(3840, 2160));
+  for (const name of ['bad.jpg', 'notes.txt']) {
     fs.writeFileSync(path.join(folder, name), name);
   }
   fs.writeFileSync(path.join(f.root, 'bin/hyprctl'), `#!/bin/sh
@@ -133,21 +144,23 @@ exit "$status"
   const selected = f.run('wallpaper.py', 'random', folder);
   assert.equal(selected.status, 0);
   assert.equal(selected.stdout.trim(), path.join(nested, 'wide.jpg'));
-  assert.equal(fs.readFileSync(path.join(f.root, 'wallpaper.png'), 'utf8'), 'wide.jpg');
-  assert.equal(fs.readFileSync(path.join(f.root, 'identify-calls'), 'utf8'), 'call\n', 'one identify process for the pool');
+  assert.deepEqual(fs.readFileSync(path.join(f.root, 'wallpaper.png')), jpeg(3840, 1600));
+  const calls = path.join(f.root, 'identify-calls');
+  if (process.env.QS_TEST_RUST_BACKEND) assert.equal(fs.existsSync(calls), false);
+  else assert.equal(fs.readFileSync(calls, 'utf8'), 'call\n', 'one identify process for the pool');
   fs.unlinkSync(path.join(nested, 'wide.jpg'));
   fs.unlinkSync(path.join(folder, 'small.jpg'));
   fs.unlinkSync(path.join(folder, 'bad.jpg'));
   assert.equal(f.run('wallpaper.py', 'random', folder).status, 0);
-  assert.equal(fs.readFileSync(path.join(f.root, 'wallpaper.png'), 'utf8'), 'tall.jpg', 'falls back to all images');
+  assert.deepEqual(fs.readFileSync(path.join(f.root, 'wallpaper.png')), jpeg(3840, 2160), 'falls back to all images');
 });
 
 test('random wallpaper uses the primary X11 monitor and falls back if resolution is unavailable', t => {
   const f = fixture(t);
   const folder = path.join(f.root, 'images');
   fs.mkdirSync(folder);
-  fs.writeFileSync(path.join(folder, 'wide.jpg'), 'wide');
-  fs.writeFileSync(path.join(folder, 'normal.jpg'), 'normal');
+  fs.writeFileSync(path.join(folder, 'wide.jpg'), jpeg(3840, 1600));
+  fs.writeFileSync(path.join(folder, 'normal.jpg'), jpeg(2560, 1440));
   fs.writeFileSync(path.join(f.root, 'bin/xrandr'), `#!/bin/sh
 echo 'HDMI-1 connected 3440x1440+0+0'
 echo 'eDP-1 connected primary 1920x1080+3440+0'
@@ -163,13 +176,13 @@ for image do
 done
 `, { mode: 0o755 });
   assert.equal(f.run('wallpaper.py', 'random', folder).status, 0);
-  assert.equal(fs.readFileSync(path.join(f.root, 'wallpaper.png'), 'utf8'), 'normal');
+  assert.deepEqual(fs.readFileSync(path.join(f.root, 'wallpaper.png')), jpeg(2560, 1440));
   fs.unlinkSync(path.join(f.root, 'bin/xrandr'));
   assert.equal(f.run('wallpaper.py', 'random', folder).status, 0);
-  assert.equal(fs.readFileSync(path.join(f.root, 'wallpaper.png'), 'utf8'), 'wide', 'tries remaining images if the matching one is current');
+  assert.deepEqual(fs.readFileSync(path.join(f.root, 'wallpaper.png')), jpeg(3840, 1600), 'tries remaining images if the matching one is current');
   fs.unlinkSync(path.join(folder, 'wide.jpg'));
   assert.equal(f.run('wallpaper.py', 'random', folder).status, 0);
-  assert.equal(fs.readFileSync(path.join(f.root, 'wallpaper.png'), 'utf8'), 'normal');
+  assert.deepEqual(fs.readFileSync(path.join(f.root, 'wallpaper.png')), jpeg(2560, 1440));
 });
 
 test('random wallpaper never reapplies the current image, even from a duplicate file', t => {

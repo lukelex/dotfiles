@@ -16,7 +16,7 @@ use std::{
 };
 
 mod apply;
-mod profiles;
+pub(crate) mod profiles;
 pub(crate) use profiles::local_file;
 
 // Long-lived owners validate preferences too. Avoid retaining a separate
@@ -240,6 +240,20 @@ pub(crate) fn update(changes: Value, expected: Option<Value>) -> io::Result<Valu
   Ok(data)
 }
 
+pub(crate) fn describe() -> io::Result<String> {
+  // The build already serialized the labels and reset values.
+  const FIELDS: &str = include_str!(concat!(env!("OUT_DIR"), "/fields.json"));
+  Ok(format!("{{\"data\":{},\"fields\":{FIELDS}}}", load()?))
+}
+
+pub(crate) fn apply_section(section: &str) -> io::Result<()> {
+  apply::section(&load()?, section)
+}
+
+pub(crate) fn apply_x11_input() -> io::Result<()> {
+  crate::x11::apply(&load()?["input"]).map_err(|e| io::Error::other(e.to_string()))
+}
+
 pub fn run(args: &[OsString]) -> io::Result<()> {
   let args = args
     .iter()
@@ -249,7 +263,13 @@ pub fn run(args: &[OsString]) -> io::Result<()> {
     })
     .collect::<io::Result<Vec<_>>>()?;
   let data = match args.as_slice() {
-    ["profiles", action, url, keys] => return profiles::run(action, url, keys),
+    ["profiles", action, url, keys] => {
+      let result = profiles::run(action, url, keys)?;
+      if !result.is_empty() {
+        println!("{result}");
+      }
+      return Ok(());
+    }
     ["set", key, raw] => update(json!({(*key):serde_json::from_str::<Value>(raw)?}), None)?,
     ["patch", raw] => update(serde_json::from_str(raw)?, None)?,
     ["patch", raw, expected] => update(
@@ -257,13 +277,7 @@ pub fn run(args: &[OsString]) -> io::Result<()> {
       Some(serde_json::from_str(expected)?),
     )?,
     ["describe"] => {
-      // Only the settings UI needs the labels and reset values. The build
-      // already serialized this static half of the response.
-      const FIELDS: &str = include_str!(concat!(env!("OUT_DIR"), "/fields.json"));
-      println!(
-        "{{\"data\":{},\"fields\":{FIELDS}}}",
-        serde_json::to_string(&load()?)?
-      );
+      println!("{}", describe()?);
       return Ok(());
     }
     ["validate"] => return load().map(drop),
@@ -286,11 +300,9 @@ pub fn run(args: &[OsString]) -> io::Result<()> {
           .exec(),
       )
     }
-    ["apply"] => return apply::section(&load()?, "all"),
-    ["apply", section] => return apply::section(&load()?, section),
-    ["apply-x11-input"] => {
-      return crate::x11::apply(&load()?["input"]).map_err(|e| io::Error::other(e.to_string()))
-    }
+    ["apply"] => return apply_section("all"),
+    ["apply", section] => return apply_section(section),
+    ["apply-x11-input"] => return apply_x11_input(),
     _ => return Err(io::Error::other("Invalid settings command")),
   };
   println!("{data}");

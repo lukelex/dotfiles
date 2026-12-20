@@ -12,40 +12,63 @@ use std::{
   time::Duration,
 };
 
-fn offered_window(mut list: &str, id: &str) -> bool {
+mod sources;
+mod ui;
+pub use sources::check;
+pub use ui::dialog;
+
+struct Window<'a> {
+  id: &'a str,
+  app: &'a str,
+  title: &'a str,
+  address: u64,
+}
+
+fn windows(mut list: &str) -> Vec<Window<'_>> {
+  let mut result = Vec::new();
   while let Some((number, rest)) = list.split_once("[HC>]") {
-    let Some((_, rest)) = rest.split_once("[HT>]") else {
-      return false;
+    let Some((app, rest)) = rest.split_once("[HT>]") else {
+      break;
     };
-    let Some((_, rest)) = rest.split_once("[HE>]") else {
-      return false;
+    let Some((title, rest)) = rest.split_once("[HE>]") else {
+      break;
     };
     let Some((address, next)) = rest.split_once("[HA>]") else {
-      return false;
+      break;
     };
-    if number.parse::<u64>().is_err() || address.parse::<u64>().is_err() {
-      return false;
+    if number.parse::<u64>().is_err() || number.starts_with('+') || address.starts_with('+') {
+      break;
     }
-    if id == number {
-      return true;
-    }
+    let Ok(address) = address.parse() else { break };
+    result.push(Window {
+      id: number,
+      app,
+      title,
+      address,
+    });
     list = next;
   }
-  false
+  result
 }
-fn offered_screen(mut list: &str, name: &str) -> bool {
+fn screens(mut list: &str) -> Vec<&str> {
+  let mut result = Vec::new();
   while let Some((len, rest)) = list.split_once(':') {
+    if len.starts_with('+') {
+      break;
+    }
     let Ok(len) = len.parse::<usize>() else {
-      return false;
+      break;
     };
     let Some((output, rest)) = rest.split_at_checked(len) else {
-      return false;
+      break;
     };
     let Some((geometry, next)) = rest.strip_prefix(':').and_then(|s| s.split_once(';')) else {
-      return false;
+      break;
     };
     let mut fields = geometry.split(':');
     if output.is_empty()
+      || output.chars().any(char::is_control)
+      || geometry.contains('+')
       || !(0..4).all(|i| {
         fields.next().is_some_and(|v| {
           if i < 2 {
@@ -57,41 +80,30 @@ fn offered_screen(mut list: &str, name: &str) -> bool {
       })
       || fields.next().is_some()
     {
-      return false;
+      break;
     }
-    if name == output {
-      return true;
-    }
+    result.push(output);
     list = next;
   }
-  false
+  result
 }
-fn allowed(response: &str) -> bool {
+fn allowed(response: &str, window_list: &str, output_list: &str) -> bool {
   if response.chars().any(char::is_control) {
     return false;
   }
   if let Some(id) = response.strip_prefix("[SELECTION]r/window:") {
-    return offered_window(
-      &env::var("XDPH_WINDOW_SHARING_LIST").unwrap_or_default(),
-      id,
-    );
+    return windows(window_list).iter().any(|w| w.id == id);
   }
   if let Some(name) = response.strip_prefix("[SELECTION]r/screen:") {
-    return offered_screen(
-      &env::var("XDPH_OUTPUT_SHARING_LIST").unwrap_or_default(),
-      name,
-    );
+    return screens(output_list).contains(&name);
   }
   false
 }
 
 pub fn supervise() -> io::Result<()> {
   let cancel = crate::server::shutdown_pipe()?;
-  let script = super::home()?.join("dotfiles/linux/config/hypr/share-picker.py");
-  let mut child = Command::new("python3")
-    .arg("-B")
-    .arg(script)
-    .arg("--picker")
+  let mut child = Command::new(env::current_exe()?)
+    .args(["helper", "share-picker", "--picker"])
     .process_group(0)
     .stdout(Stdio::piped())
     .spawn()?;
@@ -136,9 +148,8 @@ pub fn supervise() -> io::Result<()> {
     }
   };
   let result = wait();
-  if result.is_err() {
-    let _ = kill_process_group(pid, Signal::KILL);
-  }
+  // Reap any outstanding grim/hyprctl work even if GTK crashed.
+  let _ = kill_process_group(pid, Signal::KILL);
   let status = child.wait()?;
   if matches!(result, Ok(false)) {
     return Ok(());
@@ -149,7 +160,11 @@ pub fn supervise() -> io::Result<()> {
     if text.is_empty() {
       return Ok(());
     }
-    if allowed(text) {
+    if allowed(
+      text,
+      &env::var("XDPH_WINDOW_SHARING_LIST").unwrap_or_default(),
+      &env::var("XDPH_OUTPUT_SHARING_LIST").unwrap_or_default(),
+    ) {
       println!("{text}");
       return Ok(());
     }
@@ -165,9 +180,14 @@ pub fn supervise() -> io::Result<()> {
 #[test]
 fn check_handles_and_byte_lengths() {
   let windows = "123[HC>]app[HT>]title[HE>]456[HA>]";
-  assert!(offered_window(windows, "123"));
-  assert!(!offered_window(windows, "456"));
-  assert!(offered_screen("6:écran:-1920:-100:1920:1080;", "écran"));
-  assert!(!offered_screen("5:écran:-1920:-100:1920:1080;", "écran"));
-  assert!(!offered_screen("4:DP-1:0:0:1920", "DP-1"));
+  assert!(allowed("[SELECTION]r/window:123", windows, ""));
+  assert!(!allowed("[SELECTION]r/window:456", windows, ""));
+  assert!(!allowed("debug\n[SELECTION]r/window:123", windows, ""));
+  assert!(allowed(
+    "[SELECTION]r/screen:écran",
+    "",
+    "6:écran:-1920:-100:1920:1080;"
+  ));
+  assert!(screens("5:écran:-1920:-100:1920:1080;").is_empty());
+  assert!(screens("4:DP-1:0:0:1920").is_empty());
 }

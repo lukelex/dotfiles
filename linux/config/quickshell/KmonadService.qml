@@ -9,6 +9,27 @@ import "Kmonad.js" as Kmonad
 QtObject {
   id: root
   readonly property string binary: Quickshell.env("HOME") + "/.local/bin/kmonad-device-manager"
+  property var backend: null
+  readonly property bool resident: backend?.enabled ?? false
+  property bool pendingRequest: false
+  property bool pendingRecovery: false
+  property bool pendingSnapshot: false
+  readonly property BackendChannel channel: BackendChannel {
+    backend: root.backend
+    module: "kmonad"
+    active: true
+    onStarted: { if (root.pageActive) root.refresh() }
+    onReceived: message => root.receive(message)
+    onInterrupted: {
+      if (root.pendingRequest) root.complete(null, "Keyboard request interrupted.")
+      if (root.pendingRecovery) root.recoveryError = "Service request interrupted."
+      root.pendingSnapshot = false
+      root.pendingRecovery = false
+      root.pendingRequest = false
+      root.recovery = ""
+      root.receive({ kind: "disconnected" })
+    }
+  }
   property bool pageActive: false
   property var failedMappings: null
   readonly property Settings local: Settings {
@@ -37,16 +58,16 @@ QtObject {
   property int retryDelay: 1500
   property int generation: 0
   property bool healthy: false
-  property bool busy: request.running || operationId !== "" || serviceJob.running
+  property bool busy: requesting || operationId !== "" || recovering
   property var entries: []
-  readonly property bool refreshing: snapshot.running
-  readonly property bool recovering: serviceJob.running
-  readonly property bool requesting: request.running
+  readonly property bool refreshing: pendingSnapshot || snapshot.running
+  readonly property bool recovering: pendingRecovery || serviceJob.running
+  readonly property bool requesting: pendingRequest || request.running
   property int snapshotEpoch: 0
   property int unitEpoch: 0
   property string requestServer: ""
   property bool diagnosticRequest: false
-  readonly property bool diagnosing: request.running && diagnosticRequest
+  readonly property bool diagnosing: requesting && diagnosticRequest
 
   function rename(id, text) {
     if (!entries.some(row => !row.mapping && row.id === id)) return
@@ -78,7 +99,11 @@ QtObject {
   function diagnose() { run("", ["--doctor"]) }
 
   function refresh() {
-    if (serviceJob.running) return
+    if (recovering) return
+    if (resident) {
+      channel.request({ kind: "refresh", active: pageActive })
+      return
+    }
     reconnect.stop()
     if (snapshot.running) {
       refreshTimer.restart()
@@ -120,6 +145,13 @@ QtObject {
     recoveryError = ""
     report = null
     health = recovery === "start" ? "Starting KMonad Device Manager…" : "Restarting KMonad Device Manager…"
+    if (resident) {
+      pendingRecovery = channel.request({ kind: "recover", action: recovery })
+      recovery = ""
+      available = false
+      if (!pendingRecovery) recoveryError = "Service request unavailable."
+      return
+    }
     serviceJob.command = ["timeout", "45", "systemctl", "--user", recovery, unit]
     recovery = ""
     available = false
@@ -136,7 +168,7 @@ QtObject {
       recoveryError = ""
       retryDelay = 1500
       reconnect.stop()
-    } else {
+    } else if (!resident) {
       if (pageActive && !unitState.running) {
         unitEpoch = generation
         unitState.running = true
@@ -166,6 +198,7 @@ QtObject {
       feedback = ""
       if (events.running) events.running = false
     }
+    if (resident) return
     if (pageActive && !metadata.running && !capabilities.length) metadata.running = true
     if (!events.running) {
       events.command = [binary, "events", "subscribe", "--after", String(cursor.event_id),
@@ -175,7 +208,7 @@ QtObject {
   }
 
   function run(id, args) {
-    if (request.running || (operationId && args[1] !== "cancel")) return
+    if (requesting || (operationId && args[1] !== "cancel")) return
     if (id) {
       clearFeedback.stop()
       targetId = id
@@ -184,8 +217,64 @@ QtObject {
     }
     diagnosticRequest = !id
     requestServer = serverId
+    if (resident) {
+      pendingRequest = channel.request({ kind: "request", server: serverId, args: args })
+      if (!pendingRequest) complete(null, "Keyboard request unavailable.")
+      return
+    }
     request.command = ["timeout", "15", binary, ...args, "--json"]
     request.running = true
+  }
+
+  function receive(message) {
+    switch (message.kind) {
+    case "refreshing":
+      pendingSnapshot = true
+      break
+    case "snapshot":
+      pendingSnapshot = false
+      if (pendingRecovery) return
+      if (message.missing) {
+        showSetup(message.missing)
+        return
+      }
+      missing = ""
+      accept(message.data)
+      recovery = message.recovery
+      capabilities = message.capabilities
+      break
+    case "disconnected":
+      available = false
+      healthy = false
+      health = "Reconnecting to KMonad Device Manager…"
+      break
+    case "result":
+      pendingRequest = false
+      complete(message.data, message.error)
+      break
+    case "recovered":
+      pendingRecovery = false
+      recoveryError = message.error
+      health = "Checking KMonad Device Manager…"
+      break
+    }
+  }
+
+  function complete(data, error) {
+    if (missing) return
+    if (diagnosticRequest) {
+      if (pageActive) report = Kmonad.diagnostics(data)
+    } else if (requestServer === serverId) {
+      if (data?.operation) {
+        const starting = !operationId
+        finish(data.operation)
+        if (starting && operationId && !pageActive) Qt.callLater(cancelIdentification)
+      } else {
+        failed = true
+        feedback = error || "Keyboard action failed."
+      }
+      if (!resident) refreshTimer.restart()
+    }
   }
 
   function finish(op) {
@@ -214,19 +303,20 @@ QtObject {
   }
 
   // Keep one event stream for failure alerts. Interactive work belongs to the page.
-  Component.onCompleted: refresh()
+  Component.onCompleted: { if (!resident) refresh() }
   onPageActiveChanged: {
     if (pageActive) {
       retryDelay = 1500
       refresh()
     } else {
       cancelIdentification()
+      if (resident) channel.request({ kind: "page", active: false })
       report = null
       feedback = ""
     }
   }
   Component.onDestruction: {
-    if (operationId)
+    if (!resident && operationId)
       Quickshell.execDetached(["timeout", "3", binary, "identify", "cancel", operationId])
   }
   property Timer refreshTimer: Timer { interval: 150; onTriggered: root.refresh() }
@@ -279,9 +369,7 @@ QtObject {
   property Process snapshot: Process {
     // Check both prerequisites even when the manager cannot start. Keep normal
     // CLI failures distinct from an incomplete installation.
-    command: Quickshell.env("QS_BACKEND") === "rust"
-      ? ["timeout", "5", Quickshell.shellPath("backend/target/release/qs-backend"), "helper", "kmonad"]
-      : ["timeout", "5", "/bin/sh", "-c",
+    command: ["timeout", "5", "/bin/sh", "-c",
       'missing=0; command -v kmonad >/dev/null || missing=1; '
       + 'test -x "$1" || missing=$((missing + 2)); '
       + 'if test "$missing" != 0; then exit $((80 + missing)); fi; '
@@ -316,21 +404,7 @@ QtObject {
     stdout: StdioCollector { id: result }
     stderr: StdioCollector { id: errors }
     onExited: code => {
-      const data = Kmonad.parse(result.text)
-      if (root.missing) return
-      if (root.diagnosticRequest) {
-        if (root.pageActive) root.report = Kmonad.diagnostics(data)
-      } else if (root.requestServer === root.serverId) {
-        if (data?.operation) {
-          const starting = !root.operationId
-          root.finish(data.operation)
-          if (starting && root.operationId && !root.pageActive) Qt.callLater(root.cancelIdentification)
-        } else {
-          root.failed = true
-          root.feedback = Kmonad.parse(errors.text)?.error?.message || "Keyboard action failed."
-        }
-        root.refreshTimer.restart()
-      }
+      root.complete(Kmonad.parse(result.text), Kmonad.parse(errors.text)?.error?.message)
     }
   }
 }

@@ -6,14 +6,10 @@ import QtQuick
 
 QtObject {
   id: mixer
-  readonly property bool rust: Quickshell.env("QS_BACKEND") === "rust"
-  readonly property string binary: Quickshell.shellPath("backend/target/release/qs-audio")
-  readonly property var helper: rust
-    ? [binary, "audio-mixer"]
-    : ["python3", Quickshell.shellPath("audio-mixer.py")]
+  property var channel: null
+  readonly property bool rust: channel?.enabled ?? false
+  readonly property var helper: ["python3", Quickshell.shellPath("audio-mixer.py")]
   property bool active: false
-  property bool deviceMonitoring: false
-  property var devicesChangedCallback: null
   property var deviceLabel: null
   property bool loading: false
   property string error: ""
@@ -89,13 +85,16 @@ QtObject {
   function refresh() {
     if (!mixer.active)
       return
-    if (snapshot.running || action.running || mixer.queue.length) {
+    if (snapshot.running || mixer.pendingTarget || mixer.queue.length) {
       mixer.refreshQueued = true
       return
     }
     mixer.loading = true
     mixer.refreshQueued = false
-    snapshot.running = true
+    if (mixer.rust)
+      mixer.channel.request({ op: "refresh", mixer: true })
+    else
+      snapshot.running = true
   }
 
   function change(target, operation, value, extra = {}) {
@@ -109,20 +108,25 @@ QtObject {
   }
 
   function send() {
-    if (action.running || snapshot.running || !mixer.queue.length)
+    if (mixer.pendingTarget || snapshot.running || !mixer.queue.length)
       return
     mixer.request = mixer.queue[0].request
     mixer.queue = mixer.queue.slice(1)
     mixer.pendingTarget = mixer.request.token
     mixer.error = ""
     mixer.errorTarget = ""
-    action.running = true
+    if (mixer.rust) {
+      if (!mixer.channel.request({ op: "change", edit: mixer.request }))
+        mixer.finishAction("", true, "Application audio is unavailable.")
+    } else
+      action.running = true
   }
 
   onActiveChanged: {
-    if (active)
+    if (active && !rust)
       refresh()
     else {
+      mixer.loading = active
       mixer.lastSnapshot = ""
       mixer.queue = []
       dispatch.stop()
@@ -132,20 +136,17 @@ QtObject {
   property Timer dispatch: Timer { interval: 30; onTriggered: mixer.send() }
   property Timer eventRefresh: Timer { interval: 100; onTriggered: mixer.refresh() }
   property Timer reconciliation: Timer {
-    interval: mixer.rust && mixer.subscription.running ? 30000 : 5000
+    interval: 5000
     repeat: true
-    running: mixer.active
+    running: mixer.active && !mixer.rust
     onTriggered: mixer.refresh()
   }
   property Process subscription: Process {
-    command: mixer.rust ? [mixer.binary, "subscribe"] : ["pactl", "subscribe"]
-    running: mixer.active || (mixer.rust && mixer.deviceMonitoring)
+    command: ["pactl", "subscribe"]
+    running: mixer.active && !mixer.rust
     stdout: SplitParser {
       onRead: line => {
-        if (mixer.rust && mixer.devicesChangedCallback && line === "devices")
-          mixer.devicesChangedCallback()
-        if (mixer.active && (mixer.rust ? line === "streams" || line === "devices"
-                                      : /(sink-input|source-output|sink|source|card) #/.test(line)))
+        if (mixer.active && /(sink-input|source-output|sink|source|card) #/.test(line))
           mixer.eventRefresh.restart()
       }
     }

@@ -98,6 +98,17 @@ def exercise(root, session, args):
   if session=='x11':
     assert not snapshot['profiles'][0]['preferred']
   before=store.read_bytes()
+  channel=dict(module='monitor-snapshot',generation=1)
+  def frame(op,**data):
+    return json.dumps(dict(channel,op=op,data=data))+'\n'
+  commands=frame('start')+frame('request')+frame('request',action='apply')+frame('request')+frame('stop')
+  out=subprocess.run([args.binary,'serve'],input=commands,env=env,text=True,capture_output=True,check=True,timeout=10)
+  ready,first,rejected,second,stopped=map(json.loads,out.stdout.splitlines())
+  assert ready['event']=='ready' and stopped['event']=='stopped'
+  assert rejected['data']['error']
+  for reply in (first,second):
+    assert reply['event']=='data' and json.loads(reply['data']['text'])==snapshot
+  assert store.read_bytes()==before and not applied.exists()
   for patch in [dict(rate=0),dict(x=-1),dict(y=1.2),dict(enabled=False),dict(connector='evil;'),dict(identity='bad\nvalue'),
                 dict(mode='1x1'),dict(scale=5),dict(bitDepth=None),dict(bitDepth=True),dict(rotation='flip')]:
     run('save',json.dumps(dict(profile,name='Bad',outputs=[dict(output,**patch)])),fail=True)

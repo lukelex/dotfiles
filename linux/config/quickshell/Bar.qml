@@ -296,7 +296,7 @@ Scope {
   property var idleInhibited: null
   readonly property string idleLockStatus: root.formatIdleLockStatus(root.idleInhibited)
   readonly property bool doNotDisturb: root.notificationService?.doNotDisturb ?? false
-  readonly property bool brightnessBusy: brightnessSet.running
+  readonly property bool brightnessBusy: brightnessSet.running || brightnessChannel.applying
   property real brightness: NaN
   property bool darkMode: true
   property bool nightModeEnabled: false
@@ -495,11 +495,27 @@ Scope {
   }
 
   function setBrightness(value) {
-    if (root.brightnessBusy || !Number.isFinite(root.brightness))
+    if (root.brightnessBusy || !Number.isFinite(root.brightness) || !Number.isFinite(value))
       return
 
-    brightnessSet.value = Math.round(value)
+    const level = Math.max(0, Math.min(100, Math.round(value)))
+    if (brightnessChannel.enabled) {
+      if (!brightnessChannel.wanted || brightnessChannel.stopping || !brightnessChannel.generation) return
+      brightnessChannel.applying = true
+      if (!brightnessChannel.request({ id: ++brightnessChannel.sequence, op: "set", value: level }))
+        root.finishBrightness("")
+      return
+    }
+    brightnessSet.value = level
     brightnessSet.running = true
+  }
+
+  function finishBrightness(text) {
+    brightnessStatus.obsolete = brightnessStatus.running
+    root.brightness = root.readPercentage(text)
+    brightnessChannel.applying = false
+    if (Number.isFinite(root.brightness))
+      root.notificationService?.showOsd("Brightness", root.brightness, "sun")
   }
 
   function lockScreen() {
@@ -558,12 +574,38 @@ Scope {
     return Number.isFinite(value) && value >= 0 && value <= 100 ? value : NaN
   }
 
-  BackendProbe {
+  BackendChannel {
+    id: brightnessChannel
     backend: root.preferences.backend
-    module: "brightness"
-    active: root.controlCenterVisible && !root.brightnessBusy
-    onSampled: (text, code) => {
-      if (!root.brightnessBusy) root.brightness = root.readPercentage(code === 0 ? text : "")
+    module: "brightness-set"
+    active: root.controlCenterVisible || applying
+    property bool applying: false
+    property int sequence: 0
+    // Hardware keys and other clients can change brightness while the panel is open.
+    readonly property Timer sample: Timer {
+      interval: 5000
+      running: brightnessChannel.wanted && !brightnessChannel.applying
+      repeat: true
+      onTriggered: brightnessChannel.request({ id: ++brightnessChannel.sequence, op: "get" })
+    }
+    function refresh() {
+      root.brightness = NaN
+      request({ id: ++sequence, op: "get" })
+    }
+    onStarted: refresh()
+    onInterrupted: {
+      root.brightness = NaN
+      applying = false
+    }
+    onReceived: reply => {
+      if (reply?.id !== sequence) return
+      const text = reply.error === "" && typeof reply.text === "string" ? reply.text : ""
+      if (applying) {
+        root.finishBrightness(text)
+        if (wanted && !Number.isFinite(root.brightness)) refresh()
+      } else {
+        root.brightness = root.readPercentage(text)
+      }
     }
   }
   BackendProbe {
@@ -647,19 +689,10 @@ Scope {
   Process {
     id: brightnessSet
     property int value: 0
-    command: root.preferences.backend.enabled
-      ? [Quickshell.shellPath("backend/target/release/qs-backend"), "brightness", "set", value.toString()]
-      : ["timeout", "--kill-after=1s", "10s", root.quickshellScripts + "/brightness", "set", value.toString()]
+    command: ["timeout", "--kill-after=1s", "10s", root.quickshellScripts + "/brightness", "set", value.toString()]
     stdout: StdioCollector { id: appliedBrightness }
     onExited: (code, status) => {
-      brightnessStatus.obsolete = brightnessStatus.running
-      const actual = root.readPercentage(appliedBrightness.text)
-      if (code === 0 && status === 0 && Number.isFinite(actual)) {
-        root.brightness = actual
-        root.notificationService?.showOsd("Brightness", actual, "sun")
-      } else {
-        root.brightness = NaN
-      }
+      root.finishBrightness(code === 0 && status === 0 ? appliedBrightness.text : "")
     }
   }
 
