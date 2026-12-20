@@ -53,19 +53,29 @@ pub fn stream(control: &impl std::os::fd::AsFd, out: crate::server::Output) -> i
   let mut last = None;
   let mut last_id = 0;
   let mut pending = Vec::new();
-  let mut automount = None;
+  let mut automount = preference()?;
+  let mut reload = false;
+  let mut inventory = true;
   let mut due = Some(Instant::now());
   loop {
     if due.is_some_and(|d| Instant::now() >= d) {
-      let enabled = match automount {
-        Some(v) => v,
-        None => preference()?,
-      };
-      automount = Some(enabled);
-      let state = snapshot(enabled, true)?;
-      if last.as_ref() != Some(&state) {
-        out.data(&state)?;
-        last = Some(state);
+      if reload {
+        automount = preference()?;
+        reload = false;
+      }
+      if inventory {
+        let state = snapshot(automount, true)?;
+        if last.as_ref() != Some(&state) {
+          out.data(&state)?;
+          last = Some(state);
+        }
+        inventory = false;
+      } else if let Some(state) = &mut last {
+        // Preference writes alone cannot change the device or mount lists.
+        if state["automount"] != automount {
+          state["automount"] = automount.into();
+          out.data(&*state)?;
+        }
       }
       due = None;
     }
@@ -112,13 +122,14 @@ pub fn stream(control: &impl std::os::fd::AsFd, out: crate::server::Output) -> i
         pending.clear();
         out.data(super::request(&req, &mut last_id))?;
         // Always deliver a fresh inventory after the result, even on failure.
-        automount = None;
+        reload = true;
+        inventory = true;
         last = None;
         due = Some(Instant::now());
       }
     }
     // Linux mountinfo reports POLLPRI/POLLERR on namespace changes, including NFS.
-    let mut dirty = !fds[1].revents().is_empty();
+    inventory |= !fds[1].revents().is_empty();
     if !fds[0].revents().is_empty() {
       bus
         .read_write(Some(Duration::ZERO))
@@ -132,7 +143,7 @@ pub fn stream(control: &impl std::os::fd::AsFd, out: crate::server::Output) -> i
             )
           )
         {
-          dirty = true;
+          inventory = true;
         }
       }
     }
@@ -149,19 +160,20 @@ pub fn stream(control: &impl std::os::fd::AsFd, out: crate::server::Output) -> i
         if event.events().contains(ReadFlags::IGNORED) {
           return Err(io::Error::other("Storage configuration directory removed"));
         }
-        if event.events().contains(ReadFlags::QUEUE_OVERFLOW)
-          || (event.wd() == config && name == prefs.file_name().map(|p| p.as_encoded_bytes()))
-        {
-          automount = None;
-          dirty = true;
+        if event.events().contains(ReadFlags::QUEUE_OVERFLOW) {
+          reload = true;
+          inventory = true;
+        }
+        if event.wd() == config && name == prefs.file_name().map(|p| p.as_encoded_bytes()) {
+          reload = true;
         }
         if event.wd() == etc && name == Some(b"fstab") {
-          dirty = true;
+          inventory = true;
         }
       }
     }
     // Bound burst latency even if devices continue to arrive.
-    if dirty && due.is_none() {
+    if (inventory || reload) && due.is_none() {
       due = Some(Instant::now() + Duration::from_millis(150));
     }
   }

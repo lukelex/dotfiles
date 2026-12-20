@@ -51,9 +51,11 @@ with tempfile.TemporaryDirectory() as tmp:
       replacement = root / 'new'
       replacement.write_text(json.dumps(data))
       replacement.replace(prefs)
-      assert receive(process)['automount'] is True
+      updated = receive(process)
+      assert updated['automount'] is True and updated['devices'][0]['name'] == 'test'
       assert not select.select([process.stdout], [], [], 2.7)[0]
-      assert len((root / 'reads').read_text().splitlines()) == 3
+      # Startup and the UDisks burst need inventory; the preference edit does not.
+      assert len((root / 'reads').read_text().splitlines()) == 2
       (root / 'disks').write_text('{"blockdevices":[]}')
       ownership(False)
       assert receive(process)['devices'] == []

@@ -55,7 +55,15 @@ def exercise(child, gate, root):
   assert isinstance(receive('webcam', 'data'), list)
   assert not pending['usb-storage']
   os.write(gate, b'continue\n')
-  disk = receive('usb-storage', 'data')['devices'][0]
+  initial = receive('usb-storage', 'data')
+  disk = initial['devices'][0]
+  prefs = root / 'prefs'
+  data = json.loads(prefs.read_text())
+  data['storage']['usbAutomount'] = not initial['automount']
+  (root / 'next').write_text(json.dumps(data))
+  (root / 'next').replace(prefs)
+  assert receive('usb-storage', 'data') == dict(initial, automount=not initial['automount'])
+  assert (root / 'inventory').read_text().splitlines() == ['lsblk', 'findmnt', 'findmnt']
   volume = disk['volumes'][0]
   action = dict(action='mount', path=volume['path'], identity=volume['diskSequence'], id=1)
   send('usb-storage', 'request', data=action)
@@ -115,11 +123,13 @@ try:
     for name, body in [('lsblk', 'if [ ! -e opened ]; then read -r line < release; touch opened; fi\ncat disks'),
                        ('findmnt', '''echo '{"filesystems":[{"target":"/mnt/fixture","fstype":"ext4","id":42}]}' '''),
                        ('umount', 'echo "$@" >> unmounts'), ('udisksctl', 'echo "$@" >> calls')]:
-      (root / name).write_text('#!/bin/sh\n' + body + '\n')
+      trace = f'echo {name} >> inventory\n' if name in ('lsblk', 'findmnt') else ''
+      (root / name).write_text('#!/bin/sh\n' + trace + body + '\n')
       (root / name).chmod(0o755)
+    (root / 'prefs').write_bytes(Path('../../system-settings/preferences.json').read_bytes())
     env = dict(os.environ, PATH=directory + ':/usr/bin:/bin',
                DBUS_SYSTEM_BUS_ADDRESS=address, XDG_SESSION_TYPE='wayland',
-               DOTFILES_PREFERENCES=str(Path('../../system-settings/preferences.json').resolve()))
+               DOTFILES_PREFERENCES=str(root / 'prefs'))
     with subprocess.Popen([sys.argv[1], 'serve'], cwd=root, env=env, bufsize=0,
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as child:
       try:
