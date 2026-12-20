@@ -5,6 +5,10 @@ edition = "2021"
 publish = false
 default-run = "qs-backend"
 
+[profile.release]
+lto = "thin"
+codegen-units = 1
+
 [dependencies]
 dbus = "0.9"
 fastrand = "2"

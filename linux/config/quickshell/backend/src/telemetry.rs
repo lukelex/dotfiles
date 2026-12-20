@@ -60,6 +60,14 @@ fn memory(path: &Path) -> Option<String> {
   ))
 }
 
+// sysfs reports page-sized files even for a single number. Read the
+// attribute directly without a size query or a page allocation per file.
+fn attribute(path: PathBuf) -> io::Result<String> {
+  let mut value = String::with_capacity(64);
+  fs::File::open(path)?.read_to_string(&mut value)?;
+  Ok(value)
+}
+
 fn temperatures(root: &Path) -> Value {
   let mut chips = json!({});
   let mut paths: Vec<_> = fs::read_dir(root)
@@ -70,7 +78,7 @@ fn temperatures(root: &Path) -> Value {
     .collect();
   paths.sort_unstable();
   for path in paths {
-    let Ok(name) = fs::read_to_string(path.join("name")) else {
+    let Ok(name) = attribute(path.join("name")) else {
       continue;
     };
     let name = name.trim().to_ascii_lowercase();
@@ -88,7 +96,7 @@ fn temperatures(root: &Path) -> Value {
     {
       continue;
     }
-    let Some(value) = fs::read_to_string(path.join("temp1_input"))
+    let Some(value) = attribute(path.join("temp1_input"))
       .ok()
       .and_then(|v| v.trim().parse::<i64>().ok())
     else {
@@ -109,13 +117,19 @@ pub fn system(root: &Path) -> String {
     .into_iter()
     .flatten()
     .flatten()
-    .filter(|e| e.file_name().to_string_lossy().starts_with("card"))
+    // Connector entries (card1-DP-1 etc.) are not GPU devices.
+    .filter(|e| {
+      e.file_name()
+        .as_encoded_bytes()
+        .strip_prefix(b"card")
+        .is_some_and(|id| !id.is_empty() && id.iter().all(u8::is_ascii_digit))
+    })
     .map(|e| e.path())
     .collect();
   cards.sort_unstable();
   let gpu = cards
     .iter()
-    .find_map(|p| fs::read_to_string(p.join("device/gpu_busy_percent")).ok());
+    .find_map(|p| attribute(p.join("device/gpu_busy_percent")).ok());
   let gpu = gpu.as_deref().map(str::trim).unwrap_or("absent");
   json!({"status":format!("{cpu}\n{mem}\n{load}\n{gpu}"),"sensors":temperatures(&root.join("sys/class/hwmon"))}).to_string()
 }
@@ -247,6 +261,7 @@ mod tests {
     for p in [
       "proc",
       "sys/class/drm/card1/device",
+      "sys/class/drm/card0-DP-1/device",
       "sys/class/hwmon/hwmon0",
     ] {
       fs::create_dir_all(root.join(p)).unwrap();
@@ -255,6 +270,7 @@ mod tests {
     write("proc/stat", "cpu 5000000000 2 3 4 5 6 7 8 99 100\ncpu0 1 2");
     write("proc/meminfo", "MemTotal: 1024 kB\nMemAvailable: 0 kB\n");
     write("proc/loadavg", "0.42 0.25 0.12");
+    write("sys/class/drm/card0-DP-1/device/gpu_busy_percent", "88\n");
     write("sys/class/hwmon/hwmon0/name", "coretemp\n");
     write("sys/class/hwmon/hwmon0/temp1_input", "67375\n");
     let sample = || serde_json::from_str::<Value>(&system(root)).unwrap();

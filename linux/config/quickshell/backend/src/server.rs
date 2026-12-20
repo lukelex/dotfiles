@@ -61,8 +61,8 @@ enum Operation {
 
 #[derive(Deserialize)]
 struct Command {
-  #[serde(flatten)]
-  subscription: Subscription,
+  module: Module,
+  generation: u64,
   op: Operation,
   #[serde(default)]
   data: Value,
@@ -85,7 +85,7 @@ impl Output {
 }
 
 fn line(value: &impl Serialize) -> io::Result<()> {
-  let mut output = io::stdout().lock();
+  let mut output = io::BufWriter::with_capacity(512, io::stdout().lock());
   serde_json::to_writer(&mut output, value)?;
   output.write_all(b"\n")?;
   output.flush()
@@ -168,7 +168,10 @@ impl Worker {
 struct Server(HashMap<Module, Worker>);
 impl Server {
   fn command(&mut self, cmd: Command) -> io::Result<()> {
-    let sub = cmd.subscription;
+    let sub = Subscription {
+      module: cmd.module,
+      generation: cmd.generation,
+    };
     let worker = self.0.get_mut(&sub.module);
     if matches!(cmd.op, Operation::Start) {
       if let Some(old) = worker {
@@ -230,6 +233,13 @@ pub fn shutdown_pipe() -> io::Result<UnixStream> {
 }
 
 pub fn serve() -> io::Result<()> {
+  // Most workers sleep on poll. Bound glibc's per-thread heap overhead
+  // while allowing concurrent allocation during slow inventory requests.
+  #[cfg(target_env = "gnu")]
+  if std::env::var_os("MALLOC_ARENA_MAX").is_none() {
+    // SAFETY: scalar allocator setting, before starting any worker threads.
+    unsafe { libc::mallopt(libc::M_ARENA_MAX, 2) };
+  }
   let mut server = Server::default();
   let shutdown = shutdown_pipe()?;
   let stdin = io::stdin();

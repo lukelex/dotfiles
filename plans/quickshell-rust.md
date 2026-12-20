@@ -322,6 +322,39 @@ the variants beat the final cache build in 129 and 128 rounds respectively;
 another cache-only build won 124. Neither gain was distinguishable from
 run-to-run variation.
 
+### Shared probe costs
+
+Compare frozen copies of `f189e018` and the optimized release with
+`dbus-run-session -- python3 -B tests/worker_benchmark.py OLD NEW` from
+the backend directory. Use separate executable inodes without other running
+copies for PSS. Nine randomized rounds per build, nine subscriptions, 21
+warmups and 200 measured requests per active worker. The other six workers
+remain subscribed without requests. CPU sums thread scheduler time; system
+readings use host procfs and sysfs. The missing i3 socket and private bus
+exercise unavailable services, not successful desktop transactions.
+
+| Metric | Before | After |
+| --- | ---: | ---: |
+| System CPU µs/request | 135.58 | 120.06 |
+| i3 mode unavailable µs/request | 18.17 | 15.39 |
+| OpenEffects absent µs/request | 33.30 | 29.65 |
+| PSS KiB | 2804 | 2411 |
+| Anonymous KiB | 564 | 556 |
+
+Reversing build order gave 136.55 → 113.41, 18.98 → 15.11 and
+33.13 → 29.56 µs, with PSS 2803 → 2408 KiB. Changes include typed probe
+responses, buffered JSON writes, direct sysfs reads, skipping DRM connectors
+and bounding glibc arenas in `serve`. Thin LTO with one codegen unit trades
+longer builds and 76 KiB more anonymous memory than the intermediate build
+for about 275 KiB less total PSS. The release rebuild took 68 seconds.
+Settings describe/validate CPU was 1.44 → 1.40 / 1.37 → 1.30 ms; the
+KMonad snapshot was 5.55 → 5.63 ms (nine batches of 35).
+
+Stack poll arrays gave inconsistent results. A single allocator arena saved
+another 8 KiB but slowed 500 concurrent four-probe batches from 82.3 to
+87.2 ms median over twelve runs. Keep two arenas unless overridden through
+`MALLOC_ARENA_MAX`.
+
 ### Desktop helpers
 
 `scripts/native` reads the same drop-in as `scripts/backend` and executes

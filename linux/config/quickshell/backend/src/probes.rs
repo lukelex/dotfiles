@@ -23,6 +23,14 @@ use std::{
 const EFFECTS: &str = "in.co.funinkina.Daemon";
 const POWER: &str = "/sys/firmware/acpi/platform_profile";
 
+#[derive(serde::Serialize)]
+struct Reading {
+  id: u64,
+  code: i32,
+  text: String,
+  error: String,
+}
+
 pub enum Probe {
   Headset,
   Effects,
@@ -280,7 +288,12 @@ impl Probe {
           if code != 0 && matches!(source, Source::Profile(_)) {
             source = Source::Timer
           }
-          out.data(json!({"id":id,"code":code,"text":text,"error":error}))?;
+          out.data(Reading {
+            id,
+            code,
+            text,
+            error,
+          })?;
           let seconds = match self {
             Self::System => 2,
             Self::Brightness => 5,
