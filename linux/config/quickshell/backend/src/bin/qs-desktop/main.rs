@@ -4,6 +4,10 @@ mod environment;
 mod interface;
 mod network;
 mod updates;
+use dbus::{
+  arg::{prop_cast, PropMap},
+  blocking::{stdintf::org_freedesktop_dbus::Properties, Connection},
+};
 use qs_backend::query;
 use serde_json::{json, Value};
 use std::{
@@ -12,6 +16,7 @@ use std::{
   os::unix::fs::PermissionsExt,
   path::PathBuf,
   process::Command,
+  time::Duration,
 };
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -67,12 +72,47 @@ fn boolean(args: &Value, key: &str) -> Result<bool> {
     .ok_or_else(|| format!("Expected boolean for {key}").into())
 }
 
+const TIME: &str = "org.freedesktop.timedate1";
+const LOCALE: &str = "org.freedesktop.locale1";
+const TIMEOUT: Duration = Duration::from_secs(2);
+
+fn clock_status(bus: &Connection) -> Option<Value> {
+  let props: PropMap = bus
+    .with_proxy(TIME, "/org/freedesktop/timedate1", TIMEOUT)
+    .get_all(TIME)
+    .ok()?;
+  let locale: Vec<String> = bus
+    .with_proxy(LOCALE, "/org/freedesktop/locale1", TIMEOUT)
+    .get(LOCALE, "Locale")
+    .ok()?;
+  Some(json!({
+    "zone":prop_cast::<String>(&props,"Timezone")?,
+    "ntp":prop_cast::<bool>(&props,"NTP")?,
+    "canNtp":prop_cast::<bool>(&props,"CanNTP")?,
+    "synced":prop_cast::<bool>(&props,"NTPSynchronized")?,
+    "locale":locale.iter().find_map(|s| s.strip_prefix("LANG=")).unwrap_or_default()
+  }))
+}
+
 fn date_time(action: &str, args: &Value) -> Result<Value> {
-  let zones = command(&["timedatectl", "list-timezones", "--no-pager"])?;
+  let bus = Connection::new_system().ok();
+  let zones = match bus.as_ref().and_then(|bus| {
+    let (zones,): (Vec<String>,) = bus
+      .with_proxy(TIME, "/org/freedesktop/timedate1", TIMEOUT)
+      .method_call(TIME, "ListTimezones", ())
+      .ok()?;
+    Some(zones)
+  }) {
+    Some(zones) => zones,
+    None => command(&["timedatectl", "list-timezones", "--no-pager"])?
+      .lines()
+      .map(str::to_owned)
+      .collect(),
+  };
   let locales = command(&["locale", "-a"])?;
   let value = args["value"].as_str().unwrap_or_default();
   match action {
-    "zone" if zones.lines().any(|s| s == value) => {
+    "zone" if zones.iter().any(|s| s == value) => {
       run(&["timedatectl", "set-timezone", value], 50, &[0])?;
     }
     "locale" if locales.lines().any(|s| s == value) => {
@@ -92,6 +132,15 @@ fn date_time(action: &str, args: &Value) -> Result<Value> {
     "read" => {}
     _ => return Err("Choose an available system value.".into()),
   }
+  let mut result = match bus.as_ref().and_then(clock_status) {
+    Some(status) => status,
+    None => clock_cli()?,
+  };
+  result["zones"] = Value::Array(zones.into_iter().map(Value::String).collect());
+  result["locales"] = Value::Array(locales.lines().map(Value::from).collect());
+  Ok(result)
+}
+fn clock_cli() -> Result<Value> {
   let status = command(&["timedatectl", "show"])?;
   let field = |key: &str| {
     status
@@ -104,11 +153,31 @@ fn date_time(action: &str, args: &Value) -> Result<Value> {
     .split_whitespace()
     .find_map(|s| s.strip_prefix("LANG="))
     .unwrap_or_default();
-  Ok(
-    json!({"zones":zones.lines().collect::<Vec<_>>(),"locales":locales.lines().collect::<Vec<_>>(),"locale":locale,
-    "zone":field("Timezone="),"ntp":field("NTP=")=="yes","canNtp":field("CanNTP=")=="yes","synced":field("NTPSynchronized=")=="yes"}),
-  )
+  Ok(json!({"locale":locale,
+    "zone":field("Timezone="),"ntp":field("NTP=")=="yes","canNtp":field("CanNTP=")=="yes","synced":field("NTPSynchronized=")=="yes"}))
 }
+
+fn unit_files(states: &[&str], pattern: &str) -> Result<Vec<(String, String)>> {
+  let bus = Connection::new_session()?;
+  let mut request = dbus::Message::new_method_call(
+    "org.freedesktop.systemd1",
+    "/org/freedesktop/systemd1",
+    "org.freedesktop.systemd1.Manager",
+    "ListUnitFilesByPatterns",
+  )?
+  .append2(states, vec![pattern]);
+  request.set_auto_start(false);
+  let reply = bus.channel().send_with_reply_and_block(request, TIMEOUT)?;
+  let mut units: Vec<(String, String)> = reply.read1()?;
+  for (path, _) in &mut units {
+    if let Some(pos) = path.rfind('/') {
+      path.drain(..=pos);
+    }
+  }
+  units.sort_unstable();
+  Ok(units)
+}
+
 fn startup(action: &str, args: &Value) -> Result<Value> {
   let dir = config()?.join("system-settings/startup-disabled");
   let mut apps = vec![
@@ -137,27 +206,37 @@ fn startup(action: &str, args: &Value) -> Result<Value> {
     }
     notice.push_str("Saved for the next login.");
   }
-  let raw = command(&[
-    "systemctl",
-    "--user",
-    "list-unit-files",
-    "--type=service",
-    "--state=enabled,disabled",
-    "--no-legend",
-    "--no-pager",
-  ])
-  .unwrap_or_else(|_| {
-    notice.push_str(" User services unavailable.");
-    String::new()
-  });
-  let services: Vec<_> = raw
-    .lines()
-    .filter_map(|line| {
-      let mut fields = line.split_whitespace();
-      let (name, state) = (fields.next()?, fields.next()?);
+  let units = unit_files(&["enabled", "disabled"], "*.service")
+    .or_else(|_| {
+      command(&[
+        "systemctl",
+        "--user",
+        "list-unit-files",
+        "--type=service",
+        "--state=enabled,disabled",
+        "--no-legend",
+        "--no-pager",
+      ])
+      .map(|raw| {
+        raw
+          .lines()
+          .filter_map(|line| {
+            let mut fields = line.split_whitespace();
+            Some((fields.next()?.to_owned(), fields.next()?.to_owned()))
+          })
+          .collect()
+      })
+    })
+    .unwrap_or_else(|_| {
+      notice.push_str(" User services unavailable.");
+      Vec::new()
+    });
+  let services: Vec<_> = units
+    .into_iter()
+    .filter_map(|(name, state)| {
       (name.ends_with(".service")
         && !name.ends_with("@.service")
-        && matches!(state, "enabled" | "disabled"))
+        && matches!(state.as_str(), "enabled" | "disabled"))
       .then(|| json!({"key":name,"label":name,"enabled":state=="enabled","available":true}))
     })
     .collect();

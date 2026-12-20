@@ -74,6 +74,11 @@ fn cached(source: &str) -> Option<Value> {
     .then_some(data)
 }
 fn schedule() -> Option<bool> {
+  if let Ok(units) = super::unit_files(&[], TIMER) {
+    return Some(units.iter().any(|(name, state)| {
+      name == TIMER && matches!(state.as_str(), "enabled" | "enabled-runtime")
+    }));
+  }
   let state = run(
     &["systemctl", "--user", "is-enabled", TIMER],
     10,
@@ -125,13 +130,14 @@ pub fn handle(action: &str, args: &Value) -> Result<Value> {
     } else {
       command(&["systemctl", "--user", "disable", "--now", TIMER])?;
     }
-    if schedule() != Some(enabled) {
-      return Err("Could not confirm the timer state.".into());
-    }
+  }
+  let scheduled = schedule();
+  if action == "schedule" && scheduled != args["enabled"].as_bool() {
+    return Err("Could not confirm the timer state.".into());
   }
   Ok(
     json!({"installed":installed.lines().collect::<Vec<_>>(),"updates":cached("check"),"aur":cached("aur"),
-    "history":history(Path::new("/var/log/pacman.log")).unwrap_or_default(),"scheduled":schedule(),
+    "history":history(Path::new("/var/log/pacman.log")).unwrap_or_default(),"scheduled":scheduled,
     "canCheck":available("checkupdates"),"canAur":available("yay"),"terminal":available("kitty"),
     "canUpgrade":(["kitty","sudo","pacman"].into_iter().all(available))}),
   )

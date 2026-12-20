@@ -14,6 +14,51 @@ from service_benchmark import SETTINGS, batch
 from services import executable
 
 
+def system_services(addr, run):
+  bus, loop = bluez(addr)
+  time = 'org.freedesktop.timedate1'
+  locale = 'org.freedesktop.locale1'
+  systemd = 'org.freedesktop.systemd1'
+  def reply(conn, sender, path, interface, method, params, invocation):
+    if method == 'ListTimezones':
+      return invocation.return_value(GLib.Variant('(as)', (['UTC', 'Asia/Tokyo'],)))
+    states, patterns = params.unpack()
+    if patterns == ['*.service'] and states == ['enabled','disabled']:
+      rows = [('/usr/lib/systemd/user/z.service','disabled'),
+              ('/etc/systemd/user/a.service','enabled'), ('skip@.service','enabled')]
+    elif patterns == ['quickshell-updates.timer'] and states == []:
+      rows = [('/etc/systemd/user/quickshell-updates.timer','enabled-runtime')]
+    else:
+      rows = []
+    invocation.return_value(GLib.Variant('(a(ss))', (rows,)))
+  props = {'Timezone':('s','Asia/Tokyo'), 'CanNTP':('b',True), 'NTP':('b',False),
+           'NTPSynchronized':('b',True), 'Locale':('as',['LC_TIME=C','LANG=ja_JP.UTF-8'])}
+  def get(*args):
+    return GLib.Variant(*props[args[-1]])
+  try:
+    for name, keys, method in [
+      (time, ['Timezone','CanNTP','NTP','NTPSynchronized'],
+       '<method name="ListTimezones"><arg type="as" direction="out"/></method>'),
+      (locale, ['Locale'], ''),
+      (systemd, [], '<method name="ListUnitFilesByPatterns"><arg type="as"/><arg type="as"/>'
+                    '<arg type="a(ss)" direction="out"/></method>')]:
+      bus.call_sync('org.freedesktop.DBus','/org/freedesktop/DBus','org.freedesktop.DBus',
+                    'RequestName',GLib.Variant('(su)',(name,0)),None,0,3000,None)
+      iface = name+'.Manager' if name == systemd else name
+      body = ''.join(f'<property name="{key}" type="{props[key][0]}" access="read"/>' for key in keys)
+      xml = f'<node><interface name="{iface}">{method}{body}</interface></node>'
+      bus.register_object('/'+name.replace('.','/'), Gio.DBusNodeInfo.new_for_xml(xml).interfaces[0],
+                          reply, get, None)
+    assert run('date_time') == dict(zone='Asia/Tokyo', zones=['UTC','Asia/Tokyo'], ntp=False,
+        synced=True, canNtp=True, locale='ja_JP.UTF-8', locales=['C','C.utf8'])
+    assert [(s['key'],s['enabled']) for s in run('startup_apps')['services']] == [
+      ('a.service',True), ('z.service',False)]
+    assert run('updates')['scheduled'] is True
+  finally:
+    loop.quit()
+    bus.close_sync(None)
+
+
 def network(addr, run, folder):
   bus, loop = bluez(addr)
   nm = 'org.freedesktop.NetworkManager'
@@ -165,7 +210,14 @@ def exercise(base, args):
         endpoints['ftp']=dict(host=host,port=port)
         run('network_settings','proxy',proxy,fail=True)
     if label=='rust':
+      scheme=folder/'.local/state/dotfiles/color-scheme'
+      scheme.parent.mkdir(parents=True,exist_ok=True)
+      scheme.write_text('light\n')
+      assert run('appearance')['mode']=='light'
+      scheme.write_text('invalid\n')
+      assert run('appearance')['mode']=='dark'
       network(addr,run,folder)
+      system_services(addr,run)
     if args.runs and label=='rust':
       for page in current:
         compare(page,dict(legacy=[sys.executable,'-B',SETTINGS/(page+'.py'),'read'],rust=cmd(page,'read')),

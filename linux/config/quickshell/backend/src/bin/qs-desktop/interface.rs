@@ -240,7 +240,7 @@ pub fn restore(mode: &str) -> Result<()> {
   }
   sync(&overrides()?, Some(mode))
 }
-pub fn theme(action: &str) -> Result<()> {
+fn theme_state() -> Result<(PathBuf, &'static str)> {
   let state = env::var_os("XDG_STATE_HOME")
     .filter(|v| !v.is_empty())
     .map(PathBuf::from)
@@ -251,6 +251,10 @@ pub fn theme(action: &str) -> Result<()> {
   } else {
     "dark"
   };
+  Ok((state, old))
+}
+pub fn theme(action: &str) -> Result<()> {
+  let (state, old) = theme_state()?;
   let mode = match action {
     "get" => {
       println!("{old}");
@@ -397,7 +401,7 @@ pub fn appearance(action: &str, args: &Value) -> Result<Value> {
     }
     command(&["u_theme", mode])?;
   }
-  let mode = command(&["u_theme", "get"])?;
+  let (_, mode) = theme_state()?;
   let Some((schema, settings)) = settings("org.gnome.desktop.interface") else {
     return Ok(json!({"mode":mode,"choices":[]}));
   };
