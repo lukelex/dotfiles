@@ -293,6 +293,14 @@ Storage emitted 240 → 1 snapshots; first output took 38.22 → 10.75 ms.
 Bluetooth startup took 73.54 → 4.41 ms. Camera use interrupted the original
 webcam and combined trials; those samples are excluded.
 
+The replacement standalone webcam comparison used three alternating
+600-second runs per implementation, with binaries frozen before the later
+inventory cache change. Two isolated idle UVC nodes with host `/proc` gave
+0.5380% → 0.0130% CPU, 6373 → 1703 KiB PSS and 46.82 → 11.17 ms to first
+output. The separate 128-process active fixture gave 1.5395% → 0.9584% CPU,
+7085 → 1557 KiB PSS and 97.98 → 14.83 ms to first output. These are
+synthetic workloads; active run times varied substantially with host load.
+
 The replacement `--isolated-camera --module combined --runs 3 --seconds 600`
 trial compared four separate Rust processes (webcam, X11 input, Bluetooth,
 USB storage) with one `serve` process. Two idle UVC fixtures shared the
@@ -354,6 +362,53 @@ Stack poll arrays gave inconsistent results. A single allocator arena saved
 another 8 KiB but slowed 500 concurrent four-probe batches from 82.3 to
 87.2 ms median over twelve runs. Keep two arenas unless overridden through
 `MALLOC_ARENA_MAX`.
+
+### Lock widgets and fixed weather locations
+
+Compared with `fa373974`, seven alternating batches of twelve read-only
+host UPower queries per build, with a temporary ring cache, gave matching
+labels and SVG. Median CPU ms per invocation including CLI children:
+
+| Widget | Before → after | Reversed order, before → after |
+| --- | ---: | ---: |
+| Battery label | 12.43 → 1.47 | 11.16 → 1.38 |
+| Battery ring | 13.77 → 1.66 | 11.35 → 1.44 |
+
+Both use one system bus connection per invocation. An empty UPower
+inventory is authoritative. Unsupported percentage formats, missing
+properties and bus errors retain the CLI path.
+
+Nine alternating batches of 24 cached notification renders with a synthetic
+100-record history (512-byte bodies), mock converter and temporary HOME
+gave 1.56 → 1.31 ms CPU for visible titles, 1.58 → 1.32 ms redacted and
+1.18 → 1.01 ms hidden. Four records gave 1.15 → 1.12 ms. The renderer
+retains only the first four eligible rows, consumes the remaining JSON
+and skips history reads when preferences hide the widget.
+
+An unchanged private fixed-city cache file now survives a snapshot instead
+of being atomically replaced on every call. The response still uses the
+current time for the configured city. Repeated CPU comparisons with a
+40-slot forecast varied in direction; the measured gain is zero rewrites
+instead of one per cached snapshot. Automatic location expiry is unchanged.
+
+### Network worker comparison
+
+The monitor reuses blocking ping workers, starting the gateway worker only
+when a gateway exists. DNS uses the resolver's completion timestamp and a
+private response channel for each request. Late replies cannot satisfy a
+later query. Keep the four-second DNS budget and five-second sample period.
+
+Four alternating release test processes per build, each taking five batches
+of 200 `probes::sample` calls in `tests/network.py`'s private loopback
+namespace without a listening HTTPS endpoint, measured 0.509 → 0.344 ms
+process CPU per sample and 1700 → 1656 KiB anonymous memory. Reversing
+order gave 0.496 → 0.355 ms and 1698 → 1654 KiB. A separate reusable sysfs
+buffer gave no consistent improvement and was removed.
+
+With the full `tests/network_tls.py` fixture below, two trials per release
+in ABBA order averaged 3.59 → 3.55 ms warm CPU/sample and 3798 → 3770 KiB
+private memory. This small CPU difference was within run-to-run variation.
+Trust removal, recovery and address changes passed in all four runs.
 
 ### Audio switching
 
