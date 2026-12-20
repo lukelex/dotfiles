@@ -156,8 +156,59 @@ pub(super) fn state() -> io::Result<PathBuf> {
   )
 }
 fn battery_info() -> Option<String> {
+  if let Some(info) = battery_properties() {
+    return info;
+  }
   let list = read(&["upower", "-e"])?;
   read(&["upower", "-i", list.lines().find(|s| s.contains("BAT"))?])
+}
+
+// An empty inventory is authoritative. Retain the CLI for incomplete
+// properties and unusual percentage formats that need libupower's formatter.
+fn battery_properties() -> Option<Option<String>> {
+  use dbus::{
+    arg::prop_cast,
+    blocking::{stdintf::org_freedesktop_dbus::Properties, Connection},
+  };
+  const POWER: &str = "org.freedesktop.UPower";
+  let bus = Connection::new_system().ok()?;
+  let proxy = |path| bus.with_proxy(POWER, path, Duration::from_millis(500));
+  let (paths,): (Vec<dbus::Path<'static>>,) = proxy("/org/freedesktop/UPower".into())
+    .method_call(POWER, "EnumerateDevices", ())
+    .ok()?;
+  let Some(path) = paths.into_iter().find(|p| p.contains("BAT")) else {
+    return Some(None);
+  };
+  let props = proxy(path).get_all("org.freedesktop.UPower.Device").ok()?;
+  let pct = *prop_cast::<f64>(&props, "Percentage")?;
+  if !(0.0..=100.0).contains(&pct)
+    || pct.fract() != 0.0
+    || prop_cast::<u32>(&props, "Type") != Some(&2)
+    || prop_cast::<bool>(&props, "IsPresent") != Some(&true)
+    || prop_cast::<u32>(&props, "BatteryLevel").is_some_and(|v| *v > 1)
+  {
+    return None;
+  }
+  let state = match prop_cast::<u32>(&props, "State")? {
+    1 => "charging",
+    2 => "discharging",
+    4 => "fully-charged",
+    _ => "other",
+  };
+  let mut text = format!("state: {state}\npercentage: {pct}%");
+  for (key, label) in [("TimeToEmpty", "empty"), ("TimeToFull", "full")] {
+    let seconds = *prop_cast::<i64>(&props, key)?;
+    if seconds > 0 {
+      let time = match seconds {
+        1..=59 => format!("{seconds} seconds"),
+        60..=3599 => format!("{:.1} minutes", seconds as f64 / 60.),
+        3600..=86399 => format!("{:.1} hours", seconds as f64 / 3600.),
+        _ => format!("{:.1} days", seconds as f64 / 86400.),
+      };
+      text.push_str(&format!("\ntime to {label}: {time}"));
+    }
+  }
+  Some(Some(text))
 }
 fn battery() -> Option<String> {
   let text = battery_info()?;

@@ -22,7 +22,8 @@ def signals(binary, root, env):
   bus.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus',
                 'RequestName', GLib.Variant('(su)', (power, 0)), None, 0, 3000, None)
   sample = dict(State=('u', 1), Type=('u', 2), PowerSupply=('b', True),
-                IsPresent=('b', True), Percentage=('d', 3.0))
+                IsPresent=('b', True), Percentage=('d', 3.0),
+                TimeToEmpty=('x', 0), TimeToFull=('x', 5400))
   queried = threading.Event()
 
   def changed(path, interface, key, kind, value):
@@ -123,6 +124,20 @@ def signals(binary, root, env):
     cache(now+3600, now+40000)
     run('night-mode-sunset')
     assert len(calls) == 4
+    executable(root/'upower', '''if [ "$1" = -e ]; then echo /battery/BAT0; else
+      printf 'state: charging\\npercentage: 3%%\\ntime to full: 1.5 hours\\n'; fi
+      touch "$HOME/used-cli"''')
+    def widget(name):
+      return subprocess.check_output([binary,'session-lock',name],env=env,text=True,timeout=4).strip()
+    assert widget('battery').endswith('3% · full in 1.5 hours')
+    assert '3%' in Path(widget('battery-ring')).read_text()
+    assert not (root/'used-cli').exists()
+    sample['State']=('u',2)
+    sample['TimeToFull']=('x',0)
+    sample['TimeToEmpty']=('x',1500)
+    assert widget('battery').endswith('3% · 25.0 minutes left')
+    sample['State']=('u',1)
+    queried.clear()
     with child([binary, 'helper', 'battery-policy'], env) as proc:
       assert queried.wait(3) and proc.poll() is None
       queried.clear()

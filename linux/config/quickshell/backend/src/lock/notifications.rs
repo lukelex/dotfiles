@@ -3,6 +3,8 @@
 use super::widgets::state;
 use crate::settings::{file, home};
 use qs_backend::query;
+use serde::de::{IgnoredAny, SeqAccess, Visitor};
+use serde::Deserializer;
 use serde_json::Value;
 use std::{
   fmt::Write as _,
@@ -40,22 +42,58 @@ fn age(time: &Value, now: f64) -> String {
   }
   "now".into()
 }
+// Validate the entire array, but stop allocating records once the four
+// visible cards have been found. Malformed tails must still clear the image.
+fn visible(text: &str) -> serde_json::Result<Vec<Value>> {
+  struct Cards;
+  impl<'de> Visitor<'de> for Cards {
+    type Value = Vec<Value>;
+    fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+      f.write_str("a notification history array")
+    }
+    fn visit_seq<A: SeqAccess<'de>>(self, mut rows: A) -> Result<Self::Value, A::Error> {
+      let mut cards = Vec::with_capacity(4);
+      while cards.len() < 4 {
+        let Some(row) = rows.next_element::<Value>()? else {
+          return Ok(cards);
+        };
+        if row.is_object() && (row["summary"].is_null() || row["summary"].is_string()) {
+          cards.push(row);
+        }
+      }
+      while rows.next_element::<IgnoredAny>()?.is_some() {}
+      Ok(cards)
+    }
+  }
+  let mut parser = serde_json::Deserializer::from_str(text);
+  let cards = parser.deserialize_seq(Cards)?;
+  parser.end()?;
+  Ok(cards)
+}
+
+#[test]
+fn history_keeps_four_eligible_rows_and_rejects_truncated_tails() {
+  let prefix = r#"[null,{"summary":false},{"summary":"first"},{},{},{"summary":"fourth"}"#;
+  let cards = visible(&format!("{prefix},{{\"summary\":\"fifth\"}}]")).unwrap();
+  assert_eq!(cards.len(), 4);
+  assert_eq!(cards[0]["summary"], "first");
+  assert_eq!(cards[3]["summary"], "fourth");
+  for suffix in [",", ",{]", "] trailing"] {
+    assert!(visible(&format!("{prefix}{suffix}")).is_err());
+  }
+}
+
 fn render(conf: &str, light: bool, privacy: &str) -> String {
   if !matches!(privacy, "show" | "redact") {
     return "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"600\" height=\"600\"></svg>\n"
       .into();
   }
-  let records = conf
+  let cards = conf
     .lines()
     .find_map(|line| line.strip_prefix("historyJson="))
     .and_then(|raw| serde_json::from_str::<String>(raw).ok())
-    .and_then(|text| serde_json::from_str::<Vec<Value>>(&text).ok())
+    .and_then(|text| visible(&text).ok())
     .unwrap_or_default();
-  let cards: Vec<_> = records
-    .iter()
-    .filter(|row| row.is_object() && (row["summary"].is_null() || row["summary"].is_string()))
-    .take(4)
-    .collect();
   let (surface, border, active, primary, secondary) = if light {
     ("#E8EBEF", "#D7DCE3", "#C9E1F7", "#20242A", "#59616D")
   } else {
@@ -111,17 +149,28 @@ fn render(conf: &str, light: bool, privacy: &str) -> String {
 
 fn write_image(dir: &Path, source: &Path, png: &Path) -> io::Result<()> {
   let settings = state()?;
-  let conf = fs::read_to_string(settings.join("notifications.conf")).unwrap_or_default();
+  let history = std::cell::OnceCell::new();
+  let conf = || {
+    history
+      .get_or_init(|| fs::read_to_string(settings.join("notifications.conf")).unwrap_or_default())
+  };
   let theme = fs::read_to_string(settings.join("color-scheme")).unwrap_or_default();
   let prefs = file()?;
   let privacy = if prefs.try_exists()? {
-    let data: Value = serde_json::from_slice(&fs::read(prefs)?).unwrap_or_default();
-    data["notifications"]["lockScreenPrivacy"]
-      .as_str()
-      .unwrap_or("hide")
-      .to_owned()
+    #[derive(serde::Deserialize)]
+    struct Preferences {
+      notifications: Notifications,
+    }
+    #[derive(serde::Deserialize)]
+    struct Notifications {
+      #[serde(rename = "lockScreenPrivacy")]
+      privacy: String,
+    }
+    serde_json::from_slice::<Preferences>(&fs::read(prefs)?)
+      .map(|prefs| prefs.notifications.privacy)
+      .unwrap_or_else(|_| "hide".into())
   } else {
-    let mut values = conf
+    let mut values = conf()
       .lines()
       .filter_map(|s| s.strip_prefix("lockScreenPrivacy="));
     let value = values.next().unwrap_or_default().trim_matches('"');
@@ -134,7 +183,12 @@ fn write_image(dir: &Path, source: &Path, png: &Path) -> io::Result<()> {
     }
     .to_owned()
   };
-  let svg = render(&conf, theme.trim() == "light", &privacy);
+  let conf = if matches!(privacy.as_str(), "show" | "redact") {
+    conf().as_str()
+  } else {
+    ""
+  };
+  let svg = render(conf, theme.trim() == "light", &privacy);
   if fs::metadata(png).is_ok_and(|m| m.len() > 0)
     && fs::read_to_string(source).is_ok_and(|s| s == svg)
   {
