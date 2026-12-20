@@ -181,7 +181,7 @@ impl Device {
       ]))?),
     }
   }
-  fn set(self, level: u32) {
+  fn set(self, level: u32) -> bool {
     let mut cmd = match self {
       Self::Panel => {
         let mut c = Command::new("light");
@@ -194,7 +194,7 @@ impl Device {
         c
       }
     };
-    let _ = output(cmd.arg(level.to_string()));
+    output(cmd.arg(level.to_string())).is_some()
   }
 }
 
@@ -238,7 +238,14 @@ pub fn dim() -> io::Result<()> {
     let _ = poll(&mut fds, None);
   }
   for (device, level) in restore {
-    device.set(level)
+    // EOF can start restoration just before systemd sends TERM to the
+    // entire unit, including the first light/ddcutil process.
+    if !device.set(level) {
+      std::thread::sleep(Duration::from_millis(200));
+      if !device.set(level) {
+        eprintln!("Failed to restore display brightness after unlock");
+      }
+    }
   }
   Ok(())
 }

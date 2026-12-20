@@ -83,7 +83,13 @@ def prepare(root):
   executable(root/'ddcutil', '''case "$1 $2" in
     "detect ") printf 'Display 1\\n I2C bus: /dev/i2c-7\\n' ;;
     "--bus=7 getvcp") echo "current value = 42, max value = 100" ;;
-    "--bus=7 setvcp") echo "external $4" >> "$HOME/levels" ;;
+    "--bus=7 setvcp")
+      # systemd can send TERM to the whole unit just after locker EOF.
+      if [ "$4" = 42 ] && [ -f "$HOME/interrupt-restore" ]; then
+        rm "$HOME/interrupt-restore"
+        kill -TERM "$$"
+      fi
+      echo "external $4" >> "$HOME/levels" ;;
     *) exit 1 ;;
   esac''')
   for cmd in ('qs','u_music'):
@@ -131,6 +137,7 @@ def service(root, cmd, env, notify):
     until(lambda: levels.exists() and len(levels.read_text().splitlines())==2)
     assert levels.read_text().splitlines()==['panel 5','external 5']
     until(lambda: (root/'side-effects').exists() and len((root/'side-effects').read_text().splitlines())==2)
+    (root/'interrupt-restore').touch()
     proc.stdin.close()
     assert proc.wait(2)==0
     until(lambda: len(levels.read_text().splitlines())==4)
