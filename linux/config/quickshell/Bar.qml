@@ -118,13 +118,14 @@ Scope {
     root.toggleDoNotDisturb()
   }
 
-  readonly property var designPalette: Design.palette(root.darkMode)
+  property var appearance: ({})
+  readonly property var designPalette: Design.palette(root.darkMode, root.appearance.border)
   readonly property var barMetrics: Design.barMetrics(preferences.value("desktop.density", "comfortable") === "compact")
   readonly property color foreground: designPalette.foreground
   readonly property color urgent: designPalette.urgent
   readonly property color muted: designPalette.muted
   required property var preferences
-  readonly property string fontFamily: Design.typography.family
+  readonly property string fontFamily: root.appearance["font-name"]?.replace(/ \d+$/, "") || Design.typography.family
   readonly property int barFontSize: barMetrics.fontSize
   readonly property string quickshellScripts: Quickshell.env("HOME") + "/dotfiles/linux/config/quickshell/scripts"
   readonly property bool hyprlandSession: !!Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")
@@ -519,6 +520,21 @@ Scope {
     root.darkMode = themeState.text().trim() !== "light"
   }
 
+  FileView {
+    path: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/system-settings/appearance.conf"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: {
+      const values = {}
+      for (const line of text().split("\n")) {
+        const separator = line.indexOf("=")
+        if (separator > 0) values[line.slice(0, separator)] = line.slice(separator + 1)
+      }
+      root.appearance = values
+    }
+    onLoadFailed: root.appearance = ({})
+  }
   FileView {
     id: themeState
     path: Quickshell.env("HOME") + "/.local/state/dotfiles/color-scheme"

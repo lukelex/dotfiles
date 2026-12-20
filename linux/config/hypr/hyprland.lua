@@ -21,8 +21,22 @@ hl.env("WLR_NO_HARDWARE_CURSORS", "1")
 hl.env("WLR_RENDERER_ALLOW_SOFTWARE", "1")
 hl.env("KITTY_CONFIG_DIRECTORY", os.getenv("HOME") .. "/dotfiles/linux/config/kitty")
 
-hl.env("HYPRCURSOR_THEME", "Bibata-Modern-Amber")
-hl.env("HYPRCURSOR_SIZE", "28")
+local appearance = {}
+local config = os.getenv("XDG_CONFIG_HOME") or os.getenv("HOME") .. "/.config"
+local file = io.open(config .. "/system-settings/appearance.conf")
+if file then
+  for line in file:lines() do
+    local key, value = line:match("^([a-z-]+)=(.+)$")
+    if key then appearance[key] = value end
+  end
+  file:close()
+end
+hl.env("HYPRCURSOR_THEME", appearance["cursor-theme"] or "Bibata-Modern-Amber")
+hl.env("HYPRCURSOR_SIZE", appearance["cursor-size"] or "28")
+if appearance["cursor-theme"] then
+  hl.env("XCURSOR_THEME", appearance["cursor-theme"])
+  hl.env("XCURSOR_SIZE", appearance["cursor-size"])
+end
 
 hl.monitor({
   output = "",
@@ -68,7 +82,7 @@ hl.config({
     gaps_in = 12,
     gaps_out = 12,
     border_size = 6,
-    ["col.active_border"] = "0xffcc7833",
+    ["col.active_border"] = "0xff" .. (appearance.border or "cc7833"),
     ["col.inactive_border"] = "0xff2b2b2b",
     resize_on_border = false,
     hover_icon_on_border = true,

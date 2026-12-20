@@ -63,7 +63,7 @@ DesktopPage {
     iconName: "sparkles"
     PageText {
       controller: page.controller
-      text: "For apps that use GNOME interface settings. Changing the desktop theme restores Papirus icons. Hyprland sets its own cursor."
+      text: "Fonts and icons apply to GTK and qt5ct/qt6ct apps. Quickshell uses the font and accent. Sign in again for session cursors and Hyprland borders."
     }
     Repeater {
       model: page.snapshot?.choices ?? []

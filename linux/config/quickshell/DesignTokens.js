@@ -26,13 +26,21 @@ function barMetrics(compact) {
 }
 
 // Alpha is Qt's #AARRGGBB. Background deliberately retains its current translucency.
-function palette(dark) {
+function palette(dark, accent) {
+  function tint(base, amount) {
+    if (!/^[0-9a-f]{6}$/i.test(accent)) return base
+    return "#" + [0, 2, 4].map(i => {
+      const from = parseInt(base.slice(i + 1, i + 3), 16)
+      const to = parseInt(accent.slice(i, i + 2), 16)
+      return Math.round(from + (to - from) * amount).toString(16).padStart(2, "0")
+    }).join("")
+  }
   return {
     foreground: "#F3F4F5",
     urgent: "#DA4939",
     muted: "#A9ADB4",
-    controlActive: dark ? "#3E5978" : "#C9E1F7",
-    controlActiveIcon: dark ? "#8CAED8" : "#5C94C8",
+    controlActive: tint(dark ? "#3E5978" : "#C9E1F7", 0.28),
+    controlActiveIcon: tint(dark ? "#8CAED8" : "#5C94C8", dark ? 0.4 : 0.8),
     controlDownloadIcon: dark ? "#83E6B2" : "#167044",
     controlUploadIcon: dark ? "#D6B4FF" : "#7442AD",
     controlWarningText: dark ? "#F0C674" : "#805500",

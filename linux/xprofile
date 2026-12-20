@@ -3,5 +3,14 @@
 set -a
 
 source "$HOME/dotfiles/linux/variables.env"
+if [[ -f "$XDG_CONFIG_HOME/system-settings/appearance.conf" ]]; then
+  while IFS='=' read -r key value; do
+    case "$key" in
+      cursor-theme) export XCURSOR_THEME="$value" ;;
+      cursor-size) export XCURSOR_SIZE="$value" ;;
+    esac
+  done < "$XDG_CONFIG_HOME/system-settings/appearance.conf"
+  unset key value
+fi
 source "$DOTFILES/linux/config/keyboard" &
 source "$DOTFILES/linux/config/autostart" 2&> /dev/null

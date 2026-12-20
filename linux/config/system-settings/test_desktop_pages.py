@@ -3,6 +3,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import appearance
 import default_apps
 import date_time
 import startup_apps
@@ -11,6 +12,21 @@ import updates
 
 
 class DesktopPages(unittest.TestCase):
+  def test_appearance_survives_theme_changes_without_replacing_other_settings(self):
+    path = self.config / 'gtk-3.0/settings.ini'
+    path.parent.mkdir()
+    path.write_text('[Settings]\ngtk-icon-theme-name=old\ngtk-enable-animations=false\n')
+    with patch.object(appearance, 'CONFIG', self.config):
+      for mode in ('dark', 'light'):
+        appearance.sync({'font-name': 'Example Sans 11', 'icon-theme': 'Example'}, mode)
+    self.assertIn('gtk-enable-animations=false', path.read_text())
+    self.assertIn('gtk-theme-name=Colloid-Teal-Light', path.read_text())
+    self.assertEqual(path.read_text().count('gtk-icon-theme-name=Example'), 1)
+    for version in (5, 6):
+      qt = (self.config / f'qt{version}ct/qt{version}ct.conf').read_text()
+      self.assertIn('icon_theme=Example', qt)
+      self.assertIn('Example Sans,11', qt)
+
   @patch.object(date_time, 'command')
   def test_clock_readback_distinguishes_enabled_from_synchronized(self, run):
     run.side_effect = ['UTC\nEurope/Berlin', 'C\nC.utf8', '', 'Timezone=UTC\nNTP=yes\nCanNTP=yes\nNTPSynchronized=no',

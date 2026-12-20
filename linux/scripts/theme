@@ -33,7 +33,10 @@ write_gtk_settings() {
     prefer_dark=0
   fi
 
-  for gtk_version in gtk-3.0 gtk-4.0; do
+  if [[ -f "$XDG_CONFIG_HOME/system-settings/appearance.conf" ]]; then
+    python3 -B "$HOME/dotfiles/linux/config/system-settings/appearance.py" restore "$theme"
+  else
+    for gtk_version in gtk-3.0 gtk-4.0; do
     mkdir -p "$XDG_CONFIG_HOME/$gtk_version"
     cat > "$XDG_CONFIG_HOME/$gtk_version/settings.ini" <<EOF
 [Settings]
@@ -41,7 +44,8 @@ gtk-application-prefer-dark-theme=$prefer_dark
 gtk-theme-name=$gtk_theme
 gtk-icon-theme-name=Papirus-Dark
 EOF
-  done
+    done
+  fi
 
   cat > "$HOME/.gtkrc-2.0" <<EOF
 gtk-theme-name = "$gtk_theme"
@@ -76,7 +80,10 @@ apply_theme() {
   write_gtk_settings "$theme"
   set_gsetting org.gnome.desktop.interface color-scheme "'$color_scheme'"
   set_gsetting org.gnome.desktop.interface gtk-theme "'$gtk_theme'"
-  set_gsetting org.gnome.desktop.interface icon-theme "'Papirus-Dark'"
+  local appearance="$XDG_CONFIG_HOME/system-settings/appearance.conf"
+  if [[ ! -f "$appearance" ]] || ! grep -q '^icon-theme=' "$appearance"; then
+    set_gsetting org.gnome.desktop.interface icon-theme "'Papirus-Dark'"
+  fi
 
   if command -v kvantummanager > /dev/null 2>&1; then
     kvantummanager --set "$kvantum_theme" || true
