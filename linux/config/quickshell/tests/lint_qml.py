@@ -20,6 +20,11 @@ def prepare(imports, overlay):
   core = '\n'.join(path.read_text() for path in shell.glob('*.qmltypes'))
   for path in shell.rglob('*.qmltypes'):
     text = path.read_text()
+    # The platform plugin provides the concrete PanelWindow at runtime. Qt's
+    # registrar describes only its abstract interface. Keep QsWindow abstract.
+    if path.parent == shell / '_Window':
+      export = 'exports: ["Quickshell._Window/PanelWindow 0.0"]'
+      text = text.replace(export + '\n        isCreatable: false', export + '\n        isCreatable: true')
     # Qt's registrar emits opaque placeholders that shadow core's real types.
     for name in ('PopupAnchor', 'UntypedObjectModel'):
       placeholder = f'Component {{ isTypeOpaque: true; name: "{name}"; accessSemantics: "value" }}'
@@ -44,7 +49,7 @@ def main():
   files = sys.argv[1:] or sorted(ROOT.glob('*.qml'))
   with tempfile.TemporaryDirectory() as directory:
     prepare(imports, Path(directory))
-    return subprocess.run([lint, '--bare', '-I', directory, *files]).returncode
+    return subprocess.run([lint, '--bare', '--max-warnings', '0', '-I', directory, *files]).returncode
 
 
 if __name__ == '__main__':
