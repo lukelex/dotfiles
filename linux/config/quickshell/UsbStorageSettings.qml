@@ -79,9 +79,15 @@ ColumnLayout {
     iconName: "hard-drive"
     Label {
       Layout.fillWidth: true
-      visible: page.service.ready && page.service.devices.length === 0
-      text: "No USB storage devices connected."
+      visible: page.service.devices.length === 0 && !page.service.readError
+      text: page.service.ready ? "No USB storage devices connected." : "Checking for USB drives…"
       color: page.controller.controlSecondaryText
+    }
+    Label {
+      Layout.fillWidth: true
+      visible: page.service.readError !== ""
+      text: page.service.readError
+      color: page.controller.controlWarningText
     }
     StorageRows {
       id: drives
@@ -108,25 +114,28 @@ ColumnLayout {
           id: volumes
           key: "path"
           entries: driveRow.entry.volumes
-          delegate: RowLayout {
+          delegate: GridLayout {
             id: volumeRow
             required property var entry
             Layout.fillWidth: true
-            spacing: 8
+            columns: width < 410 ? 2 : 3
+            columnSpacing: 8
+            rowSpacing: 8
             ColumnLayout {
+              Layout.columnSpan: volumeRow.columns === 2 ? 2 : 1
               Layout.fillWidth: true
+              Layout.minimumWidth: 0
               Label { Layout.fillWidth: true; text: volumeRow.entry.name }
               Label {
                 Layout.fillWidth: true
                 text: volumeRow.entry.mounts.length ? volumeRow.entry.mounts.join(", ") : volumeRow.entry.filesystem + " · Not mounted"
                 color: page.controller.controlSecondaryText
-                elide: Text.ElideMiddle
               }
             }
             OpenFolder { path: volumeRow.entry.mounts[0] || "" }
             Button {
               text: volumeRow.entry.mounts.length ? "Unmount safely" : "Mount"
-              enabled: !page.service.busy
+              enabled: page.service.ready && !page.service.busy
               description: text + " " + volumeRow.entry.name
               onClicked: page.service.run(volumeRow.entry.mounts.length ? "unmount" : "mount",
                 volumeRow.entry.path, volumeRow.entry.diskSequence ?? "")
@@ -157,23 +166,27 @@ ColumnLayout {
         Layout.fillWidth: true
         spacing: 8
         Rectangle { Layout.fillWidth: true; implicitHeight: 1; visible: fstabRow.index > 0; color: page.controller.controlSurfaceBorder }
-        RowLayout {
+        GridLayout {
+          id: mountGrid
           Layout.fillWidth: true
-          spacing: 8
+          columns: width < 410 ? 2 : 3
+          columnSpacing: 8
+          rowSpacing: 8
           ColumnLayout {
+            Layout.columnSpan: mountGrid.columns === 2 ? 2 : 1
             Layout.fillWidth: true
+            Layout.minimumWidth: 0
             Label { Layout.fillWidth: true; text: fstabRow.entry.target; font.bold: true }
             Label {
               Layout.fillWidth: true
               text: fstabRow.entry.source + " · " + fstabRow.entry.filesystem
               color: page.controller.controlSecondaryText
-              elide: Text.ElideMiddle
             }
           }
           OpenFolder { path: fstabRow.entry.target }
           Button {
             text: "Unmount safely"
-            enabled: !page.service.busy
+            enabled: page.service.ready && !page.service.busy
             description: "Unmount " + fstabRow.entry.target + " safely"
             onClicked: page.service.run("unmount-fstab", fstabRow.entry.target, fstabRow.entry.mountId ?? "")
           }
@@ -183,8 +196,8 @@ ColumnLayout {
   }
   Label {
     Layout.fillWidth: true
-    visible: page.service.error !== ""
-    text: page.service.error
+    visible: page.service.actionError !== ""
+    text: page.service.actionError
     color: page.controller.controlWarningText
   }
   Label {

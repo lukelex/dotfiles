@@ -47,6 +47,7 @@ DesktopPage {
             controller: page.controller
             text: sample.modelData === "dark" ? "Dark" : "Light"
             primary: page.snapshot?.mode === sample.modelData
+            iconName: primary ? "circle-check" : ""
             Accessible.checkable: true
             Accessible.checked: primary
             onClicked: if (!primary) page.run("mode", { mode: sample.modelData })

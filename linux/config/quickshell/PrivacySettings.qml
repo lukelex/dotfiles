@@ -71,6 +71,7 @@ DesktopPage {
       controller: page.controller
       visible: !!page.capture?.events.length
       text: "Clear saved history"
+      destructive: true
       onClicked: page.capture.save([])
     }
     PageText {

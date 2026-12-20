@@ -85,7 +85,8 @@ Item {
         color: tray.controller.controlPrimaryText
         font.family: tray.controller.fontFamily
         font.pixelSize: 12
-        text: "Tray"
+        text: "System tray"
+        font.bold: true
       }
 
       Flickable {
@@ -125,12 +126,34 @@ Item {
               opacity: modelData.status === Status.Passive ? 0.55 : 1
               Accessible.name: description
               Accessible.role: Accessible.Button
+              Accessible.onPressAction: activateItem()
+              activeFocusOnTab: true
+              function activateItem() {
+                if (cell.modelData.onlyMenu)
+                  tray.openMenu(cell.modelData, cell)
+                else
+                  cell.modelData.activate()
+              }
+              Keys.onSpacePressed: event => { if (!event.isAutoRepeat) activateItem() }
+              Keys.onReturnPressed: event => { if (!event.isAutoRepeat) activateItem() }
+              Keys.onMenuPressed: tray.openMenu(cell.modelData, cell)
+              onActiveFocusChanged: {
+                if (!activeFocus) {
+                  if (!mouseArea.containsMouse && hint.cell === cell) hint.cell = null
+                  return
+                }
+                if (y < iconScroll.contentY) iconScroll.contentY = y
+                else if (y + height > iconScroll.contentY + iconScroll.height)
+                  iconScroll.contentY = y + height - iconScroll.height
+              }
 
               Rectangle {
                 anchors.fill: parent
                 color: cell.modelData.status === Status.NeedsAttention
                   ? Qt.rgba(tray.controller.urgent.r, tray.controller.urgent.g, tray.controller.urgent.b, 0.2)
-                  : mouseArea.containsMouse ? tray.controller.controlBackground : "transparent"
+                  : mouseArea.containsMouse ? tray.controller.controlHover : "transparent"
+                border.width: cell.activeFocus ? 2 : 0
+                border.color: tray.controller.controlActiveIcon
                 radius: 10
               }
 
@@ -162,13 +185,10 @@ Item {
                 acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
                 cursorShape: Qt.PointingHandCursor
                 hoverEnabled: true
-                onExited: if (hint.cell === cell) hint.cell = null
+                onExited: if (!cell.activeFocus && hint.cell === cell) hint.cell = null
                 onClicked: function(mouse) {
                   if (mouse.button === Qt.LeftButton) {
-                    if (cell.modelData.onlyMenu)
-                      tray.openMenu(cell.modelData, cell)
-                    else
-                      cell.modelData.activate()
+                    cell.activateItem()
                   } else if (mouse.button === Qt.RightButton) {
                     tray.openMenu(cell.modelData, cell)
                   } else if (mouse.button === Qt.MiddleButton) {
@@ -180,7 +200,7 @@ Item {
               // Only move the shared tooltip after the pointer settles.
               Timer {
                 interval: 500
-                running: mouseArea.containsMouse && cell.description !== ""
+                running: (mouseArea.containsMouse || cell.activeFocus) && cell.description !== "" && !tray.menuOpen
                 onTriggered: hint.cell = cell
               }
             }
@@ -199,7 +219,7 @@ Item {
     property var cell: null
     parent: cell || tray
     text: cell?.description ?? ""
-    visible: text !== ""
+    visible: text !== "" && !tray.menuOpen
     delay: 0
     padding: 8
     contentItem: Text {

@@ -4,6 +4,13 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const validate = vm.runInNewContext(fs.readFileSync(require.resolve('../SettingsInput.js'), 'utf8') + '\nvalidate');
 
+test('idle presets and reset labels describe exact durations', () => {
+  const editor = fs.readFileSync(require.resolve('../PreferenceEditor.qml'), 'utf8');
+  const format = vm.runInNewContext(`(${editor.match(/function durationLabel\([^]*?\n  \}/)[0]})`);
+  assert.deepEqual([0, 1, 30, 60, 90, 600, 3600, 7200].map(format),
+    ['Never', '1 second', '30 seconds', '1 minute', '90 seconds', '10 minutes', '1 hour', '2 hours']);
+});
+
 test('custom durations accept whole minutes on X11 and preserve zero only where permitted', () => {
   const lock = { key: 'idle.x11LockSeconds', values: [60, 3600] };
   for (const text of ['0', '1.25', '61', '', '1e1']) assert.ok(validate(lock, text, {}, 60));

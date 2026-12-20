@@ -30,6 +30,9 @@ ListView {
   model: folder
   Text {
     anchors.centerIn: parent
+    width: parent.width
+    horizontalAlignment: Text.AlignHCenter
+    wrapMode: Text.Wrap
     visible: !gallery.count && !gallery.recent.length
     text: folder.status === FolderListModel.Loading ? "Loading images…" : "No readable images in this folder."
     font.family: gallery.controller.fontFamily
@@ -53,12 +56,44 @@ ListView {
       else if (left + width > gallery.contentX + gallery.width)
         gallery.contentX = left + width - gallery.width
     }
-    contentItem: Image {
-      source: thumb.path
-      asynchronous: true
-      sourceSize: Qt.size(256, 160)
-      fillMode: Image.PreserveAspectCrop
-      clip: true
+    contentItem: Item {
+      Image {
+        id: previewImage
+        anchors.fill: parent
+        source: thumb.path
+        asynchronous: true
+        sourceSize: Qt.size(256, 160)
+        fillMode: Image.PreserveAspectCrop
+        clip: true
+      }
+      Text {
+        anchors.centerIn: parent
+        width: parent.width
+        visible: previewImage.status === Image.Error
+        text: "Preview unavailable"
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.Wrap
+        font.family: gallery.controller.fontFamily
+        font.pixelSize: Design.typography.caption
+        color: gallery.controller.controlSecondaryText
+      }
+      Rectangle {
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.margins: 4
+        visible: thumb.Accessible.selected
+        width: 24
+        height: 24
+        radius: 12
+        color: gallery.controller.controlSurface
+        LucideIcon {
+          anchors.centerIn: parent
+          width: 16
+          height: 16
+          source: gallery.controller.icon("circle-check")
+          color: gallery.controller.controlPrimaryText
+        }
+      }
     }
     background: Rectangle {
       radius: Design.radius.control

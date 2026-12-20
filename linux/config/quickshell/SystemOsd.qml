@@ -11,6 +11,7 @@ PopupWindow {
   required property var service
 
   property bool closePending: false
+  readonly property bool reducedMotion: service.reduceMotion
   property var displayedOsd: null
   readonly property bool labeledOsd: displayedOsd && ["Layout", "Reload", "Monitor"].includes(displayedOsd.summary)
 
@@ -56,8 +57,8 @@ PopupWindow {
     if (popup.visible)
       return
 
-    content.opacity = 0
-    content.scale = 0.9
+    content.opacity = popup.reducedMotion ? 1 : 0
+    content.scale = popup.reducedMotion ? 1 : 0.9
     popup.visible = true
     showAnimation.start()
   }
@@ -92,13 +93,13 @@ PopupWindow {
     OpacityAnimator {
       target: content
       to: 1
-      duration: Design.motion.enter
+      duration: popup.reducedMotion ? 0 : Design.motion.enter
       easing.type: Easing.OutCubic
     }
     ScaleAnimator {
       target: content
       to: 1
-      duration: Design.motion.enter
+      duration: popup.reducedMotion ? 0 : Design.motion.enter
       easing.type: Easing.OutCubic
     }
   }
@@ -109,13 +110,13 @@ PopupWindow {
     OpacityAnimator {
       target: content
       to: 0
-      duration: Design.motion.exit
+      duration: popup.reducedMotion ? 0 : Design.motion.exit
       easing.type: Easing.InCubic
     }
     ScaleAnimator {
       target: content
       to: 0.94
-      duration: Design.motion.exit
+      duration: popup.reducedMotion ? 0 : Design.motion.exit
       easing.type: Easing.InCubic
     }
     onStopped: {
@@ -129,6 +130,8 @@ PopupWindow {
 
   Item {
     id: content
+    Accessible.role: Accessible.StatusBar
+    Accessible.name: popup.displayedOsd ? popup.displayedOsd.summary + ": " + osdLabel.text : ""
 
     anchors.fill: parent
     transformOrigin: Item.Center
@@ -196,9 +199,11 @@ PopupWindow {
       }
 
       Text {
-        color: popup.controller.controlSecondaryText
+        id: osdLabel
+        color: popup.controller.controlPrimaryText
         font.family: popup.controller.fontFamily
-        font.pixelSize: Design.typography.caption
+        font.pixelSize: popup.labeledOsd ? Design.typography.caption : Design.typography.section
+        font.bold: !popup.labeledOsd
         horizontalAlignment: Text.AlignHCenter
         text: popup.muted ? "Muted"
           : popup.labeledOsd

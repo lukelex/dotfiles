@@ -36,14 +36,17 @@ ColumnLayout {
         id: row
         required property var modelData
         Layout.fillWidth: true
-        Text {
+        ColumnLayout {
           Layout.fillWidth: true
-          text: row.modelData[0] + "\n" + row.modelData[1]
-          textFormat: Text.PlainText
-          wrapMode: Text.Wrap
-          font.family: page.controller.fontFamily
-          font.pixelSize: Design.settings.label
-          color: page.controller.controlPrimaryText
+          Layout.minimumWidth: 0
+          spacing: Design.spacing.tight
+          PageText {
+            controller: page.controller
+            text: row.modelData[0]
+            font.pixelSize: Design.typography.caption
+            color: page.controller.controlSecondaryText
+          }
+          PageText { controller: page.controller; text: row.modelData[1] }
         }
         SettingsButton {
           controller: page.controller

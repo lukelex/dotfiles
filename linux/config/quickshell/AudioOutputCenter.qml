@@ -14,6 +14,7 @@ Scope {
   required property var service
   required property var trigger
   property bool pinned: false
+  readonly property bool reducedMotion: controller.notificationService?.reduceMotion ?? true
   property bool closing: false
   property bool promotionPending: false
   property var promotionSnapshot: null
@@ -118,8 +119,8 @@ Scope {
       popup.promotionPending = false
       popup.promotionSnapshot = null
       popup.promotionWindow = null
-      content.opacity = Design.motion.entryOpacity
-      content.y = 10
+      content.opacity = popup.reducedMotion ? 1 : Design.motion.entryOpacity
+      content.y = popup.reducedMotion ? 0 : 10
     }
   }
 
@@ -249,6 +250,11 @@ Scope {
     activeFocusOnTab: popup.pinned && enabled
     Accessible.role: Accessible.Button
     Accessible.name: accessibleName
+    SettingsHint {
+      controller: popup.controller
+      text: action.accessibleName
+      requested: actionLabel.truncated && (actionArea.containsMouse || action.activeFocus)
+    }
     Accessible.onPressAction: action.activate()
     Keys.onReturnPressed: event => { if (!event.isAutoRepeat) action.activate() }
     Keys.onSpacePressed: event => { if (!event.isAutoRepeat) action.activate() }
@@ -278,6 +284,7 @@ Scope {
         width: 17
       }
       Label {
+        id: actionLabel
         anchors.verticalCenter: parent.verticalCenter
         text: action.text
         color: action.enabled ? popup.controller.controlPrimaryText : popup.controller.controlSecondaryText
@@ -372,14 +379,14 @@ Scope {
 
   ParallelAnimation {
     id: openAnim
-    NumberAnimation { target: content; property: "opacity"; to: 1; duration: Design.motion.enter; easing.type: Easing.OutCubic }
-    NumberAnimation { target: content; property: "y"; to: 0; duration: Design.motion.enter; easing.type: Easing.OutCubic }
+    NumberAnimation { target: content; property: "opacity"; to: 1; duration: popup.reducedMotion ? 0 : Design.motion.enter; easing.type: Easing.OutCubic }
+    NumberAnimation { target: content; property: "y"; to: 0; duration: popup.reducedMotion ? 0 : Design.motion.enter; easing.type: Easing.OutCubic }
   }
 
   ParallelAnimation {
     id: closeAnim
-    NumberAnimation { target: content; property: "opacity"; to: 0; duration: Design.motion.exit; easing.type: Easing.InCubic }
-    NumberAnimation { target: content; property: "y"; to: 6; duration: Design.motion.exit; easing.type: Easing.InCubic }
+    NumberAnimation { target: content; property: "opacity"; to: 0; duration: popup.reducedMotion ? 0 : Design.motion.exit; easing.type: Easing.InCubic }
+    NumberAnimation { target: content; property: "y"; to: 6; duration: popup.reducedMotion ? 0 : Design.motion.exit; easing.type: Easing.InCubic }
     onFinished: preview.visible = false
   }
 
@@ -389,8 +396,8 @@ Scope {
     parent: pinnedPopup.visible ? pinnedPopup.contentItem : preview.contentItem
     width: popup.width
     height: popup.height
-    opacity: Design.motion.entryOpacity
-    y: 10
+    opacity: popup.reducedMotion ? 1 : Design.motion.entryOpacity
+    y: popup.reducedMotion ? 0 : 10
     focus: popup.pinned
     Keys.onEscapePressed: function(event) {
       popup.requestClose()
@@ -578,6 +585,8 @@ Scope {
           Label {
             width: parent.width
             visible: popup.controller.microphoneAvailable
+            wrapMode: Text.Wrap
+            elide: Text.ElideNone
             text: "Microphone: " + (popup.service.inputs.find(input => input.name === popup.service.defaultSource)?.description || "Selected input")
               + (popup.controller.microphoneMuted ? " — Muted" : " — Unmuted")
           }
@@ -601,6 +610,8 @@ Scope {
           Label {
             width: parent.width
             visible: popup.service.allMicrophonesMuteRequested
+            wrapMode: Text.Wrap
+            elide: Text.ElideNone
             text: popup.service.allMicrophonesMuted ? "All microphones muted"
               : popup.service.microphoneNodes.length === 0 ? "No microphones connected"
               : popup.service.microphoneMuteError ? "All-input mute could not be confirmed" : "Muting all microphones…"

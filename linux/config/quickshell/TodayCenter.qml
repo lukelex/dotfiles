@@ -9,6 +9,7 @@ import Qt5Compat.GraphicalEffects
 
 Scope {
   id: popup
+  readonly property bool reducedMotion: controller.notificationService?.reduceMotion ?? true
 
   required property var controller
   required property var panel
@@ -251,8 +252,8 @@ Scope {
       closeTimer.stop()
       openAnim.stop()
       closeAnim.stop()
-      content.opacity = Design.motion.entryOpacity
-      content.y = 10
+      content.opacity = popup.reducedMotion ? 1 : Design.motion.entryOpacity
+      content.y = popup.reducedMotion ? 0 : 10
     }
   }
 
@@ -337,14 +338,14 @@ Scope {
       target: content
       property: "opacity"
       to: 1
-      duration: Design.motion.enter
+      duration: popup.reducedMotion ? 0 : Design.motion.enter
       easing.type: Easing.OutCubic
     }
     NumberAnimation {
       target: content
       property: "y"
       to: 0
-      duration: Design.motion.enter
+      duration: popup.reducedMotion ? 0 : Design.motion.enter
       easing.type: Easing.OutCubic
     }
   }
@@ -355,14 +356,14 @@ Scope {
       target: content
       property: "opacity"
       to: 0
-      duration: Design.motion.exit
+      duration: popup.reducedMotion ? 0 : Design.motion.exit
       easing.type: Easing.InCubic
     }
     NumberAnimation {
       target: content
       property: "y"
       to: 6
-      duration: Design.motion.exit
+      duration: popup.reducedMotion ? 0 : Design.motion.exit
       easing.type: Easing.InCubic
     }
     onFinished: preview.visible = false
@@ -393,7 +394,7 @@ Scope {
       radius: action.highlighted ? width / 2 : 10
       color: action.highlighted ? "#E4EDF7" : action.hovered || action.down ? action.hoverColor
         : action.surfaceButton ? popup.controller.controlSurface : "transparent"
-      border.width: action.visualFocus ? 1 : 0
+      border.width: action.visualFocus ? Design.stroke.focus : 0
       border.color: popup.controller.controlActiveIcon
     }
     contentItem: Item {
@@ -417,8 +418,8 @@ Scope {
       parent: action
       x: action.width - implicitWidth
       y: -implicitHeight - 6
-      visible: action.hovered && action.iconName !== ""
-      delay: 600
+      visible: (action.hovered || action.visualFocus) && action.iconName !== ""
+      delay: Design.motion.tooltipDelay
       padding: 8
       contentItem: Label {
         text: action.text
@@ -438,8 +439,8 @@ Scope {
     parent: pinnedPopup.visible ? pinnedPopup.contentItem : preview.contentItem
     width: popup.width
     height: popup.height
-    opacity: Design.motion.entryOpacity
-    y: 10
+    opacity: popup.reducedMotion ? 1 : Design.motion.entryOpacity
+    y: popup.reducedMotion ? 0 : 10
     focus: popup.pinned
     Keys.onEscapePressed: popup.requestClose()
     Keys.onLeftPressed: function (event) {
@@ -497,7 +498,8 @@ Scope {
             spacing: 3
             Label {
               width: parent.width
-              text: Qt.formatDate(popup.today, "dddd") + " / " + Qt.formatTime(popup.today, "HH:mm")
+              text: Qt.formatDate(popup.today, "dddd") + " · " + Qt.formatTime(popup.today,
+                popup.controller.preferences.value("clock.hourFormat", "24") === "12" ? "h:mm AP" : "HH:mm")
             }
             Label {
               width: parent.width
@@ -672,37 +674,46 @@ Scope {
                   spacing: 4
                   visible: popup.weather.available && popup.weather.forecast.length > 0
                   Label {
-                    text: "Forecast / low - high"
+                    text: "Forecast · low / high"
                     font.pixelSize: 10
                   }
-                  Repeater {
-                    model: popup.weather.available ? popup.weather.forecast.slice(0, 3) : []
-                    delegate: Row {
-                      id: forecastRow
-                      required property var modelData
-                      width: weatherColumn.width
-                      height: 28
-                      spacing: 8
-                      Accessible.role: Accessible.StaticText
-                      Accessible.name: Qt.formatDate(popup.forecastDate(modelData.date), "dddd") + ", " + modelData.condition + ", low " + modelData.low + ", high " + modelData.high
-                      Label {
-                        width: 32
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: Qt.formatDate(popup.forecastDate(forecastRow.modelData.date), "ddd")
-                      }
-                      LucideIcon {
-                        width: 18
-                        height: 18
-                        anchors.verticalCenter: parent.verticalCenter
-                        source: popup.controller.icon(forecastRow.modelData.icon)
-                        color: popup.controller.controlSecondaryText
-                      }
-                      Label {
-                        width: parent.width - 66
-                        anchors.verticalCenter: parent.verticalCenter
-                        horizontalAlignment: Text.AlignRight
-                        text: Math.round(forecastRow.modelData.low) + "\u00b0 / " + Math.round(forecastRow.modelData.high) + "\u00b0"
-                        color: popup.controller.controlPrimaryText
+                  Grid {
+                    id: forecastGrid
+                    width: parent.width
+                    columns: width >= 288 ? Math.max(1, forecastDays.count) : 1
+                    spacing: Design.spacing.tight
+                    Repeater {
+                      id: forecastDays
+                      model: popup.weather.available ? popup.weather.forecast.slice(0, 3) : []
+                      delegate: Grid {
+                        id: forecastRow
+                        required property var modelData
+                        readonly property bool stacked: forecastGrid.columns > 1
+                        width: (forecastGrid.width + forecastGrid.spacing) / forecastGrid.columns - forecastGrid.spacing
+                        columns: stacked ? 1 : 3
+                        horizontalItemAlignment: Grid.AlignHCenter
+                        verticalItemAlignment: Grid.AlignVCenter
+                        columnSpacing: Design.spacing.small
+                        rowSpacing: Design.spacing.tight
+                        Accessible.role: Accessible.StaticText
+                        Accessible.name: Qt.formatDate(popup.forecastDate(modelData.date), "dddd") + ", " + modelData.condition + ", low " + modelData.low + ", high " + modelData.high
+                        Label {
+                          width: forecastRow.stacked ? forecastRow.width : 32
+                          horizontalAlignment: forecastRow.stacked ? Text.AlignHCenter : Text.AlignLeft
+                          text: Qt.formatDate(popup.forecastDate(forecastRow.modelData.date), "ddd")
+                        }
+                        LucideIcon {
+                          width: 18
+                          height: 18
+                          source: popup.controller.icon(forecastRow.modelData.icon)
+                          color: popup.controller.controlSecondaryText
+                        }
+                        Label {
+                          width: forecastRow.stacked ? forecastRow.width : forecastRow.width - 66
+                          horizontalAlignment: forecastRow.stacked ? Text.AlignHCenter : Text.AlignRight
+                          text: Math.round(forecastRow.modelData.low) + "\u00b0 / " + Math.round(forecastRow.modelData.high) + "\u00b0"
+                          color: popup.controller.controlPrimaryText
+                        }
                       }
                     }
                   }
@@ -765,6 +776,13 @@ Scope {
           }
         }
 
+        Loader {
+          visible: popup.activeMediaPlayer !== null
+          active: popup.activeMediaPlayer !== null
+          width: parent.width
+          sourceComponent: MediaSection {}
+        }
+
         Repeater {
           model: popup.quote ? 1 : 0
           delegate: Rectangle {
@@ -809,8 +827,8 @@ Scope {
                   wrapMode: Text.Wrap
                   elide: Text.ElideNone
                   horizontalAlignment: Text.AlignRight
-                  color: popup.controller.controlPrimaryText
-                  font.pixelSize: 15
+                  color: popup.controller.controlSecondaryText
+                  font.pixelSize: Design.typography.body
                 }
                 Label {
                   width: parent.width
@@ -832,13 +850,6 @@ Scope {
               }
             }
           }
-        }
-
-        Loader {
-          visible: popup.activeMediaPlayer !== null
-          active: popup.activeMediaPlayer !== null
-          width: parent.width
-          sourceComponent: MediaSection {}
         }
 
         component MediaSection: Rectangle {
@@ -933,6 +944,29 @@ Scope {
                 id: progressTrack
                 width: parent.width
                 height: 18
+                activeFocusOnTab: popup.pinned && seekArea.enabled
+                Accessible.role: seekArea.enabled ? Accessible.Slider : Accessible.ProgressBar
+                Accessible.name: "Playback position"
+                Accessible.description: popup.activeMediaPlayer
+                  ? popup.formatMediaTime(popup.activeMediaPlayer.position) + " of " + popup.formatMediaTime(popup.activeMediaPlayer.length) : ""
+                function skip(seconds) {
+                  const player = popup.activeMediaPlayer
+                  if (popup.pinned && player?.canSeek && !seekArea.pressed)
+                    popup.seekMediaPlayer(player, (player.position + seconds) / player.length)
+                }
+                Keys.onLeftPressed: skip(-5)
+                Keys.onRightPressed: skip(5)
+                Accessible.onIncreaseAction: skip(5)
+                Accessible.onDecreaseAction: skip(-5)
+
+                Rectangle {
+                  anchors.fill: parent
+                  anchors.margins: -2
+                  visible: progressTrack.activeFocus
+                  color: "transparent"
+                  radius: 5
+                  border.color: "white"
+                }
 
                 Rectangle {
                   anchors.verticalCenter: parent.verticalCenter
@@ -1061,11 +1095,14 @@ Scope {
                   width: Math.min(268, Math.max(154, (inactivePlayersStrip.width - 6) / 2))
                   height: 44
                   hoverEnabled: true
+                  focusPolicy: popup.pinned ? Qt.StrongFocus : Qt.NoFocus
                   Accessible.name: "Play " + (modelData.trackTitle || "untitled track")
                   onClicked: popup.activateMediaPlayer(modelData)
 
                   background: Rectangle {
                     radius: 22
+                    border.width: inactivePlayerButton.visualFocus ? Design.stroke.focus : 0
+                    border.color: popup.controller.controlActiveIcon
                     color: inactivePlayerButton.hovered || inactivePlayerButton.down
                       ? popup.controller.controlBackground : "transparent"
                   }

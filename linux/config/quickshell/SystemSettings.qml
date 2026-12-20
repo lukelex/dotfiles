@@ -544,7 +544,7 @@ FloatingWindow {
                   enabled: window.service?.reduceMotion === false
                   ColorAnimation { duration: 100 }
                 }
-                border.width: sectionButton.activeFocus ? 1 : 0
+                border.width: sectionButton.visualFocus ? Design.stroke.focus : 0
                 border.color: window.controller.controlActiveIcon
               }
               contentItem: RowLayout {
@@ -729,15 +729,33 @@ FloatingWindow {
       Rectangle {
         id: matchOutline
         parent: preferenceScroll
-        property real rowTop: 0
-        y: rowTop - (preferenceScroll.flickable?.contentY ?? 0)
+        property Item targetRow
+        function followRow() {
+          if (!targetRow?.visible || !window.visible) {
+            matchTimeout.stop()
+            return
+          }
+          const point = targetRow.mapToItem(preferenceScroll, 0, 0)
+          x = Math.max(0, point.x - 4)
+          y = point.y - 4
+          width = Math.min(preferenceScroll.availableWidth - x, targetRow.width + 8)
+          height = targetRow.height + 8
+        }
         z: 2
         color: "transparent"
         border.width: Design.stroke.focus
         border.color: window.controller.controlActiveIcon
         radius: Design.radius.control
         visible: matchTimeout.running
-        Timer { id: matchTimeout; interval: 1400 }
+        Connections {
+          target: matchTimeout.running ? preferenceScroll.Window.window : null
+          function onAfterAnimating() { matchOutline.followRow() }
+        }
+        Timer {
+          id: matchTimeout
+          interval: 1400
+          onRunningChanged: if (!running) matchOutline.targetRow = null
+        }
       }
       Connections {
         target: window
@@ -753,12 +771,9 @@ FloatingWindow {
           view.contentY = Math.max(view.originY, Math.min(top - 12, view.originY + view.contentHeight - view.height))
           const editor = preferencesPage.firstEditor(row)
           if (editor) editor.forceActiveFocus(Qt.ShortcutFocusReason)
-          const point = row.mapToItem(view.contentItem, 0, 0)
-          matchOutline.x = Math.max(0, point.x - 4)
-          matchOutline.rowTop = point.y - 4
-          matchOutline.width = Math.min(view.width, row.width + 8)
-          matchOutline.height = row.height + 8
           matchTimeout.restart()
+          matchOutline.targetRow = row
+          matchOutline.followRow()
         }
         function onVisibleChanged() {
           if (!window.visible) return

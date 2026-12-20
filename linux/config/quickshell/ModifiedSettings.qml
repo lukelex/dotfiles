@@ -113,6 +113,7 @@ ColumnLayout {
           controller: page.controller
           visible: group.confirming
           text: group.modelData.rows.length === 1 ? "Reset 1 setting" : "Reset " + group.modelData.rows.length + " settings"
+          destructive: true
           description: text + " in " + group.modelData.label
           onClicked: {
             if (!group.confirming) return

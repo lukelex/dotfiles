@@ -13,6 +13,7 @@ Scope {
   required property var service
   property bool bluetoothOnly: false
   property bool pinned: false
+  readonly property bool reducedMotion: controller.notificationService?.reduceMotion ?? true
   property bool closing: false
   property bool closeImmediately: false
   property bool promotionPending: false
@@ -133,8 +134,8 @@ Scope {
       popup.promotionPending = false
       popup.promotionSnapshot = null
       popup.promotionWindow = null
-      content.opacity = Design.motion.entryOpacity
-      content.y = 10
+      content.opacity = popup.reducedMotion ? 1 : Design.motion.entryOpacity
+      content.y = popup.reducedMotion ? 0 : 10
     }
   }
 
@@ -215,14 +216,14 @@ Scope {
 
   ParallelAnimation {
     id: openAnim
-    NumberAnimation { target: content; property: "opacity"; to: 1; duration: Design.motion.enter; easing.type: Easing.OutCubic }
-    NumberAnimation { target: content; property: "y"; to: 0; duration: Design.motion.enter; easing.type: Easing.OutCubic }
+    NumberAnimation { target: content; property: "opacity"; to: 1; duration: popup.reducedMotion ? 0 : Design.motion.enter; easing.type: Easing.OutCubic }
+    NumberAnimation { target: content; property: "y"; to: 0; duration: popup.reducedMotion ? 0 : Design.motion.enter; easing.type: Easing.OutCubic }
   }
 
   ParallelAnimation {
     id: closeAnim
-    NumberAnimation { target: content; property: "opacity"; to: 0; duration: Design.motion.exit; easing.type: Easing.InCubic }
-    NumberAnimation { target: content; property: "y"; to: 6; duration: Design.motion.exit; easing.type: Easing.InCubic }
+    NumberAnimation { target: content; property: "opacity"; to: 0; duration: popup.reducedMotion ? 0 : Design.motion.exit; easing.type: Easing.InCubic }
+    NumberAnimation { target: content; property: "y"; to: 6; duration: popup.reducedMotion ? 0 : Design.motion.exit; easing.type: Easing.InCubic }
     onFinished: preview.visible = false
   }
 
@@ -236,8 +237,8 @@ Scope {
     parent: pinnedPopup.visible ? pinnedPopup.contentItem : preview.contentItem
     width: popup.width
     height: popup.height
-    opacity: Design.motion.entryOpacity
-    y: 10
+    opacity: popup.reducedMotion ? 1 : Design.motion.entryOpacity
+    y: popup.reducedMotion ? 0 : 10
     focus: popup.pinned
     Keys.onEscapePressed: function(event) {
       popup.requestClose()

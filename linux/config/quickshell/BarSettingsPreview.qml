@@ -26,6 +26,7 @@ Rectangle {
   }
   Caption {
     anchors.horizontalCenter: parent.horizontalCenter
+    font.bold: true
     text: Qt.formatTime(sample.controller.currentDate,
       sample.controller.preferences.value("clock.hourFormat", "24") === "12" ? "h:mm AP" : "HH:mm")
   }

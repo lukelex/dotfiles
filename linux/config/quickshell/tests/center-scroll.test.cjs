@@ -12,6 +12,16 @@ function loadFunction(name, globals = {}) {
   return vm.runInNewContext(`(${match[0]})`, globals);
 }
 
+test('history periods use local calendar boundaries, including the previous month', () => {
+  const period = loadFunction('historyPeriod');
+  const midnight = new Date(2026, 0, 1).getTime();
+  assert.equal(period(midnight / 1000, midnight), 'Today');
+  assert.equal(period(midnight / 1000 - 1, midnight), 'Yesterday');
+  const previous = new Date(2025, 11, 31).getTime() / 1000;
+  assert.equal(period(previous, midnight), 'Yesterday');
+  assert.equal(period(previous - 1, midnight), 'Earlier');
+});
+
 test('model reconciliation preserves surviving rows on removal and arrival', () => {
   const rows = [1, 2, 3].map(id => ({ notification: { id } }));
   const first = rows[0];

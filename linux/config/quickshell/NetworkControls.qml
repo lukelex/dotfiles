@@ -81,7 +81,9 @@ Column {
   Label {
     width: parent.width
     visible: controls.popup.service.wifiConnecting
-    text: controls.popup.service.connectingNetwork ? "Connecting to " + controls.popup.service.connectingNetwork.name + "..." : "Connecting..."
+    text: controls.popup.service.connectingNetwork ? "Connecting to " + controls.popup.service.connectingNetwork.name + "…" : "Connecting…"
+    elide: Text.ElideNone
+    wrapMode: Text.Wrap
   }
 
   Label {

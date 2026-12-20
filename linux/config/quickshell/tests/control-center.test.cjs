@@ -134,10 +134,10 @@ test('sensor temperature selection only accepts matching chips with usable readi
   assert.equal(sensorTemperature(sensors, /^nvidia/i), null);
 });
 
-test('Control Center attaches temperature to each available processor label', () => {
+test('Control Center shows available processor temperatures in expanded system details', () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'ControlCenter.qml'), 'utf8');
-  assert.match(source, /title: "CPU" \+ \(popup\.controller\.cpuTemperatureAvailable/);
-  assert.match(source, /title: "GPU" \+ \(popup\.controller\.gpuTemperatureAvailable \? " - " \+ Math\.round\(popup\.controller\.gpuTemperature\)/);
+  assert.match(source, /title: "CPU" \+ \(popup\.controller\.cpuTemperatureAvailable && metricDetails\.checked\s+\? " - " \+ Math\.round\(popup\.controller\.cpuTemperature\)/);
+  assert.match(source, /title: "GPU" \+ \(popup\.controller\.gpuTemperatureAvailable && metricDetails\.checked\s+\? " - " \+ Math\.round\(popup\.controller\.gpuTemperature\)/);
 });
 
 test('hover centers do not grab focus from their bar triggers', () => {

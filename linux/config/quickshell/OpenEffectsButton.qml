@@ -14,7 +14,13 @@ Item {
     anchors.fill: parent
     anchors.margins: -3
     radius: 4
-    color: effectsHover.containsMouse ? effects.controller.controlHover : "transparent"
+    color: effects.controller.foreground
+    opacity: effectsHover.containsMouse ? 0.14 : 0
+  }
+  SettingsHint {
+    controller: effects.controller
+    requested: effectsHover.containsMouse && effects.service.description !== ""
+    text: effects.service.description
   }
   LucideIcon {
     anchors.fill: parent

@@ -111,12 +111,13 @@ ColumnLayout {
     }
     Label {
       Layout.fillWidth: true
-      visible: !manager.ready && manager.error === ""
+      visible: page.service.bluetoothAvailable && !manager.ready && manager.error === ""
       text: "Starting Bluetooth management…"
       color: page.controller.controlSecondaryText
     }
     Button {
       text: "Add device…"
+      visible: page.service.bluetoothAvailable
       enabled: manager.ready && page.service.bluetoothEnabled && !manager.pendingPath && !page.adding
       onClicked: { manager.scan(); page.adding = true; page.disclosureToggled() }
     }
@@ -178,10 +179,11 @@ ColumnLayout {
   Section {
     Layout.fillWidth: true
     title: "Your devices"
+    visible: (page.service.bluetoothAvailable && manager.ready) || knownRows.count > 0
     iconName: "bluetooth"
     Label {
       Layout.fillWidth: true
-      visible: knownRows.count === 0
+      visible: manager.ready && knownRows.count === 0
       text: "No connected or paired devices."
       color: page.controller.controlSecondaryText
     }

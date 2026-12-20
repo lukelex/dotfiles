@@ -33,6 +33,7 @@ Rectangle {
       id: subsectionHeader
       Layout.fillWidth: true
       padding: 0
+      horizontalPadding: subsection.collapsible ? Design.spacing.small : 0
       implicitHeight: Math.max(Design.panel.headerHeight, contentItem.implicitHeight)
       enabled: subsection.collapsible
       Accessible.name: subsection.title
@@ -89,7 +90,7 @@ Rectangle {
       background: Rectangle {
         radius: Design.radius.control
         color: subsectionHeader.hovered ? subsection.controller.controlHover : "transparent"
-        border.width: subsectionHeader.activeFocus ? 1 : 0
+        border.width: subsectionHeader.visualFocus ? Design.stroke.focus : 0
         border.color: subsection.controller.controlActiveIcon
       }
     }

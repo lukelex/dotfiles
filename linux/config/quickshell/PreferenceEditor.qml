@@ -38,6 +38,12 @@ ColumnLayout {
   required property var modelData
   readonly property var currentValue: preferenceRow.settingsWindow.controller.preferences.value(modelData.key, "")
   readonly property bool duration: modelData.key.startsWith("idle.") && modelData.kind === "number"
+  function durationLabel(seconds) {
+    if (seconds === 0) return "Never"
+    if (seconds % 60) return seconds + (seconds === 1 ? " second" : " seconds")
+    if (seconds % 3600) return seconds / 60 + (seconds === 60 ? " minute" : " minutes")
+    return seconds / 3600 + (seconds === 3600 ? " hour" : " hours")
+  }
   readonly property string unit: modelData.kind === "number" ? (modelData.label.match(/\((%|ms|K|seconds)\)$/)?.[1] ?? "") : ""
   readonly property string help: Registry.help[modelData.key] ?? ""
   readonly property bool modified: modelData.resetValue !== undefined && currentValue !== modelData.resetValue
@@ -106,9 +112,7 @@ ColumnLayout {
           Accessible.name: durationEditor.label
           model: durationEditor.presets.map(seconds => ({
             value: seconds,
-            label: seconds === 0 ? "Never" : seconds < 60 ? seconds + " seconds"
-              : seconds === 60 ? "1 minute" : seconds < 3600 ? seconds / 60 + " minutes"
-              : seconds === 3600 ? "1 hour" : seconds / 3600 + " hours"
+            label: preferenceRow.durationLabel(seconds)
           })).concat([{ value: -1, label: "Custom…" }])
           selectedValue: durationEditor.custom ? -1 : preferenceRow.currentValue
           onChosen: value => {
@@ -317,7 +321,7 @@ ColumnLayout {
     visible: active
     sourceComponent: SoundButton {
       readonly property var value: preferenceRow.modelData.resetValue
-      readonly property string target: preferenceRow.duration ? value / 60 + " minutes"
+      readonly property string target: preferenceRow.duration ? preferenceRow.durationLabel(value)
         : preferenceRow.modelData.kind === "choice" ? preferenceRow.choiceLabel(value)
         : typeof value === "boolean" ? (value ? "On" : "Off") : String(value) + (preferenceRow.unit ? " " + preferenceRow.unit : "")
       implicitHeight: 28

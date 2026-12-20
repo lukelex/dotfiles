@@ -10,6 +10,7 @@ PopupWindow {
 
   required property var controller
   required property var panel
+  readonly property bool reducedMotion: controller.notificationService?.reduceMotion ?? true
 
   anchor.window: panel
   anchor.rect.x: Math.max(0, panel.width - width - 12)
@@ -101,6 +102,20 @@ PopupWindow {
 
   component QuickAction: Item {
     id: action
+    property bool checkableAction: true
+    Accessible.role: checkableAction ? Accessible.CheckBox : Accessible.Button
+    Accessible.name: title
+    Accessible.checkable: checkableAction
+    Accessible.checked: active
+    Accessible.onPressAction: activated()
+    activeFocusOnTab: true
+    Keys.onSpacePressed: event => { if (!event.isAutoRepeat) activated() }
+    Keys.onReturnPressed: event => { if (!event.isAutoRepeat) activated() }
+    SettingsHint {
+      controller: action.controller
+      requested: actionArea.containsMouse || action.activeFocus
+      text: action.title + (action.checkableAction ? (action.active ? ": on" : ": off") : "")
+    }
 
     required property bool active
     required property var controller
@@ -110,19 +125,25 @@ PopupWindow {
 
     Rectangle {
       anchors.fill: parent
-      border.color: action.controller.controlSurfaceBorder
-      border.width: 1
+      border.color: action.activeFocus ? action.controller.controlActiveIcon : action.controller.controlSurfaceBorder
+      border.width: action.activeFocus ? Design.stroke.focus : Design.stroke.outline
       color: action.active ? action.controller.controlActive : actionArea.containsMouse ? action.controller.controlHover : action.controller.controlSurface
+      Behavior on color {
+        enabled: popup.visible && !popup.reducedMotion
+        ColorAnimation { duration: Design.motion.exit }
+      }
       radius: 14
     }
 
-    Row {
-      anchors.fill: parent
-      anchors.margins: 10
-      spacing: 8
+    Grid {
+      anchors.centerIn: parent
+      width: parent.width - 8
+      columns: action.height < 48 ? 2 : 1
+      horizontalItemAlignment: Grid.AlignHCenter
+      verticalItemAlignment: Grid.AlignVCenter
+      spacing: Design.spacing.tight
 
       LucideIcon {
-        anchors.verticalCenter: parent.verticalCenter
         color: action.active ? action.controller.controlPrimaryText : action.controller.controlSecondaryText
         height: 17
         source: action.controller.icon(action.iconName)
@@ -130,12 +151,12 @@ PopupWindow {
       }
 
       Text {
-        anchors.verticalCenter: parent.verticalCenter
+        horizontalAlignment: Text.AlignHCenter
         color: action.controller.controlPrimaryText
         font.family: action.controller.fontFamily
         font.pixelSize: 12
         text: action.title
-        width: parent.width - 25
+        width: parent.width - (parent.columns === 2 ? 17 + parent.spacing : 0)
         elide: Text.ElideRight
       }
     }
@@ -230,6 +251,10 @@ PopupWindow {
         height: parent.height
         radius: parent.radius
         width: Number.isFinite(slider.previewValue) ? parent.width * Math.max(0, Math.min(100, slider.previewValue)) / 100 : 0
+        Behavior on width {
+          enabled: popup.visible && !popup.reducedMotion && !slider.dragging && Number.isFinite(slider.previewValue)
+          NumberAnimation { duration: Design.motion.exit; easing.type: Easing.OutCubic }
+        }
       }
 
       MouseArea {
@@ -292,7 +317,7 @@ PopupWindow {
         duration: 700
         from: 0
         loops: Animation.Infinite
-        running: spinner.visible
+        running: spinner.visible && !popup.reducedMotion
         to: 360
       }
     }
@@ -373,8 +398,8 @@ PopupWindow {
     popup.closePending = false
     closeAnim.stop()
     if (!popup.visible) {
-      content.opacity = Design.motion.entryOpacity
-      content.y = 10
+      content.opacity = popup.reducedMotion ? 1 : Design.motion.entryOpacity
+      content.y = popup.reducedMotion ? 0 : 10
       popup.visible = true
     }
     openAnim.start()
@@ -395,13 +420,13 @@ PopupWindow {
     OpacityAnimator {
       target: content
       to: 1
-      duration: Design.motion.enter
+      duration: popup.reducedMotion ? 0 : Design.motion.enter
       easing.type: Easing.OutCubic
     }
     YAnimator {
       target: content
       to: 0
-      duration: Design.motion.enter
+      duration: popup.reducedMotion ? 0 : Design.motion.enter
       easing.type: Easing.OutCubic
     }
   }
@@ -411,13 +436,13 @@ PopupWindow {
     OpacityAnimator {
       target: content
       to: 0
-      duration: Design.motion.exit
+      duration: popup.reducedMotion ? 0 : Design.motion.exit
       easing.type: Easing.InCubic
     }
     YAnimator {
       target: content
       to: 6
-      duration: Design.motion.exit
+      duration: popup.reducedMotion ? 0 : Design.motion.exit
       easing.type: Easing.InCubic
     }
     onStopped: {
@@ -496,7 +521,44 @@ PopupWindow {
       Column {
         id: sections
         width: scroll.width - (scroll.contentHeight > scroll.height ? 12 : 0)
-        spacing: 16
+        spacing: Design.spacing.section
+
+        Row {
+          width: parent.width
+          spacing: Design.spacing.small
+          readonly property real cellWidth: (width - spacing * 2) / 3
+
+          QuickAction {
+            active: popup.controller.darkMode
+            controller: popup.controller
+            height: 60
+            width: parent.cellWidth
+            iconName: active ? "moon" : "sun"
+            title: "Dark mode"
+            onActivated: popup.controller.toggleTheme()
+          }
+
+          QuickAction {
+            active: popup.controller.keepAwake
+            controller: popup.controller
+            height: 60
+            width: parent.cellWidth
+            iconName: active ? "monitor" : "monitor-off"
+            title: "Keep awake"
+            onActivated: popup.controller.toggleKeepAwake()
+          }
+
+          QuickAction {
+            active: false
+            checkableAction: false
+            controller: popup.controller
+            height: 60
+            width: parent.cellWidth
+            iconName: "lock"
+            title: "Lock screen"
+            onActivated: popup.controller.lockScreen()
+          }
+        }
 
         Rectangle {
           height: adjustments.implicitHeight + 28
@@ -517,8 +579,8 @@ PopupWindow {
               title: "Brightness"
               iconName: "sun"
               toggleAvailable: popup.controller.nightModeAvailable
-              toggleTitle: !toggleAvailable ? "Night unavailable" : popup.controller.nightModeEnabled ? "Night on" : "Night off"
-              toggleIcon: "moon-star"
+              toggleTitle: toggleAvailable ? "Night mode" : "Night unavailable"
+              toggleIcon: toggleActive ? "moon-star" : "moon"
               toggleActive: popup.controller.nightModeEnabled
               onToggleRequested: popup.controller.toggleNightMode()
               value: popup.controller.brightness
@@ -553,18 +615,46 @@ PopupWindow {
             width: parent.width - 28
             spacing: 10
 
-            Text {
-              color: popup.controller.controlPrimaryText
-              font.family: popup.controller.fontFamily
-              font.pixelSize: 12
-              text: "System"
+            Controls.AbstractButton {
+              id: metricDetails
+              width: parent.width
+              height: Design.panel.headerHeight
+              checkable: true
+              hoverEnabled: true
+              Accessible.name: "Show temperatures and load average"
+              background: Rectangle {
+                radius: Design.radius.control
+                color: metricDetails.hovered ? popup.controller.controlHover : "transparent"
+                border.color: metricDetails.visualFocus ? popup.controller.controlActiveIcon : "transparent"
+              }
+              contentItem: Text {
+                color: popup.controller.controlPrimaryText
+                font.family: popup.controller.fontFamily
+                font.pixelSize: Design.typography.section
+                font.bold: true
+                verticalAlignment: Text.AlignVCenter
+                text: "System"
+                LucideIcon {
+                  anchors.right: parent.right
+                  anchors.verticalCenter: parent.verticalCenter
+                  width: 16
+                  height: 16
+                  color: popup.controller.controlSecondaryText
+                  source: popup.controller.icon("chevron-right")
+                  rotation: metricDetails.checked ? 90 : 0
+                  Behavior on rotation {
+                    enabled: !popup.reducedMotion
+                    NumberAnimation { duration: Design.motion.enter; easing.type: Easing.OutCubic }
+                  }
+                }
+              }
             }
 
             SystemUsage {
               controller: popup.controller
               iconName: "cpu"
               percentage: Number.isFinite(popup.controller.cpuUsage) ? popup.controller.cpuUsage : 0
-              title: "CPU" + (popup.controller.cpuTemperatureAvailable
+              title: "CPU" + (popup.controller.cpuTemperatureAvailable && metricDetails.checked
                 ? " - " + Math.round(popup.controller.cpuTemperature) + "\u00b0C" : "")
               value: Number.isFinite(popup.controller.cpuUsage) ? popup.controller.cpuUsage + "%" : "—"
               width: parent.width
@@ -585,12 +675,13 @@ PopupWindow {
               iconName: "microchip"
               visible: Number.isFinite(popup.controller.gpuUsage)
               percentage: visible ? popup.controller.gpuUsage : 0
-              title: "GPU" + (popup.controller.gpuTemperatureAvailable ? " - " + Math.round(popup.controller.gpuTemperature) + "\u00b0C" : "")
+              title: "GPU" + (popup.controller.gpuTemperatureAvailable && metricDetails.checked ? " - " + Math.round(popup.controller.gpuTemperature) + "\u00b0C" : "")
               value: visible ? popup.controller.gpuUsage + "%" : ""
               width: parent.width
             }
 
             Row {
+              visible: metricDetails.checked
               height: 18
               spacing: 8
               width: parent.width
@@ -744,10 +835,52 @@ PopupWindow {
             }
           }
 
+          Column {
+            id: profiles
+            width: parent.width
+            visible: popup.controller.powerProfileAvailable && popup.controller.powerProfileChoices.length > 0
+            spacing: Design.spacing.small
+            Text {
+              text: "Power profile"
+              font.family: popup.controller.fontFamily
+              font.pixelSize: Design.typography.body
+              color: popup.controller.controlPrimaryText
+            }
+            Grid {
+              id: profileGrid
+              width: parent.width
+              spacing: Design.spacing.small
+              columns: width < 320 ? 1 : Math.max(1, popup.controller.powerProfileChoices.length)
+              Repeater {
+                model: popup.controller.powerProfileChoices
+                delegate: QuickAction {
+                  required property string modelData
+                  controller: popup.controller
+                  width: (profileGrid.width + profileGrid.spacing) / profileGrid.columns - profileGrid.spacing
+                  height: 56
+                  active: modelData === popup.controller.powerProfile
+                  Accessible.role: Accessible.RadioButton
+                  iconName: active ? "circle-check" : "gauge"
+                  title: modelData === "power-saver" ? "Power saver" : modelData === "balanced" ? "Balanced" : "Performance"
+                  onActivated: popup.controller.selectPowerProfile(modelData)
+                }
+              }
+            }
+            Text {
+              width: parent.width
+              text: popup.controller.powerProfileDegradation
+              visible: text !== ""
+              wrapMode: Text.Wrap
+              font.family: popup.controller.fontFamily
+              font.pixelSize: Design.typography.caption
+              color: popup.controller.controlSecondaryText
+            }
+          }
+
           ControlTile {
             active: popup.controller.powerProfile !== "balanced"
             enabled: popup.controller.powerProfileAvailable
-            visible: popup.controller.powerProfileAvailable
+            visible: popup.controller.powerProfileAvailable && popup.controller.powerProfileChoices.length === 0
             controller: popup.controller
             height: 64
             iconName: "gauge"
@@ -755,43 +888,6 @@ PopupWindow {
             title: "Power: " + popup.controller.powerProfile.replace("-", " ")
             width: parent.width
             onActivated: popup.controller.cyclePowerProfile()
-          }
-        }
-
-        Row {
-          anchors.right: parent.right
-          width: parent.width
-          spacing: 8
-
-          QuickAction {
-            active: popup.controller.keepAwake
-            controller: popup.controller
-            height: 40
-            width: (parent.width - parent.spacing * 2) / 3
-            iconName: popup.controller.keepAwake ? "monitor-off" : "monitor"
-            title: popup.controller.keepAwake ? "Keep Awake" : "Allow Idle"
-            onActivated: popup.controller.toggleKeepAwake()
-          }
-
-          QuickAction {
-            active: popup.controller.darkMode
-            controller: popup.controller
-            height: 40
-            width: (parent.width - parent.spacing * 2) / 3
-            Accessible.name: popup.controller.darkMode ? "Switch to light mode" : "Switch to dark mode"
-            iconName: popup.controller.darkMode ? "sun" : "moon"
-            title: popup.controller.darkMode ? "Light" : "Dark"
-            onActivated: popup.controller.toggleTheme()
-          }
-
-          QuickAction {
-            active: false
-            controller: popup.controller
-            height: 40
-            width: (parent.width - parent.spacing * 2) / 3
-            iconName: "lock"
-            title: "Lock Screen"
-            onActivated: popup.controller.lockScreen()
           }
         }
 

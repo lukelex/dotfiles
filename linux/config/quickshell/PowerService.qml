@@ -115,14 +115,27 @@ Scope {
         ? "Performance reduced by lap detection" : ""
   }
 
+  readonly property var profileChoices: !nativePowerProfilesAvailable ? []
+    : PowerProfiles.hasPerformanceProfile
+      ? [PowerProfile.PowerSaver, PowerProfile.Balanced, PowerProfile.Performance]
+      : [PowerProfile.PowerSaver, PowerProfile.Balanced]
+
+  function selectProfile(name) {
+    if (!powerProfileAvailable || name === powerProfile) return
+    for (const profile of profileChoices) {
+      if (powerProfileName(profile) === name) {
+        PowerProfiles.profile = profile
+        return
+      }
+    }
+  }
+
   function cyclePowerProfile() {
     if (!root.powerProfileAvailable)
       return
 
     if (root.nativePowerProfilesAvailable) {
-      const profiles = PowerProfiles.hasPerformanceProfile
-        ? [PowerProfile.PowerSaver, PowerProfile.Balanced, PowerProfile.Performance]
-        : [PowerProfile.PowerSaver, PowerProfile.Balanced]
+      const profiles = root.profileChoices
       const currentIndex = profiles.indexOf(PowerProfiles.profile)
       PowerProfiles.profile = profiles[(currentIndex + 1 + profiles.length) % profiles.length]
       return

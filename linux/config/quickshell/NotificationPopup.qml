@@ -497,11 +497,19 @@ PopupWindow {
       }
 
       Rectangle {
-        color: toast.controller.controlSliderFill
-        height: 4
-        radius: 2
+        color: toast.controller.controlSliderTrack
+        height: 6
+        radius: 3
         visible: toast.displayRecord.value >= 0
-        width: parent.width * Math.min(1, Math.max(0, toast.displayRecord.value / 100))
+        width: parent.width
+        Accessible.role: Accessible.ProgressBar
+        Accessible.name: toast.displayRecord.summary + ": " + toast.displayRecord.value + "%"
+        Rectangle {
+          color: toast.controller.controlSliderFill
+          height: parent.height
+          radius: parent.radius
+          width: parent.width * Math.min(1, Math.max(0, toast.displayRecord.value / 100))
+        }
       }
 
       Flow {

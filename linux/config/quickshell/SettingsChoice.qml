@@ -35,14 +35,14 @@ Controls.ComboBox {
     width: 16
     height: 16
     source: choice.controller.icon("chevron-right")
-    rotation: 90
+    rotation: choice.popup.visible ? -90 : 90
     color: choice.controller.controlSecondaryText
   }
   background: Rectangle {
     radius: Design.radius.control
     color: choice.hovered ? choice.controller.controlHover : choice.controller.controlSurface
-    border.width: choice.activeFocus ? Design.stroke.focus : Design.stroke.outline
-    border.color: choice.activeFocus ? choice.controller.controlActiveIcon : choice.controller.controlSurfaceBorder
+    border.width: choice.activeFocus || choice.popup.visible ? Design.stroke.focus : Design.stroke.outline
+    border.color: choice.activeFocus || choice.popup.visible ? choice.controller.controlActiveIcon : choice.controller.controlSurfaceBorder
   }
   SettingsHint {
     controller: choice.controller
@@ -78,6 +78,8 @@ Controls.ComboBox {
     }
     background: Rectangle {
       radius: 6
+      border.width: option.highlighted ? Design.stroke.focus : 0
+      border.color: choice.controller.controlActiveIcon
       color: choice.currentIndex === option.index ? choice.controller.controlActive
         : option.highlighted || option.hovered ? choice.controller.controlHover : choice.controller.controlSurface
     }

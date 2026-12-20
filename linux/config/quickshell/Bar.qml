@@ -277,6 +277,9 @@ Scope {
       notificationService: Qt.binding(() => root.notificationService) })
   }
   function cyclePowerProfile() { powerLoader.instance?.cyclePowerProfile() }
+  function selectPowerProfile(name) { powerLoader.instance?.selectProfile(name) }
+  readonly property var powerProfileChoices: powerLoader.instance?.profileChoices.map(
+    profile => powerLoader.instance.powerProfileName(profile)) ?? []
   readonly property string batteryState: powerLoader.instance?.batteryState ?? ""
   readonly property int batteryPercentage: powerLoader.instance?.batteryPercentage ?? 0
   readonly property string batteryTime: powerLoader.instance?.batteryTime ?? ""
@@ -1291,21 +1294,38 @@ Scope {
           hostPanel.width / 2 - leftWidgets.x - leftWidgets.width - 8,
           rightWidgets.x - hostPanel.width / 2 - 8))
         height: parent.height
-        visible: width >= 200
+        visible: width >= timeText.implicitWidth
+        readonly property int iconSpace: root.barFontSize + 6
+        readonly property bool showIcons: width >= timeText.implicitWidth + 2 * iconSpace + 16 + shortDate.advanceWidth
+        TextMetrics {
+          id: shortDate
+          font: dateText.font
+          text: Qt.formatDate(clock.date, "d MMM")
+        }
+        TextMetrics {
+          id: fullDate
+          font: dateText.font
+          text: Qt.formatDate(clock.date, root.preferences.value("clock.dateFormat", "dd MMM - dddd"))
+        }
+        PanelHighlight {
+          controller: root
+          open: hostPanel.todayCenter?.visible ?? false
+          width: centerContent.width + 12
+          height: parent.height - 6
+        }
 
         Row {
           id: centerContent
 
           anchors.centerIn: parent
-          width: timeItem.width + dateItem.width + spacing
-          spacing: 16
+          width: timeItem.width + (dateItem.visible ? dateItem.width + spacing : 0)
+          spacing: centerWidgets.showIcons ? 16 : 10
 
           Item {
             id: timeItem
 
             height: timeContent.height
-            width: Math.min(root.barFontSize + timeContent.spacing + timeText.implicitWidth,
-              Math.max(0, (centerWidgets.width - centerContent.spacing) / 2))
+            width: timeText.implicitWidth + (centerWidgets.showIcons ? centerWidgets.iconSpace : 0)
             clip: true
 
             Row {
@@ -1315,6 +1335,7 @@ Scope {
               spacing: 6
 
               LucideIcon {
+                visible: centerWidgets.showIcons
                 height: root.barFontSize
                 source: root.icon("clock")
                 width: root.barFontSize
@@ -1328,8 +1349,7 @@ Scope {
                 font.family: root.fontFamily
                 font.pixelSize: root.barFontSize
                 text: Qt.formatTime(clock.date, root.preferences.value("clock.hourFormat", "24") === "12" ? "h:mm AP" : "HH:mm")
-                width: Math.max(0, timeItem.width - root.barFontSize - timeContent.spacing)
-                elide: Text.ElideRight
+                font.bold: true
               }
             }
 
@@ -1352,8 +1372,10 @@ Scope {
             id: dateItem
 
             height: dateContent.height
-            width: Math.min(root.barFontSize + dateContent.spacing + dateText.implicitWidth,
-              Math.max(0, (centerWidgets.width - centerContent.spacing) / 2))
+            readonly property real available: centerWidgets.width - timeItem.width - centerContent.spacing
+              - (centerWidgets.showIcons ? centerWidgets.iconSpace : 0)
+            visible: available >= dateText.implicitWidth
+            width: dateText.implicitWidth + (centerWidgets.showIcons ? centerWidgets.iconSpace : 0)
             clip: true
 
             Row {
@@ -1363,6 +1385,7 @@ Scope {
               spacing: 6
 
               LucideIcon {
+                visible: centerWidgets.showIcons
                 height: root.barFontSize
                 source: root.icon("calendar")
                 width: root.barFontSize
@@ -1375,9 +1398,7 @@ Scope {
                 color: root.foreground
                 font.family: root.fontFamily
                 font.pixelSize: root.barFontSize
-                text: Qt.formatDate(clock.date, root.preferences.value("clock.dateFormat", "dd MMM - dddd"))
-                width: Math.max(0, dateItem.width - root.barFontSize - dateContent.spacing)
-                elide: Text.ElideRight
+                text: dateItem.available >= Math.ceil(fullDate.advanceWidth) ? fullDate.text : shortDate.text
               }
             }
 
@@ -1503,6 +1524,7 @@ Scope {
         Item {
           height: root.barFontSize
           width: root.barFontSize
+          PanelHighlight { controller: root; open: bluetoothCenter.visible }
           LucideIcon {
             anchors.fill: parent
             source: root.icon(!root.connectivity ? "info" : !root.connectivity.wifiConnected && root.connectivity.ethernetConnected ? "ethernet-port"
@@ -1531,6 +1553,7 @@ Scope {
         Item {
           height: root.barFontSize
           width: root.barFontSize
+          PanelHighlight { controller: root; open: connectivityCenter.visible }
           LucideIcon {
             anchors.fill: parent
             source: root.icon(!root.bluetooth ? "info" : root.bluetooth.bluetoothEnabled ? "bluetooth" : "bluetooth-off")
@@ -1563,6 +1586,12 @@ Scope {
           Accessible.name: "Battery " + root.batteryPercentage + "%"
             + (root.batteryTime ? ", " + root.batteryTime
               + (root.batteryState === "charging" ? " until full" : root.batteryState === "discharging" ? " remaining" : "") : "")
+          HoverHandler { id: batteryHover }
+          SettingsHint {
+            controller: root
+            requested: batteryHover.hovered
+            text: parent.Accessible.name
+          }
           TapHandler { acceptedButtons: Qt.RightButton; onTapped: root.openSystemSettings(hostPanel.screen, "power") }
         }
         OptionalModule {
@@ -1578,8 +1607,7 @@ Scope {
 
           height: root.barFontSize
           width: root.barFontSize
-          Accessible.role: Accessible.Button
-          Accessible.name: "Select sound devices"
+          PanelHighlight { controller: root; open: hostPanel.audioOutputCenter?.visible ?? false }
 
           LucideIcon {
             anchors.fill: parent
@@ -1607,6 +1635,7 @@ Scope {
           width: root.barFontSize
 
           visible: !!root.notificationService
+          PanelHighlight { controller: root; open: hostPanel.notificationCenter?.visible ?? false }
           LucideIcon {
             anchors.fill: parent
             source: root.icon(root.doNotDisturb ? "bell-off" : "bell")
@@ -1653,6 +1682,11 @@ Scope {
           source: root.icon("sliders")
           width: root.barFontSize
           color: root.foreground
+          PanelHighlight {
+            controller: root
+            open: hostPanel.controlCenter?.visible ?? false
+            z: -1
+          }
 
           MouseArea {
             anchors.fill: parent

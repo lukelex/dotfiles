@@ -57,7 +57,7 @@ GridLayout {
       font.pixelSize: entry.current ? 14 : 12
       font.bold: entry.current
       textFormat: Text.PlainText
-      elide: Text.ElideRight
+      wrapMode: Text.Wrap
     }
     ColumnLayout {
       id: detailContent

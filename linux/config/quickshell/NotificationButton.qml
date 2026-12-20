@@ -29,7 +29,7 @@ Controls.AbstractButton {
     radius: 7
     color: button.down ? button.controller.controlSliderTrack
       : button.hovered ? button.controller.controlHover : button.controller.controlBackground
-    border.width: 1
+    border.width: button.visualFocus ? 2 : 1
     border.color: button.activeFocus ? button.controller.controlActiveIcon : button.controller.controlSurfaceBorder
   }
 

@@ -48,6 +48,7 @@ DesktopPage {
       SettingsButton {
         controller: page.controller
         text: "Save"
+        primary: true
         enabled: !!variable.text && !!value.text && !!page.snapshot
         onClicked: page.run("save", { name: variable.text, value: value.text, previous: page.editing?.value ?? null,
           shared: shared.checked, wasShared: page.editing?.shared ?? false })
@@ -62,6 +63,8 @@ DesktopPage {
         controller: page.controller
         visible: !!page.editing
         text: "Remove"
+        destructive: true
+        description: "Remove " + variable.text
         onClicked: page.run("remove", { name: variable.text, previous: page.editing.value, wasShared: page.editing.shared })
       }
     }

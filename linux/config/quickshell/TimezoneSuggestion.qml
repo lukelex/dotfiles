@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 
 import Quickshell
 import QtQuick
-import QtQuick.Controls.Basic as Controls
 
 LazyLoader {
   id: suggestion
@@ -44,28 +43,19 @@ LazyLoader {
         Text {
           width: parent.width - closeButton.width - parent.spacing
           text: "Update system timezone?"
+          wrapMode: Text.Wrap
           font.family: suggestion.controller.fontFamily
           font.pixelSize: 16
           font.bold: true
           color: suggestion.controller.controlPrimaryText
         }
-        Controls.Button {
+        SettingsButton {
           id: closeButton
-          text: "×"
-          Accessible.name: "Keep current timezone and close"
+          controller: suggestion.controller
+          iconName: "x"
+          description: "Keep current timezone and close"
           implicitWidth: 32
           implicitHeight: 32
-          background: Rectangle {
-            radius: 10
-            color: closeButton.hovered ? suggestion.controller.controlHover : suggestion.controller.controlSurface
-          }
-          contentItem: Text {
-            text: closeButton.text
-            color: suggestion.controller.controlPrimaryText
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-            font.pixelSize: 18
-          }
           onClicked: suggestion.service.reject()
         }
       }
@@ -86,45 +76,30 @@ LazyLoader {
         visible: !!suggestion.service.error
         wrapMode: Text.Wrap
         text: suggestion.service.error || ""
+        textFormat: Text.PlainText
         font.family: suggestion.controller.fontFamily
         font.pixelSize: 13
-        color: suggestion.controller.controlPrimaryText
+        color: suggestion.controller.controlWarningText
       }
 
-      Row {
+      Flow {
+        width: parent.width
         spacing: 8
-        Controls.Button {
+        SettingsButton {
           id: acceptButton
+          controller: suggestion.controller
+          primary: true
           text: suggestion.service.applying ? "Updating…" : "Change timezone"
           enabled: !suggestion.service.applying
-          Accessible.name: "Change system timezone to " + suggestion.service.suggestedZone
-          background: Rectangle {
-            radius: 10
-            color: acceptButton.hovered ? suggestion.controller.controlHover : suggestion.controller.controlSurface
-          }
-          contentItem: Text {
-            text: acceptButton.text
-            color: suggestion.controller.controlPrimaryText
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-          }
+          description: "Change system timezone to " + suggestion.service.suggestedZone
           onClicked: suggestion.service.accept()
         }
-        Controls.Button {
+        SettingsButton {
           id: keepButton
+          controller: suggestion.controller
           text: "Keep current"
           enabled: !suggestion.service.applying
-          Accessible.name: "Keep current timezone until next Monday"
-          background: Rectangle {
-            radius: 10
-            color: keepButton.hovered ? suggestion.controller.controlHover : suggestion.controller.controlSurface
-          }
-          contentItem: Text {
-            text: keepButton.text
-            color: suggestion.controller.controlPrimaryText
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-          }
+          description: "Keep current timezone until next Monday"
           onClicked: suggestion.service.reject()
         }
       }

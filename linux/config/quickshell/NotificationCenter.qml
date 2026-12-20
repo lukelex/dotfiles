@@ -691,6 +691,24 @@ Scope {
           visible: header.icon.kind === "lucide"
           width: 18
         }
+        Rectangle {
+          anchors.right: parent.right
+          anchors.bottom: parent.bottom
+          anchors.margins: -6
+          height: 18
+          width: Math.max(height, countLabel.implicitWidth + 8)
+          radius: height / 2
+          color: notificationGroup.controller.controlBackground
+          border.color: notificationGroup.controller.controlSurfaceBorder
+          Text {
+            id: countLabel
+            anchors.centerIn: parent
+            color: notificationGroup.controller.controlPrimaryText
+            font.family: notificationGroup.controller.fontFamily
+            font.pixelSize: 10
+            text: notificationGroup.records.length
+          }
+        }
       }
 
       Column {
@@ -705,20 +723,21 @@ Scope {
         spacing: 2
 
         Text {
-          color: notificationGroup.controller.controlPrimaryText
+          color: notificationGroup.controller.controlSecondaryText
           elide: Text.ElideRight
           font.family: notificationGroup.controller.fontFamily
-          font.pixelSize: 12
+          font.pixelSize: 10
           text: header.latest ? header.latest.appName : ""
           textFormat: Text.PlainText
           width: parent.width
         }
 
         Text {
-          color: notificationGroup.controller.controlSecondaryText
+          color: notificationGroup.controller.controlPrimaryText
           elide: Text.ElideRight
           font.family: notificationGroup.controller.fontFamily
-          font.pixelSize: 11
+          font.pixelSize: 12
+          font.bold: true
           text: header.latest ? (header.latest.summary || notificationGroup.service.displayBody(header.latest)) : ""
           textFormat: Text.PlainText
           width: parent.width
@@ -735,7 +754,7 @@ Scope {
           maximumLineCount: 2
           textFormat: Text.PlainText
           text: (header.latest && header.latest.urgency === "critical" ? "Critical · " : "")
-            + notificationGroup.records.length + " notifications · " + popup.service.timeAgo(header.latest)
+            + popup.service.timeAgo(header.latest)
           Accessible.name: text + "; " + popup.service.exactTime(header.latest)
         }
       }
@@ -882,6 +901,16 @@ Scope {
   // Dynamic ListModel roles copy JS objects. Keep the original snapshots only
   // while displayed so a same-ID replacement is distinguishable from a survivor.
   property var displayedGroups: []
+  readonly property double localMidnight: new Date(service.now).setHours(0, 0, 0, 0)
+  onLocalMidnightChanged: if (popup.visible) Qt.callLater(popup.syncHistory)
+
+  function historyPeriod(seconds, midnight) {
+    const time = seconds * 1000
+    if (time >= midnight) return "Today"
+    const yesterday = new Date(midnight)
+    yesterday.setDate(yesterday.getDate() - 1)
+    return time >= yesterday.getTime() ? "Yesterday" : "Earlier"
+  }
 
   function reconcileModel(model, values, role, key, previousGroups = null) {
     const rows = previousGroups?.slice()
@@ -967,6 +996,12 @@ Scope {
       }
     }
     popup.reconcileModel(centerModel, groups, "historyGroup", "key", popup.displayedGroups)
+    // Section headers do not consume model indices or split cross-midnight groups.
+    for (let i = 0; i < groups.length; i++) {
+      const period = popup.historyPeriod(groups[i].records[0].time, popup.localMidnight)
+      if (centerModel.get(i).period !== period)
+        centerModel.setProperty(i, "period", period)
+    }
     popup.displayedGroups = groups
     historyView.forceLayout()
     Qt.callLater(popup.restoreReadingPosition)
@@ -1476,6 +1511,17 @@ Scope {
           anchors.fill: parent
           clip: true
           model: centerModel
+          section.property: "period"
+          section.delegate: Text {
+            required property string section
+            text: section
+            height: implicitHeight + Design.spacing.row
+            verticalAlignment: Text.AlignVCenter
+            font.family: popup.controller.fontFamily
+            font.pixelSize: Design.typography.caption
+            font.bold: true
+            color: popup.controller.controlSecondaryText
+          }
           currentIndex: -1
           spacing: 10
           cacheBuffer: 120

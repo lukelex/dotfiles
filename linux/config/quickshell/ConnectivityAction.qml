@@ -33,8 +33,8 @@ Rectangle {
   Accessible.checkable: radioSwitch
   Accessible.checked: active
   Accessible.onPressAction: activated()
-  Keys.onSpacePressed: activated()
-  Keys.onReturnPressed: activated()
+  Keys.onSpacePressed: event => { if (!event.isAutoRepeat) activated() }
+  Keys.onReturnPressed: event => { if (!event.isAutoRepeat) activated() }
 
   LucideIcon {
     anchors.left: parent.left
@@ -151,6 +151,10 @@ Rectangle {
     color: action.active ? action.host.controller.controlActiveIcon : action.host.controller.controlSliderTrack
     Rectangle {
       x: action.active ? 19 : 3
+      Behavior on x {
+        enabled: action.host.visible && !(action.host.controller.notificationService?.reduceMotion ?? true)
+        NumberAnimation { duration: 100; easing.type: Easing.OutQuad }
+      }
       y: 3
       width: 18
       height: 18

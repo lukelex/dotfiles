@@ -13,7 +13,10 @@ TestCase {
   WallpaperGallery {
     id: gallery
     width: test.width
-    controller: Object.assign({}, Design.palette(true), { fontFamily: "Sans" })
+    controller: Object.assign({}, Design.palette(true), {
+      fontFamily: "Sans",
+      icon: name => Qt.resolvedUrl("../../lucide/svg/" + name + ".svg")
+    })
     folderUrl: Qt.resolvedUrl(".")
     recent: [Qt.resolvedUrl("../../lucide/svg/monitor.svg").toString()]
     selected: ""

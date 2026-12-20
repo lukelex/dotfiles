@@ -126,13 +126,29 @@ SettingsTextField {
           color: result.ListView.isCurrentItem ? search.controller.controlActive
             : result.hovered ? search.controller.controlHover : "transparent"
         }
-        contentItem: Text {
-          text: result.label
-          wrapMode: Text.Wrap
-          textFormat: Text.PlainText
-          font.family: search.controller.fontFamily
-          font.pixelSize: Design.typography.body
-          color: search.controller.controlPrimaryText
+        contentItem: Column {
+          id: resultText
+          readonly property int separator: result.label.indexOf(" · ")
+          spacing: Design.spacing.tight
+          Text {
+            width: parent.width
+            text: resultText.separator < 0 ? result.label : result.label.slice(resultText.separator + 3)
+            wrapMode: Text.Wrap
+            textFormat: Text.PlainText
+            font.family: search.controller.fontFamily
+            font.pixelSize: Design.typography.body
+            color: search.controller.controlPrimaryText
+          }
+          Text {
+            width: parent.width
+            visible: resultText.separator >= 0 && !search.local
+            text: result.label.slice(0, resultText.separator)
+            wrapMode: Text.Wrap
+            textFormat: Text.PlainText
+            font.family: search.controller.fontFamily
+            font.pixelSize: Design.typography.caption
+            color: search.controller.controlSecondaryText
+          }
         }
       }
     }
