@@ -1,6 +1,210 @@
 use std::process::Command;
 
 #[test]
+fn wallpaper_and_battery_fixtures() {
+  assert!(Command::new("dbus-run-session")
+    .args([
+      "--",
+      "sh",
+      "-c",
+      r#"export DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS"
+      exec node --test ../tests/wallpaper-power.test.cjs"#
+    ])
+    .env("QS_TEST_RUST_BACKEND", env!("CARGO_BIN_EXE_qs-backend"))
+    .status()
+    .unwrap()
+    .success());
+}
+
+#[test]
+fn brightness_fixtures() {
+  assert!(Command::new("node")
+    .args(["--test", "../tests/brightness-routing.test.cjs"])
+    .env("QS_TEST_RUST_BACKEND", env!("CARGO_BIN_EXE_qs-backend"))
+    .status()
+    .unwrap()
+    .success());
+}
+
+#[test]
+fn weather_fixtures() {
+  assert!(Command::new("node")
+    .args(["--test", "../tests/weather.test.cjs"])
+    .env("QS_TEST_RUST_BACKEND", env!("CARGO_BIN_EXE_qs-backend"))
+    .status()
+    .unwrap()
+    .success());
+}
+
+#[test]
+fn desktop_pages() {
+  assert!(Command::new("dbus-run-session")
+    .args(["--", "python3", "-B", "tests/pages.py"])
+    .env("QS_TEST_DESKTOP", env!("CARGO_BIN_EXE_qs-desktop"))
+    .env("PYTHONPATH", env!("CARGO_MANIFEST_DIR"))
+    .status()
+    .unwrap()
+    .success());
+}
+
+#[test]
+fn settings_fixtures() {
+  assert!(Command::new("node")
+    .args(["--test", "../tests/system-preferences.test.cjs"])
+    .env("QS_TEST_RUST_BACKEND", env!("CARGO_BIN_EXE_qs-backend"))
+    .status()
+    .unwrap()
+    .success());
+}
+
+#[test]
+fn lock_widgets() {
+  assert!(Command::new("dbus-run-session")
+    .args([
+      "--",
+      "python3",
+      "-B",
+      "tests/service_benchmark.py",
+      "--widgets",
+      "--runs",
+      "0"
+    ])
+    .env("QS_TEST_RUST_BACKEND", env!("CARGO_BIN_EXE_qs-backend"))
+    .env("PYTHONPATH", env!("CARGO_MANIFEST_DIR"))
+    .status()
+    .unwrap()
+    .success());
+  assert!(Command::new("node")
+    .args([
+      "--test",
+      "../tests/lock-screen-preferences.test.cjs",
+      "../tests/lock-notifications.test.cjs"
+    ])
+    .env("QS_TEST_RUST_BACKEND", env!("CARGO_BIN_EXE_qs-backend"))
+    .status()
+    .unwrap()
+    .success());
+}
+
+#[test]
+fn idle_policy_and_backdrop() {
+  assert!(Command::new("python3")
+    .args([
+      "-B",
+      "tests/service_benchmark.py",
+      "--locking",
+      "--runs",
+      "0"
+    ])
+    .env("QS_TEST_RUST_BACKEND", env!("CARGO_BIN_EXE_qs-backend"))
+    .env("PYTHONPATH", env!("CARGO_MANIFEST_DIR"))
+    .status()
+    .unwrap()
+    .success());
+}
+
+#[test]
+fn lock_supervision() {
+  assert!(Command::new("dbus-run-session")
+    .args([
+      "--",
+      "python3",
+      "-B",
+      "tests/lock.py",
+      env!("CARGO_BIN_EXE_qs-backend")
+    ])
+    .env("PYTHONPATH", env!("CARGO_MANIFEST_DIR"))
+    .status()
+    .unwrap()
+    .success());
+}
+
+#[test]
+fn display_transactions() {
+  assert!(Command::new("python3")
+    .args(["-B", "tests/monitors.py", env!("CARGO_BIN_EXE_qs-backend")])
+    .env("PYTHONPATH", env!("CARGO_MANIFEST_DIR"))
+    .status()
+    .unwrap()
+    .success());
+}
+
+#[test]
+fn desktop_owners_and_probes() {
+  assert!(Command::new("dbus-run-session")
+    .args([
+      "--",
+      "python3",
+      "-B",
+      "tests/services.py",
+      env!("CARGO_BIN_EXE_qs-backend")
+    ])
+    .env("PYTHONPATH", env!("CARGO_MANIFEST_DIR"))
+    .status()
+    .unwrap()
+    .success());
+}
+
+#[test]
+#[ignore = "requires unprivileged user, mount and network namespaces, iputils and curl"]
+fn network_namespace() {
+  assert!(Command::new("unshare")
+    .args([
+      "--user",
+      "--map-root-user",
+      "--mount",
+      "--net",
+      "--propagation",
+      "private",
+      "python3",
+      "-B",
+      "tests/network.py",
+      env!("CARGO_BIN_EXE_network-monitor")
+    ])
+    .env(
+      "PARENT_NET_NS",
+      std::fs::read_link("/proc/self/ns/net").unwrap()
+    )
+    .env(
+      "PARENT_MOUNT_NS",
+      std::fs::read_link("/proc/self/ns/mnt").unwrap()
+    )
+    .status()
+    .unwrap()
+    .success());
+}
+
+#[test]
+#[ignore = "requires private PipeWire, pipewire-pulse, WirePlumber policy, pactl and pacat"]
+fn native_audio() {
+  assert!(Command::new("dbus-run-session")
+    .args([
+      "--",
+      "python3",
+      "-B",
+      "tests/service_benchmark.py",
+      "--audio",
+      "--runs",
+      "0"
+    ])
+    .env("QS_TEST_AUDIO", env!("CARGO_BIN_EXE_qs-audio"))
+    .env("PYTHONPATH", env!("CARGO_MANIFEST_DIR"))
+    .status()
+    .unwrap()
+    .success());
+}
+
+#[test]
+fn mixer_fixtures() {
+  assert!(Command::new("node")
+    .args(["--test", "../tests/audio-mixer.test.cjs"])
+    .env("QS_TEST_RUST_BACKEND", env!("CARGO_BIN_EXE_qs-audio"))
+    .status()
+    .unwrap()
+    .success());
+}
+
+#[test]
 #[ignore = "requires Quickshell and a session bus daemon"]
 fn quickshell_connectors() {
   let status = Command::new("dbus-run-session")

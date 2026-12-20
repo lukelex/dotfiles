@@ -331,8 +331,10 @@ FloatingWindow {
       function run(action, path = "") {
         if (process.running) return
         error = ""
-        process.command = ["python3", Quickshell.env("HOME") + "/dotfiles/linux/config/system-settings/wallpaper.py", action]
-          .concat(path ? [path] : [])
+        const helper = Quickshell.env("QS_BACKEND") === "rust"
+          ? [Quickshell.shellPath("backend/target/release/qs-backend"), "wallpaper"]
+          : ["python3", Quickshell.env("HOME") + "/dotfiles/linux/config/system-settings/wallpaper.py"]
+        process.command = [...helper, action].concat(path ? [path] : [])
           .concat(action === "choose" && crop ? ["--crop", window.targetScreen.width + "x" + window.targetScreen.height,
             ["NorthWest", "Center", "SouthEast"][gravity]] : [])
         process.running = true

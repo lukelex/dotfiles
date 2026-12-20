@@ -34,7 +34,7 @@ write_gtk_settings() {
   fi
 
   if [[ -f "$XDG_CONFIG_HOME/system-settings/appearance.conf" ]]; then
-    python3 -B "$HOME/dotfiles/linux/config/system-settings/appearance.py" restore "$theme"
+    "$HOME/dotfiles/linux/config/quickshell/scripts/backend" run appearance restore "$theme"
   else
     for gtk_version in gtk-3.0 gtk-4.0; do
     mkdir -p "$XDG_CONFIG_HOME/$gtk_version"

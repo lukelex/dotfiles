@@ -50,7 +50,9 @@ QtObject {
 
   readonly property string _quoteScript: Quickshell.env("HOME") + "/dotfiles/linux/scripts/lock-quote"
   readonly property Process _process: Process {
-    command: [service._quoteScript]
+    command: Quickshell.env("QS_BACKEND") === "rust"
+      ? [Quickshell.shellPath("backend/target/release/qs-backend"), "session-lock", "quote"]
+      : [service._quoteScript]
     stdout: StdioCollector { id: output }
     onExited: (exitCode, exitStatus) => {
       if (!service.loading) return

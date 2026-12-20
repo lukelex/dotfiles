@@ -34,6 +34,8 @@ QtObject {
     module: "AudioMixer.qml"
     initialProperties: () => ({
       active: Qt.binding(() => service.mixerSettingsActive),
+      deviceMonitoring: Qt.binding(() => service.activePanels > 0),
+      devicesChangedCallback: () => service.queuedRefresh.restart(),
       deviceLabel: (device, input) => input ? service.inputDescription(device) : service.outputDescription(device)
     })
   }
@@ -476,7 +478,9 @@ QtObject {
   }
 
   property Process listOutputsProcess: Process {
-    command: ["timeout", "--kill-after=1s", "4s", "sh", "-c", "printf '{\"outputs\":' && pactl -f json list sinks && printf ',\"inputs\":' && pactl -f json list sources && printf ',\"defaults\":' && pactl -f json info && printf '}'"]
+    command: Quickshell.env("QS_BACKEND") === "rust"
+      ? [Quickshell.shellPath("backend/target/release/qs-audio"), "audio-devices"]
+      : ["timeout", "--kill-after=1s", "4s", "sh", "-c", "printf '{\"outputs\":' && pactl -f json list sinks && printf ',\"inputs\":' && pactl -f json list sources && printf ',\"defaults\":' && pactl -f json info && printf '}'"]
     stdout: StdioCollector { id: devicesOutput }
     onExited: (code, status) => {
       if (code === 0 && status === 0) service._accept(devicesOutput.text)
@@ -485,7 +489,9 @@ QtObject {
   }
 
   property Process setOutputProcess: Process {
-    command: ["timeout", "--kill-after=1s", "4s", Quickshell.shellPath("scripts/audio-switch"), "sink", service._requestedSink]
+    command: Quickshell.env("QS_BACKEND") === "rust"
+      ? [Quickshell.shellPath("backend/target/release/qs-audio"), "switch", "sink", service._requestedSink]
+      : ["timeout", "--kill-after=1s", "4s", Quickshell.shellPath("scripts/audio-switch"), "sink", service._requestedSink]
     onExited: (exitCode) => {
       const requestedSink = service._requestedSink
       if (exitCode === 2)
@@ -500,7 +506,9 @@ QtObject {
   }
 
   property Process setInputProcess: Process {
-    command: ["timeout", "--kill-after=1s", "4s", Quickshell.shellPath("scripts/audio-switch"), "source", service._requestedSource]
+    command: Quickshell.env("QS_BACKEND") === "rust"
+      ? [Quickshell.shellPath("backend/target/release/qs-audio"), "switch", "source", service._requestedSource]
+      : ["timeout", "--kill-after=1s", "4s", Quickshell.shellPath("scripts/audio-switch"), "source", service._requestedSource]
     onExited: (exitCode) => {
       service._settingInput = false
       const requestedSource = service._requestedSource
@@ -546,7 +554,7 @@ QtObject {
   }
 
   property Timer refreshTimer: Timer {
-    interval: 5000
+    interval: service.mixer?.rust && service.mixer.subscription.running ? 30000 : 5000
     running: service.activePanels > 0 || service.mixerSettingsActive
     repeat: true
     onTriggered: service.refresh()

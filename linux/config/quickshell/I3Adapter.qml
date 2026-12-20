@@ -13,6 +13,33 @@ Scope {
   property string i3Layout: ""
   property string i3LayoutFocusId: ""
   property int i3LayoutRevision: 0
+  readonly property BackendProbe layoutProbe: BackendProbe {
+    backend: root.controller.preferences.backend
+    module: "i3-layout"
+    active: !root.hyprlandSession
+    onSampled: (text, code) => {
+      if (code === 0) root.applyI3Layout(text, root.i3LayoutRevision)
+      else if (!i3LayoutQuery.running) {
+        i3LayoutQuery.revision = root.i3LayoutRevision
+        i3LayoutQuery.running = true
+      }
+    }
+  }
+  readonly property BackendProbe modeProbe: BackendProbe {
+    id: nativeMode
+    property int revision: -1
+    backend: root.controller.preferences.backend
+    module: "i3-mode"
+    active: revision >= 0 && !root.hyprlandSession
+    onSampled: (text, code) => {
+      if (code === 0) root.applyI3BindingState(text, revision)
+      else if (!i3BindingState.running) {
+        i3BindingState.revision = revision
+        i3BindingState.running = true
+      }
+      revision = -1
+    }
+  }
   readonly property string currentLayoutName: i3Layout
   readonly property string focusedMonitorName: I3.focusedMonitor?.name ?? ""
   readonly property int focusedWorkspaceNumber: I3.workspaces.values.find(workspace => workspace.focused)?.number ?? 0
@@ -69,7 +96,10 @@ Scope {
       return
     if (event.type === "subscribe") {
       // Query only after subscribing; newer mode events take precedence over the result.
-      if (!i3BindingState.running) {
+      if (root.modeProbe?.enabled) {
+        nativeMode.revision = root.resizeModeRevision
+        nativeMode.refresh()
+      } else if (!i3BindingState.running) {
         i3BindingState.revision = root.resizeModeRevision
         i3BindingState.running = true
       }
@@ -146,6 +176,11 @@ Scope {
   function refreshI3Layout() {
     if (root.hyprlandSession)
       return
+    if (root.layoutProbe?.enabled && root.layoutProbe.wanted) {
+      root.i3LayoutRevision++
+      root.layoutProbe.refresh()
+      return
+    }
     if (i3LayoutQuery.running) {
       i3LayoutQuery.refreshPending = true
       return
@@ -160,9 +195,10 @@ Scope {
       return
     try {
       const tree = JSON.parse(data)
-      const focused = root.i3FocusedNode(tree, null)
-      const layout = root.i3LayoutForFocus(focused)
-      const focusId = focused && focused.node.id !== undefined ? String(focused.node.id) : ""
+      const compact = typeof tree.id === "string" && typeof tree.layout === "string"
+      const focused = compact ? null : root.i3FocusedNode(tree, null)
+      const layout = compact ? tree.layout : root.i3LayoutForFocus(focused)
+      const focusId = compact ? tree.id : focused && focused.node.id !== undefined ? String(focused.node.id) : ""
       const focusChanged = focusId !== root.i3LayoutFocusId
       const layoutChanged = layout !== root.i3Layout
       root.i3Layout = layout

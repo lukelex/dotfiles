@@ -7,6 +7,7 @@ const { test } = require('node:test');
 function setup() {
   const source = fs.readFileSync(path.resolve(__dirname, '../OpenEffectsService.qml'), 'utf8');
   const context = vm.createContext({ available: true, bypass: false, pending: false,
+    service: { probe: { reading: false } },
     query: { running: true }, action: {} });
   for (const name of ['toggle', 'startToggle', 'finishQuery'])
     vm.runInContext(source.match(new RegExp(`  function ${name}\\([^]*?\\n  \\}`))[0], context);

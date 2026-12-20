@@ -28,7 +28,9 @@ fi
   const env = { ...process.env, HOME: root, XDG_CACHE_HOME: path.join(root, 'cache'),
     XDG_RUNTIME_DIR: root, DOTFILES_PREFERENCES: file, XDG_SESSION_TYPE: 'x11', PATH: `${root}/bin:/usr/bin:/bin` };
   const save = () => fs.writeFileSync(file, JSON.stringify(data));
-  const run = (script, ...args) => spawnSync('python3', [path.join(directory, script), ...args], { env, encoding: 'utf8' });
+  const binary = process.env.QS_TEST_RUST_BACKEND;
+  const run = (script, ...args) => spawnSync(binary || 'python3',
+    [binary ? script.slice(0, -3) : path.join(directory, script), ...args], { env, encoding: 'utf8' });
   const actions = () => fs.existsSync(path.join(root, 'actions')) ? fs.readFileSync(path.join(root, 'actions'), 'utf8') : '';
   return { root, file, data, save, env, run, actions };
 }
@@ -222,10 +224,18 @@ assert (Path.home() / 'wallpaper.png').read_text() == 'good'
   assert.equal(result.status, 0, result.stderr);
 });
 
+function battery(f, ...args) {
+  const binary = process.env.QS_TEST_RUST_BACKEND;
+  const options = { env: f.env, encoding: 'utf8' };
+  if (!binary) return spawnSync('bash', [path.resolve(__dirname, '../scripts/battery'), ...args], options);
+  if (args[0] === 'warn')
+    args.push(...['state', 'charge'].map(key => fs.readFileSync(path.join(f.root, key), 'utf8')));
+  return spawnSync(binary, ['battery', ...args], options);
+}
+
 test('power transitions and charging resets do not depend on readable warning preferences', t => {
   const f = fixture(t);
-  const script = path.resolve(__dirname, '../scripts/battery');
-  const run = (...args) => spawnSync('bash', [script, ...args], { env: f.env, encoding: 'utf8' });
+  const run = (...args) => battery(f, ...args);
   fs.unlinkSync(f.file);
   assert.equal(run('power', 'unplugged', '72').status, 0);
   assert.match(f.actions(), /Running on battery\n72% remaining/);
@@ -243,14 +253,13 @@ test('power transitions and charging resets do not depend on readable warning pr
 
 test('incomplete battery samples neither rearm warnings nor report an empty battery', t => {
   const f = fixture(t);
-  const script = path.resolve(__dirname, '../scripts/battery');
   const marker = path.join(f.env.XDG_CACHE_HOME, 'battery-low-notified');
   fs.mkdirSync(f.env.XDG_CACHE_HOME);
   fs.writeFileSync(marker, '');
   for (const [state, charge] of [['unknown', '20'], ['discharging', ''], ['discharging', '101']]) {
     fs.writeFileSync(path.join(f.root, 'state'), state);
     fs.writeFileSync(path.join(f.root, 'charge'), charge);
-    spawnSync('bash', [script, 'warn'], { env: f.env });
+    battery(f, 'warn');
     assert.equal(fs.existsSync(marker), true);
     assert.equal(f.actions(), '');
   }
@@ -261,11 +270,10 @@ test('battery preferences suppress individual levels and retain once-per-episode
   f.data.power = { lowWarningEnabled: true, lowThreshold: 25, criticalWarningEnabled: true,
     criticalThreshold: 20, urgentWarningEnabled: false, urgentThreshold: 10, finalWarningEnabled: true, finalThreshold: 5 };
   f.save();
-  const script = path.resolve(__dirname, '../scripts/battery');
   const warn = (charge, state = 'discharging') => {
     fs.writeFileSync(path.join(f.root, 'charge'), String(charge));
     fs.writeFileSync(path.join(f.root, 'state'), state);
-    const result = spawnSync('bash', [script, 'warn'], { env: f.env, encoding: 'utf8' });
+    const result = battery(f, 'warn');
     assert.equal(result.status, 0, result.stderr);
   };
   const count = () => (f.actions().match(/^notify-send$/gm) || []).length;

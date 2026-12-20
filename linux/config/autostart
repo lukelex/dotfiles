@@ -9,13 +9,13 @@ startup_app() {
 /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 &
 startup_app nm-applet
 
-python3 "$HOME/dotfiles/linux/config/system-settings/session-idle.py" start
+"$HOME/dotfiles/linux/config/quickshell/scripts/backend" run session-idle start
 
 startup_app 1password --silent
 bash "$HOME/dotfiles/linux/install/resume" &
 startup_app dropbox start -i
 startup_app playerctld daemon
-python3 "$HOME/dotfiles/linux/config/system-settings/usb-storage.py" startup &
+"$HOME/dotfiles/linux/config/quickshell/scripts/backend" run usb-storage startup &
 startup_app seadrive-gui
 
 if command -v u_battery-policy > /dev/null 2>&1
@@ -26,12 +26,12 @@ fi
 case "$XDG_SESSION_TYPE" in
   wayland)
     "$HOME/dotfiles/linux/config/quickshell/scripts/quickshell" --session-start &
-    python3 "$HOME/dotfiles/linux/config/system-settings/monitors.py" watch &
+    "$HOME/dotfiles/linux/config/quickshell/scripts/backend" run displays &
     awww-daemon &
 
     ;;
   *)
-    python3 "$HOME/dotfiles/linux/config/system-settings/monitors.py" watch &
+    "$HOME/dotfiles/linux/config/quickshell/scripts/backend" run displays &
 
     sxhkd -c "$HOME/dotfiles/linux/config/sxhkdrc" &
 
@@ -44,5 +44,5 @@ esac
 
 if command -v u_wallpaper &> /dev/null
 then
-  python3 "$HOME/dotfiles/linux/config/system-settings/wallpaper.py" startup &> /dev/null &
+  u_wallpaper startup &> /dev/null &
 fi

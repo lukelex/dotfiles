@@ -2,19 +2,19 @@
 
 set -eu
 
-helper="$(dirname "$(readlink -f "$0")")/../config/system-settings/wallpaper.py"
+helper="$(dirname "$(readlink -f "$0")")/../config/quickshell/scripts/backend"
 
 case ${1:-random} in
   load)
-    exec python3 "$helper" restore ;;
+    exec "$helper" run wallpaper restore ;;
   update|change)
     if [[ -n ${2:-} ]]; then
-      exec python3 "$helper" choose "$2"
+      exec "$helper" run wallpaper choose "$2"
     fi
-    exec python3 "$helper" random ;;
+    exec "$helper" run wallpaper random ;;
   random)
-    exec python3 "$helper" random "${2:-}" ;;
+    exec "$helper" run wallpaper random "${2:-}" ;;
   startup)
-    exec python3 "$helper" startup ;;
+    exec "$helper" run wallpaper startup ;;
   *) exit 2 ;;
 esac

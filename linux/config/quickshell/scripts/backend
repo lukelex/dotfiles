@@ -10,9 +10,64 @@ build() {
   cargo build --locked --release --manifest-path "$root/backend/Cargo.toml" \
     --target-dir "$root/backend/target"
   test -x "$root/backend/target/release/qs-backend"
+  test -x "$root/backend/target/release/qs-audio"
+  test -x "$root/backend/target/release/qs-desktop"
+  test -x "$root/backend/target/release/network-monitor"
 }
 
 case "${1:-status}" in
+  run)
+    # Independent owners read the selection on start. Switching the shell
+    # must never tear down a sleep lock or a display trial.
+    shift
+    target="$root/backend/target/release"
+    case "$1" in
+      appearance|updates)
+        native=("$target/qs-desktop" "$1")
+        legacy=(-B "$root/../system-settings/$1.py")
+        ;;
+      wallpaper|settings|usb-storage)
+        native=("$target/qs-backend" "$1")
+        legacy=("$root/../system-settings/$1.py")
+        ;;
+      night-light)
+        native=("$target/qs-backend" settings run-night-light)
+        legacy=("$root/../system-settings/settings.py" run-night-light)
+        ;;
+      session-lock)
+        native=("$target/qs-backend" session-lock)
+        legacy=("$root/../system-settings/session-lock.py")
+        ;;
+      session-idle)
+        native=("$target/qs-backend" session-idle)
+        legacy=("$root/../system-settings/session-idle.py")
+        if [[ $# == 1 ]]; then legacy+=(run); fi
+        ;;
+      keyboard-repeat)
+        native=("$target/qs-backend" keyboard-repeat)
+        legacy=("$root/../../scripts/keyboard-repeat")
+        ;;
+      autolocking)
+        native=("$target/qs-backend" autolocking)
+        legacy=("$root/../../scripts/autolocking" --legacy)
+        ;;
+      network-monitor)
+        native=("$target/network-monitor")
+        legacy=("$root/../network-monitor/monitor.py")
+        ;;
+      displays)
+        native=("$target/qs-backend" displays)
+        legacy=("$root/../system-settings/monitors.py" watch)
+        ;;
+      *) exit 2 ;;
+    esac
+    if [[ $1 != keyboard-repeat && $1 != autolocking ]]; then legacy=(/usr/bin/python3 "${legacy[@]}"); fi
+    shift
+    if [[ -x "${native[0]}" && -f "$selection" ]] && grep -qx 'Environment=QS_BACKEND=rust' "$selection"; then
+      exec "${native[@]}" "$@"
+    fi
+    exec "${legacy[@]}" "$@"
+    ;;
   build) build ;;
   rebuild)
     build

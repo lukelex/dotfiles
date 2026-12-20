@@ -31,8 +31,9 @@ SettingsSection {
     message = ""
     failed = false
     filename = decodeURIComponent(url.split("/").pop())
-    helper.command = ["python3", "-B", Quickshell.env("HOME") + "/dotfiles/linux/config/system-settings/profiles.py",
-      action, url, JSON.stringify(portable.map(field => field.key))]
+    const command = prefs.backend.enabled ? [...prefs.rustCommand, "profiles"]
+      : ["python3", "-B", Quickshell.env("HOME") + "/dotfiles/linux/config/system-settings/profiles.py"]
+    helper.command = [...command, action, url, JSON.stringify(portable.map(field => field.key))]
     helper.running = true
   }
   function review(values) {

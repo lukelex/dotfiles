@@ -47,7 +47,9 @@ ColumnLayout {
         onClicked: {
           test.error = ""
           test.channel = modelData
-          playback.command = ["python3", Quickshell.shellPath("speaker-test.py"), test.device.name, modelData]
+          playback.command = Quickshell.env("QS_BACKEND") === "rust"
+            ? [Quickshell.shellPath("backend/target/release/qs-backend"), "speaker-test", test.device.name, modelData]
+            : ["python3", Quickshell.shellPath("speaker-test.py"), test.device.name, modelData]
           playback.running = true
         }
       }

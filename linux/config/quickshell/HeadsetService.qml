@@ -5,6 +5,13 @@ import QtQml
 
 QtObject {
   id: service
+  property var backend: null
+  readonly property BackendProbe probe: BackendProbe {
+    backend: service.backend
+    module: "headset"
+    active: true
+    onSampled: (text, code) => service.usbDevices = code === 0 ? service.parseDevices(text) : []
+  }
 
   property var usbDevices: []
   // Bind each source separately. The filters only read battery properties
@@ -82,17 +89,21 @@ QtObject {
   }
 
   function refresh() {
+    if (probe.enabled) {
+      probe.refresh()
+      return
+    }
     if (!query.running)
       query.running = true
   }
 
-  Component.onCompleted: refresh()
+  Component.onCompleted: if (!probe.enabled) refresh()
 
   // One bounded query per minute, shared by every screen. Never retain a
   // previous percentage after a failed query or disconnected receiver.
   property Timer polling: Timer {
     interval: 60000
-    running: true
+    running: !service.probe.enabled
     repeat: true
     onTriggered: service.refresh()
   }

@@ -16,7 +16,7 @@ use std::{
 
 type Devices = BTreeMap<PathBuf, String>;
 
-mod pids;
+pub(crate) mod pids;
 
 #[cfg(test)]
 mod tests;
@@ -133,7 +133,7 @@ pub fn consumers(devices: &Devices, proc: &Path) -> io::Result<BTreeSet<Usage>> 
 // chrdev_open pins that module until the final fput, including across dup,
 // fork and descriptor passing. Only zero is conclusive: metadata nodes and
 // other cameras can keep the same module pinned without using this camera.
-fn uvc_idle(sys: &Path, devices: &Devices) -> bool {
+pub(crate) fn uvc_idle(sys: &Path, devices: &Devices) -> bool {
   !devices.is_empty()
     && devices.keys().all(|path| {
       let Some(node) = path.file_name() else {

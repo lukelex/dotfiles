@@ -80,7 +80,8 @@ esac
   for (const [name, data] of Object.entries(fixtures))
     fs.writeFileSync(path.join(root, `fixtures/${name}.json`), JSON.stringify(data));
   const run = (...args) => {
-    const result = spawnSync('bash', [script, ...args], {
+    const binary = args[0] === 'snapshot' && process.env.QS_TEST_RUST_BACKEND;
+    const result = spawnSync(binary || 'bash', [binary ? 'weather' : script, ...args], {
        env: { ...process.env, HOME: root, XDG_CACHE_HOME: path.join(root, 'cache'), DOTFILES_PREFERENCES: preferencesPath,
         DOTFILES: path.join(root, 'dotfiles'), OPREFS_DIR: oprefs, OP_RUN_BACKEND: 'refs', OP_ENVIRONMENT_ID: '',
         OPEN_WEATHER_API_KEY: credentials.inheritedKey ?? 'weather-test-key',

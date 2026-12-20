@@ -3,5 +3,5 @@ Description=Check Arch repository updates for Quickshell
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/python3 -B %h/dotfiles/linux/config/system-settings/updates.py scheduled
+ExecStart=%h/dotfiles/linux/config/quickshell/scripts/backend run updates scheduled
 TimeoutStartSec=120

@@ -24,8 +24,20 @@ esac
   fs.writeFileSync(path.join(scripts, 'notify-send'), '#!/usr/bin/bash\necho notify >> "$HOME/calls"\n', { mode: 0o755 });
   fs.writeFileSync(path.join(scripts, 'backlight'), '#!/usr/bin/bash\necho "backlight:$*" >> "$HOME/calls"\necho 42\n');
   fs.chmodSync(path.join(scripts, 'backlight'), 0o755);
+  const binary = process.env.QS_TEST_RUST_BACKEND;
+  fs.writeFileSync(path.join(scripts, 'light'), `#!/bin/sh
+case "$1" in
+  -G) echo backlight:get >> "$HOME/calls"; echo 42.6 ;;
+  -S) echo "backlight:set $2" >> "$HOME/calls" ;;
+esac
+`, { mode: 0o755 });
+  fs.writeFileSync(path.join(scripts, 'u_keeb-backlight'), '#!/bin/sh\necho "keyboard:$*" >> "$HOME/calls"\n', { mode: 0o755 });
+  const data = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../system-settings/preferences.json')));
+  data.display.linkBrightness = true;
+  fs.writeFileSync(path.join(home, 'preferences.json'), JSON.stringify(data));
   try {
-    const value = execFileSync(helper, args, { encoding: 'utf8', env: {
+    const value = execFileSync(binary || helper, binary ? ['brightness', ...args] : args, { encoding: 'utf8', env: {
+      DOTFILES_PREFERENCES: path.join(home, 'preferences.json'),
       HOME: home, XDG_RUNTIME_DIR: home, PATH: `${scripts}:/usr/bin`,
     } }).trim();
     return [value, ...fs.readFileSync(path.join(home, 'calls'), 'utf8').trim().split('\n')];
@@ -41,4 +53,6 @@ test('brightness helper uses DDC controls when an external display is available'
 
 test('brightness helper falls back to the internal backlight without an external display', () => {
   assert.deepEqual(run(false, ['get']), ['42', 'detect', 'backlight:get']);
+  if (process.env.QS_TEST_RUST_BACKEND)
+    assert.deepEqual(run(false, ['set','37']), ['42','detect','backlight:set 37','keyboard:set 37 quiet','backlight:get']);
 });

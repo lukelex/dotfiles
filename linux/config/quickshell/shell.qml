@@ -27,9 +27,21 @@ Scope {
     module: "WebcamService.qml"
     initialProperties: () => ({ backend: systemPreferences.backend })
   }
-  OptionalModule { id: headsets; module: "HeadsetService.qml" }
-  OptionalModule { id: openEffects; module: "OpenEffectsService.qml" }
-  OptionalModule { id: timezone; module: "TimezoneService.qml" }
+  OptionalModule {
+    id: headsets
+    module: "HeadsetService.qml"
+    initialProperties: () => ({ backend: systemPreferences.backend })
+  }
+  OptionalModule {
+    id: openEffects
+    module: "OpenEffectsService.qml"
+    initialProperties: () => ({ backend: systemPreferences.backend })
+  }
+  OptionalModule {
+    id: timezone
+    module: "TimezoneService.qml"
+    initialProperties: () => ({ backend: systemPreferences.backend })
+  }
 
   Bar {
     id: bar

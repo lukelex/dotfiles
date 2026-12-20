@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """USB storage inventory and udiskie lifecycle for System Settings."""
+import fcntl
 import json
 import os
 from pathlib import Path
+import select
 import signal
 import subprocess
 import sys
-import time
 
 import settings
 
@@ -22,37 +23,62 @@ def automount_preference():
   return settings.load()["storage"]["usbAutomount"]
 
 
-def pid():
+def managed():
   try:
     value = int(PIDFILE.read_text())
-    os.kill(value, 0)
-    return value
-  except (OSError, ValueError):
-    PIDFILE.unlink(missing_ok=True)
+    if value <= 1:
+      return None
+    fd = os.pidfd_open(value)
+  except (FileNotFoundError, ProcessLookupError, ValueError, OverflowError):
     return None
+  try:
+    args = Path(f'/proc/{value}/cmdline').read_bytes().rstrip(b'\0').split(b'\0')
+    if len(args) >= 2 and args[-1] == b'-a' and args[-2].split(b'/')[-1] == b'udiskie':
+      return fd
+  except FileNotFoundError:
+    pass
+  os.close(fd)
+  return None
 
 
 def start_automount():
-  if pid():
+  fd = managed()
+  if fd is not None:
+    os.close(fd)
     return
   RUNTIME.parent.mkdir(parents=True, exist_ok=True)
+  PIDFILE.unlink(missing_ok=True)
   process = subprocess.Popen(["udiskie", "-a"], stdin=subprocess.DEVNULL,
     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-  PIDFILE.write_text(str(process.pid))
+  try:
+    process.wait(timeout=.05)
+  except subprocess.TimeoutExpired:
+    try:
+      PIDFILE.write_text(str(process.pid))
+    except OSError:
+      process.kill()
+      process.wait()
+      raise
+    return
+  raise ValueError('udiskie exited during startup')
 
 
 def stop_automount():
-  process_id = pid()
-  if process_id:
-    os.kill(process_id, signal.SIGTERM)
-    for _ in range(20):
-      try:
-        os.kill(process_id, 0)
-      except ProcessLookupError:
-        break
-      time.sleep(0.05)
-    else:
-      os.kill(process_id, signal.SIGKILL)
+  fd = managed()
+  if fd is not None:
+    try:
+      poll = select.poll()
+      poll.register(fd, select.POLLIN)
+      for sig in (signal.SIGTERM, signal.SIGKILL):
+        signal.pidfd_send_signal(fd, sig)
+        if poll.poll(1000):
+          break
+      else:
+        raise ValueError('udiskie did not stop')
+    except ProcessLookupError:
+      pass
+    finally:
+      os.close(fd)
   PIDFILE.unlink(missing_ok=True)
 
 
@@ -144,7 +170,13 @@ def main():
 
 if __name__ == "__main__":
   try:
-    main()
+    if sys.argv[1:2] in (['startup'], ['automount']):
+      RUNTIME.parent.mkdir(parents=True, exist_ok=True)
+      with RUNTIME.with_suffix('.lock').open('a') as guard:
+        fcntl.flock(guard, fcntl.LOCK_EX)
+        main()
+    else:
+      main()
   except (OSError, ValueError, TypeError, subprocess.SubprocessError, KeyError) as error:
     print(str(error), file=sys.stderr)
     raise SystemExit(1)

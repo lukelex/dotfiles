@@ -1,7 +1,8 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
-const { spawnSync } = require('node:child_process');
+const { spawnSync, execFile } = require('node:child_process');
+const execute = require('node:util').promisify(execFile);
 const path = require('node:path');
 const vm = require('node:vm');
 const { test } = require('node:test');
@@ -45,7 +46,7 @@ if [ -n "$ACTION_FAIL" ]; then exit 1; fi
 test('startup respects automount preference and reuses the managed process', t => {
   const { run, env, file, data } = inventory(t);
   const pidfile = path.join(env.XDG_RUNTIME_DIR, `dotfiles-usb-storage-${process.getuid()}.pid`);
-  fs.writeFileSync(path.join(env.XDG_RUNTIME_DIR, 'udiskie'), '#!/bin/sh\nexec sleep 3\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(env.XDG_RUNTIME_DIR, 'udiskie'), '#!/usr/bin/python3\nimport time\ntime.sleep(5)\n', { mode: 0o755 });
   data.storage.usbAutomount = false;
   fs.writeFileSync(file, JSON.stringify(data));
   assert.equal(run('startup').status, 0);
@@ -58,6 +59,38 @@ test('startup respects automount preference and reuses the managed process', t =
   assert.equal(run('startup').status, 0);
   assert.equal(fs.readFileSync(pidfile, 'utf8'), pid);
   assert.equal(fs.existsSync(path.join(env.XDG_RUNTIME_DIR, 'action')), false);
+  assert.equal(run('automount', 'on').status, 0);
+  assert.equal(fs.readFileSync(pidfile, 'utf8'), pid);
+  assert.equal(fs.readFileSync(path.join(env.XDG_RUNTIME_DIR, 'action'), 'utf8'), 'mount\n--block-device\n/dev/example1\n');
+  assert.equal(run('automount', 'off').status, 0);
+  assert.equal(fs.existsSync(pidfile), false);
+});
+
+test('stale PID is ignored and a failed automounter is never registered', t => {
+  const { run, env } = inventory(t);
+  const pidfile = path.join(env.XDG_RUNTIME_DIR, `dotfiles-usb-storage-${process.getuid()}.pid`);
+  fs.writeFileSync(pidfile, String(process.pid));
+  fs.writeFileSync(path.join(env.XDG_RUNTIME_DIR, 'udiskie'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  assert.equal(run('startup').status, 1);
+  assert.equal(fs.existsSync(pidfile), false);
+});
+
+test('mixed concurrent startup requests share one udiskie', {skip: !process.env.QS_TEST_RUST_BACKEND}, async t => {
+  const { run, env } = inventory(t);
+  const dir = env.XDG_RUNTIME_DIR;
+  fs.writeFileSync(path.join(dir, 'udiskie'), `#!/usr/bin/python3
+import os, time
+with open(os.environ['XDG_RUNTIME_DIR']+'/starts', 'a') as log:
+  print(os.getpid(), file=log)
+time.sleep(5)
+`, { mode: 0o755 });
+  await Promise.all([
+    execute(process.env.QS_TEST_RUST_BACKEND, ['usb-storage', 'startup'], {env, timeout: 3000}),
+    execute('python3', ['-B', path.resolve(__dirname, '../../system-settings/usb-storage.py'), 'startup'], {env, timeout: 3000}),
+  ]);
+  const pid = fs.readFileSync(path.join(dir, `dotfiles-usb-storage-${process.getuid()}.pid`), 'utf8');
+  assert.equal(fs.readFileSync(path.join(dir, 'starts'), 'utf8'), pid + '\n');
+  assert.equal(run('automount', 'off').status, 0);
 });
 
 test('storage actions preserve target arguments and propagate command failure', t => {

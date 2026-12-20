@@ -92,7 +92,9 @@ QtObject {
     service._now = Date.now() / 1000
   }
 
-  readonly property string _weatherScript: Quickshell.env("HOME") + "/dotfiles/linux/config/quickshell/scripts/weather"
+  readonly property var _weatherCommand: Quickshell.env("QS_BACKEND") === "rust"
+    ? [Quickshell.shellPath("backend/target/release/qs-backend"), "weather", "snapshot"]
+    : [Quickshell.shellPath("scripts/weather"), "snapshot"]
 
   function _finish(text, failed) {
     // A preference change supersedes the entire result, including any error.
@@ -114,7 +116,7 @@ QtObject {
   }
 
   readonly property Process _process: Process {
-    command: service._force ? [service._weatherScript, "snapshot", "--refresh"] : [service._weatherScript, "snapshot"]
+    command: service._force ? [...service._weatherCommand, "--refresh"] : service._weatherCommand
     stdout: StdioCollector { id: output }
     onExited: (exitCode, exitStatus) => service._finish(output.text, exitCode !== 0 || exitStatus !== 0)
   }

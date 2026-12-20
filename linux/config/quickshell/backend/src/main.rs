@@ -1,6 +1,19 @@
+mod battery;
 mod bluetooth;
+mod brightness;
+mod bus;
+mod displays;
+mod idle;
+mod lock;
+mod probes;
 mod server;
+mod settings;
+mod speaker;
 mod storage;
+mod telemetry;
+mod timezone;
+mod wallpaper;
+mod weather;
 mod webcam;
 mod x11;
 
@@ -10,6 +23,28 @@ fn main() -> io::Result<()> {
   let args: Vec<_> = env::args_os().skip(1).collect();
   match args.as_slice() {
     [command] if command == "serve" => server::serve(),
+    [command, rest @ ..] if command == "wallpaper" => wallpaper::run(rest),
+    [command, op] if command == "weather" && op == "snapshot" => weather::snapshot(false),
+    [command, op, flag] if command == "weather" && op == "snapshot" && flag == "--refresh" => {
+      weather::snapshot(true)
+    }
+    [command, rest @ ..] if command == "battery" => battery::run(rest),
+    [command, rest @ ..] if command == "brightness" => brightness::run(rest),
+    [command, rest @ ..] if command == "settings" => settings::run(rest),
+    [command, device, channel] if command == "speaker-test" => speaker::play(device, channel),
+    [command] if command == "session-idle" => idle::run(),
+    [command, op] if command == "session-idle" && (op == "start" || op == "check") => {
+      idle::initialize(op == "start")
+    }
+    [command, rest @ ..] if command == "timezone" => timezone::run(rest),
+    [command, mode] if command == "session-lock" => lock::run(mode),
+    [command, mode, image] if command == "session-lock" && mode == "backdrop" => {
+      lock::backdrop::render(Path::new(image))
+    }
+    [command, rest @ ..] if command == "autolocking" => lock::policy::run(rest),
+    [command] if command == "displays" => displays::watch(false),
+    [command, defer] if command == "displays" && defer == "defer" => displays::watch(true),
+    [command, rest @ ..] if command == "monitors" => displays::run(rest).map_err(io::Error::other),
     [command, rest @ ..] if command == "usb-storage" => {
       let args = rest.iter().map(|arg| {
         arg.to_str().map(str::to_owned).ok_or_else(|| io::Error::other("Invalid storage argument"))
@@ -17,6 +52,10 @@ fn main() -> io::Result<()> {
       storage::execute(&args)
     }
     [command] if command == "bluetooth" => bluetooth::run(),
+    [command] if command == "describe-input" => x11::describe(),
+    [command] if command == "keyboard-repeat" => {
+      x11::repeat().map_err(|e| io::Error::other(e.to_string()))
+    }
     [command] if command == "x11-input" => {
       x11::watch().map_err(|e| io::Error::other(e.to_string()))
     }
@@ -35,7 +74,7 @@ fn main() -> io::Result<()> {
       Ok(())
     }
     _ => Err(io::Error::other(
-      "expected serve, usb-storage, bluetooth, x11-input, webcam, webcam-fixture SYSFS PROC or webcam-snapshot SYSFS PROC",
+      "expected serve, session-idle, session-lock, autolocking, displays [defer], monitors, settings, battery, brightness, wallpaper, weather, speaker-test, timezone, usb-storage, bluetooth, keyboard-repeat, x11-input, describe-input or webcam",
     )),
   }
 }

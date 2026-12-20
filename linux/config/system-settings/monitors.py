@@ -657,6 +657,70 @@ def hardware_probe():
   return result
 
 
+def prepare_watch(defer):
+  if SESSION == 'x11':
+    ensure_autorandr_block()
+  if defer:
+    write_json(RUNTIME / 'hold', topology(discover()))
+  elif not read_state('pending'):
+    (RUNTIME / 'hold').unlink(missing_ok=True)
+
+
+def reconcile(previous, previous_probe, child):
+  store = load()
+  pending = read_state('pending')
+  if pending and time.monotonic() >= pending['monotonicDeadline']:
+    restore(pending)
+    return previous, None, child
+  if not store['automatic'] or pending:
+    stop_kanshi()
+    return None, None, child
+  hold = read_state('hold')
+  running = child is not None and child.poll() is None
+  probe = json.dumps([store, hardware_probe(), hold], sort_keys=True)
+  if probe == previous_probe and (SESSION == 'x11' or hold is not None or running):
+    return previous, probe, child
+  connected = discover()
+  hardware = topology(connected)
+  if hold is not None and hold != hardware:
+    (RUNTIME / 'hold').unlink(missing_ok=True)
+    hold = None
+  signature = json.dumps([store, hardware], sort_keys=True)
+  if hold is not None or signature == previous and (SESSION == 'x11' or running):
+    return previous, probe, child
+  write_json(RUNTIME / 'automation-error', '')
+  profiles = preferred_profiles(store, SESSION)
+  if SESSION == 'wayland':
+    require_managed_kanshi()
+    stop_kanshi()
+    if child:
+      child.wait(timeout=5)
+    path = RUNTIME / 'kanshi.conf'
+    atomic_write(path, kanshi_config(profiles))
+    child = subprocess.Popen(['kanshi', '-c', str(path)], stdin=subprocess.DEVNULL,
+      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    write_json(RUNTIME / 'kanshi-pid', child.pid)
+    time.sleep(0.15)
+    if child.poll() is not None:
+      raise RuntimeError('kanshi failed to start; check saved monitor profiles')
+  else:
+    for profile in profiles:
+      try:
+        outputs = resolve(profile['outputs'], connected)
+      except ValueError:
+        continue
+      if not layout_equal(outputs, connected):
+        apply_layout(outputs)
+        postswitch('automatic', profile['name'], outputs)
+      break
+    else:
+      if connected and not any(o['enabled'] for o in connected):
+        fallback = clean(connected)
+        fallback[0].update(enabled=True, x=0, y=0, scale=1, rotation='normal')
+        apply_layout(fallback)
+  return signature, probe, child
+
+
 def watch(defer=False):
   RUNTIME.mkdir(parents=True, exist_ok=True, mode=0o700)
   with (RUNTIME / 'watch.lock').open('a') as stream:
@@ -666,12 +730,8 @@ def watch(defer=False):
       return
     atexit.register(stop_kanshi)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
-    if SESSION == 'x11':
-      ensure_autorandr_block()
-    if defer:
-      write_json(RUNTIME / 'hold', topology(discover()))
-    elif not read_state('pending'):
-      (RUNTIME / 'hold').unlink(missing_ok=True)
+    with locked():
+      prepare_watch(defer)
     previous = None
     previous_probe = None
     child = None
@@ -683,58 +743,7 @@ def watch(defer=False):
         return
       try:
         with locked():
-          store = load()
-          pending = read_state('pending')
-          if pending and time.monotonic() >= pending['monotonicDeadline']:
-            restore(pending)
-            previous_probe = None
-          elif not store['automatic'] or pending:
-            stop_kanshi()
-            previous = None
-            previous_probe = None
-          else:
-            hold = read_state('hold')
-            probe = json.dumps([store, hardware_probe(), hold], sort_keys=True)
-            if probe == previous_probe and (SESSION == 'x11' or hold is not None or child is not None and child.poll() is None):
-              continue
-            connected = discover()
-            hardware = topology(connected)
-            if hold is not None and hold != hardware:
-              (RUNTIME / 'hold').unlink(missing_ok=True)
-              hold = None
-            signature = json.dumps([store, hardware], sort_keys=True)
-            if hold is None and (signature != previous or SESSION == 'wayland' and (child is None or child.poll() is not None)):
-              write_json(RUNTIME / 'automation-error', '')
-              profiles = preferred_profiles(store, SESSION)
-              if SESSION == 'wayland':
-                require_managed_kanshi()
-                stop_kanshi()
-                if child:
-                  child.wait(timeout=5)
-                path = RUNTIME / 'kanshi.conf'
-                atomic_write(path, kanshi_config(profiles))
-                child = subprocess.Popen(['kanshi', '-c', str(path)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                write_json(RUNTIME / 'kanshi-pid', child.pid)
-                time.sleep(0.15)
-                if child.poll() is not None:
-                  raise RuntimeError('kanshi failed to start; check saved monitor profiles')
-              else:
-                for profile in profiles:
-                  try:
-                    outputs = resolve(profile['outputs'], connected)
-                  except ValueError:
-                    continue
-                  if not layout_equal(outputs, connected):
-                    apply_layout(outputs)
-                    postswitch('automatic', profile['name'], outputs)
-                  break
-                else:
-                  if connected and not any(o['enabled'] for o in connected):
-                    fallback = clean(connected)
-                    fallback[0].update(enabled=True, x=0, y=0, scale=1, rotation='normal')
-                    apply_layout(fallback)
-              previous = signature
-            previous_probe = probe
+          previous, previous_probe, child = reconcile(previous, previous_probe, child)
       except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
         if 'open display' in str(error).lower():
           return
@@ -807,7 +816,7 @@ def main():
   elif args.command == 'watch':
     watch(args.value == 'defer')
   elif args.command == 'start':
-    subprocess.Popen([sys.executable, str(Path(__file__).resolve()), 'watch', 'defer'],
+    subprocess.Popen([str(HERE.parent / 'quickshell/scripts/backend'), 'run', 'displays', 'defer'],
       stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
 

@@ -51,6 +51,14 @@ probe = '''
 '''
 
 with tempfile.TemporaryDirectory() as tmp:
+  # Quickshell watches the whole configuration. A checkout edit halfway
+  # through an alternating run would silently replace the measured process.
+  frozen = Path(tmp)/'quickshell'
+  shutil.copytree(config/'quickshell', frozen, ignore=shutil.ignore_patterns('target', '__pycache__'))
+  binaries = Path('backend/target/release')
+  (frozen/binaries).mkdir(parents=True)
+  for name in ('qs-backend', 'qs-audio', 'qs-desktop'):
+    shutil.copy(config/'quickshell'/binaries/name, frozen/binaries)
   shell = Path(tmp) / 'shell.qml'
   shell.write_text((config / 'quickshell/shell.qml').read_text().rsplit('}', 1)[0] + probe)
   cmd = ['bwrap', '--die-with-parent', '--unshare-all', '--clearenv',
@@ -59,9 +67,10 @@ with tempfile.TemporaryDirectory() as tmp:
          '--symlink', 'usr/bin', '/bin', '--proc', '/proc', '--dev', '/dev',
          '--tmpfs', '/tmp', '--tmpfs', '/run', '--dir', '/home/test',
          '--ro-bind', shutil.which('Xvfb') or '/usr/bin/Xvfb', '/Xvfb']
-  for name in ('quickshell', 'system-settings', 'lucide'):
-    cmd.extend(['--ro-bind', config / name, destination / name])
+  for name in ('quickshell', 'system-settings', 'lucide', 'hypr'):
+    cmd.extend(['--ro-bind', frozen if name == 'quickshell' else config / name, destination / name])
   cmd.extend(['--ro-bind', shell, qs / 'shell.qml', '--chdir', qs / 'backend'])
+  cmd.extend(['--ro-bind',config.parent/'scripts/lock-quote',destination.parent/'scripts/lock-quote'])
   for key, value in dict(HOME='/home/test', PATH='/usr/bin', DISPLAY=':99',
                          XDG_RUNTIME_DIR='/run/test', XDG_SESSION_TYPE='x11',
                          QT_QPA_PLATFORM='xcb', QT_QUICK_BACKEND='software',

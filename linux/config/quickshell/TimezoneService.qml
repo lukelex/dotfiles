@@ -12,7 +12,10 @@ QtObject {
   property string currentZone: ""
   property string error: ""
   property bool applying: false
-  readonly property string helper: Quickshell.shellPath("scripts/timezone-suggestion.py")
+  required property var backend
+  readonly property var helper: backend.enabled
+    ? [Quickshell.shellPath("backend/target/release/qs-backend"), "timezone"]
+    : [Quickshell.shellPath("scripts/timezone-suggestion.py")]
 
   // Machine-local history, not a portable clock preference.
   readonly property Settings history: Settings {
@@ -63,7 +66,7 @@ QtObject {
       return
     service.error = ""
     service.applying = true
-    applyRunner.command = ["timeout", "--kill-after=2s", "60s", service.helper,
+    applyRunner.command = ["timeout", "--kill-after=2s", "60s", ...service.helper,
       "apply", service.suggestedZone, service.currentZone]
     applyRunner.running = true
   }
@@ -74,7 +77,7 @@ QtObject {
 
   readonly property Process checkProcess: Process {
     id: checkRunner
-    command: ["timeout", "--kill-after=2s", "25s", service.helper, "check"]
+    command: ["timeout", "--kill-after=2s", "25s", ...service.helper, "check"]
     stdout: StdioCollector { id: checkOutput }
     onExited: (code, status) => {
       const result = code === 0 && status === 0 ? service.result(checkOutput.text) : {}
@@ -94,9 +97,20 @@ QtObject {
     }
   }
 
+  readonly property BackendProbe safety: BackendProbe {
+    backend: service.backend
+    module: "timezone-safety"
+    active: !!service.suggestedZone
+    onSampled: (text, code) => {
+      if (code !== 0 || service.result(text)?.safe !== true) {
+        service.suggestedZone = ""
+        service.error = ""
+      }
+    }
+  }
   readonly property Process safetyProcess: Process {
     id: safetyProcess
-    command: ["timeout", "--kill-after=2s", "15s", service.helper, "safe"]
+    command: ["timeout", "--kill-after=2s", "15s", ...service.helper, "safe"]
     stdout: StdioCollector { id: safetyOutput }
     onExited: (code, status) => {
       const result = code === 0 && status === 0 ? service.result(safetyOutput.text) : {}
@@ -136,7 +150,7 @@ QtObject {
   readonly property Timer safetyTimer: Timer {
     interval: 10000
     repeat: true
-    running: !!service.suggestedZone
+    running: !!service.suggestedZone && !service.safety.wanted
     onTriggered: {
       if (!safetyProcess.running)
         safetyProcess.running = true

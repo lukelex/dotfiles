@@ -1,4 +1,4 @@
-use super::{preference, snapshot, SETTINGS};
+use super::{preference, snapshot};
 use dbus::{
   channel::{BusType, Channel},
   Message, MessageType,
@@ -8,12 +8,10 @@ use rustix::{
   fs::inotify::{self, CreateFlags, ReadFlags, WatchFlags},
 };
 use std::{
-  env,
   fs::File,
   io,
   mem::MaybeUninit,
   os::fd::BorrowedFd,
-  path::PathBuf,
   time::{Duration, Instant},
 };
 
@@ -37,9 +35,7 @@ pub fn stream(control: &impl std::os::fd::AsFd, out: crate::server::Output) -> i
   // Subscribe before the first inventory so changes during lsblk aren't lost.
   let bus = subscribe()?;
   let mounts = File::open("/proc/self/mountinfo")?;
-  let prefs = env::var_os("DOTFILES_PREFERENCES")
-    .map(PathBuf::from)
-    .unwrap_or_else(|| PathBuf::from(SETTINGS).join("preferences.json"));
+  let prefs = crate::settings::file()?;
   let notify = inotify::init(CreateFlags::CLOEXEC | CreateFlags::NONBLOCK)?;
   let mask = WatchFlags::CLOSE_WRITE
     | WatchFlags::MOVED_TO

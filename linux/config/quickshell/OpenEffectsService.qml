@@ -3,6 +3,15 @@ import Quickshell.Io
 
 QtObject {
   id: service
+  property var backend: null
+  readonly property BackendProbe probe: BackendProbe {
+    backend: service.backend
+    module: "open-effects"
+    active: true
+    onSampled: (text, code) => {
+      if (!service.action.running) service.finishQuery(code === 0 ? text : "")
+    }
+  }
 
   property bool available: false
   property bool bypass: false
@@ -16,6 +25,10 @@ QtObject {
     : "OpenEffects: effects active — click to bypass")
 
   function refresh() {
+    if (probe.enabled) {
+      if (!action.running) probe.refresh()
+      return
+    }
     if (!query.running && !action.running)
       query.running = true
   }
@@ -25,7 +38,7 @@ QtObject {
       return
     error = ""
     pending = true
-    waitingForQuery = query.running
+    waitingForQuery = query.running || service.probe.reading
     if (!waitingForQuery)
       startToggle()
   }
@@ -52,13 +65,13 @@ QtObject {
     pending = false
   }
 
-  Component.onCompleted: refresh()
+  Component.onCompleted: if (!probe.enabled) refresh()
 
   // Shared across screens; hover refreshes immediately, while this catches
   // external changes and daemon restarts without frequent background queries.
   property Timer polling: Timer {
     interval: 15000
-    running: true
+    running: !service.probe.enabled
     repeat: true
     onTriggered: service.refresh()
   }

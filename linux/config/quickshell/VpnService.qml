@@ -3,6 +3,21 @@ import Quickshell.Io
 
 QtObject {
   id: service
+  property var backend: null
+  property bool needsStatus: false
+  readonly property BackendProbe probe: BackendProbe {
+    backend: service.backend
+    module: "vpn"
+    fast: service.pending
+    active: service.installed && !action.running && (service.monitoring || service.pending || service.needsStatus)
+    onSampled: (text, code, error) => {
+      if (action.running) return
+      const wasPending = service.pending
+      service.applyStatus(text, code, service.generation, error)
+      service.needsStatus = false
+      if (wasPending && !service.pending && service.monitoring) service.probe.refresh()
+    }
+  }
 
   property bool monitoring: false
   property bool installed: false
@@ -62,6 +77,11 @@ QtObject {
     // finishAction requests fresh status; earlier samples cannot confirm it.
     if (!service.installed || action.running || status.running)
       return
+    if (service.probe?.enabled) {
+      service.needsStatus = true
+      service.probe.refresh()
+      return
+    }
     status.generation = service.generation
     status.running = true
   }
@@ -195,7 +215,7 @@ QtObject {
   readonly property Timer _poll: Timer {
     interval: service.pending ? 2000 : 10000
     repeat: true
-    running: service.installed && !action.running && (service.monitoring || service.pending)
+    running: !service.probe.enabled && service.installed && !action.running && (service.monitoring || service.pending)
     onTriggered: service.refresh()
   }
 

@@ -29,6 +29,20 @@ enum Module {
   X11,
   Bluetooth,
   UsbStorage,
+  Headset,
+  OpenEffects,
+  PowerProfile,
+  Vpn,
+  TimezoneSafety,
+  Displays,
+  System,
+  Brightness,
+  NightLight,
+  Inhibitors,
+  #[serde(rename = "i3-layout")]
+  I3Layout,
+  #[serde(rename = "i3-mode")]
+  I3Mode,
 }
 
 #[derive(Clone, Copy, Deserialize, Serialize)]
@@ -106,6 +120,18 @@ impl Subscription {
       Module::X11 => x11::stream(&input, out).is_ok(),
       Module::UsbStorage => storage::stream(&input, out).is_ok(),
       Module::Bluetooth => bluetooth::stream(&input, None, out),
+      Module::Headset => crate::probes::Probe::Headset.run(input, out).is_ok(),
+      Module::OpenEffects => crate::probes::Probe::Effects.run(input, out).is_ok(),
+      Module::PowerProfile => crate::probes::Probe::Power.run(input, out).is_ok(),
+      Module::Vpn => crate::probes::Probe::Vpn.run(input, out).is_ok(),
+      Module::TimezoneSafety => crate::probes::Probe::TimezoneSafety.run(input, out).is_ok(),
+      Module::Displays => crate::displays::stream(input, out).is_ok(),
+      Module::System => crate::probes::Probe::System.run(input, out).is_ok(),
+      Module::Brightness => crate::probes::Probe::Brightness.run(input, out).is_ok(),
+      Module::NightLight => crate::probes::Probe::NightLight.run(input, out).is_ok(),
+      Module::Inhibitors => crate::probes::Probe::Inhibitors.run(input, out).is_ok(),
+      Module::I3Layout => crate::probes::Probe::I3Layout.run(input, out).is_ok(),
+      Module::I3Mode => crate::probes::Probe::I3Mode.run(input, out).is_ok(),
     }
   }
 }
@@ -170,7 +196,9 @@ impl Server {
     let Some(control) = worker.control.as_mut() else {
       return sub.event("rejected", "stopping");
     };
-    if !matches!(sub.module, Module::Bluetooth | Module::UsbStorage) || !cmd.data.is_object() {
+    if matches!(sub.module, Module::Webcam | Module::X11 | Module::Displays)
+      || !cmd.data.is_object()
+    {
       return sub.event("rejected", "unsupported request");
     }
     let mut bytes = serde_json::to_vec(&cmd.data)?;

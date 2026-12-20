@@ -8,7 +8,7 @@ declare -ar BRIGHTNESS_IMAGES=(sun-dim sun-medium sun)
 
 LOCK_FILE="${XDG_RUNTIME_DIR:-/tmp}/u_backlight.lock"
 preferences() {
-  python3 "$(dirname "$(readlink -f "$0")")/../config/system-settings/settings.py" "$@"
+  "$(dirname "$(readlink -f "$0")")/../config/quickshell/scripts/backend" run settings "$@"
 }
 
 get_value() {

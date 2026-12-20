@@ -4,7 +4,7 @@ Description=Session locker with native readiness acknowledgement
 [Service]
 Type=notify
 NotifyAccess=main
-ExecStart=/usr/bin/python3 %h/dotfiles/linux/config/system-settings/session-lock.py serve
+ExecStart=%h/dotfiles/linux/config/quickshell/scripts/backend run session-lock serve
 TimeoutStartSec=15
 TimeoutStopSec=8
 # Never restart after a successful unlock.

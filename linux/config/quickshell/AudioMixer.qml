@@ -6,7 +6,14 @@ import QtQuick
 
 QtObject {
   id: mixer
+  readonly property bool rust: Quickshell.env("QS_BACKEND") === "rust"
+  readonly property string binary: Quickshell.shellPath("backend/target/release/qs-audio")
+  readonly property var helper: rust
+    ? [binary, "audio-mixer"]
+    : ["python3", Quickshell.shellPath("audio-mixer.py")]
   property bool active: false
+  property bool deviceMonitoring: false
+  property var devicesChangedCallback: null
   property var deviceLabel: null
   property bool loading: false
   property string error: ""
@@ -124,19 +131,27 @@ QtObject {
 
   property Timer dispatch: Timer { interval: 30; onTriggered: mixer.send() }
   property Timer eventRefresh: Timer { interval: 100; onTriggered: mixer.refresh() }
-  property Timer reconciliation: Timer { interval: 5000; repeat: true; running: mixer.active; onTriggered: mixer.refresh() }
-  property Process subscription: Process {
-    command: ["pactl", "subscribe"]
+  property Timer reconciliation: Timer {
+    interval: mixer.rust && mixer.subscription.running ? 30000 : 5000
+    repeat: true
     running: mixer.active
+    onTriggered: mixer.refresh()
+  }
+  property Process subscription: Process {
+    command: mixer.rust ? [mixer.binary, "subscribe"] : ["pactl", "subscribe"]
+    running: mixer.active || (mixer.rust && mixer.deviceMonitoring)
     stdout: SplitParser {
       onRead: line => {
-        if (/(sink-input|source-output|sink|source|card) #/.test(line))
+        if (mixer.rust && mixer.devicesChangedCallback && line === "devices")
+          mixer.devicesChangedCallback()
+        if (mixer.active && (mixer.rust ? line === "streams" || line === "devices"
+                                      : /(sink-input|source-output|sink|source|card) #/.test(line)))
           mixer.eventRefresh.restart()
       }
     }
   }
   property Process snapshot: Process {
-    command: ["python3", Quickshell.shellPath("audio-mixer.py")]
+    command: mixer.helper
     stdout: StdioCollector { id: snapshotOutput }
     onExited: (code, status) => {
       mixer.loading = false
@@ -169,7 +184,7 @@ QtObject {
   }
 
   property Process action: Process {
-    command: ["python3", Quickshell.shellPath("audio-mixer.py"), JSON.stringify(mixer.request)]
+    command: mixer.helper.concat(JSON.stringify(mixer.request))
     stdout: StdioCollector { id: actionOutput }
     stderr: StdioCollector { id: actionError }
     onExited: (code, status) => mixer.finishAction(actionOutput.text, code !== 0 || status !== 0, actionError.text)

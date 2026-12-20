@@ -1,0 +1,536 @@
+//! Decorative Hyprlock commands. Never start a capture or require Quickshell.
+use crate::settings::{home, load};
+use qs_backend::query;
+use serde_json::Value;
+use std::{
+  env, fs,
+  io::{self, Read, Write},
+  os::unix::net::UnixStream,
+  path::{Path, PathBuf},
+  process::Command,
+  time::Duration,
+};
+
+fn visible(block: &str, p: &Value) -> bool {
+  for (marker, key) in [
+    ("lock-greeting", "showGreeting"),
+    ("lock-quote", "showQuote"),
+    ("lock-battery-ring", "showBattery"),
+    ("lock-media-art", "showMediaArtwork"),
+  ] {
+    if block.contains(marker) {
+      return p[key] != false && (key != "showMediaArtwork" || p["showMedia"] != false);
+    }
+  }
+  if let Some((_, rest)) = block.split_once("linux/scripts/lock-status\"") {
+    let key = match rest.split_whitespace().next().unwrap_or_default() {
+      "battery" => "showBattery",
+      "network" => "showNetwork",
+      "vpn" => "showVpn",
+      "audio" => "showAudio",
+      "dnd" => "showDnd",
+      "privacy" => "showPrivacy",
+      "security" => "showSecurity",
+      "weather" => "showWeather",
+      "media" => "showMedia",
+      _ => return true,
+    };
+    return p[key] != false;
+  }
+  true
+}
+
+fn rewrite(line: &str) -> String {
+  let command =
+    "\"$HOME/dotfiles/linux/config/quickshell/backend/target/release/qs-backend\" session-lock";
+  // Keep locale-specific GNU date formatting. Only the clock needs seconds.
+  if line.trim() == "text = cmd[update:1000] date '+%A, %-d %B'" {
+    return line.replace("update:1000", "update:60000");
+  }
+  if line.contains("hyprctl devices -j") && line.contains("cmd[update:1000]") {
+    let key = if line.contains(".active_keymap") {
+      "layout"
+    } else if line.contains(".capsLock") {
+      "locks"
+    } else {
+      return line.into();
+    };
+    return format!("  text = cmd[update:1000] {command} {key}");
+  }
+  if let Some((prefix, suffix)) = line.split_once("\"$HOME/dotfiles/linux/scripts/lock-") {
+    if let Some((widget, tail)) = suffix.split_once('"') {
+      match widget {
+        "status" => return format!("{prefix}{command}{tail}"),
+        "notifications" | "greeting" | "quote" | "battery-ring" | "media-art" => {
+          return format!("{prefix}{command} {widget}{tail}")
+        }
+        _ => {}
+      }
+    }
+  }
+  line.into()
+}
+
+pub(super) fn render(native: bool) -> io::Result<()> {
+  let mut template = String::new();
+  io::stdin().read_to_string(&mut template)?;
+  if native {
+    template = super::theme::prepare(template)?;
+  }
+  let data = load().unwrap_or_else(|_| {
+    eprintln!("Lock-screen preferences unavailable; using defaults");
+    Value::Null
+  });
+  let p = &data["lockScreen"];
+  let mut lines = template.lines().peekable();
+  let mut text = String::new();
+  while let Some(line) = lines.next() {
+    if !matches!(line, "label {" | "image {" | "background {") {
+      text.push_str(line);
+      text.push('\n');
+      continue;
+    }
+    let mut block = vec![line];
+    while let Some(next) = lines.next_if(|s| {
+      s.trim_start().starts_with("text = cmd[")
+        || !s.contains('{') && (!s.contains('}') || *s == "}")
+    }) {
+      block.push(next);
+      if next == "}" {
+        break;
+      }
+    }
+    if block.last() != Some(&"}") {
+      text.push_str(&block.join("\n"));
+      text.push('\n');
+      continue;
+    }
+    if line != "background {" && !visible(&block.join("\n"), p) {
+      text.push('\n');
+      continue;
+    }
+    for item in block {
+      if line == "background {" {
+        if let Some((key, value)) = item.split_once(" = ") {
+          let modified = match key.trim() {
+            "blur_size" => Some(p["wallpaperBlur"].as_i64().unwrap_or(7).to_string()),
+            "blur_passes" => Some(p["wallpaperBlurPasses"].as_i64().unwrap_or(3).to_string()),
+            "brightness" => value.parse::<f64>().ok().map(|v| {
+              format!(
+                "{:.4}",
+                v * p["wallpaperBrightness"].as_f64().unwrap_or(78.) / 78.
+              )
+            }),
+            _ => None,
+          };
+          if let Some(v) = modified {
+            text.push_str(&format!("{key} = {v}\n"));
+            continue;
+          }
+        }
+      }
+      if native {
+        text.push_str(&rewrite(item));
+      } else {
+        text.push_str(item);
+      }
+      text.push('\n');
+    }
+  }
+  print!("{text}");
+  Ok(())
+}
+
+pub(super) fn read(args: &[&str]) -> Option<String> {
+  let out = query::run(Command::new(args[0]).args(&args[1..]), 2, None).ok()?;
+  out
+    .status
+    .success()
+    .then(|| String::from_utf8_lossy(&out.stdout).trim().to_owned())
+}
+pub(super) fn state() -> io::Result<PathBuf> {
+  Ok(
+    env::var_os("XDG_STATE_HOME")
+      .map(PathBuf::from)
+      .unwrap_or(home()?.join(".local/state"))
+      .join("dotfiles"),
+  )
+}
+fn battery_info() -> Option<String> {
+  let list = read(&["upower", "-e"])?;
+  read(&["upower", "-i", list.lines().find(|s| s.contains("BAT"))?])
+}
+fn battery() -> Option<String> {
+  let text = battery_info()?;
+  let get = |name: &str| {
+    text
+      .lines()
+      .find_map(|s| s.trim().strip_prefix(name).map(str::trim))
+  };
+  let pct = get("percentage:").unwrap_or("Battery");
+  let time = get("time to empty:").or_else(|| get("time to full:"));
+  Some(match get("state:") {
+    Some("charging") => format!(
+      "󰂄 {pct}{}",
+      time.map(|s| format!(" · full in {s}")).unwrap_or_default()
+    ),
+    Some("discharging") => format!(
+      "󰁹 {pct}{}",
+      time.map(|s| format!(" · {s} left")).unwrap_or_default()
+    ),
+    Some("fully-charged") => format!("󰁹 {} · full", get("percentage:").unwrap_or("100%")),
+    _ => format!("󰁹 {pct}"),
+  })
+}
+pub(super) fn microphone() -> bool {
+  read(&["wpctl", "inspect", "@DEFAULT_AUDIO_SOURCE@"])
+    .is_some_and(|s| s.contains("node.state = \"running\""))
+}
+pub(super) fn camera() -> bool {
+  // Hyprlock historically includes metadata nodes and camera control tools,
+  // unlike the bar. Retain fuser's device matching whenever zero is uncertain.
+  let devices: std::collections::BTreeMap<_, _> = fs::read_dir("/dev")
+    .into_iter()
+    .flatten()
+    .flatten()
+    .filter(|f| f.file_name().as_encoded_bytes().starts_with(b"video"))
+    .map(|f| (f.path(), String::new()))
+    .collect();
+  !devices.is_empty()
+    && !crate::webcam::uvc_idle(Path::new("/sys/class/video4linux"), &devices)
+    && query::run(Command::new("fuser").args(devices.keys()), 2, None)
+      .is_ok_and(|o| o.status.success())
+}
+fn privacy() -> String {
+  let mut parts = Vec::new();
+  if microphone() {
+    parts.push("󰍬 Microphone active");
+  }
+  if camera() {
+    parts.push("󰄀 Camera active");
+  }
+  parts.join(" ")
+}
+pub(super) fn hypr(name: &str) -> Option<Value> {
+  hypr_socket(name).or_else(|| serde_json::from_str(&read(&["hyprctl", name, "-j"])?).ok())
+}
+fn hypr_socket(name: &str) -> Option<Value> {
+  let mut path = PathBuf::from(env::var_os("XDG_RUNTIME_DIR")?);
+  path.push("hypr");
+  path.push(env::var_os("HYPRLAND_INSTANCE_SIGNATURE")?);
+  let mut socket = UnixStream::connect(path.join(".socket.sock")).ok()?;
+  let timeout = Some(Duration::from_millis(350));
+  socket.set_read_timeout(timeout).ok()?;
+  socket.set_write_timeout(timeout).ok()?;
+  socket.write_all(format!("j/{name}").as_bytes()).ok()?;
+  let mut data = Vec::new();
+  socket.take(1024 * 1024).read_to_end(&mut data).ok()?;
+  serde_json::from_slice(&data).ok()
+}
+fn network() -> Option<String> {
+  use dbus::blocking::{stdintf::org_freedesktop_dbus::Properties, Connection};
+  let bus = Connection::new_system().ok()?;
+  let nm = "org.freedesktop.NetworkManager";
+  let timeout = Duration::from_millis(500);
+  let paths: Vec<dbus::Path<'static>> = bus
+    .with_proxy(nm, "/org/freedesktop/NetworkManager", timeout)
+    .get(nm, "ActiveConnections")
+    .ok()?;
+  let Some(path) = paths.first() else {
+    return Some("󰤭 Offline".into());
+  };
+  let fields = bus
+    .with_proxy(nm, path.clone(), timeout)
+    .get_all("org.freedesktop.NetworkManager.Connection.Active")
+    .ok()?;
+  let kind = fields.get("Type")?.0.as_str()?;
+  let icon = match kind {
+    "802-11-wireless" => "󰤨",
+    "802-3-ethernet" => "󰈀",
+    _ => "󰛳",
+  };
+  Some(format!("{icon} {}", fields.get("Id")?.0.as_str()?))
+}
+pub(super) fn local_time() -> Option<libc::tm> {
+  let mut time = std::mem::MaybeUninit::uninit();
+  // SAFETY: localtime_r writes one tm to the supplied buffer on success.
+  unsafe {
+    let now = libc::time(std::ptr::null_mut());
+    if libc::localtime_r(&now, time.as_mut_ptr()).is_null() {
+      return None;
+    }
+    Some(time.assume_init())
+  }
+}
+fn local_label(name: &str) -> Option<String> {
+  let time = local_time()?;
+  if name == "quote" {
+    let quotes = include_str!("../../../../hypr/lock-quotes.txt");
+    return quotes
+      .lines()
+      .nth((time.tm_yday as usize + 1) % quotes.lines().count())
+      .map(str::to_owned);
+  }
+  let greeting = match time.tm_hour {
+    5..=11 => "morning",
+    12..=17 => "afternoon",
+    18..=21 => "evening",
+    _ => "night",
+  };
+  let user = env::var("USER")
+    .ok()
+    .filter(|s| !s.is_empty())
+    .unwrap_or_else(|| "there".into());
+  Some(format!("Good {greeting}, {user}"))
+}
+fn status_text(name: &str) -> Option<String> {
+  Some(match name {
+    "greeting" | "quote" => return local_label(name),
+    "battery" => return battery(),
+    "privacy" => privacy(),
+    "network" => {
+      if let Some(label) = network() {
+        return Some(label);
+      }
+      let raw = read(&[
+        "nmcli",
+        "-t",
+        "-f",
+        "NAME,TYPE",
+        "connection",
+        "show",
+        "--active",
+      ])?;
+      if raw.is_empty() {
+        return Some("󰤭 Offline".into());
+      }
+      let (network, kind) = raw.lines().next()?.rsplit_once(':')?;
+      let icon = match kind {
+        "wifi" => "󰤨",
+        "ethernet" => "󰈀",
+        _ => "󰛳",
+      };
+      format!("{icon} {network}")
+    }
+    "vpn" => if read(&["nordvpn", "status"])?
+      .lines()
+      .any(|s| s.starts_with("Status: Connected"))
+    {
+      "󰦝 VPN connected"
+    } else {
+      "󰦞 VPN off"
+    }
+    .into(),
+    "audio" => {
+      let v = read(&["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"])?;
+      if v.contains("[MUTED]") {
+        "󰝟 Muted".into()
+      } else {
+        format!(
+          "󰕾 {}%",
+          (v.split_whitespace().nth(1)?.parse::<f64>().ok()? * 100.) as i32
+        )
+      }
+    }
+    "dnd" => fs::read_to_string(state().ok()?.join("notifications.conf"))
+      .ok()?
+      .lines()
+      .any(|s| s == "doNotDisturb=true")
+      .then_some("󰂛 Do Not Disturb · notifications muted")?
+      .into(),
+    "security" => {
+      let raw = read(&["faillock", "--user", &env::var("USER").ok()?])?;
+      let mut records = raw.lines().filter(|s| {
+        s.split_whitespace()
+          .next()
+          .is_some_and(|d| chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").is_ok())
+      });
+      let last = records
+        .next()?
+        .split_whitespace()
+        .take(2)
+        .collect::<Vec<_>>()
+        .join(" ");
+      let n = 1 + records.count();
+      format!(
+        "󰌁 {n} failed unlock{} · last {last}",
+        if n == 1 { "" } else { "s" }
+      )
+    }
+    "weather" => {
+      let dir = env::var_os("XDG_CACHE_HOME")
+        .map(PathBuf::from)
+        .unwrap_or(home().ok()?.join(".cache"))
+        .join("weather");
+      let current: Value =
+        serde_json::from_slice(&fs::read(dir.join("current.json")).ok()?).ok()?;
+      let units: Value =
+        serde_json::from_slice(&fs::read(dir.join("preferences")).unwrap_or_default())
+          .unwrap_or_default();
+      let unit = if units[2] == "imperial" { "F" } else { "C" };
+      format!(
+        "󰖐 {:.0}°{unit} · {}",
+        current["main"]["temp"].as_f64()?,
+        current["weather"][0]["description"].as_str()?
+      )
+    }
+    "media" => {
+      let raw = read(&[
+        "playerctl",
+        "metadata",
+        "--format",
+        "{{status}}\u{1f}{{title}}\u{1f}{{artist}}",
+      ])?;
+      let mut fields = raw.splitn(3, '\u{1f}');
+      let icon = if fields.next()? == "Paused" {
+        "󰏤"
+      } else {
+        "󰎆"
+      };
+      let title = fields.next()?.trim();
+      if title.is_empty() {
+        return None;
+      }
+      let artist = fields
+        .next()
+        .filter(|s| !s.is_empty())
+        .map(|s| format!(" · {s}"))
+        .unwrap_or_default();
+      format!("{icon} {title}{artist}")
+    }
+    "layout" | "locks" => {
+      let devices = hypr("devices")?;
+      let keyboard = devices["keyboards"]
+        .as_array()?
+        .iter()
+        .find(|k| k["main"] == true)?;
+      if name == "layout" {
+        keyboard["active_keymap"].as_str()?.to_owned()
+      } else {
+        [("capsLock", "Caps Lock"), ("numLock", "Num Lock")]
+          .into_iter()
+          .filter_map(|(k, s)| (keyboard[k] == true).then_some(s))
+          .collect::<Vec<_>>()
+          .join(" · ")
+      }
+    }
+    _ => return None,
+  })
+}
+pub(super) fn status(name: &str) -> io::Result<()> {
+  if matches!(name, "battery-ring" | "media-art") {
+    let dir = env::var_os("XDG_CACHE_HOME")
+      .map(PathBuf::from)
+      .unwrap_or(home()?.join(".cache"))
+      .join("dotfiles");
+    fs::create_dir_all(&dir)?;
+    let path = if name == "battery-ring" {
+      ring(&dir)?
+    } else {
+      art(&dir)?
+    };
+    println!("{}", path.display());
+    return Ok(());
+  }
+  if !matches!(
+    name,
+    "battery"
+      | "quote"
+      | "greeting"
+      | "privacy"
+      | "network"
+      | "vpn"
+      | "audio"
+      | "dnd"
+      | "media"
+      | "security"
+      | "weather"
+      | "layout"
+      | "locks"
+  ) {
+    return Err(io::Error::other("Unknown lock widget"));
+  }
+  if let Some(text) = status_text(name) {
+    println!("{text}");
+  }
+  Ok(())
+}
+
+fn ring(dir: &Path) -> io::Result<PathBuf> {
+  let path = dir.join("lock-battery-ring.svg");
+  let info = battery_info().unwrap_or_default();
+  let value = |key: &str| {
+    info
+      .lines()
+      .find_map(|s| s.trim().strip_prefix(key).map(str::trim))
+  };
+  let svg = if let Some(pct) =
+    value("percentage:").and_then(|s| s.trim_end_matches('%').parse::<u32>().ok())
+  {
+    let pct = pct.min(100);
+    let (color, label) = if value("state:") == Some("charging") {
+      ("#9BCB9B", "charging")
+    } else if pct <= 20 {
+      ("#DA4939", "battery")
+    } else {
+      ("#8CAED8", "battery")
+    };
+    let dash = pct as f64 * 326.73 / 100.;
+    format!(
+      r##"<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144">
+  <circle cx="72" cy="72" r="52" fill="#2B303A" fill-opacity=".88" stroke="#33404D" stroke-width="8"/>
+  <circle cx="72" cy="72" r="52" fill="none" stroke="{color}" stroke-width="8" stroke-linecap="round" stroke-dasharray="{dash:.2} 326.73" transform="rotate(-90 72 72)"/>
+  <text x="72" y="78" text-anchor="middle" fill="#F8F9FB" font-family="Hack Nerd Font Mono, monospace" font-size="24">{pct}%</text>
+  <text x="72" y="98" text-anchor="middle" fill="#B7BEC9" font-family="Hack Nerd Font Mono, monospace" font-size="11">{label}</text>
+</svg>
+"##
+    )
+  } else {
+    r#"<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>"#.into()
+  };
+  if !fs::read_to_string(&path).is_ok_and(|s| s == svg) {
+    qs_backend::atomic(&path, &svg)?;
+  }
+  Ok(path)
+}
+fn art(dir: &Path) -> io::Result<PathBuf> {
+  use std::os::unix::fs::MetadataExt;
+  let path = dir.join("lock-media-art.png");
+  let stamp = dir.join("lock-media-art.source");
+  let source = read(&["playerctl", "metadata", "mpris:artUrl"])
+    .and_then(|s| crate::settings::local_file(&s).ok())
+    .filter(|p| p.is_file());
+  let mut cmd = Command::new("magick");
+  let key = if let Some(source) = source {
+    let m = source.metadata()?;
+    let key = format!(
+      "{}:{}:{}:{}:{}",
+      m.dev(),
+      m.ino(),
+      m.len(),
+      m.mtime(),
+      m.mtime_nsec()
+    );
+    if path.is_file() && fs::read_to_string(&stamp).is_ok_and(|s| s == key) {
+      return Ok(path);
+    }
+    cmd.arg(format!("{}[0]", source.display())).args([
+      "-resize", "144x144^", "-gravity", "center", "-extent", "144x144",
+    ]);
+    key
+  } else {
+    if path.is_file() {
+      return Ok(path);
+    }
+    cmd.args(["-size", "1x1", "xc:none"]);
+    String::new()
+  };
+  let tmp = tempfile::NamedTempFile::new_in(dir)?;
+  cmd.arg(format!("PNG32:{}", tmp.path().display()));
+  if !query::run(&mut cmd, 3, None)?.status.success() || tmp.as_file().metadata()?.len() == 0 {
+    return Err(io::Error::other("Could not render media artwork"));
+  }
+  tmp.persist(&path).map_err(|e| e.error)?;
+  qs_backend::atomic(&stamp, &key)?;
+  Ok(path)
+}

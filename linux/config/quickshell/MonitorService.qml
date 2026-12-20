@@ -4,7 +4,24 @@ import Quickshell.Io
 
 QtObject {
   id: service
-  readonly property string helper: Quickshell.env("HOME") + "/dotfiles/linux/config/system-settings/monitors.py"
+  property var backend: null
+  property bool watching: false
+  property bool refreshQueued: false
+  readonly property BackendChannel events: BackendChannel {
+    backend: service.backend
+    module: "displays"
+    active: service.visible || service.pending
+    onReceived: event => {
+      service.watching = true
+      if (event === "changed" && service.reader.running) service.refreshQueued = true
+      else service.refresh()
+    }
+    onInterrupted: service.watching = false
+    onActiveChanged: if (!active) service.watching = false
+  }
+  readonly property var helper: Quickshell.env("QS_BACKEND") === "rust"
+    ? [Quickshell.shellPath("backend/target/release/qs-backend"), "monitors"]
+    : ["python3", Quickshell.env("HOME") + "/dotfiles/linux/config/system-settings/monitors.py"]
   property bool visible: false
   property bool busy: false
   property string error: ""
@@ -26,7 +43,7 @@ QtObject {
   property var queuedCommand: null
   property string previousTopology: ""
   property string lastSnapshotText: ""
-  onVisibleChanged: { if (visible) refresh() }
+  onVisibleChanged: { if (visible && !events.enabled) refresh() }
 
   function refresh() {
     if (!reader.running && !writer.running)
@@ -115,7 +132,7 @@ QtObject {
     error = ""
     service.action = action
     busy = true
-    queuedCommand = ["python3", helper, action, value, extra]
+    queuedCommand = [...helper, action, value, extra]
     writer.action = action
     if (!reader.running) {
       writer.command = queuedCommand
@@ -180,16 +197,18 @@ QtObject {
   }
 
   property Process reader: Process {
-    command: ["python3", service.helper, "snapshot"]
+    command: [...service.helper, "snapshot"]
     stdout: StdioCollector { id: snapshotOutput }
     stderr: StdioCollector { id: snapshotErrors }
     onExited: (code, status) => {
       service.acceptSnapshot(snapshotOutput.text, code !== 0 || status !== 0, snapshotErrors.text)
+      const again = service.refreshQueued
+      service.refreshQueued = false
       if (service.queuedCommand) {
         service.writer.command = service.queuedCommand
         service.queuedCommand = null
         service.writer.running = true
-      }
+      } else if (again) service.refresh()
     }
   }
   property Process writer: Process {
@@ -213,7 +232,7 @@ QtObject {
   }
   property Timer poll: Timer {
     interval: 2000
-    running: service.visible || service.pending
+    running: (service.visible || service.pending) && (!service.watching || service.action === "read")
     repeat: true
     onTriggered: service.refresh()
   }

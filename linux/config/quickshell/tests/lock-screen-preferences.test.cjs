@@ -7,6 +7,9 @@ const { test } = require('node:test');
 
 const directory = path.resolve(__dirname, '../../system-settings');
 const renderer = path.join(directory, 'lock-screen.py');
+const binary = process.env.QS_TEST_RUST_BACKEND;
+const render = env => spawnSync(binary || 'python3', binary ? ['session-lock', 'render'] : [renderer],
+  { env, input: template, encoding: 'utf8' });
 const template = fs.readFileSync(path.resolve(__dirname, '../../hypr/hyprlock.conf'), 'utf8')
   .replace('@LOCK_BRIGHTNESS@', '0.58');
 
@@ -18,7 +21,8 @@ function fixture(t) {
   const env = { ...process.env, DOTFILES_PREFERENCES: file, XDG_RUNTIME_DIR: root };
   const run = () => {
     fs.writeFileSync(file, JSON.stringify(data));
-    const result = spawnSync('python3', [renderer], { env, input: template, encoding: 'utf8' });
+    const result = render(env);
+    if (binary) assert.equal(result.stdout, spawnSync('python3', [renderer], { env, input: template, encoding: 'utf8' }).stdout);
     assert.equal(result.status, 0, result.stderr);
     return result.stdout;
   };
@@ -80,7 +84,7 @@ test('wallpaper presentation settings do not alter authentication or tint', t =>
 test('invalid preferences fall back to safe defaults rather than blocking locking', t => {
   const f = fixture(t);
   fs.writeFileSync(f.file, '{broken');
-  const result = spawnSync('python3', [renderer], { env: f.env, input: template, encoding: 'utf8' });
+  const result = render(f.env);
   assert.equal(result.status, 0);
   assert.match(result.stderr, /using defaults/);
   assert.match(result.stdout, /input-field \{/);

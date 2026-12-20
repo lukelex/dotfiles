@@ -1,16 +1,13 @@
 //! USB inventory uses the same util-linux views as the existing settings page.
+use qs_backend::query;
 use serde_json::{json, Value};
 use std::{io, path::Path, process::Command};
+mod automount;
 mod watch;
 pub use watch::stream;
 
-const SETTINGS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../system-settings");
-
-fn run(args: &[&str], timeout: &str) -> io::Result<String> {
-  let output = Command::new("timeout")
-    .args(["--kill-after=1s", timeout])
-    .args(args)
-    .output()?;
+fn run(args: &[&str], seconds: u64) -> io::Result<String> {
+  let output = query::run(Command::new(args[0]).args(&args[1..]), seconds, None)?;
   if !output.status.success() {
     // findmnt reports an empty fstab as a silent no-match.
     if args.starts_with(&["findmnt", "--fstab"])
@@ -32,7 +29,7 @@ fn run(args: &[&str], timeout: &str) -> io::Result<String> {
 }
 
 fn query(args: &[&str], key: &str) -> io::Result<Vec<Value>> {
-  let mut data: Value = serde_json::from_str(&run(args, "15s")?)?;
+  let mut data: Value = serde_json::from_str(&run(args, 15)?)?;
   match data.get_mut(key).map(Value::take).unwrap_or_default() {
     Value::Array(rows) => Ok(rows),
     _ => Err(io::Error::other(format!("Missing {key}"))),
@@ -173,18 +170,9 @@ fn devices(with_identity: bool) -> io::Result<Vec<Value>> {
   Ok(devices)
 }
 fn preference() -> io::Result<bool> {
-  let script = format!("{SETTINGS}/settings.py");
-  Ok(serde_json::from_str(&run(
-    &[
-      "python3",
-      "-B",
-      "-S",
-      &script,
-      "get",
-      "storage.usbAutomount",
-    ],
-    "15s",
-  )?)?)
+  crate::settings::load()?["storage"]["usbAutomount"]
+    .as_bool()
+    .ok_or_else(|| io::Error::other("Missing automount preference"))
 }
 fn snapshot(automount: bool, with_identity: bool) -> io::Result<Value> {
   Ok(
@@ -210,11 +198,7 @@ pub fn execute(args: &[String]) -> io::Result<()> {
 fn action(args: &[&str]) -> io::Result<String> {
   match args {
     ["startup"] | ["automount", "on" | "off"] => {
-      // Keep a single owner of preference locking and the udiskie PID file.
-      let script = format!("{SETTINGS}/usb-storage.py");
-      let mut cmd = vec!["python3", "-B", "-S", &script];
-      cmd.extend_from_slice(args);
-      run(&cmd, "90s")?;
+      automount::apply(args.get(1).map(|v| *v == "on"))?;
       Ok(String::new())
     }
     [action @ ("mount" | "unmount"), path, identity @ ..] if identity.len() <= 1 => {
@@ -230,7 +214,7 @@ fn action(args: &[&str]) -> io::Result<String> {
         return Err(io::Error::other("USB volume is no longer available."));
       }
       Ok(
-        run(&["udisksctl", action, "--block-device", path], "45s")?
+        run(&["udisksctl", action, "--block-device", path], 45)?
           .trim()
           .to_owned(),
       )
@@ -242,7 +226,7 @@ fn action(args: &[&str]) -> io::Result<String> {
       {
         return Err(io::Error::other("Mount is no longer available."));
       }
-      let response = run(&["umount", "--", target], "45s")?;
+      let response = run(&["umount", "--", target], 45)?;
       Ok(if response.trim().is_empty() {
         format!("Unmounted {target}")
       } else {
@@ -264,7 +248,12 @@ fn request(req: &Value, last_id: &mut u64) -> Value {
       (Some(op @ ("mount" | "unmount" | "unmount-fstab")), Some(identity)) => {
         action(&[op, path, identity])
       }
-      (Some("automount"), _) if matches!(path, "on" | "off") => action(&["automount", path]),
+      // Keep the daemon's lifetime independent of the subscription. The
+      // short-lived parent exits after startup instead of leaving a zombie
+      // for the long-running server to reap when udiskie eventually exits.
+      (Some("automount"), _) if matches!(path, "on" | "off") => {
+        run(&["/proc/self/exe", "usb-storage", "automount", path], 90)
+      }
       _ => Err(io::Error::other(
         "Invalid storage action or missing device identity.",
       )),

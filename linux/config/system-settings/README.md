@@ -13,6 +13,19 @@ writes validate types, ranges, and names; writes merge under a lock and atomical
 replace the file. Invalid edits report an error in Settings and leave the shell's
 last valid snapshot active. Fix the file to resume updates.
 
+Python is the default. From the repository root, use
+`linux/config/quickshell/scripts/backend rust` to build and switch, or
+`linux/config/quickshell/scripts/backend python` to roll back. `build` alone
+does not restart anything. Switching restarts an active Quickshell; session
+owners pick up the selection when they next start. Log out and back in to
+switch all graphical owners together. See [benchmarks and rollout](../../../plans/quickshell-rust.md).
+
+`quickshell/scripts/backend run settings` accepts the same settings commands
+as `settings.py`. Rust builds the field definitions from the Python schema
+and uses the same lock and atomic file replacements. Rebuild after changing
+the schema. The default and Rust implementations share preference and profile
+files; switching requires no import.
+
 ## Automation
 
 From the repository root:
@@ -62,8 +75,9 @@ python3 linux/config/system-settings/settings.py apply idle
 python3 linux/config/system-settings/settings.py apply display
 ```
 
-Input applies on shell startup and after Hyprland config reload; X11's existing
-repeat helper also reapplies the saved delay/rate after input resets. Gammastep
+Input applies on shell startup and after Hyprland config reload. On X11 the
+independent repeat helper reapplies the saved delay/rate after input resets;
+Rust watches XKB controls and changes to the preferences file. Gammastep
 and idle launchers read the file on startup, rendering tool-specific configs
 under `$XDG_CACHE_HOME/dotfiles/settings/`. Do not edit these generated configs.
 The older `gammastep/config.ini` and `hypr/hypridle.conf` describe legacy defaults;
@@ -112,6 +126,9 @@ reconnects. Device IDs remain runtime-only. Without Quickshell, run
   persists the udiskie automount preference (enabled by default). Disabling it
   affects future USB mounts without unmounting drives already in use; enabling it
   also mounts connected USB volumes that are currently unmounted.
+  Both implementations share one lifecycle lock and validate the managed
+  `udiskie -a` process before stopping it. Login starts the daemon only if
+  enabled; only explicit enable requests mount already attached partitions.
 
 - **Session & lock screen:** configure Hyprlock's greeting/username, daily quote,
   battery widgets, network/VPN/audio/DND status, capture activity, failed-unlock
@@ -175,7 +192,11 @@ reconnects. Device IDs remain runtime-only. Without Quickshell, run
   dim/display-off delay disables that timer. Lock delays remain positive; i3
   requires whole minutes. Deferral applies to idle locking, not explicit locking
   or the lock-before-suspend path. Microphone/camera checks retain the existing
-  backend heuristics.
+  backend heuristics. `dotfiles-idle.service` supervises the graphical
+  session and `dotfiles-lock.service` waits for the locker to acknowledge
+  readiness before explicit sleep. Neither depends on the bar. The Rust
+  launcher uses the same i3lock and Hyprlock authentication paths and
+  falls back to a black background or minimal config if rendering fails.
 - **Input:** repeat delay/rate on both sessions; Hyprland pointer acceleration,
   sensitivity, mouse/touchpad scrolling, tapping and disable-while-typing.
 - **Date & weather:** clock/date formats, first weekday, automatic IP versus fixed
@@ -228,11 +249,15 @@ and, if needed, its advertised mode. The guard retries backend failures. Trial
 state, native generated files and temporary manual overrides live in a
 session-specific runtime directory, outside Git.
 
-`monitors.py watch` is started by the desktop autostart/i3 config, with a per-session
-lock preventing duplicates. It selects native autorandr layouts on X11 and
-supervises a generated kanshi config on Hyprland. Between changes it checks cheap
-DRM/lid state every three seconds; it does not repeatedly query the display server
-on an idle desktop. Existing autorandr postswitch wallpaper/feedback hooks run
+Desktop autostart and i3 use `quickshell/scripts/backend run displays`. The default
+is `monitors.py watch`. With the Rust backend selected, the session owner listens
+for RandR, Hyprland and profile changes. `qs-backend monitors` handles discovery,
+validation, profile edits, apply, verification and independent rollback. The
+two implementations share trial files and locks so a pending trial survives
+a backend switch. Both owners select native autorandr
+layouts on X11, supervise a generated kanshi config on Hyprland and check DRM/lid
+state every three seconds without querying the display server while idle.
+Existing autorandr postswitch wallpaper/feedback hooks run
 after manual confirmation and automatic changes. Gamma and software brightness
 are excluded from autorandr application so monitor edits preserve night light.
 

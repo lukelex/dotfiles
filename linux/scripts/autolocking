@@ -2,6 +2,10 @@
 
 set -eu
 
+if [[ ${1:-} != --legacy ]]; then
+  exec "$(dirname "$(readlink -f "$0")")/../config/quickshell/scripts/backend" run autolocking "$@"
+fi
+shift
 source "$HOME/dotfiles/linux/variables.env"
 
 preferences=$(python3 "$(dirname "$(readlink -f "$0")")/../config/system-settings/settings.py" get idle) \
@@ -37,6 +41,7 @@ function deferred_lock_pid_file {
 
 function cancel_deferred_lock {
   local pid_file pid
+  rm -f "${XDG_RUNTIME_DIR:-$HOME/.cache}/autolocking-deferred.pending"
   pid_file=$(deferred_lock_pid_file)
   if [[ -r $pid_file ]]; then
     pid=$(cat "$pid_file")

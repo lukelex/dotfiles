@@ -89,7 +89,12 @@ build_image() {
 # Bound xrandr and ImageMagick as one process group, never the locker.
 export -f build_image
 export arg_image DISPLAY_RE CACHE_FOLDER
-if output_img=$(timeout -k 0.2 2 bash -c build_image); then
+backend="$HOME/dotfiles/linux/config/quickshell/backend/target/release/qs-backend"
+render=(bash -c build_image)
+if [[ ${QS_LOCK_BACKEND:-} == rust && -x $backend ]]; then
+  render=("$backend" session-lock backdrop "$arg_image")
+fi
+if output_img=$(timeout -k 0.2 2 "${render[@]}") && [[ -s $output_img ]]; then
   if [[ "$dry_run" == true ]]; then
     exit 0
   fi

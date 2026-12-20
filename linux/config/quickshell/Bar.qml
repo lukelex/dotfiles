@@ -273,7 +273,7 @@ Scope {
   OptionalModule {
     id: powerLoader
     module: "PowerService.qml"
-    initialProperties: () => ({ quickshellScripts: root.quickshellScripts,
+    initialProperties: () => ({ backend: root.preferences.backend, quickshellScripts: root.quickshellScripts,
       notificationService: Qt.binding(() => root.notificationService) })
   }
   function cyclePowerProfile() { powerLoader.instance?.cyclePowerProfile() }
@@ -303,7 +303,7 @@ Scope {
   OptionalModule {
     id: vpnLoader
     module: "VpnService.qml"
-    initialProperties: () => ({ monitoring: Qt.binding(() => !!root.connectivityTarget?.visible
+    initialProperties: () => ({ backend: root.preferences.backend, monitoring: Qt.binding(() => !!root.connectivityTarget?.visible
       || (!!root.systemSettings?.visible && root.systemSettings.section === "network")) })
   }
   property real cpuUsage: NaN
@@ -555,6 +555,20 @@ Scope {
     return Number.isFinite(value) && value >= 0 && value <= 100 ? value : NaN
   }
 
+  BackendProbe {
+    backend: root.preferences.backend
+    module: "brightness"
+    active: root.controlCenterVisible && !root.brightnessBusy
+    onSampled: (text, code) => {
+      if (!root.brightnessBusy) root.brightness = root.readPercentage(code === 0 ? text : "")
+    }
+  }
+  BackendProbe {
+    backend: root.preferences.backend
+    module: "night-light"
+    active: root.controlCenterVisible && !nightModeToggle.running
+    onSampled: (text, code) => root.applyNightStatus(code === 0 ? text : "")
+  }
   StatusProbe {
     id: brightnessStatus
     probeCommand: [root.quickshellScripts + "/brightness", "get"]
@@ -568,12 +582,13 @@ Scope {
   StatusProbe {
     id: nightStatus
     probeCommand: ["systemctl", "--user", "show", "gammastep", "--property=LoadState,ActiveState"]
-    onSampled: text => {
-      const fields = text.trim().split("\n")
-      const state = fields.find(field => field.startsWith("ActiveState="))?.slice(12)
-      root.nightModeAvailable = fields.includes("LoadState=loaded") && !!state
-      root.nightModeEnabled = root.nightModeAvailable && ["active", "activating", "reloading"].includes(state)
-    }
+    onSampled: text => root.applyNightStatus(text)
+  }
+  function applyNightStatus(text) {
+    const fields = text.trim().split("\n")
+    const state = fields.find(field => field.startsWith("ActiveState="))?.slice(12)
+    root.nightModeAvailable = fields.includes("LoadState=loaded") && !!state
+    root.nightModeEnabled = root.nightModeAvailable && ["active", "activating", "reloading"].includes(state)
   }
 
   Timer {
@@ -622,14 +637,16 @@ Scope {
     id: nightModeToggle
     command: ["timeout", "--kill-after=1s", "10s", root.quickshellScripts + "/nightmode", "toggle"]
     onExited: {
-      if (root.controlCenterVisible) nightStatus.running = true
+      if (root.controlCenterVisible && !root.preferences.backend.enabled) nightStatus.running = true
     }
   }
 
   Process {
     id: brightnessSet
     property int value: 0
-    command: ["timeout", "--kill-after=1s", "10s", root.quickshellScripts + "/brightness", "set", value.toString()]
+    command: root.preferences.backend.enabled
+      ? [Quickshell.shellPath("backend/target/release/qs-backend"), "brightness", "set", value.toString()]
+      : ["timeout", "--kill-after=1s", "10s", root.quickshellScripts + "/brightness", "set", value.toString()]
     stdout: StdioCollector { id: appliedBrightness }
     onExited: (code, status) => {
       brightnessStatus.obsolete = brightnessStatus.running
@@ -686,6 +703,23 @@ Scope {
     return "Idle lock: " + duration + " · " + status
   }
 
+  BackendProbe {
+    backend: root.preferences.backend
+    module: "inhibitors"
+    active: root.controlCenterVisible
+    onSampled: (text, code) => root.idleInhibited = root.readIdleInhibitors(code === 0 ? text : "")
+  }
+  BackendProbe {
+    backend: root.preferences.backend
+    module: "system"
+    active: root.controlCenterVisible
+    onSampled: (text, code) => {
+      let data = {}
+      try { if (code === 0) data = JSON.parse(text) } catch (_) {}
+      root.applySystemSample(data.status ?? "")
+      root.applyTemperatures(data.sensors ?? {})
+    }
+  }
   StatusProbe {
     id: idleInhibitors
     probeCommand: ["systemd-inhibit", "--list", "--json=short"]
@@ -731,28 +765,30 @@ Scope {
       if (!root.controlCenterVisible) return
       let sensors = {}
       try { sensors = JSON.parse(text) || {} } catch (_) {}
-      const cpuTemperature = root.sensorTemperature(sensors, /^(k10temp|coretemp|zenpower|cpu_thermal)/i)
-      root.cpuTemperatureAvailable = Number.isFinite(cpuTemperature)
-      if (root.cpuTemperatureAvailable)
-        root.cpuTemperature = cpuTemperature
-
-      const gpuTemperature = root.sensorTemperature(sensors, /^(amdgpu|nouveau|nvidia)/i)
-      root.gpuTemperatureAvailable = Number.isFinite(gpuTemperature)
-      if (root.gpuTemperatureAvailable)
-        root.gpuTemperature = gpuTemperature
+      root.applyTemperatures(sensors)
     }
+  }
+  function applyTemperatures(sensors) {
+    const cpuTemperature = root.sensorTemperature(sensors, /^(k10temp|coretemp|zenpower|cpu_thermal)/i)
+    root.cpuTemperatureAvailable = Number.isFinite(cpuTemperature)
+    if (root.cpuTemperatureAvailable)
+      root.cpuTemperature = cpuTemperature
+    const gpuTemperature = root.sensorTemperature(sensors, /^(amdgpu|nouveau|nvidia)/i)
+    root.gpuTemperatureAvailable = Number.isFinite(gpuTemperature)
+    if (root.gpuTemperatureAvailable)
+      root.gpuTemperature = gpuTemperature
   }
 
   Timer {
     interval: 30000
-    running: root.controlCenterVisible
+    running: root.controlCenterVisible && !root.preferences.backend.enabled
     triggeredOnStart: true
     repeat: true
     onTriggered: idleInhibitors.running = true
   }
   Timer {
     interval: 2000
-    running: root.controlCenterVisible
+    running: root.controlCenterVisible && !root.preferences.backend.enabled
     triggeredOnStart: true
     repeat: true
     onTriggered: {
@@ -762,7 +798,7 @@ Scope {
   }
   Timer {
     interval: 5000
-    running: root.controlCenterVisible
+    running: root.controlCenterVisible && !root.preferences.backend.enabled
     triggeredOnStart: true
     repeat: true
     onTriggered: {

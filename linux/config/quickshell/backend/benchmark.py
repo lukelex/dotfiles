@@ -201,7 +201,7 @@ def measure_group(combined, env, seconds, modules):
           raise RuntimeError('unexpected Bluetooth event')
         elif name == 'usb-storage' and 'devices' not in payload:
           raise RuntimeError('invalid inventory')
-        elif name == 'x11-input' and payload != 'ready':
+        elif name == 'x11-input' and payload != 'ready' and payload.get('reconnected') is not False:
           raise RuntimeError('X11 input changed')
         ready.add(name)
     if not memory:

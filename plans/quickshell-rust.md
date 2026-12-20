@@ -7,8 +7,11 @@ default. Build alongside it in `linux/config/quickshell/backend`.
 ## Standalone comparison
 
 From that directory, run `cargo test --locked` (requires Node, Python,
-python-gobject, dbus-daemon, pkg-config and libdbus development files).
-`cargo build --release --locked` builds the comparison binary. Run one command
+python-gobject, dbus-daemon, jq, ImageMagick, pkg-config, and development files
+for libdbus, libpulse, GIO and TLS-enabled libcurl).
+`cargo build --release --locked` builds `qs-backend`, `qs-audio`, `qs-desktop`
+and `network-monitor`. The latter three isolate libpulse, GIO and libcurl from
+the always-on shell helper. Run one command
 at a time, stopping with Ctrl+C:
 
 ```sh
@@ -38,7 +41,8 @@ register on the configured system bus; run only one agent at a time.
    creation, reattachment and server disconnect. Missing displays and Wayland
    are rejected. Physical hotplug remains a desktop check.
    Preserve `SystemPreferences.qml` refresh behavior. Do not start on Wayland.
-   Keep describe/apply and locked preference writes with the existing helper.
+   Rust uses XI2 for inventory and writes, XKB for keyboard repeat, and the
+   same file lock and schema as Python for preference writes.
 3. **Bluetooth agent** (`bluetooth-agent.py`). Standalone Rust port in
    `src/bluetooth.rs` and `src/bluetooth/prompts.rs`. Both agents run the same
    private-bus fixture for registration, scan sightings, connect/disconnect,
@@ -47,8 +51,9 @@ register on the configured system bus; run only one agent at a time.
    forget, BlueZ owner loss and SIGTERM cleanup. Only device ownership, pairing
    status and adapter power are retained from the object tree.
 4. **Storage** (`src/storage.rs`, `src/storage/watch.rs`). Rust inventory and
-   actions use util-linux and udisksctl. Shared Python owns validated settings
-   and udiskie lifecycle. `run.py python usb-storage` and `run.py rust usb-storage`
+   actions use util-linux and udisksctl. Both implementations validate
+   settings and coordinate udiskie through a common lock and PID file.
+   `run.py python usb-storage` and `run.py rust usb-storage`
    read a snapshot. `target/release/qs-backend usb-storage watch` subscribes to
    UDisks2, mountinfo, fstab and preference changes until its pipe closes.
    Shared tests cover fixture actions, failures and snapshots; private-bus tests
@@ -72,9 +77,12 @@ QS_TEST_DISCOVERY_DEADLINE=1 cargo test --locked bluetooth_private_bus
 QS_TEST_DISCOVERY_DEADLINE=1 python3 -B ../tests/bluetooth-agent.test.py PrivateBusTests.test_discovery_deadline
 ```
 
-Keep infrequent weather, timezone, wallpaper and settings actions in place.
-Profile audio, connectivity, VPN and power timers separately; prefer native
-Quickshell signals to duplicating subscriptions in Rust.
+Weather, timezone, wallpaper and settings commands are short-lived. Weather
+shares cache files, refresh locking and cooldowns with Python. Credentials
+travel over a private pipe. Timezone suggestions listen for local VPN changes
+and recheck safety before and after lookup and before applying. Settings use
+the schema exported by `build.rs`, guarded updates and atomic replacement.
+`qs-desktop` takes JSON on stdin for the seven desktop settings pages.
 
 ## Combined monitor process
 
@@ -90,13 +98,26 @@ maximum). For example:
 
 Each active monitor has its own blocking thread. The server tags output with
 `module`, `generation`, `event` and `data`. A `data` frame contains the
-standalone payload; `x11-input` sends `"ready"` then `"changed"`. `bluetooth`
+module payload; `x11-input` sends `"ready"` then inventory snapshots. `bluetooth`
 also accepts `op: "request"` with the existing agent command in `data`. Wait
 for the agent's own ready payload before sending actions. USB requests carry
 `{id, action, path, identity}`. IDs increase within a generation. Capture
 `diskSequence` for a volume or `mountId` for an fstab target. Automount uses
 `on` or `off` as its path. The worker sends a result followed by a fresh
 inventory. A missing or stale identity fails before launching an action.
+
+`displays` sends `ready` and `changed` invalidations. `headset`, `vpn`,
+`open-effects` and `power-profile` wait for a request with `{id, fast}` and
+return `{id, code, text, error}` on request and subsequent changes. A newer
+request invalidates earlier observations. `fast` selects the pending VPN
+confirmation interval. The same request protocol covers `timezone-safety`,
+`system`, `brightness`, `night-light`, `inhibitors`, `i3-mode` and `i3-layout`.
+The audio mixer uses `qs-audio audio-mixer [JSON]`
+for snapshots and verified actions, with ordered channels and the same
+identity tokens as the Python reference. `qs-audio audio-devices` reads
+both device lists and defaults. Mutations resolve, write and confirm on
+one connection. Connection failure permits a pactl fallback; a write
+without confirmation is never replayed.
 
 Wait for `stopped` or `failed` before restarting a module with a higher
 generation. Ignore frames from old generations. `rejected` is a command
@@ -164,6 +185,32 @@ is absent. Runtime failures restart the selected backend without resubmitting
 actions. `SystemPreferences` owns one shared process. Bluetooth and storage
 subscribe on page activation; storage stays subscribed during an action.
 
+Independent owners read the selection **on their next start**.
+Switching Quickshell never restarts an active lock, idle supervision, keyboard
+repeat, monitor automation or network diagnostics. Log out and back in to
+switch all graphical owners. The selector also dispatches settings, USB
+startup, wallpaper, appearance, idle warnings, night light and updates. For a
+lingering user manager, restart `network-monitor.service` separately with
+`systemctl --user try-restart network-monitor.service`. Rollback follows the
+same rules. `status` reports the configured selection, not running processes.
+
+| Owner | Rust path | Recovery and compatibility |
+| --- | --- | --- |
+| `dotfiles-idle.service` | `session-idle start`, `check` and owner; logind signals and child pidfds | Serialize environment handoff, reject a second live graphical session and restart the pair on X11 child loss. |
+| `dotfiles-lock.service` | `session-lock serve`, `client`, `ready`, `dim` | Require X11 readiness pipe EOF with a surviving locker or GetActive from hypridle on this compositor. The client retains the sleep inhibitor until readiness, then waits on the supervisor pidfd. |
+| i3 keyboard repeat | XKB and inotify | Shared session lock, immediate correction after a reset or preference replacement, 60-second reconciliation. |
+| Display automation | RandR, Hyprland socket, inotify and three-second kernel checks | Native discovery, profile edits, autorandr and kanshi management. Arm the independent guard before apply, enforce a 20-second monotonic deadline and verify actual outputs before Keep. Settings reads on invalidation, after writes and at 30 seconds (2 seconds without subscriptions). |
+| `network-monitor.service` | Separate `network-monitor` executable so libcurl stays out of the shell | Five-second route, link, ICMP, IPv4 DNS and HTTPS probes; additional targets at 30 seconds. Preserve JSONL transitions, snapshot coalescing, lock, permissions and seven UTC backups. Native probe output is diagnostic text, not byte-identical CLI output. |
+
+OpenEffects listens for bypass and owner changes without activating a stopped
+daemon. Native UPower takes priority over firmware profile notifications.
+HeadsetControl still provides USB battery readings, with hidraw events and
+minute reconciliation. NetworkManager events trigger NordVPN status checks;
+only the vendor CLI confirms the connection and destination. The 2/10-second
+confirmation/visible fallback remains. Mixer and device views share a
+`qs-audio subscribe` process in Rust mode; reconciliation slows from 5 to 30 seconds with
+an active subscription. No live IDs are persisted.
+
 The windowless connector fixture runs actual QML services with a private bus,
 fixture storage and stubbed input writes. It covers page reopen, scan errors,
 mount acknowledgement, process replacement and watchdog recovery. Run from
@@ -191,9 +238,14 @@ real `shell.qml` with private X11, D-Bus, PipeWire, home and PID namespaces.
 An injected readiness check verifies panel registration, geometry, preferences,
 camera heartbeats and input monitoring. Process checks count monitor instances.
 The two-screen case deliberately exercises duplicate X11 output names.
-All six five-second two-screen smoke runs passed after fixing the duplicate
-registry keys. Median private memory was 88168 KiB (Python) vs 76956 KiB
-(Rust); the CPU tick counts were too small to compare.
+Three alternating 60-second runs per implementation (`tests/desktop.py 60 2`)
+used a frozen config and release binaries so edits could not reload the
+fixture. Median CPU fell **81.3%**, private memory **17.4%**, and PSS **13.6%**.
+
+| Implementation | CPU % of one core | PSS KiB | Private KiB |
+| --- | ---: | ---: | ---: |
+| Python | 0.2704 | 102277 | 75496 |
+| Rust | 0.0505 | 88370 | 62384 |
 
 This is a closed-settings, software-rendered desktop without physical devices,
 host processes or live network and power services. It measures the background
@@ -202,7 +254,7 @@ cost of the shell and children, not the cost of scanning a populated host
 
 ### Integrated service fixture, X11
 
-Three 600-second runs per implementation via `tests/connectors.py` with
+Before the final webcam optimization, three 600-second runs per implementation via `tests/connectors.py` with
 `xcb 600`, reversing the order each round.
 Both settings pages stay active. The fixture stops its readiness timer before
 sampling. CPU uses `/proc` ticks including reaped children; memory sums
@@ -220,6 +272,114 @@ The fixture includes Quickshell, its native services and four connectors,
 but no rendered panels. It measures a visible storage page, not the typical
 closed-settings desktop. Earlier 12-second runs measured 2.573% vs 1.066%
 CPU; use the longer measurements for comparison.
+
+## Additional service measurements (2026-12-19)
+
+Run after the locked release build, from `linux/config/quickshell/backend`:
+
+```sh
+cargo test --locked desktop_owners_and_probes
+cargo test --locked network_namespace -- --ignored
+PYTHONPATH=$PWD dbus-run-session -- python3 -B tests/service_benchmark.py
+PYTHONPATH=$PWD dbus-run-session -- python3 -B tests/service_benchmark.py --audio
+PYTHONPATH=$PWD dbus-run-session -- python3 -B tests/service_benchmark.py --widgets
+PYTHONPATH=$PWD dbus-run-session -- python3 -B tests/service_benchmark.py --startup --seconds 6
+PYTHONPATH=$PWD dbus-run-session -- python3 -B tests/lock.py target/release/qs-backend --seconds 5
+PYTHONPATH=$PWD dbus-run-session -- python3 -B tests/pages.py --runs 3
+PYTHONPATH=$PWD python3 -B tests/monitors.py --runs 3
+PYTHONPATH=$PWD python3 -B tests/service_benchmark.py --locking
+# Also run service_benchmark.py with --telemetry, --settings, --weather and --power separately.
+PYTHONPATH=$PWD PARENT_NET_NS=$(readlink /proc/self/ns/net) \
+  PARENT_MOUNT_NS=$(readlink /proc/self/ns/mnt) \
+  unshare --user --map-root-user --mount --net --propagation private \
+  python3 -B tests/service_benchmark.py --network
+```
+
+Three alternating runs per implementation. The standalone measurements include
+startup, 0.8 seconds settling, 11 seconds of monitoring, shutdown and reaped
+child CPU. Memory is the owner's private memory at the end of the observation.
+The idle fixture uses a private logind bus and stub children. Display automation
+uses stub X11 commands with no live display. Networking uses loopback routes,
+local name resolution and a refused HTTPS connection, with journal and nmcli
+stubs. These are short comparisons, not sustained production CPU estimates.
+
+| Owner | Python CPU ms | Rust CPU ms | Python private KiB | Rust private KiB |
+| --- | ---: | ---: | ---: | ---: |
+| Session idle | 113.09 | 8.51 | 6108 | 2320 |
+| Display automation | 65.57 | 7.93 | 14040 | 2180 |
+| Network diagnostics | 103.60 | 31.72 | 11152 | 3692 |
+| Lock supervisor + client (5 s) | 137.36 | 35.00 | 12692 | 716 |
+| Keyboard repeat (6 s, Xvfb) | 110.77 | 2.45 | 316 | 2408 |
+
+The locked client made 20 recurring `systemctl` calls in five seconds vs
+zero in Rust. Lock acquisition precedes dimming, audio and notification
+cleanup. Optional rendering is bounded to two seconds, with black i3lock
+or minimal Hyprlock fallback. Idle deferral is separate from explicit lock
+and sleep. Resume cancels a deferred Rust request by removing its watched
+runtime token. The standalone repeat owner costs more resident memory
+than the sleeping shell but eliminates its five-second Python/xset loop;
+between-read memory excludes the shell's transient children.
+
+The display page fixture ran for 6.5 seconds without changes. It made four
+Python snapshot calls with the original timer versus one with the Rust event
+source (204.65 vs 5.74 ms CPU including the initial read).
+
+For the following table, `--queries` runs three batches of 30 requests each.
+Values are medians of per-batch means. CLI fixtures isolate launch and parsing
+costs; they do not measure physical USB, real VPN or audio server latency.
+The effects service uses a private D-Bus peer. Rust worker memory is the
+increment over an empty backend, measured separately per worker; shared
+pages make these values non-additive. CLI-only paths retain no helper between
+requests. An initial headset regression led to replacing the extra `timeout`
+process with bounded pipe reads, pidfd deadlines and cancellation on close.
+
+| Query | Legacy CPU ms | Rust CPU ms | Rust private increment KiB |
+| --- | ---: | ---: | ---: |
+| Mixer snapshot | 28.348 | 2.024 | 0 |
+| OpenEffects | 1.411 | 0.097 | 304 |
+| Headset battery | 1.402 | 1.065 | 332 |
+| VPN status | 1.808 | 1.024 | 388 |
+| Firmware power profile | 1.743 | 0.065 | 104 |
+
+### Per-operation comparisons
+
+Median CPU milliseconds per operation, legacy → locked release. Each cell
+lists results in the order of the operations. These are isolated fixtures;
+absolute times vary with host load. The private PipeWire measurements exclude
+the server and policy daemons. Startup uses a private logind and fake systemctl;
+USB enable/disable use a stub daemon and one simulated partition.
+
+| Operations | Legacy ms | Rust ms |
+| --- | ---: | ---: |
+| Audio devices / mixer / default switch | 8.97 / 40.01 / 10.81 | 2.46 / 2.89 / 3.29 |
+| System and temperatures / brightness / night light / inhibitors | 8.03 / 7.93 / 3.55 / 2.70 | 0.22 / 2.12 / 0.15 / 0.11 |
+| i3 mode / layout / X11 inventory / timezone safety | 1.21 / 1.27 / 76.35 / 55.07 | 0.07 / 0.30 / 1.44 / 1.33 |
+| Settings describe / patch / input apply | 76.37 / 59.20 / 68.20 | 2.45 / 1.81 / 10.01 |
+| Idle config / night-light config / profile preview / speaker tone | 51.10 / 54.03 / 132.55 / 29.88 | 2.36 / 2.50 / 5.68 / 3.60 |
+| Idle check / session startup / suppressed warning / resume | 28.57 / 34.44 / 66.30 / 78.37 | 1.22 / 7.79 / 3.73 / 2.31 |
+| USB startup (disabled) / enable / disable | 30.61 / 49.88 / 44.25 | 1.36 / 5.22 / 2.11 |
+| Battery warning / lower profile / power notification / brightness write | 64.98 / 8.81 / 6.10 / 13.45 | 1.18 / 2.68 / 2.59 / 5.24 |
+| Weather refresh / cached | 86.16 / 85.37 | 6.33 / 1.73 |
+| Date and time / startup apps / updates / environment | 73.37 / 67.74 / 68.88 / 58.81 | 11.78 / 7.03 / 8.00 / 3.26 |
+| Appearance / default apps / network settings / wallpaper choose | 174.04 / 160.47 / 178.20 / 125.38 | 8.34 / 9.90 / 5.35 / 5.38 |
+| X11 monitor snapshot / details / validation | 56.77 / 54.36 / 68.76 | 4.86 / 2.46 / 1.41 |
+| Wayland monitor snapshot / details / validation | 76.05 / 69.44 / 68.87 | 3.53 / 1.31 / 1.15 |
+| Hyprlock render pipeline / cached X11 backdrop | 107.96 / 13.96 | 17.41 / 8.02 |
+| Lock template filter / notifications / battery / network | 53.28 / 23.98 / 12.35 / 1.79 | 2.61 / 1.47 / 3.55 / 1.44 |
+| Lock VPN / audio / media / privacy / DND | 3.49 / 6.51 / 6.63 / 5.43 / 2.30 | 2.24 / 2.37 / 2.32 / 2.42 / 1.12 |
+| Lock weather / security / keyboard locks / layout | 8.23 / 5.50 / 4.70 / 5.51 | 1.06 / 2.12 / 2.47 / 2.46 |
+| Greeting / quote / battery ring / artwork | 2.21 / 2.74 / 17.79 / 8.76 | 1.35 / 1.32 / 4.06 / 2.66 |
+
+With the audio panel open, both subscriptions recorded zero warm CPU.
+Private memory was 632 KiB for pactl vs 1112 KiB for Rust. A follow-up
+showed most of the difference was clean file-backed pages (108 vs 564 KiB);
+anonymous memory measured 540 vs 564 KiB. A size-optimized build saved
+only 60 KiB, so the normal release profile remains in use.
+
+Both connectors passed on Xvfb and nested Hyprland. Remaining rollout checks:
+physical camera capture, Bluetooth pairing, USB mounting, input hotplug,
+display changes, authentication and lock-before-suspend on both desktops.
+Repeat the long rendered and active-page trials on the target hardware.
 
 ## Webcam: avoiding redundant scans
 
@@ -347,18 +507,18 @@ No real discovery or pairing was performed. The mock service is excluded.
 
 ### Storage page visible, no changes
 
-`python3 -B benchmark.py --module usb-storage --seconds 30` used the same
+`python3 -B benchmark.py --module usb-storage --seconds 15` used the same
 read-only inventory for both implementations and checked decoded output.
 Medians of three runs include startup and child CPU. Python models page open
 plus a fresh helper every 2.5 seconds; Rust starts one standalone watcher.
 
 | Implementation | First ms | CPU % | Outputs | Private KiB between reads |
 |---|---:|---:|---:|---:|
-| Python | 36.2 | 1.560 | 12 | 0 |
-| Rust | 51.2 | 0.170 | 1 | 1444 |
+| Python | 38.82 | 1.4906 | 6 | 0 |
+| Rust | 11.58 | 0.0750 | 1 | 2228 |
 
-The watcher saves CPU over repeated reads but costs 15 ms on first display
-and retains memory while visible. Between-read memory excludes transient
+Native preference reads removed the previous first-display regression.
+The watcher retains memory while visible. Between-read memory excludes transient
 helpers. Measure combined-process overhead separately before switching.
 
 ### Original Python baselines

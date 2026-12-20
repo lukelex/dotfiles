@@ -82,32 +82,51 @@ def check(tmp, implementation, session, address):
   settings.mkdir(parents=True)
   (qs / 'scripts').mkdir(parents=True)
   (qs / 'backend/target/release').mkdir(parents=True)
-  (qs / 'backend/target/release/qs-backend').symlink_to(Path(sys.argv[1]).resolve())
-  for name in ['SystemPreferences', 'BackendService', 'BackendChannel', 'BluetoothManager', 'UsbStorageService', 'WebcamService']:
+  release = qs/'backend/target/release'
+  (release/'qs-audio').symlink_to(Path(sys.argv[1]).resolve().with_name('qs-audio'))
+  # The offscreen connector may share an X server with a live desktop.
+  # Test input writes separately against the private Xvfb in x11_watch.py.
+  (release/'qs-backend').write_text('''#!/bin/sh
+case "$1 $2" in "settings apply"|"settings apply-x11-input") exit 0;; esac
+exec "$QS_TEST_BINARY" "$@"
+''')
+  (release/'qs-backend').chmod(0o755)
+  for name in ['SystemPreferences', 'BackendService', 'BackendChannel', 'BackendProbe', 'BluetoothManager',
+               'UsbStorageService', 'WebcamService', 'OpenEffectsService', 'HeadsetService', 'VpnService',
+               'MonitorService', 'AudioMixer']:
     shutil.copy(ROOT.parent / (name + '.qml'), qs)
   shutil.copy(ROOT / 'tests/connectors.qml', qs / 'shell.qml')
   shutil.copy(ROOT.parent / 'bluetooth-agent.py', qs)
+  shutil.copy(ROOT.parent / 'audio-mixer.py', qs)
+  shutil.copy(ROOT.parent.parent/'system-settings/monitors.py',settings)
+  (settings/'monitor-profiles.json').write_text('{"version":1,"automatic":true,"profiles":[]}')
   shutil.copy(ROOT.parent / 'scripts/webcam-status.py', qs / 'scripts')
   shutil.copy(ROOT.parent.parent / 'system-settings/usb-storage.py', settings)
   shutil.copy(ROOT.parent.parent / 'system-settings/preferences.json', settings)
   # Stub preferences application so no live keyboard/mouse settings can be changed.
-  (settings / 'settings.py').write_text('''import json, os, sys
-def load(): return json.load(open(os.environ['DOTFILES_PREFERENCES']))
-if __name__ == '__main__':
-  if sys.argv[1] == 'describe': print(json.dumps(dict(fields=[{}], data=load())))
-  elif sys.argv[1] == 'describe-input': print('{"devices":[],"keys":[],"error":""}')
+  shutil.copy(ROOT.parent.parent/'system-settings/settings.py',settings/'schema.py')
+  (settings/'settings.py').write_text('''from schema import atomic_write, load
+import os, sys
+if __name__ == '__main__' and sys.argv[1] in ('describe','describe-input'):
+  os.execv(sys.executable,[sys.executable,'-S',os.path.join(os.path.dirname(__file__),'schema.py'),sys.argv[1]])
 ''')
   shutil.copy(ROOT.parent.parent / 'system-settings/x11_input.py', settings)
   disks = {'blockdevices': [{'type':'disk','tran':'usb','path':'/dev/example','disk-seq':22,
                             'children':[{'type':'part','path':'/dev/example1'}]}]}
   for name, script in [('lsblk', "echo '" + json.dumps(disks) + "'"), ('findmnt','exit 1'),
-                       ('udisksctl', 'echo "$@" >> "$HOME/actions"; echo "fixture mounted"')]:
+                       ('udisksctl', 'echo "$@" >> "$HOME/actions"; echo "fixture mounted"'),
+                       ('pactl', '''if [ "$1" = subscribe ]; then exec sleep 45; fi
+echo '{"sinks":[],"sources":[],"sink_inputs":[],"source_outputs":[],"cards":[]}' '''),
+                       ('autorandr','exit 0'),('xrandr','exit 0'),('hyprctl','echo "[]"'),
+                       ('headsetcontrol', '''echo '{"devices":[]}' '''),
+                       ('openeffectsctl','exit 1'), ('nordvpn', 'echo "Status: Disconnected"')]:
     path = home / name
     path.write_text('#!/bin/sh\n' + script + '\n')
     path.chmod(0o755)
   env = dict(os.environ, HOME=tmp, XDG_CONFIG_HOME=tmp, XDG_SESSION_TYPE=session, QS_FIXTURE_SECONDS='0',
              XAUTHORITY=os.environ.get('XAUTHORITY', str(Path.home()/'.Xauthority')),
              DOTFILES_PREFERENCES=str(settings/'preferences.json'), DBUS_SYSTEM_BUS_ADDRESS=address,
+             PULSE_SERVER='unix:'+str(home/'absent'), QS_TEST_BINARY=str(Path(sys.argv[1]).resolve()),
              PATH=tmp+':/usr/bin:/bin', QS_BACKEND=implementation, QT_QPA_PLATFORM=platform)
   command = ['quickshell', '--no-color', '--path', qs/'shell.qml']
   if seconds:

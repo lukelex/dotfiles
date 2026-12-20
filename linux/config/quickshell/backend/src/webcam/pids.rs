@@ -5,7 +5,7 @@ use std::{
   path::Path,
 };
 
-pub(super) fn visit(proc: &Path, mut scan: impl FnMut(&Path)) -> io::Result<()> {
+pub(crate) fn visit(proc: &Path, mut scan: impl FnMut(&Path)) -> io::Result<()> {
   if proc == Path::new("/proc")
     && fs::read_link("/proc/self")
       .is_ok_and(|pid| pid == Path::new(&std::process::id().to_string()))

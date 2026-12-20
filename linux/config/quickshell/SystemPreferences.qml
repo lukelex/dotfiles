@@ -6,6 +6,7 @@ QtObject {
   id: preferences
   readonly property BackendService backend: BackendService {}
   readonly property string helper: Quickshell.env("HOME") + "/dotfiles/linux/config/system-settings/settings.py"
+  readonly property var rustCommand: [Quickshell.shellPath("backend/target/release/qs-backend"), "settings"]
   readonly property string path: Quickshell.env("DOTFILES_PREFERENCES") || Quickshell.env("HOME") + "/dotfiles/linux/config/system-settings/preferences.json"
   property var data: ({})
   property var fields: []
@@ -31,7 +32,10 @@ QtObject {
     active: preferences.x11
     onReceived: payload => {
       if (payload === "ready") preferences.watchingInput = true
-      if (payload === "changed") preferences.hotplug.restart()
+      if (payload?.snapshot) {
+        inputProbe.reconnected = payload.reconnected === true
+        preferences.acceptInput(JSON.stringify(payload.snapshot))
+      }
     }
     onInterrupted: preferences.watchingInput = false
   }
@@ -58,9 +62,9 @@ QtObject {
   }
   property Timer inputRefresh: Timer {
     interval: (preferences.inputEvents.running || preferences.watchingInput) ? 60000 : 10000
-    running: preferences.x11
+    running: preferences.x11 && (!preferences.backend.enabled || !preferences.watchingInput)
     repeat: true
-    triggeredOnStart: true
+    triggeredOnStart: !preferences.backend.enabled
     onTriggered: {
       if (!preferences.inputReader.running && !preferences.hotplug.running) {
         inputProbe.reconnected = false
@@ -71,10 +75,12 @@ QtObject {
   property Process inputReader: Process {
     id: inputProbe
     property bool reconnected: false
-    command: ["timeout", "--kill-after=1s", "15s", "python3", "-S", preferences.helper, "describe-input"]
+    command: preferences.backend.enabled
+      ? ["timeout", "--kill-after=1s", "15s", Quickshell.shellPath("backend/target/release/qs-backend"), "describe-input"]
+      : ["timeout", "--kill-after=1s", "15s", "python3", "-S", preferences.helper, "describe-input"]
     stdout: StdioCollector {
       onStreamFinished: {
-        preferences.acceptInput(text)
+        if (!preferences.watchingInput) preferences.acceptInput(text)
       }
     }
   }
@@ -154,7 +160,7 @@ QtObject {
     if (writer.running || reader.running || queue.length === 0)
       return
     busy = true
-    writer.command = ["python3", helper].concat(queue.shift())
+    writer.command = (backend.enabled ? rustCommand : ["python3", helper]).concat(queue.shift())
     activeKeys = writer.command[2] === "patch" ? Object.keys(JSON.parse(writer.command[3]))
       : writer.command[2] === "apply" ? [writer.command[3]] : ["input"]
     writer.running = true
@@ -218,7 +224,8 @@ QtObject {
   }
 
   property Process reader: Process {
-    command: ["timeout", "--kill-after=1s", "15s", "python3", "-S", preferences.helper, "describe"]
+    command: ["timeout", "--kill-after=1s", "15s",
+      ...(preferences.backend.enabled ? preferences.rustCommand : ["python3", "-S", preferences.helper]), "describe"]
     running: true
     stdout: StdioCollector { id: descriptionOutput }
     stderr: StdioCollector { id: descriptionErrors }

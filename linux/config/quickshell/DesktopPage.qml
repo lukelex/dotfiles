@@ -24,8 +24,10 @@ ColumnLayout {
     error = ""
     notice = ""
     payload = JSON.stringify(args)
-    request.command = ["timeout", "--kill-after=2", String(timeoutSeconds), "python3", "-B",
-      Quickshell.env("HOME") + "/dotfiles/linux/config/system-settings/" + helper + ".py", action]
+    const program = Quickshell.env("QS_BACKEND") === "rust"
+      ? [Quickshell.shellPath("backend/target/release/qs-desktop"), helper]
+      : ["python3", "-B", Quickshell.env("HOME") + "/dotfiles/linux/config/system-settings/" + helper + ".py"]
+    request.command = ["timeout", "--kill-after=2", String(timeoutSeconds), ...program, action]
     request.running = true
   }
   Component.onCompleted: run()

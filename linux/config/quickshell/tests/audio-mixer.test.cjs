@@ -41,6 +41,9 @@ from pathlib import Path
 p = Path(os.environ['MIXER_STATE'])
 data = json.loads(p.read_text())
 args = sys.argv[1:]
+if args == ['-f', 'json', 'info']:
+  print(json.dumps(dict(default_sink_name='speakers', default_source_name=None)))
+  sys.exit(0)
 if args[:3] == ['-f', 'json', 'list']:
   print(json.dumps(data[args[3]] if len(args) > 3 else {k.replace('-', '_'): v for k, v in data.items()}))
   sys.exit(0)
@@ -62,8 +65,9 @@ elif command.endswith('-profile'): item['active_profile'] = args[2]
 if os.environ.get('REPLACE_SINK'): data['sinks'][0]['properties']['object.serial'] = 'replacement'
 p.write_text(json.dumps(data))
 `, { mode: 0o755 });
-  const env = { ...process.env, PATH: `${root}:/usr/bin:/bin`, MIXER_STATE: stateFile, MIXER_LOG: path.join(root, 'log') };
-  const run = request => spawnSync('python3', [helper, ...(request ? [JSON.stringify(request)] : [])], { env, encoding: 'utf8' });
+  const env = { ...process.env, PATH: `${root}:/usr/bin:/bin`, PULSE_SERVER: `unix:${root}/absent`, MIXER_STATE: stateFile, MIXER_LOG: path.join(root, 'log') };
+  const binary = process.env.QS_TEST_RUST_BACKEND;
+  const run = request => spawnSync(binary || 'python3', [binary ? 'audio-mixer' : helper, ...(request ? [JSON.stringify(request)] : [])], { env, encoding: 'utf8' });
   const snapshot = () => { const result = run(); assert.equal(result.status, 0, result.stderr); return JSON.parse(result.stdout); };
   const change = (target, operation, value, extra = {}) => {
     const result = run({ kind: target.kind, token: target.token, operation, value, ...extra });
@@ -102,11 +106,41 @@ test('friendly labels retain the active display and fallback nickname without dr
   assert.equal(device.ports.length, 2);
 });
 
+test('Rust and Python agree on captured identities and non-alphabetical channel order', {
+  skip: !process.env.QS_TEST_RUST_BACKEND,
+}, t => {
+  const f = fixture(t);
+  const playback = f.state['sink-inputs'][0];
+  playback.properties['application.name'] = 'Música 🎧';
+  playback.volume = { 'front-right': { value: 4096 }, 'front-left': { value: 8192 } };
+  f.save();
+  const reference = spawnSync('python3', [helper], { env: f.env, encoding: 'utf8' });
+  assert.equal(reference.status, 0, reference.stderr);
+  assert.deepEqual(f.snapshot(), JSON.parse(reference.stdout));
+});
+
 test('a missing stream list is not an empty mixer', t => {
   const f = fixture(t);
   delete f.state['source-outputs'];
   f.save();
   assert.match(f.run().stderr, /Incomplete mixer response/);
+});
+
+test('audio device reads preserve port metadata and null defaults, and reject incomplete lists', {
+  skip: !process.env.QS_TEST_RUST_BACKEND,
+}, t => {
+  const f = fixture(t);
+  const read = () => spawnSync(process.env.QS_TEST_RUST_BACKEND, ['audio-devices'], { env: f.env, encoding: 'utf8' });
+  const result = read();
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), {
+    outputs: f.state.sinks, inputs: f.state.sources,
+    defaults: { default_sink_name: 'speakers', default_source_name: null },
+  });
+  delete f.state.sources;
+  f.save();
+  assert.notEqual(read().status, 0);
+  assert.deepEqual(f.log(), []);
 });
 
 test('routing rejects a replacement at the same sink index during confirmation', t => {

@@ -13,11 +13,13 @@ QtObject {
   property bool stopping: false
   signal received(var payload)
   signal interrupted()
+  signal started()
 
   function start() {
     if (!wanted || generation || stopping) return
     generation = ++backend.serial
     if (!backend.send(module, generation, "start")) reset(true)
+    else started()
   }
 
   function stop() {

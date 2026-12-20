@@ -12,6 +12,7 @@ ColumnLayout {
 
   MonitorService {
     id: monitors
+    backend: monitorPage.settingsWindow.controller.preferences.backend ?? null
     visible: monitorPage.settingsWindow.visible && monitorPage.settingsWindow.section === "monitors"
   }
   MonitorIdentify {

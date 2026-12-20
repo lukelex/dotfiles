@@ -1463,7 +1463,9 @@ QtObject {
     const record = service.history.find(entry => entry.id === recordId)
     const action = record && (record.actions || []).find(entry => entry.sourceIndex === index)
     if (action && action.identifier === "lower-profile") {
-      service.lowerPowerProfile.command = [Quickshell.env("HOME") + "/dotfiles/linux/config/quickshell/scripts/battery", "lower-profile"]
+      service.lowerPowerProfile.command = Quickshell.env("QS_BACKEND") === "rust"
+        ? [Quickshell.shellPath("backend/target/release/qs-backend"), "battery", "lower-profile"]
+        : [Quickshell.env("HOME") + "/dotfiles/linux/config/quickshell/scripts/battery", "lower-profile"]
       service.lowerPowerProfile.startDetached()
       service.dismissRecord(recordId)
       return true

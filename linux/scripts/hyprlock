@@ -18,6 +18,14 @@ if [[ ${1:-} != --render ]]; then
 fi
 config=$2
 template="$dotfiles/linux/config/hypr/hyprlock.conf"
+backend="$dotfiles/linux/config/quickshell/backend/target/release/qs-backend"
+if [[ ${QS_LOCK_BACKEND:-} == rust && -x $backend ]]; then
+  "$backend" session-lock template < "$template" > "$config"
+  if ! "$backend" session-lock notifications > /dev/null; then
+    rm -f "$HOME/.cache/dotfiles/lock-notifications.png" "$HOME/.cache/dotfiles/lock-notifications.svg"
+  fi
+  exit 0
+fi
 theme_file="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles/color-scheme"
 cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/dotfiles"
 primary_monitor=$(hyprctl monitors -j 2> /dev/null | jq -r '.[] | select(.focused) | .name' 2> /dev/null | head -n 1 || true)
@@ -122,6 +130,6 @@ render_config() {
 render_config | python3 "$dotfiles/linux/config/system-settings/lock-screen.py" > "$config"
 
 # Refresh privacy before the first lock-screen frame, rather than displaying an old cached preview.
-if ! "$HOME/dotfiles/linux/scripts/lock-notifications" > /dev/null; then
+if ! "$dotfiles/linux/scripts/lock-notifications" > /dev/null; then
   rm -f "$HOME/.cache/dotfiles/lock-notifications.png" "$HOME/.cache/dotfiles/lock-notifications.svg"
 fi

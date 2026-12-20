@@ -7,6 +7,22 @@ import Quickshell.Services.UPower
 
 Scope {
   id: root
+  property var backend: null
+  readonly property var batteryCommand: [Quickshell.shellPath("backend/target/release/qs-backend"), "battery"]
+  BackendProbe {
+    id: firmware
+    backend: root.backend
+    module: "power-profile"
+    active: !root.nativePowerProfilesAvailable
+    onSampled: (text, code) => root.acceptProfile(code === 0 ? text : "")
+  }
+
+  function acceptProfile(text) {
+    if (nativePowerProfilesAvailable) return
+    const output = text.trim().split("\n")
+    powerProfileAvailable = output[0] === "true"
+    powerProfile = output[1] || ""
+  }
   required property string quickshellScripts
   required property var notificationService
   property string batteryState: ""
@@ -68,7 +84,7 @@ Scope {
   }
 
   function checkBatteryWarnings() {
-    if (!root.batteryAvailable || root.batteryState !== "discharging") {
+    if (!root.batteryAvailable || (root.batteryState !== "discharging" && !root.backend?.enabled)) {
       root.batteryWarningPending = false
       return
     }
@@ -118,36 +134,36 @@ Scope {
   Process {
     id: powerProfileNext
     command: ["timeout", "--kill-after=1s", "5s", "u_performance-profile", "next"]
-    onExited: fallbackProfileStatus.running = true
+    onExited: {
+      if (firmware.enabled) firmware.refresh()
+      else fallbackProfileStatus.running = true
+    }
   }
 
   StatusProbe {
     id: fallbackProfileStatus
     probeCommand: ["u_performance-profile", "status"]
-    running: !root.nativePowerProfilesAvailable
-    onSampled: text => {
-      if (!root.nativePowerProfilesAvailable) {
-        const output = text.trim().split("\n")
-        root.powerProfileAvailable = output[0] === "true"
-        root.powerProfile = output[1] || ""
-      }
-    }
+    running: !root.nativePowerProfilesAvailable && !firmware.enabled
+    onSampled: text => root.acceptProfile(text)
   }
 
   Process {
     id: batteryWarnings
-    command: [root.quickshellScripts + "/battery", "warn"]
+    command: root.backend?.enabled
+      ? [...root.batteryCommand, "warn", root.batteryState, (UPower.displayDevice.percentage * 100).toFixed(5)]
+      : [root.quickshellScripts + "/battery", "warn"]
     onExited: {
       if (root.batteryWarningPending) {
         root.batteryWarningPending = false
-        batteryWarnings.running = true
+        root.checkBatteryWarnings()
       }
     }
   }
 
   StatusProbe {
     id: nativePowerProfilesCheck
-    probeCommand: ["sh", "-c", "busctl --system --no-pager list 2>/dev/null | grep -q '^org\\.freedesktop\\.UPower\\.PowerProfiles[[:space:]]' && printf true || printf false"]
+    probeCommand: root.backend?.enabled ? [...root.batteryCommand, "profiles"]
+      : ["sh", "-c", "busctl --system --no-pager list 2>/dev/null | grep -q '^org\\.freedesktop\\.UPower\\.PowerProfiles[[:space:]]' && printf true || printf false"]
     running: true
     onSampled: text => {
       root.nativePowerProfilesAvailable = text.trim() === "true"
@@ -175,10 +191,12 @@ Scope {
     if (root.previousOnBattery !== null && root.previousOnBattery !== onBattery) {
       if (!onBattery)
         root.notificationService?.dismissTag("battery")
-      powerNotification.command = [root.quickshellScripts + "/battery", "power",
+      const command = root.backend?.enabled ? root.batteryCommand : [root.quickshellScripts + "/battery"]
+      powerNotification.command = [...command, "power",
         onBattery ? "unplugged" : "plugged", String(root.batteryPercentage), root.batteryState]
       powerNotification.running = true
-      batteryWarnings.running = true
+      if (root.backend?.enabled) root.checkBatteryWarnings()
+      else batteryWarnings.running = true
     }
     root.previousOnBattery = onBattery
   }
@@ -208,7 +226,7 @@ Scope {
 
   Timer {
     interval: 5000
-    running: !root.nativePowerProfilesAvailable
+    running: !root.nativePowerProfilesAvailable && !firmware.enabled
     repeat: true
     onTriggered: fallbackProfileStatus.running = true
   }

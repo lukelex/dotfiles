@@ -4,8 +4,8 @@ StartLimitIntervalSec=0
 
 [Service]
 Type=simple
-ExecCondition=/usr/bin/python3 %h/dotfiles/linux/config/system-settings/session-idle.py check
-ExecStart=/usr/bin/python3 %h/dotfiles/linux/config/system-settings/session-idle.py run
+ExecCondition=%h/dotfiles/linux/config/quickshell/scripts/backend run session-idle check
+ExecStart=%h/dotfiles/linux/config/quickshell/scripts/backend run session-idle
 Restart=on-failure
 RestartSec=2
 TimeoutStopSec=3

@@ -16,14 +16,18 @@ test('missing Rust binary selects Python before any service starts', async t => 
   const binary = path.join(home, 'dotfiles/linux/config/quickshell/backend/target/release/qs-backend');
   fs.mkdirSync(path.dirname(binary), { recursive: true });
   fs.writeFileSync(binary, '', { mode: 0o755 });
+  assert.equal(run([], { QS_BACKEND: 'rust' }).calls.at(-1).env.QS_BACKEND, 'python');
+  fs.writeFileSync(path.join(path.dirname(binary), 'qs-audio'), '', { mode: 0o755 });
+  assert.equal(run([], { QS_BACKEND: 'rust' }).calls.at(-1).env.QS_BACKEND, 'python');
+  fs.writeFileSync(path.join(path.dirname(binary), 'qs-desktop'), '', { mode: 0o755 });
   assert.equal(run([], { QS_BACKEND: 'rust' }).calls.at(-1).env.QS_BACKEND, 'rust');
 });
 
 test('switching builds before activation and rolls back without a Rust toolchain', t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'qs-backend-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const scripts = path.join(root, 'scripts');
-  fs.mkdirSync(scripts);
+  const scripts = path.join(root, 'quickshell', 'scripts');
+  fs.mkdirSync(scripts, { recursive: true });
   const helper = path.join(scripts, 'backend');
   fs.copyFileSync(path.join(path.dirname(launcher), 'backend'), helper);
   fs.writeFileSync(path.join(root, 'systemctl'), '#!/bin/sh\necho "$*" >> "$HOME/calls"\n', { mode: 0o755 });
@@ -31,9 +35,11 @@ test('switching builds before activation and rolls back without a Rust toolchain
 set -eu
 [ "$1 $2 $3" = 'build --locked --release' ]
 [ -z "$FAIL" ] || exit 1
-mkdir -p "$HOME/backend/target/release"
-touch "$HOME/backend/target/release/qs-backend"
-chmod +x "$HOME/backend/target/release/qs-backend"
+mkdir -p "$HOME/quickshell/backend/target/release"
+for binary in qs-backend qs-audio qs-desktop network-monitor; do
+  printf '%s\\n' '#!/bin/sh' 'echo "$(basename "$0") $*"' > "$HOME/quickshell/backend/target/release/$binary"
+  chmod +x "$HOME/quickshell/backend/target/release/$binary"
+done
 `, { mode: 0o755 });
   const run = (action, fail = '') => spawnSync('/usr/bin/bash', [helper, action], {
     env: { HOME: root, PATH: `${root}:/usr/bin:/bin`, FAIL: fail }, encoding: 'utf8',
@@ -43,10 +49,46 @@ chmod +x "$HOME/backend/target/release/qs-backend"
   assert.equal(fs.existsSync(path.join(root, 'calls')), false);
   assert.equal(run('rust').status, 0);
   assert.equal(run('status').stdout.trim(), 'rust');
+  const owner = (...args) => spawnSync('/usr/bin/bash', [helper, 'run', ...args], {
+    env: { HOME: root, PATH: `${root}:/usr/bin:/bin` }, encoding: 'utf8',
+  }).stdout.trim();
+  assert.equal(owner('network-monitor', '--once'), 'network-monitor --once');
+  assert.equal(owner('session-idle'), 'qs-backend session-idle');
+  assert.equal(owner('session-idle', 'start'), 'qs-backend session-idle start');
+  assert.equal(owner('session-idle', 'check'), 'qs-backend session-idle check');
+  assert.equal(owner('keyboard-repeat'), 'qs-backend keyboard-repeat');
+  assert.equal(owner('autolocking', 'warn', '10'), 'qs-backend autolocking warn 10');
+  assert.equal(owner('usb-storage', 'startup'), 'qs-backend usb-storage startup');
+  assert.equal(owner('settings', 'get', 'audio'), 'qs-backend settings get audio');
+  assert.equal(owner('session-lock', 'ready'), 'qs-backend session-lock ready');
+  assert.equal(owner('night-light'), 'qs-backend settings run-night-light');
+  assert.equal(owner('updates', 'scheduled'), 'qs-desktop updates scheduled');
+  assert.equal(owner('appearance', 'restore', 'dark'), 'qs-desktop appearance restore dark');
+  assert.equal(owner('wallpaper', 'startup'), 'qs-backend wallpaper startup');
+  assert.equal(owner('displays', 'defer'), 'qs-backend displays defer');
+  for (const file of ['network-monitor/monitor.py', ...['monitors', 'session-idle', 'session-lock',
+    'settings', 'appearance', 'updates', 'wallpaper', 'usb-storage'].map(name => `system-settings/${name}.py`)]) {
+    fs.mkdirSync(path.join(root, path.dirname(file)), { recursive: true });
+    fs.writeFileSync(path.join(root, file), 'import sys\nprint(sys.argv[0].split("/")[-1], *sys.argv[1:])\n');
+  }
+  fs.unlinkSync(path.join(root, 'quickshell/backend/target/release/network-monitor'));
+  assert.equal(owner('network-monitor', '--once'), 'monitor.py --once');
+  assert.equal(owner('session-idle'), 'qs-backend session-idle');
   assert.equal(run('rebuild', 'yes').status, 1);
   assert.equal(run('status').stdout.trim(), 'rust');
   assert.equal(run('python', 'yes').status, 0);
   assert.equal(run('status').stdout.trim(), 'python');
+  assert.equal(owner('session-idle'), 'session-idle.py run');
+  assert.equal(owner('session-idle', 'start'), 'session-idle.py start');
+  assert.equal(owner('session-idle', 'check'), 'session-idle.py check');
+  assert.equal(owner('usb-storage', 'startup'), 'usb-storage.py startup');
+  assert.equal(owner('settings', 'get', 'audio'), 'settings.py get audio');
+  assert.equal(owner('session-lock', 'serve'), 'session-lock.py serve');
+  assert.equal(owner('night-light'), 'settings.py run-night-light');
+  assert.equal(owner('updates', 'scheduled'), 'updates.py scheduled');
+  assert.equal(owner('appearance', 'restore', 'light'), 'appearance.py restore light');
+  assert.equal(owner('wallpaper', 'startup'), 'wallpaper.py startup');
+  assert.equal(owner('displays', 'defer'), 'monitors.py watch defer');
   assert.deepEqual(fs.readFileSync(path.join(root, 'calls'), 'utf8').trim().split('\n'),
     ['--user daemon-reload', '--user try-restart quickshell.service',
       '--user daemon-reload', '--user try-restart quickshell.service']);

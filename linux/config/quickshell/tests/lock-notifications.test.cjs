@@ -20,9 +20,10 @@ function render(history, theme = 'dark', privacy = '') {
   );
   fs.writeFileSync(path.join(stateDirectory, 'color-scheme'), `${theme}\n`);
 
-  const output = execFileSync(script, {
+  const binary = process.env.QS_TEST_RUST_BACKEND;
+  const output = execFileSync(binary || script, binary ? ['session-lock', 'notifications'] : [], {
     encoding: 'utf8',
-    env: { ...process.env, HOME: home, XDG_STATE_HOME: state },
+    env: { ...process.env, HOME: home, XDG_STATE_HOME: state, DOTFILES_PREFERENCES: path.join(home, 'preferences.json') },
   }).trim();
   const source = fs.readFileSync(output.replace(/\.png$/, '.svg'), 'utf8');
 

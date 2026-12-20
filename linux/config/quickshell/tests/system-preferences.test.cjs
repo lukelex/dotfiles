@@ -93,6 +93,8 @@ test('only night light changes reconfigure Gammastep', () => {
 
 const directory = path.resolve(__dirname, '../../system-settings');
 const helper = path.join(directory, 'settings.py');
+const binary = process.env.QS_TEST_RUST_BACKEND;
+const command = binary ? [binary, 'settings'] : ['python3', helper];
 
 function fixture(t, session = 'x11') {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'system-preferences-'));
@@ -106,10 +108,31 @@ function fixture(t, session = 'x11') {
   }
   const env = { ...process.env, HOME: root, XDG_CACHE_HOME: path.join(root, 'cache'),
     XDG_RUNTIME_DIR: root, XDG_SESSION_ID: 'test', XDG_SESSION_TYPE: session, DOTFILES_PREFERENCES: file, PATH: `${bin}:/usr/bin:/bin` };
-  const run = (...args) => spawnSync('python3', [helper, ...args], { env, encoding: 'utf8' });
+  const run = (...args) => spawnSync(command[0], [command[1], ...args], { env, encoding: 'utf8' });
   const data = () => JSON.parse(fs.readFileSync(file, 'utf8'));
   return { root, file, env, run, data };
 }
+
+test('Rust and Python share schema, notification guards and portable serialization', { skip: !binary }, t => {
+  const f = fixture(t);
+  const python = (...args) => spawnSync('python3', [helper, ...args], { env: f.env, encoding: 'utf8' });
+  assert.deepEqual(JSON.parse(f.run('describe').stdout), JSON.parse(python('describe').stdout));
+  const app = { key: 'music', appName: 'Music', enabled: false, sound: true };
+  for (const patch of [
+    { 'notifications.applications': [app, app] }, { 'notifications.dndStartMinutes': 1440 },
+    { 'notifications.dndScheduleDays': 0 }, { 'notifications.notificationSoundsMuted': 0 },
+    { 'notifications.historyRetentionDays': true }, { 'notifications.badKey': false },
+    { 'connectivity.weakThreshold': 90, 'connectivity.recoveryThreshold': 90 },
+    { 'power.criticalThreshold': 1, 'power.finalThreshold': 10 },
+  ]) {
+    for (const run of [python, f.run]) assert.notEqual(run('patch', JSON.stringify(patch)).status, 0);
+  }
+  const edits = JSON.stringify({ 'wallpaper.folder': f.root + '/My\\ images', 'notifications.applications': [app] });
+  assert.equal(f.run('patch', edits).status, 0);
+  const saved = fs.readFileSync(f.file, 'utf8');
+  assert.equal(python('patch', edits).status, 0);
+  assert.equal(fs.readFileSync(f.file, 'utf8'), saved);
+});
 
 test('reset values stay independent of user edits and pass backend validation', t => {
   const f = fixture(t);
@@ -127,7 +150,7 @@ test('named profiles round-trip portable values without saving private fields or
   const f = fixture(t);
   const file = path.join(f.root, 'Work #1.json');
   const url = require('node:url').pathToFileURL(file).href;
-  const profile = (action, keys) => spawnSync('python3', ['-B', path.join(directory, 'profiles.py'),
+  const profile = (action, keys) => spawnSync(binary || 'python3', [binary ? 'settings' : '-B', binary ? 'profiles' : path.join(directory, 'profiles.py'),
     action, url, JSON.stringify(keys || [])], { env: f.env, encoding: 'utf8' });
   const keys = ['audio.volumeStep', 'desktop.hoverPreviews'];
   assert.notEqual(profile('export', ['weather.city']).status, 0);
@@ -196,8 +219,9 @@ test('invalid edits are rejected atomically and preserve every existing preferen
 test('simultaneous writers merge keys without losing preferences', async t => {
   const f = fixture(t);
   const entries = [['clock.firstDay', 0], ['weather.units', 'imperial'], ['input.repeatRate', 40], ['display.brightnessStep', 10]];
-  await Promise.all(entries.map(([key, value]) => new Promise((resolve, reject) => {
-    const process = spawn('python3', [helper, 'set', key, JSON.stringify(value)], { env: f.env });
+  await Promise.all(entries.map(([key, value], index) => new Promise((resolve, reject) => {
+    const [program, prefix] = index % 2 ? command : ['python3', helper];
+    const process = spawn(program, [prefix, 'set', key, JSON.stringify(value)], { env: f.env });
     process.on('error', reject);
     process.on('exit', code => code === 0 ? resolve() : reject(new Error(`writer failed: ${code}`)));
   })));

@@ -60,7 +60,7 @@ jobs:
         with:
           node-version: "lts/*"
       - name: Install Quickshell test dependencies
-        run: sudo apt-get update && sudo apt-get install -y imagemagick python3-gi gir1.2-glib-2.0 dbus libdbus-1-dev pkg-config xvfb xinput
+        run: sudo apt-get update && sudo apt-get install -y imagemagick jq python3-gi gir1.2-glib-2.0 libglib2.0-dev gsettings-desktop-schemas dbus libdbus-1-dev libcurl4-openssl-dev libpulse-dev pkg-config xvfb xinput x11-xserver-utils iputils-ping
       - name: Run quickshell test suite
         run: node --test linux/config/quickshell/tests/*.test.cjs
       - name: Compare Rust backend with Quickshell helper fixtures

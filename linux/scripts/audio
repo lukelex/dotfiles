@@ -4,7 +4,7 @@ set -eu
 
 source "$HOME/dotfiles/linux/variables.env"
 
-preferences=$(python3 "$(dirname "$(readlink -f "$0")")/../config/system-settings/settings.py" get audio)
+preferences=$("$(dirname "$(readlink -f "$0")")/../config/quickshell/scripts/backend" run settings get audio)
 volume_step=$(jq -r '.volumeStep' <<< "$preferences")
 microphone_step=$(jq -r '.microphoneStep' <<< "$preferences")
 

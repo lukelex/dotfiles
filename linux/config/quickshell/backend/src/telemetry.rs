@@ -1,0 +1,233 @@
+//! Visible-only system readings and on-demand i3 IPC.
+use crate::bus::Bus;
+use dbus::{blocking::stdintf::org_freedesktop_dbus::Properties, channel::BusType};
+use serde_json::{json, Value};
+use std::{
+  env, fs,
+  io::{self, BufRead, Read, Write},
+  os::unix::net::UnixStream,
+  path::Path,
+  time::Duration,
+};
+
+fn cpu(path: &Path) -> Option<String> {
+  let mut line = String::new();
+  io::BufReader::new(fs::File::open(path).ok()?)
+    .read_line(&mut line)
+    .ok()?;
+  let mut fields = line.split_whitespace();
+  if fields.next()? != "cpu" {
+    return None;
+  }
+  let mut ticks = [0u64; 8];
+  for tick in &mut ticks {
+    *tick = fields.next()?.parse().ok()?;
+  }
+  // User and nice already include guest time.
+  let total = ticks.into_iter().try_fold(0u64, u64::checked_add)?;
+  Some(format!("{total} {}", ticks[3] + ticks[4]))
+}
+
+fn memory(path: &Path) -> Option<String> {
+  let data = fs::read_to_string(path).ok()?;
+  let value = |key: &str| {
+    data
+      .lines()
+      .find_map(|line| line.strip_prefix(key))?
+      .split_whitespace()
+      .next()?
+      .parse::<u64>()
+      .ok()
+  };
+  Some(format!(
+    "{} {}",
+    value("MemTotal:")?,
+    value("MemAvailable:")?
+  ))
+}
+
+fn temperatures(root: &Path) -> Value {
+  let mut chips = json!({});
+  let mut paths: Vec<_> = fs::read_dir(root)
+    .into_iter()
+    .flatten()
+    .flatten()
+    .map(|e| e.path())
+    .collect();
+  paths.sort_unstable();
+  for path in paths {
+    let Ok(name) = fs::read_to_string(path.join("name")) else {
+      continue;
+    };
+    let name = name.trim().to_ascii_lowercase();
+    if ![
+      "k10temp",
+      "coretemp",
+      "zenpower",
+      "cpu_thermal",
+      "amdgpu",
+      "nouveau",
+      "nvidia",
+    ]
+    .iter()
+    .any(|n| name.starts_with(n))
+    {
+      continue;
+    }
+    let Some(value) = fs::read_to_string(path.join("temp1_input"))
+      .ok()
+      .and_then(|v| v.trim().parse::<i64>().ok())
+    else {
+      continue;
+    };
+    chips[format!("{}-{}", name, path.file_name().unwrap().to_string_lossy())] =
+      json!({"temp1":{"temp1_input":value as f64/1000.}});
+  }
+  chips
+}
+
+pub fn system(root: &Path) -> String {
+  let cpu = cpu(&root.join("proc/stat")).unwrap_or_default();
+  let mem = memory(&root.join("proc/meminfo")).unwrap_or_default();
+  let load = fs::read_to_string(root.join("proc/loadavg")).unwrap_or_default();
+  let load = load.split_whitespace().next().unwrap_or_default();
+  let mut cards: Vec<_> = fs::read_dir(root.join("sys/class/drm"))
+    .into_iter()
+    .flatten()
+    .flatten()
+    .filter(|e| e.file_name().to_string_lossy().starts_with("card"))
+    .map(|e| e.path())
+    .collect();
+  cards.sort_unstable();
+  let gpu = cards
+    .iter()
+    .find_map(|p| fs::read_to_string(p.join("device/gpu_busy_percent")).ok());
+  let gpu = gpu.as_deref().map(str::trim).unwrap_or("absent");
+  json!({"status":format!("{cpu}\n{mem}\n{load}\n{gpu}"),"sensors":temperatures(&root.join("sys/class/hwmon"))}).to_string()
+}
+
+const SYSTEMD: &str = "org.freedesktop.systemd1";
+const MANAGER: &str = "org.freedesktop.systemd1.Manager";
+const TIMEOUT: Duration = Duration::from_secs(2);
+
+pub fn systemd() -> io::Result<Bus> {
+  let bus=Bus::connect(BusType::Session,&[
+    "type='signal',sender='org.freedesktop.systemd1',path='/org/freedesktop/systemd1/unit/gammastep_2eservice',member='PropertiesChanged',arg0='org.freedesktop.systemd1.Unit'",
+  ])?;
+  let _: () = bus
+    .0
+    .with_proxy(SYSTEMD, "/org/freedesktop/systemd1", TIMEOUT)
+    .method_call(MANAGER, "Subscribe", ())
+    .map_err(io::Error::other)?;
+  Ok(bus)
+}
+
+pub fn night(bus: &Bus) -> io::Result<String> {
+  let (path,): (dbus::Path<'static>,) = bus
+    .0
+    .with_proxy(SYSTEMD, "/org/freedesktop/systemd1", TIMEOUT)
+    .method_call(MANAGER, "LoadUnit", ("gammastep.service",))
+    .map_err(io::Error::other)?;
+  let unit = bus.0.with_proxy(SYSTEMD, path, TIMEOUT);
+  let get = |key| -> Result<String, _> { unit.get("org.freedesktop.systemd1.Unit", key) };
+  Ok(format!(
+    "LoadState={}\nActiveState={}",
+    get("LoadState").map_err(io::Error::other)?,
+    get("ActiveState").map_err(io::Error::other)?
+  ))
+}
+
+pub fn inhibitors(bus: &Bus) -> io::Result<String> {
+  type Entry = (String, String, String, String, u32, u32);
+  let (list,): (Vec<Entry>,) = bus
+    .0
+    .with_proxy("org.freedesktop.login1", "/org/freedesktop/login1", TIMEOUT)
+    .method_call("org.freedesktop.login1.Manager", "ListInhibitors", ())
+    .map_err(io::Error::other)?;
+  Ok(
+    json!(list
+      .into_iter()
+      .map(|row| json!({"what":row.0}))
+      .collect::<Vec<_>>())
+    .to_string(),
+  )
+}
+
+// Never send window names, titles or the full workspace tree to the shell.
+fn focus<'a>(node: &'a Value, parent: Option<&'a Value>) -> Option<Value> {
+  if node["focused"] == true {
+    let container = if node["type"] == "workspace" {
+      node
+    } else {
+      parent?
+    };
+    return Some(
+      json!({"id":node["id"].as_u64()?.to_string(),"layout":container["layout"].as_str()?}),
+    );
+  }
+  node["nodes"]
+    .as_array()?
+    .iter()
+    .find_map(|n| focus(n, Some(node)))
+}
+
+pub fn i3(mode: bool) -> io::Result<String> {
+  let path = env::var_os("I3SOCK").ok_or_else(|| io::Error::other("No i3 socket"))?;
+  let mut socket = UnixStream::connect(path)?;
+  socket.set_read_timeout(Some(TIMEOUT))?;
+  socket.set_write_timeout(Some(TIMEOUT))?;
+  let kind = if mode { 12u32 } else { 4 };
+  let mut header = [0u8; 14];
+  header[..6].copy_from_slice(b"i3-ipc");
+  header[10..].copy_from_slice(&kind.to_ne_bytes());
+  socket.write_all(&header)?;
+  socket.read_exact(&mut header)?;
+  let size = u32::from_ne_bytes(header[6..10].try_into().unwrap()) as usize;
+  if &header[..6] != b"i3-ipc" || header[10..] != kind.to_ne_bytes() || size > 16 * 1024 * 1024 {
+    return Err(io::Error::other("Invalid i3 reply"));
+  }
+  let mut bytes = vec![0; size];
+  socket.read_exact(&mut bytes)?;
+  let reply: Value = serde_json::from_slice(&bytes)?;
+  Ok(
+    if mode {
+      json!({"name":reply["name"]})
+    } else {
+      focus(&reply, None).unwrap_or_else(|| json!({"id":"","layout":""}))
+    }
+    .to_string(),
+  )
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+  #[test]
+  fn partial_stats_preserve_alignment() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    for p in [
+      "proc",
+      "sys/class/drm/card1/device",
+      "sys/class/hwmon/hwmon0",
+    ] {
+      fs::create_dir_all(root.join(p)).unwrap();
+    }
+    let write = |p: &str, v: &str| fs::write(root.join(p), v).unwrap();
+    write("proc/stat", "cpu 5000000000 2 3 4 5 6 7 8 99 100\ncpu0 1 2");
+    write("proc/meminfo", "MemTotal: 1024 kB\nMemAvailable: 0 kB\n");
+    write("proc/loadavg", "0.42 0.25 0.12");
+    write("sys/class/hwmon/hwmon0/name", "coretemp\n");
+    write("sys/class/hwmon/hwmon0/temp1_input", "67375\n");
+    let sample = || serde_json::from_str::<Value>(&system(root)).unwrap();
+    assert_eq!(sample()["status"], "5000000035 9\n1024 0\n0.42\nabsent");
+    assert_eq!(
+      sample()["sensors"]["coretemp-hwmon0"]["temp1"]["temp1_input"],
+      67.375
+    );
+    write("proc/stat", "cpu 1 2 3 4 bad 6 7 8");
+    write("proc/meminfo", "");
+    write("sys/class/drm/card1/device/gpu_busy_percent", "0\n");
+    assert_eq!(sample()["status"], "\n\n0.42\n0");
+  }
+}
