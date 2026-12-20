@@ -8,21 +8,14 @@ DesktopPage {
   id: page
   readonly property var mic: controller.audioService
   readonly property var camera: controller.webcamService
-  readonly property var shares: Pipewire.linkGroups.values.filter(group => {
-    const props = group.source?.properties ?? {}
-    return group.state === PwLinkState.Active && (props["media.role"] === "Screen"
-      || props["media.category"] === "Screen" || /screencast|screen.cast/i.test(group.source?.name ?? ""))
-  })
-  PwObjectTracker {
-    objects: page.shares.concat(page.shares.map(group => group.target))
-  }
+  readonly property var capture: controller.captureService
   readonly property var activity: [
     { label: "Microphone", icon: "mic", available: mic?.monitoringAvailable,
       apps: (mic?.recordingApplications ?? []).map(app => app.name + (app.muted ? " · muted" : "")) },
     { label: "Camera", icon: "webcam", available: camera?.monitoringAvailable,
       apps: camera?.recordingApplications ?? [] },
-    { label: "Screen sharing", icon: "monitor", available: Pipewire.ready,
-      apps: shares.map(group => group.target?.properties?.["application.name"] || group.target?.name || "Unknown application") }
+    { label: "Screen sharing", icon: "monitor", available: !!capture && Pipewire.ready,
+      apps: capture?.sharing ?? [] }
   ]
   property var events: []
   readonly property string summary: activity.map(item => item.label + ": "
@@ -55,6 +48,37 @@ DesktopPage {
     controller: page.controller
     color: page.controller.controlSecondaryText
     text: "Only identifiable PipeWire screen streams are shown. Direct X11 capture and some sharing tools are not visible."
+  }
+  SettingsSection {
+    controller: page.controller
+    Layout.fillWidth: true
+    visible: !!page.capture
+    title: "Recording history"
+    iconName: "clock"
+    PageText {
+      controller: page.controller
+      text: "Save up to 100 activity changes locally while Quickshell runs, including app names and times. Turning this off erases saved history."
+    }
+    SettingsChoice {
+      controller: page.controller
+      Layout.fillWidth: true
+      Accessible.name: "Keep recording history"
+      model: ["Off", "1 day", "7 days", "30 days"]
+      currentIndex: [0, 1, 7, 30].indexOf(page.capture?.days ?? 0)
+      onActivated: index => page.capture.setDays([0, 1, 7, 30][index])
+    }
+    SettingsButton {
+      controller: page.controller
+      visible: !!page.capture?.events.length
+      text: "Clear saved history"
+      onClicked: page.capture.save([])
+    }
+    PageText {
+      controller: page.controller
+      visible: !!page.capture?.days
+      text: page.capture?.events.map(event => Qt.formatDateTime(new Date(event.time), "ddd d MMM HH:mm:ss")
+        + " · " + event.text).join("\n") || "No saved activity."
+    }
   }
   SettingsSection {
     controller: page.controller

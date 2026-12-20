@@ -21,6 +21,12 @@ Scope {
   required property var audioService
   required property var headsetService
   required property var webcamService
+  readonly property var captureService: captureLoader.item
+  OptionalModule {
+    id: captureLoader
+    module: "CaptureService.qml"
+    initialProperties: () => ({ controller: root })
+  }
   required property var openEffectsService
   required property var timezoneService
   readonly property bool notificationCenterOpen: notificationCenterTarget !== null && notificationCenterTarget.visible

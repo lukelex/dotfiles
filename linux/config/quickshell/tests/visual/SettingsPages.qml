@@ -20,6 +20,7 @@ TestCase {
   readonly property var theme: Object.assign({}, Design.palette(dark), {
     controlBackground: background,
     preferences: prefs, audioService: audio, connectivity: connection,
+    captureService: { sharing: [], days: 0, events: [] },
     vpnService: { installed: true, connected: false, statusKnown: true, busy: false,
       statusText: "Disconnected", selectedLocation: "", locationOptions: [{ value: "", label: "Recommended" }] },
     currentDate: new Date(2026, 0, 15, 14, 32),
