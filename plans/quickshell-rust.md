@@ -293,6 +293,15 @@ Storage emitted 240 → 1 snapshots; first output took 38.22 → 10.75 ms.
 Bluetooth startup took 73.54 → 4.41 ms. Camera use interrupted the original
 webcam and combined trials; those samples are excluded.
 
+The replacement `--isolated-camera --module combined --runs 3 --seconds 600`
+trial compared four separate Rust processes (webcam, X11 input, Bluetooth,
+USB storage) with one `serve` process. Two idle UVC fixtures shared the
+host process tree. Median PSS fell 3760 → 2879 KiB (23.4%), while CPU rose
+0.0168% → 0.0190% of one core and voluntary switches rose 1.075 → 1.338/s.
+Private memory rose 1708 → 2852 KiB. Executable pages shared among separate
+processes are excluded from private memory, so PSS better represents the
+group's footprint. The shared process remains the default.
+
 ### Desktop helpers
 
 `scripts/native` reads the same drop-in as `scripts/backend` and executes
