@@ -931,6 +931,15 @@ Scope {
       readonly property var audioOutputCenter: audioLoader.item
       readonly property var controlCenter: controlLoader.item
       readonly property var todayCenter: todayLoader.item
+      readonly property alias previewWindow: previewWindow
+
+      MorphPopup {
+        id: previewWindow
+        property var currentPreview: null
+        surface: currentPreview?.surface ?? null
+        visible: currentPreview !== null
+        grabFocus: false
+      }
 
       TimezoneSuggestion {
         controller: root
@@ -942,12 +951,13 @@ Scope {
       Timer {
         id: controlHoverTimer
         interval: root.preferences.value("desktop.hoverCloseDelayMs", 600)
-        onTriggered: hostPanel.closeControlCenter()
+        onTriggered: hostPanel.controlCenter?.requestClose(true)
       }
       function requestHoverClose() { controlHoverTimer.restart() }
       function cancelHoverClose() { controlHoverTimer.stop() }
       function closeControlCenter() {
         hostPanel.cancelHoverClose()
+        controlLoader.pendingOpen = false
         controlCenter?.requestClose()
       }
 
@@ -961,6 +971,9 @@ Scope {
 
       function prepareOpen(destination) {
         if (!destination) return false
+        controlLoader.pendingOpen = false
+        todayLoader.pendingPin = null
+        audioLoader.pendingPin = null
         hostPanel.cancelHoverClose()
         root.closeOtherCenters(destination)
         // Control Center has its own hover timer on each screen.
@@ -977,6 +990,10 @@ Scope {
 
       function openDateTime(pin = false) {
         todayLoader.acquire()
+        if (!todayCenter) {
+          todayLoader.pendingPin = pin
+          return
+        }
         if (!hostPanel.prepareOpen(todayCenter)) return
         root.todayCenterTarget = todayCenter
         todayCenter.requestOpen(pin)
@@ -996,12 +1013,22 @@ Scope {
 
       function openControlCenter() {
         controlLoader.acquire()
+        // The first hover can arrive while the component is still compiling.
+        if (!controlCenter) {
+          controlLoader.pendingOpen = true
+          return
+        }
         if (hostPanel.prepareOpen(controlCenter))
           controlCenter.requestOpen()
       }
 
-      function openAudioOutput(pin = false) {
+      function openAudioOutput(pin = false, source = null) {
+        audioLoader.sourceWidget = source
         audioLoader.acquire()
+        if (!audioOutputCenter) {
+          audioLoader.pendingPin = pin
+          return
+        }
         if (!hostPanel.prepareOpen(audioOutputCenter)) return
         root.audioOutputTarget = audioOutputCenter
         audioOutputCenter.requestOpen(pin)
@@ -1009,6 +1036,7 @@ Scope {
 
       ConnectivityCenter {
         id: connectivityCenter
+        trigger: networkWidget
         controller: root
         panel: hostPanel
         service: root.connectivity
@@ -1017,6 +1045,7 @@ Scope {
       ConnectivityCenter {
         id: bluetoothCenter
         bluetoothOnly: true
+        trigger: bluetoothWidget
         controller: root
         panel: hostPanel
         service: root.bluetooth
@@ -1024,10 +1053,16 @@ Scope {
 
       PanelLoader {
         id: audioLoader
+        property Item sourceWidget: null
+        property var pendingPin: null
+        onLoaded: if (pendingPin !== null) hostPanel.openAudioOutput(pendingPin, sourceWidget)
         available: !!root.audioService
         onReleasing: center => { if (root.audioOutputTarget === center) root.audioOutputTarget = null }
         module: "AudioOutputCenter.qml"
-        initialProperties: () => ({ controller: root, panel: hostPanel, service: Qt.binding(() => root.audioService), trigger: volumeWidget })
+        initialProperties: () => ({
+          controller: root, panel: hostPanel, service: Qt.binding(() => root.audioService),
+          trigger: Qt.binding(() => audioLoader.sourceWidget?.visible ? audioLoader.sourceWidget : volumeWidget)
+        })
       }
 
       OptionalModule {
@@ -1050,15 +1085,17 @@ Scope {
 
       PanelLoader {
         id: controlLoader
+        property bool pendingOpen: false
+        onLoaded: if (pendingOpen) hostPanel.openControlCenter()
         module: "ControlCenter.qml"
-        initialProperties: () => ({ controller: root, panel: hostPanel })
+        initialProperties: () => ({ controller: root, panel: hostPanel, trigger: controlTrigger })
       }
 
       OptionalModule {
         id: notificationLoader
         active: !!root.notificationService
         module: "NotificationCenter.qml"
-        initialProperties: () => ({ controller: root, panel: hostPanel, service: Qt.binding(() => root.notificationService) })
+        initialProperties: () => ({ controller: root, panel: hostPanel, trigger: bellWidget, service: Qt.binding(() => root.notificationService) })
       }
 
       OptionalModule {
@@ -1076,14 +1113,18 @@ Scope {
       PanelLoader {
         id: todayLoader
         property string playerKey: ""
-        onLoaded: instance.selectedMediaPlayerKey = playerKey
+        property var pendingPin: null
+        onLoaded: {
+          instance.selectedMediaPlayerKey = playerKey
+          if (pendingPin !== null) hostPanel.openDateTime(pendingPin)
+        }
         onReleasing: center => {
           playerKey = center.selectedMediaPlayerKey
           if (root.todayCenterTarget === center) root.todayCenterTarget = null
         }
         module: "TodayCenter.qml"
         initialProperties: () => ({
-          controller: root, panel: hostPanel,
+          controller: root, panel: hostPanel, trigger: centerContent,
           weather: Qt.binding(() => weatherLoader.item), quote: Qt.binding(() => quoteLoader.item)
         })
       }
@@ -1362,12 +1403,7 @@ Scope {
           font: dateText.font
           text: Qt.formatDate(clock.date, root.preferences.value("clock.dateFormat", "dd MMM - dddd"))
         }
-        PanelHighlight {
-          controller: root
-          open: hostPanel.todayCenter?.visible ?? false
-          width: centerContent.width + 12
-          height: parent.height - 6
-        }
+        readonly property color textColor: hostPanel.todayCenter?.visible ? root.controlPrimaryText : root.foreground
 
         Row {
           id: centerContent
@@ -1394,13 +1430,13 @@ Scope {
                 height: root.barFontSize
                 source: root.icon("clock")
                 width: root.barFontSize
-                color: root.foreground
+                color: centerWidgets.textColor
               }
 
               Text {
                 id: timeText
 
-                color: root.foreground
+                color: centerWidgets.textColor
                 font.family: root.fontFamily
                 font.pixelSize: root.barFontSize
                 text: Qt.formatTime(clock.date, root.preferences.value("clock.hourFormat", "24") === "12" ? "h:mm AP" : "HH:mm")
@@ -1417,7 +1453,10 @@ Scope {
               cursorShape: Qt.PointingHandCursor
               hoverEnabled: true
               onEntered: { if (root.preferences.value("desktop.hoverPreviews", true)) hostPanel.openDateTime() }
-              onExited: hostPanel.todayCenter?.scheduleClose()
+              onExited: {
+                if (!todayLoader.pendingPin) todayLoader.pendingPin = null
+                hostPanel.todayCenter?.scheduleClose()
+              }
               onClicked: hostPanel.openDateTime(true)
               TapHandler { acceptedButtons: Qt.RightButton; onTapped: root.openSystemSettings(hostPanel.screen, "weather") }
             }
@@ -1444,13 +1483,13 @@ Scope {
                 height: root.barFontSize
                 source: root.icon("calendar")
                 width: root.barFontSize
-                color: root.foreground
+                color: centerWidgets.textColor
               }
 
               Text {
                 id: dateText
 
-                color: root.foreground
+                color: centerWidgets.textColor
                 font.family: root.fontFamily
                 font.pixelSize: root.barFontSize
                 text: dateItem.available >= Math.ceil(fullDate.advanceWidth) ? fullDate.text : shortDate.text
@@ -1465,7 +1504,10 @@ Scope {
               cursorShape: Qt.PointingHandCursor
               hoverEnabled: true
               onEntered: { if (root.preferences.value("desktop.hoverPreviews", true)) hostPanel.openDateTime() }
-              onExited: hostPanel.todayCenter?.scheduleClose()
+              onExited: {
+                if (!todayLoader.pendingPin) todayLoader.pendingPin = null
+                hostPanel.todayCenter?.scheduleClose()
+              }
               onClicked: hostPanel.openDateTime(true)
               TapHandler { acceptedButtons: Qt.RightButton; onTapped: root.openSystemSettings(hostPanel.screen, "weather") }
             }
@@ -1516,10 +1558,10 @@ Scope {
             anchors.margins: -4
             Accessible.role: Accessible.Button
             Accessible.name: parent.Accessible.name
-            Accessible.onPressAction: hostPanel.openAudioOutput(true)
+            Accessible.onPressAction: hostPanel.openAudioOutput(true, microphoneHover.parent)
             cursorShape: Qt.PointingHandCursor
             hoverEnabled: true
-            onClicked: hostPanel.openAudioOutput(true)
+            onClicked: hostPanel.openAudioOutput(true, microphoneHover.parent)
             TapHandler { acceptedButtons: Qt.RightButton; onTapped: root.openSystemSettings(hostPanel.screen, "audio") }
           }
           PrivacyHint {
@@ -1579,7 +1621,7 @@ Scope {
         Item {
           height: root.barFontSize
           width: root.barFontSize
-          PanelHighlight { controller: root; open: bluetoothCenter.visible }
+          id: networkWidget
           LucideIcon {
             anchors.fill: parent
             source: root.icon(!root.connectivity ? "info" : !root.connectivity.wifiConnected && root.connectivity.ethernetConnected ? "ethernet-port"
@@ -1587,7 +1629,8 @@ Scope {
               : !root.connectivity.wifiConnected ? "wifi-zero"
               : root.connectivity.wifiStrength < 0.35 ? "wifi-low"
               : root.connectivity.wifiStrength < 0.7 ? "wifi-high" : "wifi")
-            color: root.connectivity && (root.connectivity.wifiConnected || root.connectivity.ethernetConnected) ? root.foreground : root.muted
+            color: connectivityCenter.visible ? root.controlPrimaryText
+              : root.connectivity && (root.connectivity.wifiConnected || root.connectivity.ethernetConnected) ? root.foreground : root.muted
           }
 
           MouseArea {
@@ -1608,12 +1651,12 @@ Scope {
         Item {
           height: root.barFontSize
           width: root.barFontSize
-          PanelHighlight { controller: root; open: connectivityCenter.visible }
+          id: bluetoothWidget
           LucideIcon {
             anchors.fill: parent
             source: root.icon(!root.bluetooth ? "info" : root.bluetooth.bluetoothEnabled ? "bluetooth" : "bluetooth-off")
             color: !root.bluetooth ? root.muted : root.bluetooth.connectedBluetoothDevices.some(device => device.batteryAvailable && device.battery <= 0.15)
-              ? root.urgent : root.bluetooth.connectedBluetoothDevices.length > 0 ? root.foreground : root.muted
+              ? root.urgent : bluetoothCenter.visible ? root.controlPrimaryText : root.bluetooth.connectedBluetoothDevices.length > 0 ? root.foreground : root.muted
           }
           MouseArea {
             anchors.fill: parent
@@ -1662,12 +1705,11 @@ Scope {
 
           height: root.barFontSize
           width: root.barFontSize
-          PanelHighlight { controller: root; open: hostPanel.audioOutputCenter?.visible ?? false }
 
           LucideIcon {
             anchors.fill: parent
             source: root.icon(root.audioIcon())
-            color: root.audioAvailable && !root.audioMuted ? root.foreground : root.muted
+            color: hostPanel.audioOutputCenter?.visible ? root.controlPrimaryText : root.audioAvailable && !root.audioMuted ? root.foreground : root.muted
           }
 
           MouseArea {
@@ -1679,7 +1721,10 @@ Scope {
             cursorShape: Qt.PointingHandCursor
             hoverEnabled: true
             onEntered: { if (root.preferences.value("desktop.hoverPreviews", true)) hostPanel.openAudioOutput() }
-            onExited: hostPanel.audioOutputCenter?.scheduleClose()
+            onExited: {
+              if (!audioLoader.pendingPin) audioLoader.pendingPin = null
+              hostPanel.audioOutputCenter?.scheduleClose()
+            }
             onClicked: hostPanel.openAudioOutput(true)
             TapHandler { acceptedButtons: Qt.RightButton; onTapped: root.openSystemSettings(hostPanel.screen, "audio") }
           }
@@ -1690,11 +1735,11 @@ Scope {
           width: root.barFontSize
 
           visible: !!root.notificationService
-          PanelHighlight { controller: root; open: hostPanel.notificationCenter?.visible ?? false }
+          id: bellWidget
           LucideIcon {
             anchors.fill: parent
             source: root.icon(root.doNotDisturb ? "bell-off" : "bell")
-            color: root.doNotDisturb ? root.controlActiveIcon : root.foreground
+            color: root.doNotDisturb ? root.controlActiveIcon : hostPanel.notificationCenter?.visible ? root.controlPrimaryText : root.foreground
           }
 
           Rectangle {
@@ -1736,14 +1781,11 @@ Scope {
           visible: controlLoader.status !== Loader.Error
           source: root.icon("sliders")
           width: root.barFontSize
-          color: root.foreground
-          PanelHighlight {
-            controller: root
-            open: hostPanel.controlCenter?.visible ?? false
-            z: -1
-          }
+          color: hostPanel.controlCenter?.visible
+            ? root.controlPrimaryText : root.foreground
 
           MouseArea {
+            id: controlTrigger
             anchors.fill: parent
             anchors.margins: -4
             Accessible.role: Accessible.Button
@@ -1751,8 +1793,14 @@ Scope {
             Accessible.onPressAction: hostPanel.openControlCenter()
             cursorShape: Qt.PointingHandCursor
             hoverEnabled: true
-            onEntered: { if (root.preferences.value("desktop.hoverPreviews", true)) hostPanel.openControlCenter() }
-            onExited: hostPanel.requestHoverClose()
+            onEntered: {
+              if (root.preferences.value("desktop.hoverPreviews", true)) hostPanel.openControlCenter()
+              else if (hostPanel.controlCenter?.visible) hostPanel.controlCenter.resumeHover()
+            }
+            onExited: {
+              controlLoader.pendingOpen = false
+              hostPanel.requestHoverClose()
+            }
             onClicked: hostPanel.openControlCenter()
             TapHandler { acceptedButtons: Qt.RightButton; onTapped: root.openSystemSettings(hostPanel.screen, "system") }
           }

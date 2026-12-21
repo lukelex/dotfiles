@@ -77,7 +77,9 @@ content and expose truncated values through tooltips or accessible descriptions.
   `card` 14, `section` 16.
 - Panel recipe: 12px screen/bar gap, 16px inner padding, 26px radius and 1px
   outline. The standard narrow panel width is 432px, constrained to the screen.
-  Task-specific panels can be wider.
+  Task-specific panels can be wider. Panels connected to a bar trigger start
+  6px below the bar, retaining 12px of screen clearance. Use `BarMorph` and
+  `MorphPopup` to share the outline across preview and pinned windows.
 - Settings card recipe: 18px radius, 14px padding, 10px icon/heading gap,
   12px body spacing and approximately 16px between sections.
 - Control radius: 8px; menus: 10px; tooltips: 7px. Preserve existing specialized
@@ -321,6 +323,18 @@ schedule edits and restoring preferences stay quiet.
 Panel/OSD entry uses `Design.motion.enter` (160ms), usually OutCubic; exit uses
 `Design.motion.exit` (120ms), usually InCubic. Settings tooltips wait 500ms.
 Keep animation cancellation and reversal in the owning component.
+
+Fluid popouts should feel almost instant. Use `Design.motion.morphEnter`
+(100ms) for opening and resizing, and `Design.motion.morphExit` (80ms) for
+closing. Reveal content between 16% and 76% of the timeline with 3px of
+vertical travel. Reverse from the current progress and scale the duration
+by the distance remaining. Reduced motion skips the transition. Keep the
+configured hover dismissal delay independent of these timings.
+
+Each bar shares one native hover window between its `MorphPreview` items.
+On a switch, carry over the current opening progress and move the existing
+outline to the new trigger and body over 100ms. Retarget from the displayed
+geometry on every interruption. Pinned windows retain their own focus grabs.
 
 Notification motion is a separate recipe: current toast entry is 280ms,
 dismissal translation 240ms with 180ms fade; history dismissal uses 260ms

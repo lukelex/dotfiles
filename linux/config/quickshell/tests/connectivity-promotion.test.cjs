@@ -8,13 +8,13 @@ const source = fs.readFileSync(path.join(__dirname, '../ConnectivityCenter.qml')
 
 function fixture() {
   const later = [];
-  const animation = () => ({ running: false, stop() { this.running = false; }, start() { this.running = true; } });
   const context = vm.createContext({
     popup: { pinned: false, closing: false, closeImmediately: false, promotionPending: false, promotionSnapshot: null, promotionWindow: null, pinRequest: 0 },
     preview: { visible: false, contentItem: { Window: { window: { raise() {} } } } },
     pinnedPopup: { visible: false, open() { this.visible = true; context.onOpened(); }, close() { this.visible = false; } },
     content: {
-      opacity: 1, y: 0, forceActiveFocus() {}, nativeWindow: {},
+      progress: 0, forceActiveFocus() {}, nativeWindow: {},
+      animate(open) { this.open = open; },
       grabToImage(callback) {
         later.push(() => {
           callback({ url: 'image://test/snapshot' });
@@ -26,7 +26,7 @@ function fixture() {
     },
     sections: { implicitHeight: 200 },
     controls: { acquire() {} },
-    openAnim: animation(), closeAnim: animation(), closeTimer: { stop() {}, restart() {} },
+    closeTimer: { stop() {}, restart() {} },
     Qt: { callLater(callback, ...args) { later.push(() => callback(...args)); } },
   });
   Object.defineProperty(context.popup, 'visible', { get: () => context.preview.visible || context.pinnedPopup.visible });
@@ -45,9 +45,7 @@ function fixture() {
 test('clicking a control keeps the preview visible and does not replay its entrance', () => {
   const f = fixture();
   f.popup.requestOpen();
-  f.content.opacity = 1;
-  f.content.y = 0;
-  f.openAnim.running = false;
+  f.content.progress = 1;
   f.popup.requestOpen(true);
   assert.equal(f.preview.visible, true);
   assert.equal(f.popup.visible, true);
@@ -57,9 +55,8 @@ test('clicking a control keeps the preview visible and does not replay its entra
   assert.equal(f.pinnedPopup.visible, true);
   assert.ok(f.popup.promotionSnapshot);
   assert.equal(f.popup.promotionWindow, f.content.nativeWindow);
-  assert.equal(f.content.opacity, 1);
-  assert.equal(f.content.y, 0);
-  assert.equal(f.openAnim.running, false);
+  assert.equal(f.content.progress, 1);
+  assert.equal(f.content.open, true);
   f.frameSwapped();
   assert.equal(f.preview.visible, false);
   assert.equal(f.popup.promotionSnapshot, null);

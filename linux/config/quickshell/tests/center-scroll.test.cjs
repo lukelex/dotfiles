@@ -160,12 +160,11 @@ test('a failed action materializes its group before restoring the card offset', 
 
 test('hover-close cancellation and open reversal belong to the local notification panel', () => {
   const popup = { visible: true, closePending: true };
-  const closeAnim = { running: true, stop() { this.running = false; assert.equal(popup.closePending, false); } };
-  const openAnim = { start() { this.started = true; } };
+  const content = { animate(open) { assert.equal(popup.closePending, false); this.open = open; } };
   const hoverCloseTimer = { running: true, stop() { this.running = false; } };
-  loadFunction('requestOpen', { popup, closeAnim, openAnim, hoverCloseTimer, preview: { visible: true }, content: { opacity: 0.5 } })();
+  loadFunction('requestOpen', { popup, content, hoverCloseTimer, preview: { visible: true } })();
   assert.equal(hoverCloseTimer.running, false);
-  assert.equal(openAnim.started, true);
+  assert.equal(content.open, true);
   assert.equal(popup.visible, true);
 });
 

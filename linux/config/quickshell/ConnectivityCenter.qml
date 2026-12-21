@@ -10,12 +10,12 @@ Scope {
 
   required property var controller
   required property var panel
+  required property Item trigger
   required property var service
   property bool bluetoothOnly: false
   property bool pinned: false
   readonly property bool reducedMotion: controller.notificationService?.reduceMotion ?? true
   property bool closing: false
-  property bool closeImmediately: false
   property bool promotionPending: false
   property var promotionSnapshot: null
   property var promotionWindow: null
@@ -45,9 +45,7 @@ Scope {
       return
     controls.acquire()
     popup.cancelClose()
-    closeAnim.stop()
     popup.closing = false
-    popup.closeImmediately = false
     if (pin || popup.pinned) {
       popup.pinned = true
       if (pinnedPopup.visible || popup.promotionPending)
@@ -55,6 +53,7 @@ Scope {
       popup.promotionPending = true
       const request = ++popup.pinRequest
       if (preview.visible) {
+        content.animate(true)
         const captured = content.grabToImage(result => {
           if (request !== popup.pinRequest || !popup.pinned || popup.closing)
             return
@@ -69,8 +68,7 @@ Scope {
       }
     } else {
       preview.visible = true
-      if (content.opacity < 1 && !openAnim.running)
-        openAnim.start()
+      content.animate(true)
     }
   }
 
@@ -81,18 +79,15 @@ Scope {
     popup.promotionWindow = null
     popup.closing = true
     popup.cancelClose()
-    openAnim.stop()
-    popup.closeImmediately = immediate
     if (pinnedPopup.visible) {
-      pinnedPopup.close()
+      pinnedPopup.close(immediate)
     } else {
       popup.pinned = false
     }
     if (immediate) {
-      closeAnim.stop()
       preview.visible = false
-    } else if (preview.visible && !closeAnim.running) {
-      closeAnim.start()
+    } else if (preview.visible) {
+      content.animate(false)
     }
   }
 
@@ -128,27 +123,18 @@ Scope {
       popup.shown()
     } else {
       closeTimer.stop()
-      openAnim.stop()
-      closeAnim.stop()
       popup.pinRequest++
       popup.promotionPending = false
       popup.promotionSnapshot = null
       popup.promotionWindow = null
-      content.opacity = popup.reducedMotion ? 1 : Design.motion.entryOpacity
-      content.y = popup.reducedMotion ? 0 : 10
+      content.reset()
     }
   }
 
-  PopupWindow {
+  MorphPreview {
     id: preview
-    anchor.window: popup.panel
-    anchor.rect.x: Math.max(0, popup.panel.width - popup.width - 12)
-    anchor.rect.y: popup.panel.height + 12
-    implicitWidth: popup.width
-    implicitHeight: popup.height
-    color: "transparent"
-    surfaceFormat.opaque: false
-    grabFocus: false
+    surface: content
+    window: popup.panel.previewWindow
 
     Image {
       anchors.fill: parent
@@ -173,15 +159,9 @@ Scope {
     }
   }
 
-  PopupWindow {
+  MorphPopup {
     id: pinnedPopup
-    anchor.window: popup.panel
-    anchor.rect.x: Math.max(0, popup.panel.width - popup.width - 12)
-    anchor.rect.y: popup.panel.height + 12
-    implicitWidth: popup.width
-    implicitHeight: popup.height
-    color: "transparent"
-    surfaceFormat.opaque: false
+    surface: content
     grabFocus: true
 
     function open() {
@@ -192,59 +172,37 @@ Scope {
         preview.contentItem.Window.window.raise()
       }
       content.forceActiveFocus()
-      if (content.opacity < 1 && !openAnim.running)
-        openAnim.start()
+      content.animate(true)
     }
 
-    function close() {
-      pinnedPopup.visible = false
+    function close(immediate = true) {
+      preview.visible = !immediate && !popup.reducedMotion
       popup.pinned = false
-      preview.visible = false
+      pinnedPopup.visible = false
       popup.promotionSnapshot = null
       popup.promotionWindow = null
     }
+    onVisibleChanged: if (!visible && popup.pinned) popup.requestClose(true)
   }
 
   Timer {
     id: closeTimer
     interval: popup.controller.preferences.value("desktop.hoverCloseDelayMs", 600)
     onTriggered: {
-      if (!popup.pinned)
+      if (!popup.pinned && !content.overTrigger)
         popup.requestClose()
     }
-  }
-
-  ParallelAnimation {
-    id: openAnim
-    NumberAnimation { target: content; property: "opacity"; to: 1; duration: popup.reducedMotion ? 0 : Design.motion.enter; easing.type: Easing.OutCubic }
-    NumberAnimation { target: content; property: "y"; to: 0; duration: popup.reducedMotion ? 0 : Design.motion.enter; easing.type: Easing.OutCubic }
-  }
-
-  ParallelAnimation {
-    id: closeAnim
-    NumberAnimation { target: content; property: "opacity"; to: 0; duration: popup.reducedMotion ? 0 : Design.motion.exit; easing.type: Easing.InCubic }
-    NumberAnimation { target: content; property: "y"; to: 6; duration: popup.reducedMotion ? 0 : Design.motion.exit; easing.type: Easing.InCubic }
-    onFinished: preview.visible = false
   }
 
   component Label: ConnectivityLabel { host: popup }
   component Hint: ConnectivityHint { host: popup }
   component Action: ConnectivityAction { host: popup }
 
-  FocusScope {
+  BarMorph {
     id: content
-    readonly property var nativeWindow: Window.window
-    parent: pinnedPopup.visible ? pinnedPopup.contentItem : preview.contentItem
-    width: popup.width
-    height: popup.height
-    opacity: popup.reducedMotion ? 1 : Design.motion.entryOpacity
-    y: popup.reducedMotion ? 0 : 10
-    focus: popup.pinned
-    Keys.onEscapePressed: function(event) {
-      popup.requestClose()
-      event.accepted = true
-    }
-
+    host: popup
+    previewWindow: preview
+    pinnedWindow: pinnedPopup
     HoverHandler {
       onHoveredChanged: {
         if (hovered)
@@ -253,10 +211,17 @@ Scope {
           popup.scheduleClose()
       }
     }
+  }
 
-    PanelSurface {
-      anchors.fill: parent
-      controller: popup.controller
+  FocusScope {
+    id: panelContent
+    parent: content.contentItem
+    width: popup.width
+    height: popup.height
+    focus: popup.pinned
+    Keys.onEscapePressed: function(event) {
+      popup.requestClose()
+      event.accepted = true
     }
 
     Flickable {
@@ -280,10 +245,10 @@ Scope {
       spacing: 10
 
       Row {
-        parent: content
+        parent: panelContent
         x: 16
         y: 16
-        width: content.width - 32
+        width: popup.width - 32
         height: 40
         spacing: 8
         Column {

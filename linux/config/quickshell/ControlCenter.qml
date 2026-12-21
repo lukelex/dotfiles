@@ -5,23 +5,17 @@ import QtQuick
 import "DesignTokens.js" as Design
 import QtQuick.Controls as Controls
 
-PopupWindow {
+Scope {
   id: popup
 
   required property var controller
   required property var panel
+  required property MouseArea trigger
   readonly property bool reducedMotion: controller.notificationService?.reduceMotion ?? true
-
-  anchor.window: panel
-  anchor.rect.x: Math.max(0, panel.width - width - 12)
-  anchor.rect.y: panel.height + 12
-  color: "transparent"
-  grabFocus: false
-  readonly property real maxHeight: Math.max(1, panel.screen.height - panel.height - 24)
-  implicitHeight: Math.min(sections.implicitHeight + 74, maxHeight)
-  implicitWidth: Math.min(Design.panel.width, panel.screen.width - Design.panel.gap * 2)
-
-  surfaceFormat.opaque: false
+  property alias visible: preview.visible
+  readonly property int width: Math.min(Design.panel.width, panel.screen.width - Design.panel.gap * 2)
+  readonly property int maxHeight: Math.max(1, panel.screen.height - morph.bodyTop - Design.panel.gap)
+  readonly property int height: Math.min(sections.implicitHeight + 74, maxHeight)
 
   component ControlTile: Item {
     id: tile
@@ -391,89 +385,65 @@ PopupWindow {
   }
 
   property bool closePending: false
+  property bool hoverDismissal: false
+
+  function resumeHover() {
+    popup.panel.cancelHoverClose()
+    if (popup.closePending && popup.hoverDismissal) popup.requestOpen()
+  }
 
   function requestOpen() {
-    if (popup.visible && !closeAnim.running)
+    if (popup.visible && !popup.closePending)
       return
     popup.closePending = false
-    closeAnim.stop()
-    if (!popup.visible) {
-      content.opacity = popup.reducedMotion ? 1 : Design.motion.entryOpacity
-      content.y = popup.reducedMotion ? 0 : 10
-      popup.visible = true
-    }
-    openAnim.start()
+    popup.visible = true
+    morph.animate(true)
   }
 
-  function requestClose() {
-    if (!popup.visible || closeAnim.running)
+  function requestClose(fromHover = false) {
+    if (!popup.visible)
       return
+    // X11 can deliver a popup leave after the trigger enter as its mask
+    // changes. Check both surfaces again when the grace period expires.
+    if (fromHover && (popup.trigger.containsMouse || contentHover.hovered || trayLoader.instance?.menuOpen))
+      return
+    if (popup.closePending) {
+      if (!fromHover) popup.hoverDismissal = false
+      return
+    }
+    popup.hoverDismissal = fromHover
     popup.closePending = true
     trayLoader.instance?.closeMenu()
-    openAnim.stop()
-    closeAnim.start()
+    morph.animate(false)
   }
 
-  // Soft rise + fade: content slides up into place on open and down on close.
-  ParallelAnimation {
-    id: openAnim
-    OpacityAnimator {
-      target: content
-      to: 1
-      duration: popup.reducedMotion ? 0 : Design.motion.enter
-      easing.type: Easing.OutCubic
-    }
-    YAnimator {
-      target: content
-      to: 0
-      duration: popup.reducedMotion ? 0 : Design.motion.enter
-      easing.type: Easing.OutCubic
-    }
+  MorphPreview {
+    id: preview
+    window: popup.panel.previewWindow
+    surface: morph
   }
 
-  ParallelAnimation {
-    id: closeAnim
-    OpacityAnimator {
-      target: content
-      to: 0
-      duration: popup.reducedMotion ? 0 : Design.motion.exit
-      easing.type: Easing.InCubic
-    }
-    YAnimator {
-      target: content
-      to: 6
-      duration: popup.reducedMotion ? 0 : Design.motion.exit
-      easing.type: Easing.InCubic
-    }
-    onStopped: {
-      if (popup.closePending) {
-        popup.closePending = false
-        popup.visible = false
+  BarMorph {
+    id: morph
+    host: popup
+    previewWindow: preview
+    sourceItem: popup.trigger.parent
+    HoverHandler {
+      id: contentHover
+      onHoveredChanged: {
+        if (hovered)
+          popup.resumeHover()
+        else if (!trayLoader.instance?.menuOpen && popup.visible && !popup.closePending)
+          popup.panel.requestHoverClose()
       }
     }
   }
 
   Item {
     id: content
-
+    parent: morph.contentItem
     width: parent.width
     height: parent.height
-
-    HoverHandler {
-      id: contentHover
-
-      onHoveredChanged: {
-        if (hovered)
-          popup.panel.cancelHoverClose()
-        else if (!trayLoader.instance?.menuOpen)
-          popup.panel.requestHoverClose()
-      }
-    }
-
-    PanelSurface {
-      anchors.fill: parent
-      controller: popup.controller
-    }
 
     Item {
       id: header
@@ -911,11 +881,8 @@ PopupWindow {
 
   onVisibleChanged: {
     if (!visible) {
-      openAnim.stop()
-      closeAnim.stop()
+      morph.reset()
       popup.closePending = false
-      content.opacity = 1
-      content.y = 0
     }
   }
 }

@@ -23,14 +23,11 @@ test('hover opening refreshes devices and shows the preview without pinning', ()
     cancelClose() {},
   };
   const preview = { visible: false };
-  const content = { opacity: 0 };
   let opened = false;
   loadFunction('requestOpen', {
     popup,
     preview,
-    content,
-    closeAnim: { stop() {} },
-    openAnim: { running: false, start() { opened = true; } },
+    content: { animate(open) { opened = open; } },
     pinnedPopup: { visible: false },
     Qt: { callLater() {} },
   })();

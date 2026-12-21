@@ -13,34 +13,55 @@ function loadFunction(file, name, globals) {
   return vm.runInNewContext(`(${match[0]})`, globals);
 }
 
-test('reopening Control Center cancels closing without resetting its position', () => {
+test('reopening Control Center cancels pending dismissal before reversing the morph', () => {
   const popup = { visible: true, closePending: true };
-  const content = { opacity: 0.6, y: 3 };
-  let opened = false;
-  const closeAnim = {
-    running: true,
-    stop() {
-      assert.equal(popup.closePending, false);
-      this.running = false;
-    },
-  };
-  loadFunction('ControlCenter.qml', 'requestOpen', {
-    popup, content, closeAnim,
-    openAnim: { start() { opened = true; } },
-  })();
-  assert.equal(opened, true);
-  assert.deepEqual(content, { opacity: 0.6, y: 3 });
+  const morph = { progress: 0.6, animate(open) {
+    assert.equal(popup.closePending, false);
+    assert.equal(this.progress, 0.6);
+    this.open = open;
+  } };
+  loadFunction('ControlCenter.qml', 'requestOpen', { popup, morph })();
+  assert.equal(morph.open, true);
 });
 
-test('opening a hidden Control Center initializes the entry animation', () => {
+test('opening a hidden Control Center shows it before animating and ignores duplicate requests', () => {
   const popup = { visible: false, closePending: false };
-  const content = { opacity: 1, y: 0 };
-  loadFunction('ControlCenter.qml', 'requestOpen', {
-    popup, content, Design: { motion: { entryOpacity: 0.3 } },
-    closeAnim: { running: false, stop() {} }, openAnim: { start() {} },
-  })();
-  assert.equal(popup.visible, true);
-  assert.deepEqual(content, { opacity: 0.3, y: 10 });
+  const events = [];
+  const morph = { animate: open => events.push([popup.visible, open]) };
+  const show = loadFunction('ControlCenter.qml', 'requestOpen', { popup, morph });
+  show();
+  show();
+  assert.deepEqual(events, [[true, true]]);
+});
+
+test('hover re-entry reverses a morph but cannot reopen a panel dismissed for settings or a sibling', () => {
+  const events = [];
+  const popup = {
+    visible: true, closePending: false, trigger: { containsMouse: false },
+    panel: { cancelHoverClose: () => events.push('cancel') },
+  };
+  const globals = {
+    popup, contentHover: { hovered: false }, morph: { animate: open => events.push(open) },
+    trayLoader: { instance: { closeMenu: () => events.push('tray') } },
+  };
+  for (const name of ['requestOpen', 'requestClose', 'resumeHover'])
+    popup[name] = loadFunction('ControlCenter.qml', name, globals);
+  popup.trigger.containsMouse = true;
+  popup.requestClose(true);
+  popup.trigger.containsMouse = false;
+  globals.contentHover.hovered = true;
+  popup.requestClose(true);
+  assert.deepEqual(events, []);
+  globals.contentHover.hovered = false;
+  popup.requestClose(true);
+  popup.resumeHover();
+  assert.deepEqual(events.splice(0), ['tray', false, 'cancel', true]);
+  assert.equal(popup.closePending, false);
+  popup.requestClose(true);
+  popup.requestClose();
+  popup.resumeHover();
+  assert.deepEqual(events, ['tray', false, 'cancel']);
+  assert.equal(popup.closePending, true);
 });
 
 test('brightness ignores duplicate changes while the previous command is applying', () => {
@@ -140,20 +161,23 @@ test('Control Center shows available processor temperatures in expanded system d
   assert.match(source, /title: "GPU" \+ \(popup\.controller\.gpuTemperatureAvailable && metricDetails\.checked\s+\? " - " \+ Math\.round\(popup\.controller\.gpuTemperature\)/);
 });
 
-test('hover centers do not grab focus from their bar triggers', () => {
-  for (const file of ['ControlCenter.qml', 'NotificationCenter.qml', 'AudioOutputCenter.qml']) {
+test('hover centers use one non-grabbing preview window per bar', () => {
+  const bar = fs.readFileSync(path.join(__dirname, '../Bar.qml'), 'utf8');
+  assert.match(bar, /MorphPopup \{\s+id: previewWindow[^}]*grabFocus: false/);
+  for (const file of ['ControlCenter.qml', 'NotificationCenter.qml', 'AudioOutputCenter.qml', 'TodayCenter.qml', 'ConnectivityCenter.qml', 'PrivacyHint.qml']) {
     const source = fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
-    assert.match(source, /grabFocus: false/);
+    assert.match(source, /MorphPreview \{[^}]*window: popup.panel.previewWindow/);
   }
 });
 
 test('Control Center keeps tray content bounded and preserves hover menus', () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'ControlCenter.qml'), 'utf8');
-  assert.match(source, /implicitHeight: Math\.min\(sections\.implicitHeight \+ 74, maxHeight\)/);
+  assert.match(source, /height: Math\.min\(sections\.implicitHeight \+ 74, maxHeight\)/);
+  assert.match(source, /maxHeight: Math\.max\(1, panel\.screen\.height - morph\.bodyTop - Design\.panel\.gap\)/);
   assert.match(source, /anchors.topMargin: header.y \+ header.height \+ 10/);
   assert.match(source, /contentHeight: sections\.implicitHeight/);
   assert.match(source, /TrayModule/);
-  assert.match(source, /else if \(!trayLoader\.instance\?\.menuOpen\)/);
+  assert.match(source, /else if \(!trayLoader\.instance\?\.menuOpen && popup\.visible && !popup\.closePending\)/);
   assert.match(source, /trayLoader\.instance\?\.closeMenu\(\)/);
 });
 

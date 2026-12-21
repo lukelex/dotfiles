@@ -11,6 +11,7 @@ Scope {
 
   required property var controller
   required property var panel
+  required property Item trigger
   required property var service
 
   readonly property real height: Math.min(548, panel.screen.height - panel.height - 24)
@@ -1080,11 +1081,6 @@ Scope {
       return
     hoverCloseTimer.stop()
     popup.closePending = false
-    closeAnim.stop()
-    if (!popup.visible && !popup.promotionPending) {
-      content.opacity = popup.reducedMotion ? 1 : Design.motion.entryOpacity
-      content.y = popup.reducedMotion ? 0 : 10
-    }
     if (pin || popup.pinned) {
       popup.pinned = true
       if (pinnedPopup.visible || popup.promotionPending)
@@ -1092,6 +1088,7 @@ Scope {
       popup.promotionPending = true
       const request = ++popup.pinRequest
       if (preview.visible) {
+        content.animate(true)
         const captured = content.grabToImage(result => {
           if (request !== popup.pinRequest || !popup.pinned || popup.closePending)
             return
@@ -1106,8 +1103,7 @@ Scope {
       }
     } else {
       preview.visible = true
-      if (content.opacity < 1 && !openAnim.running)
-        openAnim.start()
+      content.animate(true)
     }
   }
 
@@ -1122,20 +1118,17 @@ Scope {
     popup.promotionWindow = null
     hoverCloseTimer.stop()
     popup.closePending = true
-    openAnim.stop()
     if (pinnedPopup.visible)
-      pinnedPopup.close()
+      pinnedPopup.close(immediate)
     else
       popup.pinned = false
     if (immediate) {
-      closeAnim.stop()
       preview.visible = false
-    } else if (preview.visible && !closeAnim.running) {
-      closeAnim.start()
+    } else if (preview.visible) {
+      content.animate(false)
     }
   }
 
-  // Soft rise + fade: content slides up into place on open and down on close.
   function requestHoverClose() {
     if (!popup.pinned)
       hoverCloseTimer.restart()
@@ -1144,19 +1137,13 @@ Scope {
   Timer {
     id: hoverCloseTimer
     interval: 250
-    onTriggered: { if (!popup.pinned) popup.requestClose() }
+    onTriggered: { if (!popup.pinned && !content.overTrigger) popup.requestClose() }
   }
 
-  PopupWindow {
+  MorphPreview {
     id: preview
-    anchor.window: popup.panel
-    anchor.rect.x: Math.max(0, popup.panel.width - popup.width - 12)
-    anchor.rect.y: popup.panel.height + 12
-    implicitWidth: popup.width
-    implicitHeight: popup.height
-    color: "transparent"
-    surfaceFormat.opaque: false
-    grabFocus: false
+    surface: content
+    window: popup.panel.previewWindow
 
     Image {
       anchors.fill: parent
@@ -1181,15 +1168,9 @@ Scope {
     }
   }
 
-  PopupWindow {
+  MorphPopup {
     id: pinnedPopup
-    anchor.window: popup.panel
-    anchor.rect.x: Math.max(0, popup.panel.width - popup.width - 12)
-    anchor.rect.y: popup.panel.height + 12
-    implicitWidth: popup.width
-    implicitHeight: popup.height
-    color: "transparent"
-    surfaceFormat.opaque: false
+    surface: content
     grabFocus: true
 
     function open() {
@@ -1204,14 +1185,13 @@ Scope {
         popup.overflowRequested = false
         headerMenu.open()
       }
-      if (content.opacity < 1 && !openAnim.running)
-        openAnim.start()
+      content.animate(true)
     }
 
-    function close() {
+    function close(immediate = true) {
+      preview.visible = !immediate && !popup.reducedMotion
       popup.pinned = false
       pinnedPopup.visible = false
-      preview.visible = false
       popup.promotionSnapshot = null
       popup.promotionWindow = null
     }
@@ -1219,44 +1199,6 @@ Scope {
       if (!visible && popup.pinned)
         popup.requestClose(true)
     }
-  }
-
-  ParallelAnimation {
-    id: openAnim
-    // Keep animation state on the item when its native window changes.
-    NumberAnimation {
-      property: "opacity"
-      target: content
-      to: 1
-      duration: popup.reducedMotion ? 0 : Design.motion.enter
-      easing.type: Easing.OutCubic
-    }
-    NumberAnimation {
-      property: "y"
-      target: content
-      to: 0
-      duration: popup.reducedMotion ? 0 : Design.motion.enter
-      easing.type: Easing.OutCubic
-    }
-  }
-
-  ParallelAnimation {
-    id: closeAnim
-    NumberAnimation {
-      property: "opacity"
-      target: content
-      to: 0
-      duration: popup.reducedMotion ? 0 : Design.motion.exit
-      easing.type: Easing.InCubic
-    }
-    NumberAnimation {
-      property: "y"
-      target: content
-      to: 6
-      duration: popup.reducedMotion ? 0 : Design.motion.exit
-      easing.type: Easing.InCubic
-    }
-    onFinished: preview.visible = false
   }
 
   onVisibleChanged: {
@@ -1272,20 +1214,29 @@ Scope {
       anchorRelease.stop()
       centerModel.clear()
       popup.expandedText.clear()
-      openAnim.stop()
-      closeAnim.stop()
       popup.closePending = false
       popup.expandedGroupKey = ""
-      content.opacity = 0
-      content.y = 0
+      content.reset()
+    }
+  }
+
+  BarMorph {
+    id: content
+    host: popup
+    previewWindow: preview
+    pinnedWindow: pinnedPopup
+    HoverHandler {
+      onHoveredChanged: {
+        if (hovered)
+          hoverCloseTimer.stop()
+        else
+          popup.requestHoverClose()
+      }
     }
   }
 
   FocusScope {
-    id: content
-
-    readonly property var nativeWindow: Window.window
-    parent: pinnedPopup.visible ? pinnedPopup.contentItem : preview.contentItem
+    parent: content.contentItem
     width: popup.width
     height: popup.height
     focus: popup.pinned
@@ -1293,7 +1244,7 @@ Scope {
 
     Controls.Menu {
       id: headerMenu
-      x: Math.max(0, content.width - width - Design.panel.padding)
+      x: Math.max(0, popup.width - width - Design.panel.padding)
       y: Design.panel.padding + 40
       width: Math.min(280, popup.width - Design.panel.padding * 2)
       padding: 6
@@ -1337,20 +1288,6 @@ Scope {
         enabled: popup.service.history.length > 0 && !clearAllAnimation.running && !groupDismissTimer.running
         onTriggered: popup.clearAll()
       }
-    }
-
-    HoverHandler {
-      onHoveredChanged: {
-        if (hovered)
-          hoverCloseTimer.stop()
-        else
-          popup.requestHoverClose()
-      }
-    }
-
-    PanelSurface {
-      anchors.fill: parent
-      controller: popup.controller
     }
 
     Column {

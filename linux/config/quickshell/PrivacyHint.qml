@@ -4,7 +4,7 @@ import Quickshell
 import QtQuick
 import QtQuick.Controls.Basic as Controls
 
-PopupWindow {
+Scope {
   id: popup
 
   required property var controller
@@ -18,16 +18,30 @@ PopupWindow {
   property bool shown: false
   readonly property bool hovered: trigger.containsMouse && trigger.visible
 
-  anchor.window: panel
-  anchor.rect.x: Math.max(12, Math.min(panel.width - width - 12,
-    trigger.mapToItem(panel.contentItem, trigger.width / 2, 0).x - width / 2))
-  anchor.rect.y: panel.height + 12
-  implicitWidth: Math.min(300, panel.screen.width - 24)
-  implicitHeight: body.implicitHeight + 32
-  color: "transparent"
-  surfaceFormat.opaque: false
-  grabFocus: false
-  visible: shown && applications.length > 0 && trigger.visible
+  readonly property int width: Math.min(300, panel.screen.width - 24)
+  readonly property int height: body.implicitHeight + 32
+  readonly property bool visible: preview.visible
+  onVisibleChanged: if (!visible) {
+    shown = false
+    morph.reset()
+  }
+  readonly property bool reducedMotion: controller.notificationService?.reduceMotion ?? true
+  readonly property bool available: applications.length > 0 && trigger.visible
+  onAvailableChanged: if (!available) dismiss()
+  onShownChanged: {
+    if (shown && available) {
+      preview.visible = true
+      morph.animate(true)
+    } else if (visible) {
+      morph.animate(false)
+    }
+  }
+
+  function dismiss() {
+    openDelay.stop()
+    preview.visible = false
+    shown = false
+  }
 
   onHoveredChanged: {
     if (hovered)
@@ -39,15 +53,14 @@ PopupWindow {
   Connections {
     target: popup.trigger
     function onClicked() {
-      openDelay.stop()
-      popup.shown = false
+      popup.dismiss()
     }
   }
 
   Timer {
     id: openDelay
     interval: 350
-    onTriggered: popup.shown = true
+    onTriggered: popup.shown = popup.available && popup.hovered
   }
 
   Timer {
@@ -56,16 +69,25 @@ PopupWindow {
     onTriggered: popup.shown = false
   }
 
-  Rectangle {
-    anchors.fill: parent
-    radius: 16
-    color: popup.controller.controlBackground
-    border.color: popup.controller.controlBorder
+  MorphPreview {
+    id: preview
+    surface: morph
+    window: popup.panel.previewWindow
+  }
 
+  BarMorph {
+    id: morph
+    host: popup
+    previewWindow: preview
+    sourceItem: popup.trigger.parent
+    bodyRadius: 16
+    bodyLeft: Math.max(12, Math.min(host.panel.width - host.width - 12,
+      Math.round(capsule.x + (capsule.width - host.width) / 2)))
     HoverHandler { id: surfaceHover }
 
     Column {
       id: body
+      parent: morph.contentItem
       x: 16
       y: 16
       width: parent.width - 32

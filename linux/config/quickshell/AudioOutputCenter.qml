@@ -45,7 +45,6 @@ Scope {
       return
     const fresh = !popup.visible && !popup.pinned
     popup.cancelClose()
-    closeAnim.stop()
     popup.closing = false
     if (fresh)
       popup.service.refresh(true)
@@ -57,6 +56,7 @@ Scope {
       popup.promotionPending = true
       const request = ++popup.pinRequest
       if (preview.visible) {
+        content.animate(true)
         const captured = content.grabToImage(result => {
           if (request !== popup.pinRequest || !popup.pinned || popup.closing)
             return
@@ -71,8 +71,7 @@ Scope {
       }
     } else {
       preview.visible = true
-      if (content.opacity < 1 && !openAnim.running)
-        openAnim.start()
+      content.animate(true)
     }
   }
 
@@ -83,16 +82,14 @@ Scope {
     popup.promotionWindow = null
     popup.closing = true
     popup.cancelClose()
-    openAnim.stop()
     if (pinnedPopup.visible)
-      pinnedPopup.close()
+      pinnedPopup.close(immediate)
     else
       popup.pinned = false
     if (immediate) {
-      closeAnim.stop()
       preview.visible = false
-    } else if (preview.visible && !closeAnim.running) {
-      closeAnim.start()
+    } else if (preview.visible) {
+      content.animate(false)
     }
   }
 
@@ -113,14 +110,11 @@ Scope {
       popup._audioPanelActive = false
       popup.service.panelClosed()
       closeTimer.stop()
-      openAnim.stop()
-      closeAnim.stop()
       popup.pinRequest++
       popup.promotionPending = false
       popup.promotionSnapshot = null
       popup.promotionWindow = null
-      content.opacity = popup.reducedMotion ? 1 : Design.motion.entryOpacity
-      content.y = popup.reducedMotion ? 0 : 10
+      content.reset()
     }
   }
 
@@ -301,17 +295,10 @@ Scope {
     }
   }
 
-  PopupWindow {
+  MorphPreview {
     id: preview
-    anchor.window: popup.panel
-    anchor.rect.x: Math.max(12, Math.min(popup.panel.width - popup.width - 12,
-      popup.trigger.mapToItem(popup.panel.contentItem, popup.trigger.width / 2, 0).x - popup.width / 2))
-    anchor.rect.y: popup.panel.height + 12
-    implicitWidth: popup.width
-    implicitHeight: popup.height
-    color: "transparent"
-    surfaceFormat.opaque: false
-    grabFocus: false
+    surface: content
+    window: popup.panel.previewWindow
 
     Image {
       anchors.fill: parent
@@ -336,16 +323,9 @@ Scope {
     }
   }
 
-  PopupWindow {
+  MorphPopup {
     id: pinnedPopup
-    anchor.window: popup.panel
-    anchor.rect.x: Math.max(12, Math.min(popup.panel.width - popup.width - 12,
-      popup.trigger.mapToItem(popup.panel.contentItem, popup.trigger.width / 2, 0).x - popup.width / 2))
-    anchor.rect.y: popup.panel.height + 12
-    implicitWidth: popup.width
-    implicitHeight: popup.height
-    color: "transparent"
-    surfaceFormat.opaque: false
+    surface: content
     grabFocus: true
 
     function open() {
@@ -355,55 +335,34 @@ Scope {
         preview.contentItem.Window.window.raise()
       }
       content.forceActiveFocus()
-      if (content.opacity < 1 && !openAnim.running)
-        openAnim.start()
+      content.animate(true)
     }
 
-    function close() {
-      pinnedPopup.visible = false
+    function close(immediate = true) {
+      preview.visible = !immediate && !popup.reducedMotion
       popup.pinned = false
-      preview.visible = false
+      pinnedPopup.visible = false
       popup.promotionSnapshot = null
       popup.promotionWindow = null
     }
+    onVisibleChanged: if (!visible && popup.pinned) popup.requestClose(true)
   }
 
   Timer {
     id: closeTimer
     interval: popup.controller.preferences.value("desktop.hoverCloseDelayMs", 600)
     onTriggered: {
-      if (!popup.pinned)
+      if (!popup.pinned && !content.overTrigger)
         popup.requestClose()
     }
   }
 
-  ParallelAnimation {
-    id: openAnim
-    NumberAnimation { target: content; property: "opacity"; to: 1; duration: popup.reducedMotion ? 0 : Design.motion.enter; easing.type: Easing.OutCubic }
-    NumberAnimation { target: content; property: "y"; to: 0; duration: popup.reducedMotion ? 0 : Design.motion.enter; easing.type: Easing.OutCubic }
-  }
-
-  ParallelAnimation {
-    id: closeAnim
-    NumberAnimation { target: content; property: "opacity"; to: 0; duration: popup.reducedMotion ? 0 : Design.motion.exit; easing.type: Easing.InCubic }
-    NumberAnimation { target: content; property: "y"; to: 6; duration: popup.reducedMotion ? 0 : Design.motion.exit; easing.type: Easing.InCubic }
-    onFinished: preview.visible = false
-  }
-
-  FocusScope {
+  BarMorph {
     id: content
-    readonly property var nativeWindow: Window.window
-    parent: pinnedPopup.visible ? pinnedPopup.contentItem : preview.contentItem
-    width: popup.width
-    height: popup.height
-    opacity: popup.reducedMotion ? 1 : Design.motion.entryOpacity
-    y: popup.reducedMotion ? 0 : 10
-    focus: popup.pinned
-    Keys.onEscapePressed: function(event) {
-      popup.requestClose()
-      event.accepted = true
-    }
-
+    host: popup
+    previewWindow: preview
+    pinnedWindow: pinnedPopup
+    bodyLeft: Math.max(12, Math.min(host.panel.width - host.width - 12, Math.round(capsule.x + (capsule.width - host.width) / 2)))
     HoverHandler {
       onHoveredChanged: {
         if (hovered)
@@ -412,10 +371,16 @@ Scope {
           popup.scheduleClose()
       }
     }
+  }
 
-    PanelSurface {
-      anchors.fill: parent
-      controller: popup.controller
+  FocusScope {
+    parent: content.contentItem
+    width: popup.width
+    height: popup.height
+    focus: popup.pinned
+    Keys.onEscapePressed: function(event) {
+      popup.requestClose()
+      event.accepted = true
     }
 
     Column {

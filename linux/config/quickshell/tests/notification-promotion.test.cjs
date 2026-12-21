@@ -8,13 +8,13 @@ const source = fs.readFileSync(path.join(__dirname, '../NotificationCenter.qml')
 
 function fixture() {
   const later = [];
-  const animation = () => ({ running: false, stop() { this.running = false; }, start() { this.running = true; } });
   const context = vm.createContext({
     Design: { motion: { entryOpacity: 0.3 } },
     popup: { pinned: false, closePending: false, promotionPending: false, promotionSnapshot: null, pinRequest: 0 },
     preview: { visible: false, contentItem: { Window: { window: { raise() {} } } } },
     pinnedPopup: { visible: false },
-    content: { opacity: 1, y: 0, nativeWindow: {}, forceActiveFocus() { this.focused = true; },
+    content: { progress: 0, nativeWindow: {}, forceActiveFocus() { this.focused = true; },
+      animate(open) { this.progress = open ? 1 : 0; },
       grabToImage(callback) {
         later.push(() => {
           callback({ url: 'image://test/snapshot' });
@@ -24,7 +24,6 @@ function fixture() {
         return true;
       },
     },
-    openAnim: animation(), closeAnim: animation(),
     headerMenu: { close() {}, open() {} },
     hoverCloseTimer: { stop() {}, restart() { assert.fail('Pinned panel must not hover-close'); } },
     Qt: { callLater(callback, ...args) { later.push(() => callback(...args)); } },
@@ -33,8 +32,8 @@ function fixture() {
   for (const match of source.matchAll(/^  function (\w+)\(([^\n]*)\) \{\n([\s\S]*?)^  \}/gm))
     context.popup[match[1]] = vm.runInContext(`(function(${match[2]}) {${match[3]}\n})`, context);
   for (const name of ['open', 'close']) {
-    const match = source.match(new RegExp(`^    function ${name}\\(\\) \\{\\n([\\s\\S]*?)^    \\}`, 'm'));
-    context.pinnedPopup[name] = vm.runInContext(`(function() {${match[1]}\n})`, context);
+    const match = source.match(new RegExp(`^    function ${name}\\((.*?)\\) \\{\\n([\\s\\S]*?)^    \\}`, 'm'));
+    context.pinnedPopup[name] = vm.runInContext(`(function(${match[1]}) {${match[2]}\n})`, context);
   }
   const frame = source.match(/^    function onFrameSwapped\(\) \{\n([\s\S]*?)^    \}/m);
   return { ...context, frame: vm.runInContext(`(function() {${frame[1]}\n})`, context),
@@ -44,14 +43,13 @@ function fixture() {
 test('promotion retains the preview snapshot until a pinned frame and focuses content', () => {
   const f = fixture();
   f.popup.requestOpen();
-  f.content.opacity = 1;
-  f.openAnim.running = false;
+  assert.equal(f.content.progress, 1);
   f.popup.requestOpen(true);
   f.flush();
   assert.equal(f.preview.visible, true);
   assert.equal(f.pinnedPopup.visible, true);
   assert.equal(f.content.focused, true);
-  assert.equal(f.openAnim.running, false);
+  assert.equal(f.content.progress, 1);
   f.popup.requestHoverClose();
   f.frame();
   assert.equal(f.preview.visible, false);

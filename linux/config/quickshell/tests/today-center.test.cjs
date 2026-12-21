@@ -8,7 +8,6 @@ const source = fs.readFileSync(path.join(__dirname, '../TodayCenter.qml'), 'utf8
 
 function fixture() {
   const later = [];
-  const animation = () => ({ running: false, stop() { this.running = false; }, start() { this.running = true; } });
   const context = vm.createContext({
     popup: { today: new Date(2024, 1, 29, 12), displayedMonth: new Date(2023, 11, 1, 12),
       pinned: false, closing: false, promotionPending: false, promotionSnapshot: null,
@@ -17,7 +16,8 @@ function fixture() {
     preview: { visible: false, contentItem: { Window: { window: { raise() {} } } } },
     pinnedPopup: { visible: false, open() { this.visible = true; context.onOpened(); }, close() { this.visible = false; } },
     scroll: { contentY: 80 }, content: {
-      opacity: 0, y: 10, forceActiveFocus() {}, nativeWindow: {},
+      progress: 0, forceActiveFocus() {}, nativeWindow: {},
+      animate(open) { this.open = open; },
       grabToImage(callback) {
         later.push(() => {
           callback({ url: 'image://test/snapshot' });
@@ -27,7 +27,7 @@ function fixture() {
         return true;
       },
     },
-    openAnim: animation(), closeAnim: animation(), closeTimer: { stop() {}, restart() {} },
+    closeTimer: { stop() {}, restart() {} },
     Qt: { callLater(callback, ...args) { later.push(() => callback(...args)); } },
   });
   Object.defineProperty(context.popup, 'visible', { get: () => context.preview.visible || context.pinnedPopup.visible });
@@ -221,10 +221,9 @@ test('preview exit reversal retains browsing and cancels the opposing animation'
   f.popup.requestOpen();
   f.popup.displayedMonth = new Date(2025, 0, 1, 12);
   f.popup.requestClose();
-  assert.equal(f.closeAnim.running, true);
+  assert.equal(f.content.open, false);
   f.popup.requestOpen();
-  assert.equal(f.closeAnim.running, false);
-  assert.equal(f.openAnim.running, true);
+  assert.equal(f.content.open, true);
   assert.deepEqual(dateParts(f.popup.displayedMonth), [2025, 1, 1]);
   assert.equal(f.popup.weather.refreshes, 1);
 });
@@ -232,9 +231,7 @@ test('preview exit reversal retains browsing and cancels the opposing animation'
 test('first calendar click keeps the preview visible and does not replay its entrance', () => {
   const f = fixture();
   f.popup.requestOpen();
-  f.content.opacity = 1;
-  f.content.y = 0;
-  f.openAnim.running = false;
+  f.content.progress = 1;
   f.popup.changeMonth(1);
   assert.equal(f.preview.visible, true);
   assert.equal(f.popup.visible, true);
@@ -244,13 +241,23 @@ test('first calendar click keeps the preview visible and does not replay its ent
   assert.equal(f.pinnedPopup.visible, true);
   assert.ok(f.popup.promotionSnapshot);
   assert.equal(f.popup.promotionWindow, f.content.nativeWindow);
-  assert.equal(f.content.opacity, 1);
-  assert.equal(f.content.y, 0);
-  assert.equal(f.openAnim.running, false);
+  assert.equal(f.content.progress, 1);
+  assert.equal(f.content.open, true);
   f.frameSwapped();
   assert.equal(f.preview.visible, false);
   assert.equal(f.popup.promotionSnapshot, null);
   assert.equal(f.popup.promotionWindow, null);
+});
+
+test('pinning mid-collapse reverses before waiting for a snapshot', () => {
+  const f = fixture();
+  f.popup.requestOpen();
+  f.popup.requestClose();
+  assert.equal(f.content.open, false);
+  f.popup.requestOpen(true);
+  assert.equal(f.content.open, true);
+  f.flush();
+  assert.equal(f.pinnedPopup.visible, true);
 });
 
 test('closing before a snapshot completes cannot pin a later hover session', () => {

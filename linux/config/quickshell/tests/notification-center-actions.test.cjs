@@ -13,7 +13,6 @@ function fixture() {
     requestOpen(pin) { this.opened = pin; } };
   const context = { popup, historyView: { contentY: 120 },
     headerMenu: { close() {} }, hoverCloseTimer: { stop() {} },
-    openAnim: { stop() {} }, closeAnim: { stop() {} },
     preview: { visible: true }, pinnedPopup: { visible: false } };
   for (const name of ['activateFromCenter', 'checkActivationReturn', 'requestClose']) {
     const match = source.match(new RegExp(`  function ${name}\\([^]*?\\n  \\}`));

@@ -25,6 +25,9 @@ def prepare(imports, overlay):
     if path.parent == shell / '_Window':
       export = 'exports: ["Quickshell._Window/PanelWindow 0.0"]'
       text = text.replace(export + '\n        isCreatable: false', export + '\n        isCreatable: true')
+    # Use the exported enum when PopupAnchor's flag type is opaque to Qt.
+    if 'isTypeOpaque: true; name: "PopupAdjustment::Flags"' in text:
+      text = text.replace('type: "PopupAdjustment::Flags"', 'type: "PopupAdjustment::Enum"')
     # Qt's registrar emits opaque placeholders that shadow core's real types.
     for name in ('PopupAnchor', 'UntypedObjectModel'):
       placeholder = f'Component {{ isTypeOpaque: true; name: "{name}"; accessSemantics: "value" }}'
