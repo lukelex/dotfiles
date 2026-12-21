@@ -312,7 +312,9 @@ control usable.
 Use the panel base with the existing centered 216 × 172px recipe, 64px below the
 bar, 22px padding, 66px icon well, 34px icon and 8px level track. Use an 11px
 secondary-text value or label. Muted state uses a muted icon and explicit label.
-Layout, reload and monitor messages use the labeled variant instead of a meter.
+Layout, reload, monitor and quiet hours messages use the labeled variant.
+Announce DND changes only when the schedule turns it on or off. Manual toggles,
+schedule edits and restoring preferences stay quiet.
 
 ## Motion and state
 

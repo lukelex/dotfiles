@@ -193,6 +193,7 @@ test('retention removes only old inactive history without touching native lifecy
 
 function schedule(initialDate) {
   let now = initialDate.getTime();
+  const notices = [];
   class Clock extends Date {
     constructor(...args) { super(...(args.length ? args : [now])); }
     static now() { return now; }
@@ -200,7 +201,8 @@ function schedule(initialDate) {
   const fixture = preferences(['dndIntervals', 'nextDndBoundary', 'refreshDndSchedule',
     'setDndSchedule', 'setDoNotDisturb', 'applyDoNotDisturb', 'formatScheduleTime', 'isDndSuppressed', 'suppressDndRecords'], {
     preferencesLoaded: true, doNotDisturb: false, history: [{ id: 1 }], pendingPopupRecords: [{ id: 1 }],
-    notificationSound: { running: true }, syncPopup() {}, saveHistory() {}
+    notificationSound: { running: true }, syncPopup() {}, saveHistory() {},
+    expiryTimer: { running: false }, showOsd: (...args) => notices.push(args)
   }, { Date: Clock, Qt: { formatDateTime: date => date.toISOString() } });
   Object.assign(fixture.settings, {
     dndScheduleEnabled: false, dndStartMinutes: 1320, dndEndMinutes: 480,
@@ -208,9 +210,35 @@ function schedule(initialDate) {
   });
   for (const key of ['dndScheduleEnabled', 'dndStartMinutes', 'dndEndMinutes', 'dndScheduleDays'])
     Object.defineProperty(fixture.service, key, { get: () => fixture.settings[key] });
-  fixture.advance = date => { now = date.getTime(); fixture.service.refreshDndSchedule(); };
+  const tick = source.match(/onDateChanged: \{([^]*?)\n    \}/)[1];
+  fixture.advance = date => { now = date.getTime(); vm.runInNewContext(tick, { service: fixture.service }); };
+  fixture.notices = notices;
   return fixture;
 }
+
+test('quiet hours announce each automatic DND change once, including after resume', () => {
+  const { service, advance, notices } = schedule(new Date(2026, 9, 12, 21, 59));
+  service.setDndSchedule(true, 1320, 480, 127);
+  advance(new Date(2026, 9, 12, 22));
+  advance(new Date(2026, 9, 12, 22, 1));
+  assert.deepEqual(notices, [['Quiet hours', 0, 'bell-off', 'Do Not Disturb on']]);
+  advance(new Date(2026, 9, 13, 9));
+  advance(new Date(2026, 9, 13, 9, 1));
+  assert.deepEqual(notices.slice(1), [['Quiet hours', 0, 'bell', 'Do Not Disturb off']]);
+});
+
+test('manual toggles, schedule edits, restoration and unchanged override expiry stay quiet', () => {
+  const { service, advance, notices } = schedule(new Date(2026, 9, 12, 23));
+  service.setDoNotDisturb(true);
+  service.setDoNotDisturb(false);
+  service.setDndSchedule(true, 1320, 480, 127);
+  service.doNotDisturb = false;
+  service.refreshDndSchedule();
+  assert.equal(service.doNotDisturb, true);
+  service.setDoNotDisturb(false);
+  advance(new Date(2026, 9, 13, 8));
+  assert.deepEqual(notices, []);
+});
 
 test('weekday quiet hours cross midnight based on the start day, with exclusive end boundaries', () => {
   const { service, advance } = schedule(new Date(2026, 9, 16, 21, 59)); // Friday

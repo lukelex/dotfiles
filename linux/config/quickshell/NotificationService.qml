@@ -368,7 +368,7 @@ QtObject {
   property SystemClock scheduleClock: SystemClock {
     precision: SystemClock.Minutes
     onDateChanged: {
-      service.refreshDndSchedule()
+      service.refreshDndSchedule(true)
       // Reconcile wall-clock deadlines after suspend or a clock change.
       if (service.expiryTimer.running) service.scheduleExpiry()
     }
@@ -616,7 +616,8 @@ QtObject {
   }
 
   function handleNotification(notification) {
-    service.refreshDndSchedule()
+    // A delivery can reach a quiet-hours boundary before the clock tick.
+    service.refreshDndSchedule(true)
     const hints = notification.hints || {}
     const senderTag = String(hints["wired-tag"] || "")
     const tag = senderTag && service.replacementTag(senderTag)
@@ -1344,7 +1345,7 @@ QtObject {
     return Number.isFinite(next) ? next : 0
   }
 
-  function refreshDndSchedule() {
+  function refreshDndSchedule(notifyChanges = false) {
     if (!service.preferencesLoaded)
       return
     const date = new Date()
@@ -1356,8 +1357,12 @@ QtObject {
     service.dndScheduleStatus = !service.dndScheduleEnabled ? ""
       : overridden ? "Manual override until " + Qt.formatDateTime(new Date(settings.dndOverrideUntil), "ddd HH:mm")
       : service.scheduledDndActive ? "Quiet hours active" : "Quiet hours inactive"
+    const wasEnabled = service.doNotDisturb
     service.applyDoNotDisturb(overridden ? settings.dndOverrideEnabled
       : service.dndScheduleEnabled ? service.scheduledDndActive : settings.doNotDisturb)
+    if (notifyChanges && service.dndScheduleEnabled && !overridden && service.doNotDisturb !== wasEnabled)
+      service.showOsd("Quiet hours", 0, service.doNotDisturb ? "bell-off" : "bell",
+        service.doNotDisturb ? "Do Not Disturb on" : "Do Not Disturb off")
   }
 
   function setHovered(id, enabled) {

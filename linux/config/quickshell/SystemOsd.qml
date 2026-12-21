@@ -13,7 +13,7 @@ PopupWindow {
   property bool closePending: false
   readonly property bool reducedMotion: service.reduceMotion
   property var displayedOsd: null
-  readonly property bool labeledOsd: displayedOsd && ["Layout", "Reload", "Monitor"].includes(displayedOsd.summary)
+  readonly property bool labeledOsd: displayedOsd && ["Layout", "Reload", "Monitor", "Quiet hours"].includes(displayedOsd.summary)
 
   readonly property bool muted: displayedOsd && (displayedOsd.summary === "Volume" && displayedOsd.value === 0
     || displayedOsd.summary === "Microphone" && /mic-off/.test(displayedOsd.appIcon))
