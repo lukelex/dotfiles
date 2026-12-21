@@ -164,7 +164,7 @@ test('Control Center shows available processor temperatures in expanded system d
 test('hover centers use one non-grabbing preview window per bar', () => {
   const bar = fs.readFileSync(path.join(__dirname, '../Bar.qml'), 'utf8');
   assert.match(bar, /MorphPopup \{\s+id: previewWindow[^}]*grabFocus: false/);
-  for (const file of ['ControlCenter.qml', 'NotificationCenter.qml', 'AudioOutputCenter.qml', 'TodayCenter.qml', 'ConnectivityCenter.qml', 'PrivacyHint.qml']) {
+  for (const file of ['ControlCenter.qml', 'NotificationCenter.qml', 'AudioOutputCenter.qml', 'TodayCenter.qml', 'StatusCenter.qml', 'PrivacyHint.qml']) {
     const source = fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
     assert.match(source, /MorphPreview \{[^}]*window: popup.panel.previewWindow/);
   }

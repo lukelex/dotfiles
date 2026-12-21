@@ -46,13 +46,13 @@ test('audio and control settings are in headers, not large footer actions', () =
 
 test('connectivity gears open their Bluetooth or Wi-Fi page directly', () => {
   const source = read('ConnectivityCenter.qml');
-  const header = source.match(/HeaderSettingsButton \{([^]*?)\n        \}/)[1];
+  const header = read('StatusCenter.qml').match(/HeaderSettingsButton \{([^]*?)\n        \}/)[1];
   assert.doesNotMatch(header, /options:|onOpening:/);
   const action = header.match(/onActivated: ([^\n]+)/)[1];
   for (const bluetoothOnly of [false, true]) {
     const calls = [];
     vm.runInNewContext(action, { popup: {
-      bluetoothOnly, panel: { screen: 'current-screen' },
+      settingsPage: vm.runInNewContext(source.match(/settingsPage: ([^\n]+)/)[1], { bluetoothOnly }), panel: { screen: 'current-screen' },
       controller: { openSystemSettings: (...args) => calls.push(args) },
     } });
     assert.deepEqual(calls, [['current-screen', bluetoothOnly ? 'bluetooth' : 'wifi']]);

@@ -4,7 +4,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { test } = require('node:test');
 
-const source = fs.readFileSync(path.join(__dirname, '../ConnectivityCenter.qml'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../StatusCenter.qml'), 'utf8');
 
 function fixture() {
   const later = [];

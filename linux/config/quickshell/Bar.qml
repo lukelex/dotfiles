@@ -43,6 +43,7 @@ Scope {
   property var todayCenterTarget: null
   property var connectivityTarget: null
   property var bluetoothTarget: null
+  property var batteryTarget: null
   property var audioOutputTarget: null
   readonly property var systemSettings: settingsLoader.item
   readonly property bool wifiSettingsOpen: root.systemSettings?.wifiDiscoveryActive ?? false
@@ -69,7 +70,7 @@ Scope {
 
   function closeOtherCenters(destination = null) {
     for (const center of [root.notificationCenterTarget, root.todayCenterTarget,
-        root.connectivityTarget, root.bluetoothTarget, root.audioOutputTarget]) {
+        root.connectivityTarget, root.bluetoothTarget, root.batteryTarget, root.audioOutputTarget]) {
       if (center && center !== destination)
         center.requestClose()
     }
@@ -278,10 +279,11 @@ Scope {
     initialProperties: () => ({ backend: root.preferences.backend, quickshellScripts: root.quickshellScripts,
       notificationService: Qt.binding(() => root.notificationService) })
   }
-  function cyclePowerProfile() { powerLoader.instance?.cyclePowerProfile() }
+  readonly property var powerService: powerLoader.instance
   function selectPowerProfile(name) { powerLoader.instance?.selectProfile(name) }
-  readonly property var powerProfileChoices: powerLoader.instance?.profileChoices.map(
-    profile => powerLoader.instance.powerProfileName(profile)) ?? []
+  readonly property var powerProfileChoices: powerService?.nativePowerProfilesAvailable
+    ? powerService.profileChoices.map(profile => powerService.powerProfileName(profile))
+    : powerService?.firmwareChoices ?? []
   readonly property string batteryState: powerLoader.instance?.batteryState ?? ""
   readonly property int batteryPercentage: powerLoader.instance?.batteryPercentage ?? 0
   readonly property string batteryTime: powerLoader.instance?.batteryTime ?? ""
@@ -1011,6 +1013,12 @@ Scope {
         bluetoothCenter.requestOpen(pin)
       }
 
+      function openBattery(pin = false) {
+        if (!hostPanel.prepareOpen(batteryCenter)) return
+        root.batteryTarget = batteryCenter
+        batteryCenter.requestOpen(pin)
+      }
+
       function openControlCenter() {
         controlLoader.acquire()
         // The first hover can arrive while the component is still compiling.
@@ -1049,6 +1057,24 @@ Scope {
         controller: root
         panel: hostPanel
         service: root.bluetooth
+      }
+
+      StatusCenter {
+        id: batteryCenter
+        trigger: batteryWidget
+        controller: root
+        panel: hostPanel
+        service: root.powerService
+        title: "Power"
+        settingsPage: "power"
+        controlsModule: "PowerControls.qml"
+        Timer {
+          interval: 30000
+          repeat: true
+          triggeredOnStart: true
+          running: batteryCenter.visible && root.batteryAvailable
+          onTriggered: root.powerService?.refreshPanel()
+        }
       }
 
       PanelLoader {
@@ -1674,23 +1700,30 @@ Scope {
         }
 
         LucideIcon {
+          id: batteryWidget
           height: root.barFontSize
           width: root.barFontSize
-          visible: root.batteryAvailable && hostPanel.width >= 840
-          color: root.batteryAvailable && root.batteryPercentage < 15 ? root.urgent : root.batteryAvailable ? root.foreground : root.muted
-          source: root.icon(root.batteryIcon())
+          visible: root.batteryAvailable || root.powerProfileAvailable
+          onVisibleChanged: if (!visible) batteryCenter.requestClose(true)
+          color: root.batteryAvailable && root.batteryPercentage < 15 ? root.urgent : root.foreground
+          source: root.icon(root.batteryAvailable ? root.batteryIcon() : "gauge")
 
-          Accessible.role: Accessible.StatusBar
-          Accessible.name: "Battery " + root.batteryPercentage + "%"
-            + (root.batteryTime ? ", " + root.batteryTime
-              + (root.batteryState === "charging" ? " until full" : root.batteryState === "discharging" ? " remaining" : "") : "")
-          HoverHandler { id: batteryHover }
-          SettingsHint {
-            controller: root
-            requested: batteryHover.hovered
-            text: parent.Accessible.name
+          MouseArea {
+            anchors.fill: parent
+            anchors.margins: -4
+            Accessible.role: Accessible.Button
+            Accessible.name: root.batteryAvailable ? "Battery " + root.batteryPercentage + "%"
+              + (root.batteryTime ? ", " + root.batteryTime
+                + (root.batteryState === "charging" ? " until full" : root.batteryState === "discharging" ? " remaining" : "") : "")
+              : "Power profile: " + root.powerProfile
+            Accessible.onPressAction: hostPanel.openBattery(true)
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onEntered: { if (root.preferences.value("desktop.hoverPreviews", true)) hostPanel.openBattery() }
+            onExited: batteryCenter.scheduleClose()
+            onClicked: hostPanel.openBattery(true)
+            TapHandler { acceptedButtons: Qt.RightButton; onTapped: root.openSystemSettings(hostPanel.screen, "power") }
           }
-          TapHandler { acceptedButtons: Qt.RightButton; onTapped: root.openSystemSettings(hostPanel.screen, "power") }
         }
         OptionalModule {
           module: "HeadphoneBatteryModule.qml"

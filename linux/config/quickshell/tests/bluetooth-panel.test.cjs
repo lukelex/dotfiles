@@ -24,6 +24,7 @@ const routes = [
   ['openDateTime', 'todayCenter', 'todayCenterTarget'],
   ['openConnectivity', 'connectivityCenter', 'connectivityTarget'],
   ['openBluetooth', 'bluetoothCenter', 'bluetoothTarget'],
+  ['openBattery', 'batteryCenter', 'batteryTarget'],
   ['openAudioOutput', 'audioOutputCenter', 'audioOutputTarget'],
 ];
 
@@ -76,13 +77,13 @@ test('unavailable panels leave siblings alone and Control Center dismisses all t
 
 test('Bluetooth-only presentation excludes network controls and network side effects', () => {
   assert.match(center, /if \(!popup.bluetoothOnly\) \{\s+popup.controller.vpnService\?\.refresh\(\)/);
-  assert.match(center, /text: popup.bluetoothOnly \? "Bluetooth" : "Network"/);
+  assert.match(center, /title: bluetoothOnly \? "Bluetooth" : "Network"/);
   const network = fs.readFileSync(path.resolve(__dirname, '../NetworkControls.qml'), 'utf8');
   const bluetooth = fs.readFileSync(path.resolve(__dirname, '../BluetoothControls.qml'), 'utf8');
-  assert.match(center, /module: popup.bluetoothOnly \? "BluetoothControls.qml" : "NetworkControls.qml"/);
+  assert.match(center, /controlsModule: bluetoothOnly \? "BluetoothControls.qml" : "NetworkControls.qml"/);
   assert.doesNotMatch(bluetooth, /vpnService|wifiEnabled|Quickshell.Networking/);
   assert.doesNotMatch(network, /bluetoothEnabled|Quickshell.Bluetooth/);
-  assert.match(center, /onActivated: popup.controller.openSystemSettings\(popup.panel.screen, popup.bluetoothOnly \? "bluetooth" : "wifi"\)/);
+  assert.match(center, /settingsPage: bluetoothOnly \? "bluetooth" : "wifi"/);
 });
 
 test('Bluetooth and Wi-Fi devices share the same right-action entry layout', () => {

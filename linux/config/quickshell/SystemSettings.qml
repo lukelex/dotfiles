@@ -947,29 +947,30 @@ FloatingWindow {
             Label { Layout.fillWidth: true; text: "Battery health" }
             Label { text: Math.round(window.controller.batteryHealth) + "%" }
           }
+          BatteryHistory {
+            Layout.fillWidth: true
+            controller: window.controller
+          }
+          ChargeLimitEditor {
+            Layout.fillWidth: true
+            controller: window.controller
+          }
+          Timer {
+            running: window.visible && window.section === "power" && window.controller.batteryAvailable
+            interval: 30000
+            triggeredOnStart: true
+            repeat: true
+            onTriggered: window.controller.powerService?.refreshPanel()
+          }
         }
         SettingsSubsection {
           Layout.fillWidth: true
-          visible: window.section === "power"
+          visible: window.section === "power" && window.controller.powerProfileAvailable
           title: "Power profile"
-          iconName: "settings"
-          Label {
+          iconName: "gauge"
+          PowerProfilesEditor {
             Layout.fillWidth: true
-            text: window.controller.powerProfileAvailable && window.controller.powerProfile
-              ? window.controller.powerProfile.replace(/-/g, " ") + " · Change in Control Center"
-              : "Power profiles are unavailable."
-          }
-          Label {
-            Layout.fillWidth: true
-            text: window.controller.powerProfileDegradation
-            visible: window.controller.powerProfileAvailable && text !== ""
-            color: window.controller.controlWarningText
-          }
-          Label {
-            Layout.fillWidth: true
-            visible: !window.controller.batteryAvailable
-            text: "No battery detected."
-            color: window.controller.controlSecondaryText
+            controller: window.controller
           }
         }
         SettingsSubsection {

@@ -14,8 +14,14 @@ test('wired connectivity is exposed and replaces a disconnected Wi-Fi icon', () 
   assert.match(source, /root\.connectivity\.wifiConnected \|\| root\.connectivity\.ethernetConnected\) \? root\.foreground : root\.muted/);
 });
 
-test('battery status is hidden when no battery is available', () => {
-  assert.match(source, /visible: root\.batteryAvailable && hostPanel\.width >= 840\n          color: root\.batteryAvailable && root\.batteryPercentage < 15/);
+test('power widget replaces the battery tooltip and supports profile-only systems', () => {
+  const widget = source.match(/id: batteryWidget[^]*?\n        \}/)[0];
+  assert.match(widget, /visible: root\.batteryAvailable \|\| root\.powerProfileAvailable/);
+  assert.match(widget, /root\.batteryAvailable \? root\.batteryIcon\(\) : "gauge"/);
+  assert.match(widget, /onClicked: hostPanel.openBattery\(true\)/);
+  assert.doesNotMatch(widget, /SettingsHint|batteryHover/);
+  assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '../ControlCenter.qml'), 'utf8'),
+    /batteryAvailable|powerProfile/);
 });
 
 test('notification indicator reflects active notifications, not retained history', () => {
@@ -156,8 +162,8 @@ test('battery icon reserves critical for 0–14% and full for 90–100%', () => 
   root.batteryState = 'charging';
   root.batteryPercentage = 50;
   assert.equal(batteryIcon(), 'battery-charging');
-  assert.match(fs.readFileSync(path.join(__dirname, '../ControlCenter.qml'), 'utf8'),
-    /color: popup\.controller\.batteryAvailable && popup\.controller\.batteryPercentage < 15/);
+  assert.match(fs.readFileSync(path.join(__dirname, '../PowerControls.qml'), 'utf8'),
+    /color: controls\.popup\.controller\.batteryAvailable && controls\.popup\.controller\.batteryPercentage < 15/);
 });
 
 test('VPN lifecycle is independent of local control status polling', () => {

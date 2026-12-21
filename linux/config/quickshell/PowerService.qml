@@ -29,6 +29,39 @@ Scope {
   property int batteryPercentage: 0
   property string batteryTime: ""
   property bool batteryAvailable: false
+  property var panelData: ({})
+  property var limitRequest: null
+  property string limitError: ""
+  readonly property bool panelBusy: panelProbe.running || limitRequest !== null
+
+  function refreshPanel() {
+    if (batteryAvailable && !panelBusy) panelProbe.running = true
+  }
+
+  function setChargeLimit(limited) {
+    if (!batteryAvailable || panelBusy || !panelData.device || limited === panelData.limited) return
+    limitError = ""
+    limitRequest = { device: panelData.device, limited }
+    panelProbe.running = true
+  }
+
+  StatusProbe {
+    id: panelProbe
+    probeCommand: ["python3", root.quickshellScripts + "/power-panel.py",
+      ...(root.limitRequest ? [JSON.stringify(root.limitRequest)] : [])]
+    onSampled: text => {
+      let data = {}
+      try { data = JSON.parse(text) } catch (_) {}
+      const request = root.limitRequest
+      if (request) {
+        if (data.limited !== request.limited || JSON.stringify(data.device) !== JSON.stringify(request.device))
+          root.limitError = "Could not confirm the charging limit. Check permissions and try again."
+        root.limitRequest = null
+      }
+      root.panelData = root.batteryAvailable ? data : {}
+      if (request && !data.device) Qt.callLater(root.refreshPanel)
+    }
+  }
   readonly property real batteryCapacity: batteryAvailable ? UPower.displayDevice.energyCapacity : 0
   readonly property real batteryEnergy: batteryAvailable ? UPower.displayDevice.energy : 0
   property real batteryHealth: 0
@@ -130,6 +163,13 @@ Scope {
 
   function selectProfile(name) {
     if (!powerProfileAvailable || name === powerProfile) return
+    if (!nativePowerProfilesAvailable) {
+      if (requestedProfile || !firmwareChoices.includes(name)) return
+      profileError = ""
+      requestedProfile = name
+      firmwareSet.running = true
+      return
+    }
     for (const profile of profileChoices) {
       if (powerProfileName(profile) === name) {
         PowerProfiles.profile = profile
@@ -138,37 +178,28 @@ Scope {
     }
   }
 
-  function cyclePowerProfile() {
-    if (!root.powerProfileAvailable)
-      return
+  property var firmwareChoices: []
+  property string requestedProfile: ""
+  property string profileError: ""
+  StatusProbe {
+    id: firmwareList
+    probeCommand: ["u_performance-profile", "list"]
+    running: root.powerProfileAvailable && !root.nativePowerProfilesAvailable
+    onSampled: text => root.firmwareChoices = text.trim().split(/\s+/).filter(name => /^[a-z][a-z0-9-]*$/.test(name))
+  }
 
-    if (root.nativePowerProfilesAvailable) {
-      const profiles = root.profileChoices
-      const currentIndex = profiles.indexOf(PowerProfiles.profile)
-      PowerProfiles.profile = profiles[(currentIndex + 1 + profiles.length) % profiles.length]
-      return
+  StatusProbe {
+    id: firmwareSet
+    probeCommand: ["u_performance-profile", "set", root.requestedProfile]
+    onSampled: text => {
+      if (!root.nativePowerProfilesAvailable) {
+        if (text.trim() === root.requestedProfile) root.powerProfile = root.requestedProfile
+        else root.profileError = "Could not switch power profile. Check firmware permissions."
+        if (firmware.enabled) firmware.refresh()
+        else fallbackProfileStatus.running = true
+      }
+      root.requestedProfile = ""
     }
-
-    if (!profileAction.running && !powerProfileNext.running &&
-        !profileAction.run(["helper", "performance-profile", "next"], 5))
-      powerProfileNext.running = true
-  }
-
-  function refreshProfile() {
-    if (firmware.enabled) firmware.refresh()
-    else fallbackProfileStatus.running = true
-  }
-
-  BackendAction {
-    id: profileAction
-    backend: root.backend
-    onFinished: root.refreshProfile()
-  }
-
-  Process {
-    id: powerProfileNext
-    command: ["timeout", "--kill-after=1s", "5s", "u_performance-profile", "next"]
-    onExited: root.refreshProfile()
   }
 
   StatusProbe {
