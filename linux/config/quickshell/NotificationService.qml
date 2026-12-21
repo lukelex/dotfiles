@@ -79,6 +79,16 @@ QtObject {
     onTriggered: service.clearedHistory = []
   }
 
+  readonly property BackendAction focusAction: BackendAction {
+    backend: service.backend
+    onFinished: (code, text, error) => service.finishActivation(code, 0)
+  }
+  readonly property BackendAction profileAction: BackendAction {
+    backend: service.backend
+    onFinished: (code, text, error) => {
+      if (code) service.activationError = error || "Could not lower the power profile."
+    }
+  }
   property Process windowFocus: Process {
     command: []
     stdout: StdioCollector { onStreamFinished: service.activationOutput = text }
@@ -89,6 +99,7 @@ QtObject {
     interval: 9000
     onTriggered: {
       service.finishActivation(-1, 0)
+      service.focusAction.cancel()
       service.windowFocus.running = false
     }
   }
@@ -1450,6 +1461,8 @@ QtObject {
     service.activationOutput = ""
     service.windowFocus.command = ["timeout", "8"].concat(command)
     service.activationTimer.restart()
+    if (command[1] === "helper" && command[2] === "focus" && service.focusAction?.run(command.slice(1), 8))
+      return true
     service.windowFocus.running = true
     return true
   }
@@ -1544,6 +1557,11 @@ QtObject {
     const record = service.history.find(entry => entry.id === recordId)
     const action = record && (record.actions || []).find(entry => entry.sourceIndex === index)
     if (action && action.identifier === "lower-profile") {
+      if (service.profileAction?.running) return false
+      if (service.profileAction?.run(["battery", "lower-profile"], 8)) {
+        service.dismissRecord(recordId)
+        return true
+      }
       service.lowerPowerProfile.command = Quickshell.env("QS_BACKEND") === "rust"
         ? [Quickshell.shellPath("backend/target/release/qs-backend"), "battery", "lower-profile"]
         : [Quickshell.env("HOME") + "/dotfiles/linux/config/quickshell/scripts/battery", "lower-profile"]

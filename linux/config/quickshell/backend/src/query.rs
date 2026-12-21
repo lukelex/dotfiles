@@ -25,7 +25,12 @@ pub fn run_until(
 
 /// Feed a small credential via a private pipe, never argv or a file. The
 /// payload fits in one Linux PIPE_BUF write before the child is launched.
-pub fn with_input(cmd: &mut Command, seconds: u64, input: &[u8]) -> io::Result<Output> {
+pub fn with_input(
+  cmd: &mut Command,
+  seconds: u64,
+  input: &[u8],
+  stop: Option<&UnixStream>,
+) -> io::Result<Output> {
   if input.len() > 4096 {
     return Err(io::Error::other("Oversized query input"));
   }
@@ -37,12 +42,12 @@ pub fn with_input(cmd: &mut Command, seconds: u64, input: &[u8]) -> io::Result<O
   collect_output(
     cmd,
     Instant::now() + Duration::from_secs(seconds),
-    None,
+    stop,
     reader.into(),
   )
 }
 
-fn collect_output(
+pub fn collect_output(
   cmd: &mut Command,
   deadline: Instant,
   stop: Option<&UnixStream>,

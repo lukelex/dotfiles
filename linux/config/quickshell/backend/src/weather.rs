@@ -4,6 +4,7 @@ use chrono::DateTime;
 use qs_backend::query;
 use rustix::fs::{flock, FlockOperation};
 use serde_json::{json, Value};
+use std::os::unix::net::UnixStream;
 use std::{
   env, fs,
   io::{self, Write},
@@ -31,7 +32,34 @@ fn save(path: &Path, bytes: &[u8]) -> io::Result<()> {
   tmp.persist(path).map_err(|e| e.error)?;
   Ok(())
 }
-fn credential() -> Vec<u8> {
+fn active(stop: Option<&UnixStream>) -> io::Result<()> {
+  use rustix::event::{poll, PollFd, PollFlags};
+  if let Some(socket) = stop {
+    if poll(
+      &mut [PollFd::new(socket, PollFlags::IN)],
+      Some(&Default::default()),
+    )? != 0
+    {
+      return Err(io::Error::other("Action cancelled"));
+    }
+  }
+  Ok(())
+}
+
+pub fn action(args: &[&str], stop: &UnixStream) -> io::Result<String> {
+  active(Some(stop))?;
+  match args {
+    ["weather", "snapshot"] => read_snapshot(false, Some(stop)),
+    ["weather", "snapshot", "--refresh"] => read_snapshot(true, Some(stop)),
+    ["timezone", rest @ ..] => crate::timezone::action(rest, Some(stop)),
+    ["quote"] => crate::lock::quote().ok_or_else(|| io::Error::other("Quote unavailable")),
+    _ => Err(io::Error::other(
+      "Invalid weather, timezone or quote request",
+    )),
+  }
+}
+
+fn credential(stop: Option<&UnixStream>) -> Vec<u8> {
   if let Ok(key) = env::var("OPEN_WEATHER_API_KEY") {
     if !key.is_empty() {
       return key.into_bytes();
@@ -43,7 +71,7 @@ fn credential() -> Vec<u8> {
     (( ${#OP_RUN_ARGS[@]} > 0 ))
     exec op run "${OP_RUN_ARGS[@]}" --no-masking -- /usr/bin/bash -c 'printf "%s" "${OPEN_WEATHER_API_KEY:-}"'
   "#]);
-  query::run(&mut cmd, 5, None)
+  query::run(&mut cmd, 5, stop)
     .ok()
     .filter(|o| o.status.success())
     .map(|o| o.stdout)
@@ -97,6 +125,7 @@ fn valid(kind: &str, v: &Value) -> bool {
 struct Cache<'a> {
   dir: PathBuf,
   units: &'a str,
+  stop: Option<&'a UnixStream>,
   force: bool,
   key: OnceLock<Vec<u8>>,
   missing: bool,
@@ -115,10 +144,10 @@ impl Cache<'_> {
       "10",
     ]);
     let result = if kind == "location" {
-      query::run(cmd.arg("https://ipwho.is"), 11, None)
+      query::run(cmd.arg("https://ipwho.is"), 11, self.stop)
     } else {
-      let key = self.key.get_or_init(credential);
-      if key.is_empty() {
+      let key = self.key.get_or_init(|| credential(self.stop));
+      if key.is_empty() || active(self.stop).is_err() {
         return None;
       }
       let endpoint = if kind == "current" {
@@ -136,7 +165,7 @@ impl Cache<'_> {
         "appid@-",
         &format!("https://api.openweathermap.org/data/2.5/{endpoint}"),
       ]);
-      query::with_input(&mut cmd, 11, key)
+      query::with_input(&mut cmd, 11, key, self.stop)
     }
     .ok()?;
     if !result.status.success() {
@@ -147,6 +176,7 @@ impl Cache<'_> {
       .filter(|v| valid(kind, v))
   }
   fn get(&mut self, kind: &str, city: &str) -> io::Result<(Value, i64)> {
+    active(self.stop)?;
     let path = self.dir.join(format!("{kind}.json"));
     let fail = path.with_extension("json.failed");
     let cached = fs::read(&path)
@@ -167,6 +197,7 @@ impl Cache<'_> {
       }
       return Ok((data, modified(&path)));
     } else {
+      active(self.stop)?;
       let missing = kind != "location" && self.key.get().is_some_and(Vec::is_empty);
       self.missing |= missing;
       save(&fail, if missing { b"missing-key\n" } else { b"" })?;
@@ -231,6 +262,10 @@ fn forecast(data: &Value, now: i64, offset: i64) -> Vec<Value> {
   rows
 }
 pub fn snapshot(force: bool) -> io::Result<()> {
+  println!("{}", read_snapshot(force, None)?);
+  Ok(())
+}
+fn read_snapshot(force: bool, stop: Option<&UnixStream>) -> io::Result<String> {
   let dir = env::var_os("XDG_CACHE_HOME")
     .map(PathBuf::from)
     .or_else(|| env::var_os("HOME").map(|p| PathBuf::from(p).join(".cache")))
@@ -250,8 +285,10 @@ pub fn snapshot(force: bool) -> io::Result<()> {
     if e != rustix::io::Errno::AGAIN || Instant::now() >= end {
       return Err(e.into());
     }
+    active(stop)?;
     std::thread::sleep(Duration::from_millis(100));
   }
+  active(stop)?;
   let prefs = crate::settings::load()?;
   let p = &prefs["weather"];
   let units = p["units"].as_str().unwrap();
@@ -273,6 +310,7 @@ pub fn snapshot(force: bool) -> io::Result<()> {
   let mut cache = Cache {
     dir,
     units,
+    stop,
     force,
     key: OnceLock::new(),
     missing: false,
@@ -328,6 +366,33 @@ pub fn snapshot(force: bool) -> io::Result<()> {
     "icon":w["icon"].as_str().unwrap_or_default(),"isDay":w["icon"].as_str().map(|s|s.ends_with('d')),
     "conditionIcon":icon(w),"forecast":rows
   });
-  println!("{snapshot}");
-  Ok(())
+  Ok(snapshot.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn resident_requests_validate_arguments_and_stop_on_disconnect() {
+    let (client, stop) = UnixStream::pair().unwrap();
+    assert_eq!(
+      action(&["quote"], &stop).unwrap(),
+      crate::lock::quote().unwrap()
+    );
+    for args in [
+      &["weather", "snapshot", "refresh"][..],
+      &["quote", "extra"],
+      &["timezone", "apply"],
+    ] {
+      assert!(action(args, &stop).is_err());
+    }
+    drop(client);
+    assert_eq!(
+      action(&["weather", "snapshot"], &stop)
+        .unwrap_err()
+        .to_string(),
+      "Action cancelled"
+    );
+  }
 }

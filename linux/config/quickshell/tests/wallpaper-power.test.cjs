@@ -122,8 +122,9 @@ test('random wallpaper prefers images large enough and close to the active displ
   for (const name of ['bad.jpg', 'notes.txt']) {
     fs.writeFileSync(path.join(folder, name), name);
   }
+  const monitors = '[{"width":1920,"height":1080,"focused":false},{"width":3440,"height":1440,"focused":true}]';
   fs.writeFileSync(path.join(f.root, 'bin/hyprctl'), `#!/bin/sh
-echo '[{"width":1920,"height":1080,"focused":false},{"width":3440,"height":1440,"focused":true}]'
+echo '${monitors}'
 `, { mode: 0o755 });
   fs.writeFileSync(path.join(f.root, 'bin/magick'), `#!/bin/sh
 echo call >> "$HOME/identify-calls"
@@ -141,7 +142,10 @@ done
 exit "$status"
 `, { mode: 0o755 });
   f.env.XDG_SESSION_TYPE = 'wayland';
-  const selected = f.run('wallpaper.py', 'random', folder);
+  const binary = process.env.QS_TEST_RUST_BACKEND;
+  const selected = binary ? spawnSync('python3', ['-B', path.join(__dirname, '../backend/tests/hypr_socket.py'),
+    binary, 'wallpaper', 'random', folder], { env: { ...f.env, FIXTURE_MONITORS: monitors }, encoding: 'utf8' })
+    : f.run('wallpaper.py', 'random', folder);
   assert.equal(selected.status, 0);
   assert.equal(selected.stdout.trim(), path.join(nested, 'wide.jpg'));
   assert.deepEqual(fs.readFileSync(path.join(f.root, 'wallpaper.png')), jpeg(3840, 1600));
@@ -261,7 +265,7 @@ function battery(f, ...args) {
   if (!binary) return spawnSync('bash', [path.resolve(__dirname, '../scripts/battery'), ...args], options);
   if (args[0] === 'warn')
     args.push(...['state', 'charge'].map(key => fs.readFileSync(path.join(f.root, key), 'utf8')));
-  return spawnSync(binary, ['battery', ...args], options);
+  return spawnSync('python3', ['-B', path.resolve(__dirname, '../backend/tests/notifications.py'), binary, 'battery', ...args], options);
 }
 
 test('power transitions and charging resets do not depend on readable warning preferences', t => {
@@ -307,7 +311,7 @@ test('battery preferences suppress individual levels and retain once-per-episode
     const result = battery(f, 'warn');
     assert.equal(result.status, 0, result.stderr);
   };
-  const count = () => (f.actions().match(/^notify-send$/gm) || []).length;
+  const count = () => f.actions().split('\n').filter(line => line === (process.env.QS_TEST_RUST_BACKEND ? 'Notify' : 'notify-send')).length;
   warn(25); warn(24.5);
   assert.equal(count(), 1);
   warn(20); warn(20); warn(10);

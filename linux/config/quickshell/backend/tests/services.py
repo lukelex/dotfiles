@@ -194,7 +194,7 @@ def probes(binary, root, env, desktop):
   executable(root/'headsetcontrol', """echo '{"devices":[]}'""")
   executable(root/'openeffectsctl', 'exit 9')
   sock = root/'hypr/test/.socket2.sock'
-  sock.parent.mkdir(parents=True)
+  sock.parent.mkdir(parents=True,exist_ok=True)
   with socket.socket(socket.AF_UNIX) as server, socket.socket(socket.AF_UNIX) as i3:
     i3.bind(str(root/'i3'))
     i3.listen()
@@ -300,7 +300,6 @@ def displays(binary,root,env):
     *) exit 1;;
   esac''')
   executable(root/'xrandr',"printf 'DP-1 connected\\n  1920x1080 60*\\n'")
-  executable(root/'hyprctl','echo "[]"')
   store=Path(env['DOTFILES_MONITOR_PROFILES'])
   # Keep the config path in argv, just like the managed native tool.
   (root/'kanshi').write_text('''#!/usr/bin/python3
@@ -349,10 +348,11 @@ time.sleep(60)
 
 
 if __name__=='__main__':
+  from hypr_socket import compositor, empty_desktop
   addr=os.environ['DBUS_SESSION_BUS_ADDRESS']
   desktop=Desktop(addr)
   try:
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory() as tmp, compositor(tmp,empty_desktop,'test'):
       root=Path(tmp)
       env=dict(HOME=tmp,PATH=tmp+':/usr/bin:/bin',XDG_RUNTIME_DIR=tmp,XDG_CONFIG_HOME=tmp,
         XDG_SESSION_TYPE='wayland',HYPRLAND_INSTANCE_SIGNATURE='test',PYTHONDONTWRITEBYTECODE='1',

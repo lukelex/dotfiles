@@ -10,10 +10,11 @@ QtObject {
     module: "open-effects"
     active: true
     onSampled: (text, code) => {
-      if (!service.action.running) service.finishQuery(code === 0 ? text : "")
+      if (!service.applying) service.finishQuery(code === 0 ? text : "")
     }
   }
 
+  readonly property bool applying: action.running || resident.running
   property bool available: false
   property bool bypass: false
   property bool pending: false
@@ -27,10 +28,10 @@ QtObject {
 
   function refresh() {
     if (probe.enabled) {
-      if (!action.running) probe.refresh()
+      if (!applying) probe.refresh()
       return
     }
-    if (!query.running && !action.running)
+    if (!query.running && !applying)
       query.running = true
   }
 
@@ -46,9 +47,11 @@ QtObject {
 
   function startToggle() {
     targetBypass = !bypass
+    const flag = targetBypass ? "--on" : "--off"
+    if (service.probe.enabled && resident.run(["helper", "open-effects", flag], 6)) return
     action.command = service.probe.enabled
-      ? [Quickshell.shellPath("backend/target/release/qs-backend"), "helper", "open-effects", targetBypass ? "--on" : "--off"]
-      : ["timeout", "--kill-after=1s", "5s", "openeffectsctl", "passthrough", targetBypass ? "--on" : "--off"]
+      ? [Quickshell.shellPath("backend/target/release/qs-backend"), "helper", "open-effects", flag]
+      : ["timeout", "--kill-after=1s", "5s", "openeffectsctl", "passthrough", flag]
     action.running = true
   }
 
@@ -86,15 +89,22 @@ QtObject {
     onExited: (code, status) => service.finishQuery(code === 0 && status === 0 ? output.text.trim() : "")
   }
 
+  function finishToggle(code) {
+    if (code !== 0) {
+      error = "OpenEffects: toggle failed — click to retry"
+      pending = false
+    }
+    refresh()
+  }
+
+  readonly property BackendAction resident: BackendAction {
+    backend: service.backend
+    onFinished: (code, text, error) => service.finishToggle(code)
+  }
+
   property Process action: Process {
     stdout: StdioCollector {}
     stderr: StdioCollector {}
-    onExited: (exitCode) => {
-      if (exitCode !== 0) {
-        service.error = "OpenEffects: toggle failed — click to retry"
-        service.pending = false
-      }
-      service.refresh()
-    }
+    onExited: exitCode => service.finishToggle(exitCode)
   }
 }

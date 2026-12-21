@@ -12,23 +12,28 @@ mod windows;
 
 use crate::settings::home;
 use qs_backend::query;
-use std::{ffi::OsString, io, process::Command};
+use std::{ffi::OsString, io, os::unix::net::UnixStream, process::Command};
 
-fn notify(app: &str, icon: &str, tag: &str, args: &[&str]) -> io::Result<()> {
-  let icon = home()?
+fn notify(mut notice: qs_backend::notify::Notice, icon: &str, tag: &str) -> io::Result<()> {
+  notice.icon = home()?
     .join("dotfiles/linux/config/lucide/svg")
-    .join(format!("{icon}.svg"));
-  let mut cmd = Command::new("notify-send");
-  cmd
-    .args(["-a", app, "-i"])
-    .arg(icon)
-    .args(["-h", &format!("string:wired-tag:{tag}")])
-    .args(args);
-  checked(&mut cmd, 5).map(|_| ())
+    .join(format!("{icon}.svg"))
+    .to_string_lossy()
+    .into_owned();
+  notice.tag(tag);
+  notice.send(5).map(|_| ())
 }
 
 fn checked(cmd: &mut Command, seconds: u64) -> io::Result<String> {
-  let out = query::run(cmd, seconds, None)?;
+  checked_until_closed(cmd, seconds, None)
+}
+
+fn checked_until_closed(
+  cmd: &mut Command,
+  seconds: u64,
+  stop: Option<&UnixStream>,
+) -> io::Result<String> {
+  let out = query::run(cmd, seconds, stop)?;
   if !out.status.success() {
     return Err(io::Error::other(format!(
       "{:?}: {}",
@@ -37,6 +42,23 @@ fn checked(cmd: &mut Command, seconds: u64) -> io::Result<String> {
     )));
   }
   Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
+}
+
+const ACPI: &str = "/sys/firmware/acpi";
+
+pub fn action(args: &[&str], stop: &UnixStream) -> io::Result<String> {
+  match args {
+    ["battery", rest @ ..] => crate::battery::action(rest, Some(stop))?,
+    ["helper", "performance-profile", "next"] => {
+      return controls::profile(std::path::Path::new(ACPI), &["next"])
+    }
+    ["helper", "open-effects", state @ ("--on" | "--off")] => actions::effects(*state == "--on")?,
+    ["helper", "nightmode", "toggle"] => night::control("toggle", Some(stop))?,
+    ["helper", "keep-awake", op, seconds] => actions::keep_awake(op, seconds, Some(stop))?,
+    ["helper", "focus", kind, class] => windows::focus(kind, class)?,
+    _ => return Err(io::Error::other("Invalid desktop action")),
+  }
+  Ok(String::new())
 }
 
 pub fn run(args: &[OsString]) -> io::Result<()> {
@@ -48,6 +70,29 @@ pub fn run(args: &[OsString]) -> io::Result<()> {
     })
     .collect::<io::Result<Vec<_>>>()?;
   match words.as_slice() {
+    ["notify", app, icon, urgency, expiry, seconds, title, body, actions @ ..]
+      if actions.len() % 2 == 0 =>
+    {
+      let mut notice = qs_backend::notify::Notice::new(app, title);
+      notice.icon = icon.to_string();
+      notice.body = body;
+      notice.actions = actions;
+      notice.expiry = expiry.parse().map_err(io::Error::other)?;
+      notice.hint(
+        "urgency",
+        match *urgency {
+          "low" => 0u8,
+          "normal" => 1,
+          "critical" => 2,
+          _ => return Err(io::Error::other("Invalid urgency")),
+        },
+      );
+      let seconds: u32 = seconds.parse().map_err(io::Error::other)?;
+      if let Some(key) = notice.send(seconds.into())? {
+        println!("{key}");
+      }
+      Ok(())
+    }
     ["exit", op] => launch::session(op),
     ["settings", args @ ..] => launch::settings(args),
     ["fuzzel", args @ ..] => launch::fuzzel(args),
@@ -66,7 +111,8 @@ pub fn run(args: &[OsString]) -> io::Result<()> {
     }
     ["monitors", "brightness" | "display", args @ ..] => controls::monitors(args),
     ["performance-profile", args @ ..] => {
-      controls::profile(std::path::Path::new("/sys/firmware/acpi"), args)
+      print!("{}", controls::profile(std::path::Path::new(ACPI), args)?);
+      Ok(())
     }
     ["autobright", op] => ambient::run(op),
     ["music", op] => actions::music(op),
@@ -74,14 +120,21 @@ pub fn run(args: &[OsString]) -> io::Result<()> {
     ["open-effects", state @ ("--on" | "--off")] => actions::effects(*state == "--on"),
     ["wifi", adapter] => actions::wifi(adapter),
     ["icon", name] => actions::icon(name),
-    ["keep-awake", op, seconds] => actions::keep_awake(op, seconds),
+    ["keep-awake", op, seconds] => actions::keep_awake(op, seconds, None),
     ["kmonad"] => actions::kmonad(),
     ["i3-scratchpad-toggle"] => windows::scratchpad(),
     ["hypr-cycle-layout"] => windows::layout(),
+    ["hypr-dpms", state @ ("on" | "off")] => {
+      qs_backend::hypr::command(&format!("dispatch dpms {state}"), 3)
+    }
     ["hypr-focus-mode-toggle"] => windows::opposite(),
     ["focus", kind, class] => windows::focus(kind, class),
     ["screenshot", args @ ..] => windows::screenshot(args),
-    ["nightmode", action] => night::control(action),
+    ["nightmode", "get"] => {
+      println!("{}", night::active(None)?);
+      Ok(())
+    }
+    ["nightmode", action] => night::control(action, None),
     ["night-mode-sunset"] => night::offer(),
     ["github-review-notify"] => reviews::check(),
     _ => Err(io::Error::other("Invalid desktop command")),

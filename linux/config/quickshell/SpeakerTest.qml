@@ -19,10 +19,19 @@ ColumnLayout {
   function stop() {
     channel = ""
     error = ""
+    tone.cancel()
     playback.running = false
   }
   onIdentityChanged: stop()
   onAvailableChanged: if (!available) stop()
+  BackendAction {
+    id: tone
+    backend: test.controller.preferences?.backend ?? null
+    onFinished: (code, text, error) => {
+      if (code && test.channel) test.error = code === 124 ? "Speaker test timed out." : "Could not play the test tone. Check the selected output."
+      test.channel = ""
+    }
+  }
   Process {
     id: playback
     onExited: (code, status) => {
@@ -41,12 +50,13 @@ ColumnLayout {
       delegate: SettingsButton {
         required property string modelData
         controller: test.controller
-        enabled: test.available && !playback.running
+        enabled: test.available && !playback.running && !tone.running
         text: modelData === "mono" ? "Test output" : "Test " + modelData
         description: text + " with a short tone"
         onClicked: {
           test.error = ""
           test.channel = modelData
+          if (tone.run(["speaker-test", test.device.name, modelData], 4)) return
           playback.command = Quickshell.env("QS_BACKEND") === "rust"
             ? [Quickshell.shellPath("backend/target/release/qs-backend"), "speaker-test", test.device.name, modelData]
             : ["python3", Quickshell.shellPath("speaker-test.py"), test.device.name, modelData]

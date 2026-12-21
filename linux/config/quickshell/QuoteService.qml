@@ -7,6 +7,8 @@ import Quickshell.Io
 QtObject {
   id: service
 
+  required property var backend
+
   readonly property bool available: quote !== ""
   readonly property string quote: _snapshot.quote || ""
   readonly property string date: _snapshot.date || ""
@@ -31,7 +33,13 @@ QtObject {
     service._lastAttempt = now
     service.loading = true
     service._failure = ""
-    service._process.running = true
+    if (!service._action?.run(["quote"], 15))
+      service._process.running = true
+  }
+
+  readonly property BackendAction _action: BackendAction {
+    backend: service.backend
+    onFinished: (code, text, error) => service._finish(text, code !== 0)
   }
 
   function _accept(text) {
@@ -54,15 +62,17 @@ QtObject {
       ? [Quickshell.shellPath("backend/target/release/qs-backend"), "session-lock", "quote"]
       : [service._quoteScript]
     stdout: StdioCollector { id: output }
-    onExited: (exitCode, exitStatus) => {
-      if (!service.loading) return
-      service._now = Date.now() / 1000
-      if (exitCode === 0 && exitStatus === 0)
-        service._accept(output.text)
-      else {
-        service._failure = "Quote unavailable."
-        service.loading = false
-      }
+    onExited: (exitCode, exitStatus) => service._finish(output.text, exitCode !== 0 || exitStatus !== 0)
+  }
+
+  function _finish(text, failed) {
+    if (!service.loading) return
+    service._now = Date.now() / 1000
+    if (!failed)
+      service._accept(text)
+    else {
+      service._failure = "Quote unavailable."
+      service.loading = false
     }
   }
 
@@ -94,7 +104,7 @@ QtObject {
 
   readonly property Timer _timeout: Timer {
     interval: 15000
-    running: service.loading
+    running: service.loading && !service._action.running
     onTriggered: {
       service._process.running = false
       service._now = Date.now() / 1000

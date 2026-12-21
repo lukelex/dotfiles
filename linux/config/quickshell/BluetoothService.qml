@@ -69,9 +69,11 @@ QtObject {
     service._bluetoothBatteryWarnings[key] = device
     const name = (device.name || "Bluetooth device").replace(/&/g, "&amp;")
       .replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    const body = name + " has " + Math.round(device.battery * 100) + "% battery remaining."
+    if (service.preferences?.backend?.postNotice("bluetooth", "Bluetooth battery low", body)) return
     Quickshell.execDetached(["notify-send", "-a", "Bluetooth", "-u", "critical",
       "-i", Quickshell.env("HOME") + "/dotfiles/linux/config/lucide/svg/battery-low.svg",
-      "--", "Bluetooth battery low", name + " has " + Math.round(device.battery * 100) + "% battery remaining."])
+      "--", "Bluetooth battery low", body])
   }
 
   function setBluetoothEnabled(enabled: bool): bool {

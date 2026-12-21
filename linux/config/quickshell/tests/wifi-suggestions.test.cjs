@@ -29,7 +29,7 @@ function setup() {
     get: () => vm.runInContext(source.match(/readonly property bool wifiWeak: ([^]*?)\n  property/)[1], context),
   });
   for (const name of ['betterWifi', 'wifiNotificationText', 'suggestBetterWifi',
-    'finishWifiSuggestion', 'notifyWifiSwitchFailure', 'connectNetwork', '_finishConnection']) {
+    'finishNotice', 'finishWifiSuggestion', 'notifyWifiSwitchFailure', 'connectNetwork', '_finishConnection']) {
     const match = source.match(new RegExp(`^( +)function ${name}\\([^]*?\\n\\1\\}`, 'm'));
     assert.ok(match, `Missing ${name}`);
     const javascript = match[0].replace(/^[^{]+/, signature => signature.replace(/:\s*\w+/g, ''));
@@ -95,6 +95,32 @@ test('notification action activates the native saved profile without an explicit
   service._finishConnection('');
   assert.equal(service._wifiSuggestionConnecting, false);
   assert.deepEqual(calls, ['connect']);
+});
+
+test('resident actions are single use, scoped to the notice and revalidate the network', () => {
+  for (const stale of [false, true]) {
+    const { service, target, calls } = setup();
+    const sent = [];
+    service.preferences = { backend: { postNotice(...args) { sent.push(args); return sent.length; } } };
+    service.openWifiSettings = () => calls.push('settings');
+    service.suggestBetterWifi();
+    assert.equal(service._wifiSuggestion.running, false);
+    assert.equal(sent[0][0], 'suggestion');
+    assert.equal(sent[0][3], target.name);
+    service.finishNotice(99, 'switch');
+    assert.deepEqual(calls, []);
+    if (stale) service.savedNetworks = [];
+    service.finishNotice(1, 'switch');
+    service.finishNotice(1, 'switch');
+    assert.deepEqual(calls, stale ? [] : ['connect']);
+    if (!stale) {
+      service._finishConnection('Failed');
+      assert.equal(sent[1][0], 'failure');
+      service.finishNotice(2, 'settings');
+      service.finishNotice(2, 'settings');
+      assert.deepEqual(calls, ['connect', 'settings']);
+    }
+  }
 });
 
 test('dismissed, failed and stale actions never switch Wi-Fi', () => {

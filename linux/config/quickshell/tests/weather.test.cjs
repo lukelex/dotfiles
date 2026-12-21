@@ -344,6 +344,19 @@ test('condition codes and actual day/night select the agreed asset names', t => 
   }
 });
 
+test('resident weather refresh forwards force and falls back only when declined', () => {
+  for (const accepted of [true, false]) {
+    const service = serviceForTest();
+    service._action = { run(args, timeout) {
+      assert.deepEqual([...args], ['weather', 'snapshot', '--refresh']);
+      assert.equal(timeout, 75);
+      return accepted;
+    } };
+    service.refresh(true);
+    assert.equal(service._process.running, !accepted);
+  }
+});
+
 function serviceForTest() {
   const service = { _snapshot: {}, _lastAttempt: 0, _process: { running: false }, loading: false, stale: true };
   service.clock = now * 1000;

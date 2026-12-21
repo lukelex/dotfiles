@@ -24,9 +24,11 @@ use std::{
 #[derive(Clone, Copy, Deserialize, Serialize, PartialEq, Eq, Hash)]
 #[serde(rename_all = "kebab-case")]
 enum Module {
+  Action,
   BrightnessSet,
   Information,
   MonitorSnapshot,
+  Notices,
   Sounds,
   Wifi,
   WallpaperPreview,
@@ -118,12 +120,22 @@ impl Subscription {
     })
   }
 
-  fn run(self, input: UnixStream) -> bool {
+  fn run(self, input: UnixStream, data: Value) -> bool {
     let out = Output(Some(self));
     match self.module {
+      Module::Action => {
+        let reply = match action(data, &input) {
+          Ok(text) => json!({"code":0, "text":text, "error":""}),
+          Err(e) => {
+            json!({"code":if e.kind() == io::ErrorKind::TimedOut {124} else {1}, "text":"", "error":e.to_string()})
+          }
+        };
+        out.data(reply).is_ok()
+      }
       Module::BrightnessSet => crate::brightness::stream(input, out).is_ok(),
       Module::Information => crate::information::stream(input, out).is_ok(),
       Module::MonitorSnapshot => crate::displays::snapshots(input, out).is_ok(),
+      Module::Notices => crate::notices::stream(input, out).is_ok(),
       Module::Sounds => crate::sounds::stream(input, out).is_ok(),
       Module::Wifi => crate::wifi::stream(input, out).is_ok(),
       Module::WallpaperPreview => crate::wallpaper::previews(input, out).is_ok(),
@@ -158,6 +170,26 @@ impl Subscription {
   }
 }
 
+fn action(data: Value, stop: &UnixStream) -> io::Result<String> {
+  #[derive(Deserialize)]
+  struct Action {
+    args: Vec<String>,
+    #[serde(default)]
+    payload: Value,
+  }
+  let Action { args, payload } = serde_json::from_value(data)?;
+  let words = args.iter().map(String::as_str).collect::<Vec<_>>();
+  let args = words.as_slice();
+  match args {
+    ["weather" | "timezone" | "quote", ..] => crate::weather::action(args, stop),
+    ["battery" | "helper", ..] => crate::helpers::action(args, stop),
+    ["desktop", ..] => qs_backend::desktop::action(args, payload),
+    ["wallpaper", ..] => crate::wallpaper::action(args),
+    ["speaker-test", device, channel] => crate::speaker::test(device, channel, stop),
+    _ => Err(io::Error::other("Unknown desktop action")),
+  }
+}
+
 struct Worker {
   generation: u64,
   control: Option<UnixStream>,
@@ -166,13 +198,13 @@ struct Worker {
 }
 
 impl Worker {
-  fn start(sub: Subscription) -> io::Result<Self> {
+  fn start(sub: Subscription, data: Value) -> io::Result<Self> {
     let (control, input) = UnixStream::pair()?;
     control.set_write_timeout(Some(Duration::from_millis(100)))?;
     let done = Arc::new(AtomicBool::new(false));
     let finished = Arc::clone(&done);
     let thread = thread::Builder::new().spawn(move || {
-      let success = std::panic::catch_unwind(|| sub.run(input)).unwrap_or(false);
+      let success = std::panic::catch_unwind(|| sub.run(input, data)).unwrap_or(false);
       // Permit a new generation only after the old agent has released its resources.
       finished.store(true, Ordering::Release);
       let _ = sub.event(if success { "stopped" } else { "failed" }, ());
@@ -187,23 +219,51 @@ impl Worker {
 }
 
 #[derive(Default)]
-struct Server(HashMap<Module, Worker>);
+struct Server {
+  workers: HashMap<(Module, u64), Worker>,
+  last_action: u64,
+}
 impl Server {
   fn command(&mut self, cmd: Command) -> io::Result<()> {
     let sub = Subscription {
       module: cmd.module,
       generation: cmd.generation,
     };
-    let worker = self.0.get_mut(&sub.module);
+    // Subscriptions are singletons. Independent one-shot jobs can overlap,
+    // so a slow weather request cannot block a speaker test or UI action.
+    let key = if sub.module == Module::Action {
+      if matches!(cmd.op, Operation::Start) {
+        self
+          .workers
+          .retain(|(module, _), w| *module != Module::Action || !w.done.load(Ordering::Acquire));
+        if sub.generation <= self.last_action
+          || self
+            .workers
+            .keys()
+            .filter(|(module, _)| *module == Module::Action)
+            .count()
+            >= 16
+        {
+          return sub.event("rejected", "stale action or too many requests");
+        }
+        self.last_action = sub.generation;
+      } else if matches!(cmd.op, Operation::Request) {
+        return sub.event("rejected", "one-shot action");
+      }
+      (sub.module, sub.generation)
+    } else {
+      (sub.module, 0)
+    };
+    let worker = self.workers.get_mut(&key);
     if matches!(cmd.op, Operation::Start) {
       if let Some(old) = worker {
         if old.generation >= sub.generation || !old.done.load(Ordering::Acquire) {
           return sub.event("rejected", "already running or stale generation");
         }
       }
-      match Worker::start(sub) {
+      match Worker::start(sub, cmd.data) {
         Ok(new) => {
-          self.0.insert(sub.module, new);
+          self.workers.insert(key, new);
         }
         Err(_) => return sub.event("failed", ()),
       }
@@ -240,10 +300,10 @@ impl Server {
 }
 impl Drop for Server {
   fn drop(&mut self) {
-    for worker in self.0.values_mut() {
+    for worker in self.workers.values_mut() {
       worker.control.take();
     }
-    for (_, worker) in self.0.drain() {
+    for (_, worker) in self.workers.drain() {
       let _ = worker.thread.join();
     }
   }
@@ -270,7 +330,7 @@ pub fn serve() -> io::Result<()> {
   let stdout = io::stdout();
   let mut pending = Vec::new();
   let mut oversized = false;
-  line(&json!({"event":"ready","version":1}))?;
+  line(&json!({"event":"ready","version":1,"actions":true}))?;
   loop {
     let mut fds = [
       PollFd::new(&stdin, PollFlags::IN),

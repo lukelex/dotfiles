@@ -1,4 +1,5 @@
 """Private buses and PATH: no real suspend, camera, desktop actions or network."""
+from contextlib import ExitStack
 import json
 import os
 from pathlib import Path
@@ -11,11 +12,16 @@ import threading
 import time
 
 from gi.repository import Gio, GLib
+from notifications import notifications
 from services import bluez, child, executable
 
 
 def signals(binary, root, env):
   bus, loop = bluez(env['DBUS_SYSTEM_BUS_ADDRESS'])
+  if bus.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus',
+                   'NameHasOwner', GLib.Variant('(s)', ('org.freedesktop.systemd1',)),
+                   None, 0, 3000, None).unpack()[0]:
+    raise RuntimeError('Run helpers.py inside dbus-run-session')
   power = 'org.freedesktop.UPower'
   battery = '/org/freedesktop/UPower/devices/battery_BAT0'
   device = '/org/bluez/hci0/dev_11_22_33_44_55_66'
@@ -60,6 +66,9 @@ def signals(binary, root, env):
   def call(conn, sender, path, interface, method, params, invocation):
     calls.append((method, params.unpack()))
     if method == 'Notify':
+      if params.unpack()[0] == 'Bluetooth connections':
+        with (root/'sent').open('a') as log:
+          print(params.unpack()[6]['wired-tag'], *params.unpack()[3:5], file=log)
       invocation.return_value(GLib.Variant('(u)', (37,)))
       bus.emit_signal(None, path, interface, 'ActionInvoked', GLib.Variant('(us)', (37, 'turn-on')))
     else:
@@ -223,18 +232,60 @@ def workspace(binary, root, env):
 
 
 def main(binary, desktop):
-  with tempfile.TemporaryDirectory() as tmp:
+  from hypr_socket import compositor
+  def respond(request):
+    if request.startswith('j/'):
+      if replies[request] is None:
+        (root/'picker.ready').touch()
+      return replies[request]
+    with (root/'hypr-actions').open('a') as log:
+      print(request, file=log)
+    return 'ok'
+  replies = {
+    'j/getoption general:layout': '{"str":"master"}',
+    'j/activewindow': '{"mapped":true,"at":[10,20],"size":[300,400],"workspace":{"id":1},"floating":false}',
+    'j/clients': '[{"workspace":{"id":1},"floating":true,"address":"0x1","focusHistoryID":1}]',
+    'j/monitors': '[{"focused":true,"name":"DP-1"}]',
+  }
+  with tempfile.TemporaryDirectory() as tmp, compositor(tmp,respond), ExitStack() as stack:
     root = Path(tmp)
     addr = os.environ['DBUS_SESSION_BUS_ADDRESS']
     env = dict(HOME=tmp, PATH=tmp+':/usr/bin', XDG_RUNTIME_DIR=tmp, DBUS_SYSTEM_BUS_ADDRESS=addr,
                DBUS_SESSION_BUS_ADDRESS=addr, CAMERA=str(root/'no-camera'), GSETTINGS_BACKEND='memory')
     executable(root/'u_exit', 'echo "$*" >> "$HOME/exit"')
-    executable(root/'notify-send', 'echo "$*" >> "$HOME/sent"')
+    executable(root/'notify-send', 'exit 99')
     signals(binary, root, env)
+    calls = []
+    def record(app, replaces, icon, title, body, actions, hints, expiry):
+      calls.append((app, replaces, icon, title, body, actions, hints, expiry))
+      with (root/'sent').open('a') as log:
+        print(*(f'{k}:{v}' for k,v in hints.items()), title, *([body] if body else []), file=log)
+    env['DBUS_SESSION_BUS_ADDRESS'] = stack.enter_context(notifications(record))
     workspace(binary, root, env)
+    assert calls[-1][6:] == ({'wired-tag':'system','urgency':1},650)
 
     def run(*args):
       return subprocess.check_output([binary, 'helper', *args], env=env, timeout=5, text=True).strip()
+    def prompt(title):
+      return run('notify', 'Wi-Fi', 'wifi', 'normal', '15000', '1', title, 'body',
+                 'switch', 'Switch', 'stay', 'Stay')
+    assert prompt('Choose') == 'stay'
+    assert calls[-1] == ('Wi-Fi', 0, 'wifi', 'Choose', 'body',
+                         ['switch', 'Switch', 'stay', 'Stay'], {'urgency':1}, 15000)
+    assert prompt('Dismiss') == ''
+    start = time.monotonic()
+    try:
+      prompt('Timeout')
+      raise AssertionError('Expected notification timeout')
+    except subprocess.CalledProcessError:
+      assert .8 < time.monotonic() - start < 3
+    with socket.socket(socket.AF_UNIX) as stalled:
+      stalled.bind(str(root/'stalled'))
+      stalled.listen()
+      result = subprocess.run([binary, 'helper', 'notify', 'Test', '', 'normal', '0', '1', 'Title', ''],
+                              env=dict(env, DBUS_SESSION_BUS_ADDRESS='unix:path='+str(root/'stalled')),
+                              timeout=3, capture_output=True)
+      assert result.returncode and b'TimedOut' in result.stderr, result
     try:
       run('autobright', 'start')
       pid = (root/'.cache/autobright/pid').read_text()
@@ -260,19 +311,20 @@ def main(binary, desktop):
       assert (root/'.local/state/dotfiles/color-scheme').read_text().strip() == theme
       settings = (config/'gtk-4.0/settings.ini').read_text()
       assert 'gtk-icon-theme-name=Custom' in settings and 'Colloid-Teal-'+theme.title() in settings
+    assert calls[-1][6:] == ({'wired-tag':'theme', 'urgency':0}, 3000)
     executable(root/'gh', '''case "$4" in
       /notifications*) echo '[{"subject":{"type":"PullRequest","url":"https://api.github.com/repos/a/b/pulls/2"}}]';;
       */reviews*) cat "$HOME/replies";;
       /repos/a/b/pulls/2) echo '{"title":"Example","state":"open","draft":true}';;
       *) exit 1;;
     esac''')
-    replies = [dict(id=77,submitted_at='yesterday',state='COMMENTED',user=dict(login='tester'))]
-    (root/'replies').write_text(json.dumps(replies))
+    reviews = [dict(id=77,submitted_at='yesterday',state='COMMENTED',user=dict(login='tester'))]
+    (root/'replies').write_text(json.dumps(reviews))
     (root/'sent').unlink(missing_ok=True)
     run('github-review-notify')
     assert not (root/'sent').exists()
-    replies.append(dict(replies[0], id=78))
-    (root/'replies').write_text(json.dumps(replies))
+    reviews.append(dict(reviews[0], id=78))
+    (root/'replies').write_text(json.dumps(reviews))
     run('github-review-notify')
     run('github-review-notify')
     lines = (root/'sent').read_text().splitlines()
@@ -291,22 +343,23 @@ def main(binary, desktop):
       executable(root/name,'echo "$*" >> "$HOME/x11"')
     run('keep-awake','off','1200')
     assert (root/'x11').read_text().splitlines()==['-enable','s on +dpms','dpms 1200 0 0']
-    executable(root/'hyprctl','''case "$1" in
-      getoption) echo '{"str":"master"}';;
-      activewindow) echo '{"mapped":true,"at":[10,20],"size":[300,400],"workspace":{"id":1},"floating":false}';;
-      clients) echo '[{"workspace":{"id":1},"floating":true,"address":"0x1","focusHistoryID":1}]';;
-      monitors) echo '[{"focused":true,"name":"DP-1"}]';;
-      *) echo "$*" >> "$HOME/hypr"; echo ok;;
-    esac''')
+    env['HYPRLAND_INSTANCE_SIGNATURE']='fixture'
     run('hypr-cycle-layout')
     run('hypr-focus-mode-toggle')
-    assert (root/'hypr').read_text().splitlines()==['keyword general:layout monocle','dispatch focuswindow address:0x1']
-    for name in ['wl-copy','play','satty']:
+    run('hypr-dpms','off')
+    run('hypr-dpms','on')
+    assert (root/'hypr-actions').read_text().splitlines()==[
+      '/keyword general:layout monocle','/dispatch focuswindow address:0x1',
+      '/dispatch dpms off','/dispatch dpms on']
+    executable(root/'wl-copy','if [ $# = 0 ]; then cat > "$HOME/path-copied"; fi')
+    for name in ['play','satty']:
       executable(root/name,'exit 1')
     executable(root/'slurp','echo "1,2 30x40"')
     executable(root/'grim','echo "$1 $2" > "$3"')
     for mode in ['region','window','output']:
       run('screenshot',mode)
+    assert (root/'path-copied').read_text() == calls[-1][4]
+    assert calls[-1][5:] == (['copy','Copy path'], {'urgency':1}, 10000)
     images = root/'screenshots'
     assert sorted(p.read_text().strip() for p in images.iterdir()) == ['-g 1,2 30x40','-g 10,20 300x400','-o DP-1']
     executable(root/'satty','echo edited > "$4"')
@@ -328,9 +381,9 @@ def main(binary, desktop):
     assert (root/'qs-args').read_text().endswith('settings search two words\n')
     executable(root/'hyprland-share-picker','echo "fallback $*"')
     env['XDPH_WINDOW_SHARING_LIST']='123[HC>]app[HT>]test[HE>]456[HA>]'
-    executable(root/'hyprctl','exit 1')
+    replies['j/clients']='invalid'
     assert run('share-picker') == 'fallback --allow-token'
-    executable(root/'hyprctl','echo ready > "$HOME/picker.ready"; exec sleep 15')
+    replies['j/clients']=None
     with child([binary,'helper','share-picker'],env) as supervisor:
       for _ in range(100):
         if (root/'picker.ready').exists():
@@ -342,4 +395,6 @@ def main(binary, desktop):
 
 
 if __name__ == '__main__':
-  main(*sys.argv[1:])
+  if sys.argv[1] != '--private':
+    os.execvp('dbus-run-session', ['dbus-run-session', '--', sys.executable, '-B', __file__, '--private', *sys.argv[1:]])
+  main(*sys.argv[2:])

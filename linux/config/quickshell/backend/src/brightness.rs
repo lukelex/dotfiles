@@ -53,13 +53,163 @@ pub(crate) fn ddc_value(text: &str) -> Option<u32> {
     .split_once('=')?;
   number.split(',').next()?.trim().parse().ok()
 }
+mod native;
+mod worker;
+use native::{Level, Reply};
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub(crate) enum Device {
+  Panel(String),
+  Ddc(u32, String),
+}
+
+// An explicit PATH wrapper takes precedence over hardware access. This also
+// keeps isolated helper/lock fixtures independent of the host's devices.
+fn overridden(name: &str) -> bool {
+  let Some(path) = env::var_os("PATH") else {
+    return true;
+  };
+  for dir in env::split_paths(&path) {
+    if dir.join(name).is_file() {
+      return !matches!(dir.to_str(), Some("/usr/bin" | "/bin"));
+    }
+  }
+  !env::split_paths(&path).any(|p| p == std::path::Path::new("/usr/bin"))
+}
+
 #[derive(Clone, Copy)]
-enum Device {
-  Panel,
-  Ddc(u32),
+pub(crate) struct Calls<'a> {
+  end: Instant,
+  stop: Option<&'a UnixStream>,
+  session: Option<&'a worker::Session>,
+}
+impl Calls<'_> {
+  pub fn seconds(seconds: u64) -> Self {
+    Self {
+      end: Instant::now() + Duration::from_secs(seconds),
+      stop: None,
+      session: None,
+    }
+  }
+  fn call(&self, cmd: &mut Command) -> io::Result<std::process::Output> {
+    query::run_until(cmd, self.end, self.stop)
+  }
+  fn worker(&self, request: native::Request) -> io::Result<Reply> {
+    if let Some(session) = self.session {
+      if matches!(
+        request,
+        native::Request::Discover(false) | native::Request::Access(Device::Ddc(..), _)
+      ) {
+        match session.request(self, &request)? {
+          Reply::Uncached => (),
+          reply => return Ok(reply),
+        }
+      }
+    }
+    let out = self.call(Command::new("/proc/self/exe").args([
+      "brightness",
+      "--native",
+      &serde_json::to_string(&request)?,
+    ]))?;
+    if !out.status.success() {
+      return Err(io::Error::other("Brightness worker failed"));
+    }
+    Ok(serde_json::from_slice(&out.stdout)?)
+  }
+  pub fn panel(&self) -> io::Result<Device> {
+    if !overridden("light") && !overridden("ddcutil") {
+      if let Reply::Devices(mut devices) = self.worker(native::Request::Discover(true))? {
+        if let Some(device) = devices.pop() {
+          return Ok(device);
+        }
+      }
+    }
+    Ok(Device::Panel(String::new()))
+  }
+  pub fn monitors(&self) -> io::Result<Vec<Device>> {
+    if !overridden("ddcutil") && !overridden("light") {
+      if let Reply::Devices(devices) = self.worker(native::Request::Discover(false))? {
+        return Ok(devices);
+      }
+    }
+    let out = match self.call(Command::new("ddcutil").arg("detect")) {
+      Ok(out) => out.stdout,
+      Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+      Err(e) => return Err(e),
+    };
+    let identity = format!("cli:{:x}", <sha2::Sha256 as sha2::Digest>::digest(&out));
+    Ok(
+      buses(&String::from_utf8_lossy(&out))
+        .into_iter()
+        .map(|bus| Device::Ddc(bus, identity.clone()))
+        .collect(),
+    )
+  }
+  fn access(&self, device: &Device, set: Option<Level>) -> io::Result<Level> {
+    let native = match device {
+      Device::Panel(id) => !id.is_empty(),
+      Device::Ddc(_, id) => !id.starts_with("cli:"),
+    };
+    if native {
+      match self.worker(native::Request::Access(device.clone(), set))? {
+        Reply::Value(level) if level.max > 0 && level.value <= level.max => return Ok(level),
+        Reply::Unsupported => (), // verified device, e.g. light has extra permissions
+        Reply::WriteFailed => return Err(io::Error::other("Brightness write failed")),
+        _ => {
+          return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "Brightness displays changed",
+          ))
+        }
+      }
+    }
+    let mut cmd = match device {
+      Device::Panel(_) => {
+        let mut cmd = Command::new("light");
+        cmd.arg(if set.is_some() { "-S" } else { "-G" });
+        cmd
+      }
+      Device::Ddc(bus, _) => {
+        let mut cmd = Command::new("ddcutil");
+        cmd
+          .arg(format!("--bus={bus}"))
+          .args([if set.is_some() { "setvcp" } else { "getvcp" }, "10"]);
+        cmd
+      }
+    };
+    if let Some(n) = set {
+      cmd.arg(
+        match device {
+          Device::Panel(_) => n.percentage(),
+          Device::Ddc(..) => n.value,
+        }
+        .to_string(),
+      );
+    }
+    let out = self.call(&mut cmd)?;
+    if !out.status.success() {
+      return Err(io::Error::other("Brightness command failed"));
+    }
+    if let Some(n) = set {
+      return Ok(n);
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    match device {
+      Device::Panel(_) => text.trim().split('.').next().and_then(|n| n.parse().ok()),
+      Device::Ddc(..) => ddc_value(&text),
+    }
+    .map(Level::percent)
+    .ok_or_else(|| io::Error::other("Brightness unavailable"))
+  }
+  pub fn get(&self, device: &Device) -> io::Result<u32> {
+    self.access(device, None).map(Level::percentage)
+  }
+  pub fn set(&self, device: &Device, value: u32) -> io::Result<()> {
+    self.access(device, Some(Level::percent(value))).map(drop)
+  }
 }
 pub fn read(stop: &UnixStream) -> io::Result<String> {
-  transaction(Some(stop), None, None).map(|(text, _)| text)
+  transaction(Some(stop), None, None, None).map(|(text, _)| text)
 }
 
 #[derive(serde::Deserialize)]
@@ -70,6 +220,7 @@ enum Request {
 }
 
 pub fn stream(input: UnixStream, out: crate::server::Output) -> io::Result<()> {
+  let session = worker::Session::default();
   let mut target = None;
   let mut sequence = 0;
   for line in BufReader::new(&input).lines() {
@@ -84,11 +235,14 @@ pub fn stream(input: UnixStream, out: crate::server::Output) -> io::Result<()> {
     let result = match request {
       // A set can already be queued behind this read. Invalidate the old
       // target before accepting the replacement on a subsequent refresh.
-      Request::Get { .. } => transaction(Some(&input), None, target.as_deref()),
+      Request::Get { .. } => transaction(Some(&input), None, target.as_deref(), Some(&session)),
       Request::Set { value, .. } => match target.as_deref() {
-        Some(expected) if value <= 100 => {
-          transaction(Some(&input), Some(&value.to_string()), Some(expected))
-        }
+        Some(expected) if value <= 100 => transaction(
+          Some(&input),
+          Some(&value.to_string()),
+          Some(expected),
+          Some(&session),
+        ),
         _ => Err(io::Error::other("Invalid brightness or missing display")),
       },
     };
@@ -98,6 +252,7 @@ pub fn stream(input: UnixStream, out: crate::server::Output) -> io::Result<()> {
         out.data(serde_json::json!({"id":id, "text":text, "error":""}))?;
       }
       Err(error) => {
+        session.reset();
         target = None;
         out.data(serde_json::json!({"id":id, "text":"", "error":error.to_string()}))?;
       }
@@ -108,6 +263,14 @@ pub fn stream(input: UnixStream, out: crate::server::Output) -> io::Result<()> {
 
 pub fn run(args: &[OsString]) -> io::Result<()> {
   let value = match args {
+    [op] if op == "--ddc-worker" => return native::serve(),
+    [op, raw] if op == "--native" => {
+      return native::run(
+        raw
+          .to_str()
+          .ok_or_else(|| io::Error::other("Invalid worker request"))?,
+      )
+    }
     [op] if op == "get" => None,
     [op, value] if op == "set" => Some(
       value
@@ -119,29 +282,37 @@ pub fn run(args: &[OsString]) -> io::Result<()> {
     ),
     _ => return Err(io::Error::other("Expected brightness get|set LEVEL")),
   };
-  println!("{}", transaction(None, value.as_deref(), None)?.0);
+  println!("{}", transaction(None, value.as_deref(), None, None)?.0);
   Ok(())
+}
+
+// A monitor may lack VCP 0x10. Only skip device-specific failures: a stale
+// target, disconnect or expired deadline ends the entire transaction.
+fn optional<T>(result: io::Result<T>) -> io::Result<Option<T>> {
+  match result {
+    Ok(value) => Ok(Some(value)),
+    Err(e) if e.kind() == io::ErrorKind::Other => Ok(None),
+    Err(e) => Err(e),
+  }
 }
 
 fn transaction(
   stop: Option<&UnixStream>,
   value: Option<&str>,
-  expected: Option<&[u8]>,
-) -> io::Result<(String, Vec<u8>)> {
+  expected: Option<&[Device]>,
+  session: Option<&worker::Session>,
+) -> io::Result<(String, Vec<Device>)> {
   let end = Instant::now() + Duration::from_secs(if value.is_some() { 10 } else { 4 });
-  let call = |cmd: &mut Command| query::run_until(cmd, end, stop);
-  let detected = match call(Command::new("ddcutil").arg("detect")) {
-    Ok(out) => out.stdout,
-    Err(e) if e.kind() == io::ErrorKind::NotFound => Vec::new(),
-    Err(e) => return Err(e),
-  };
-  // Compare the whole discovery including EDID: a replacement can reuse a bus.
-  if expected.is_some_and(|previous| previous != detected) {
+  let calls = Calls { end, stop, session };
+  let mut devices = calls.monitors()?;
+  let panel = devices.is_empty();
+  if panel {
+    devices.push(calls.panel()?);
+  }
+  if expected.is_some_and(|previous| previous != devices) {
     return Err(io::Error::other("Brightness displays changed"));
   }
-  let external = buses(&String::from_utf8_lossy(&detected));
   if let Some(level) = value {
-    let panel = external.is_empty();
     let dir = env::var_os("XDG_RUNTIME_DIR")
       .map(PathBuf::from)
       .unwrap_or_else(|| {
@@ -162,94 +333,50 @@ fn transaction(
       .append(true)
       .open(dir.join(name))?;
     flock(&lock, FlockOperation::NonBlockingLockExclusive)?;
-    if panel {
-      if !call(Command::new("light").args(["-S", level]))?
-        .status
-        .success()
-      {
-        return Err(io::Error::other("Could not set panel brightness"));
-      }
-      // The same discovery already established there are no external displays.
-      if crate::settings::load().is_ok_and(|p| p["display"]["linkBrightness"] == true) {
-        let _ = query::run(
-          Command::new("u_keeb-backlight").args(["set", level, "quiet"]),
-          1,
-          None,
-        );
-      }
-    } else {
-      let mut applied = false;
-      for bus in &external {
-        applied |=
-          call(Command::new("ddcutil").args([&format!("--bus={bus}"), "setvcp", "10", level]))?
-            .status
-            .success();
-      }
-      if !applied {
-        return Err(io::Error::other(
-          "No display accepted the brightness change",
-        ));
-      }
+    let n = level
+      .parse()
+      .map_err(|_| io::Error::other("Invalid brightness"))?;
+    let mut applied = false;
+    for device in &devices {
+      applied |= optional(calls.set(device, n))?.is_some();
+    }
+    if !applied {
+      return Err(io::Error::other(
+        "No display accepted the brightness change",
+      ));
+    }
+    if panel && crate::settings::load().is_ok_and(|p| p["display"]["linkBrightness"] == true) {
+      let _ = query::run_until(
+        Command::new("u_keeb-backlight").args(["set", level, "quiet"]),
+        end.min(Instant::now() + Duration::from_secs(1)),
+        stop,
+      );
     }
   }
   let mut sum = 0u64;
   let mut count = 0;
-  for bus in external.iter() {
-    let out = call(Command::new("ddcutil").args([&format!("--bus={bus}"), "getvcp", "10"]))?;
-    if let Some(level) =
-      ddc_value(&String::from_utf8_lossy(&out.stdout)).filter(|_| out.status.success())
-    {
+  for device in &devices {
+    if let Some(level) = optional(calls.get(device))? {
       sum += u64::from(level);
       count += 1;
     }
   }
-  if external.is_empty() {
-    let out = call(Command::new("light").arg("-G"))?;
-    if let Some(level) = String::from_utf8_lossy(&out.stdout)
-      .trim()
-      .split('.')
-      .next()
-      .and_then(|s| s.parse::<u32>().ok())
-      .filter(|_| out.status.success())
-    {
-      return Ok((level.to_string(), detected));
-    }
-  }
   sum
     .checked_div(count)
-    .map(|n| (n.to_string(), detected))
+    .map(|n| (n.to_string(), devices))
     .ok_or_else(|| io::Error::other("Brightness unavailable"))
 }
-impl Device {
-  fn get(self) -> Option<u32> {
-    match self {
-      Self::Panel => output(Command::new("light").arg("-G"))?
-        .split('.')
-        .next()?
-        .parse()
-        .ok(),
-      Self::Ddc(bus) => ddc_value(&output(Command::new("ddcutil").args([
-        &format!("--bus={bus}"),
-        "getvcp",
-        "10",
-      ]))?),
-    }
+
+fn restore_level(device: &Device, level: Level) -> bool {
+  let calls = Calls::seconds(1);
+  if matches!(device, Device::Ddc(_, id) if id.starts_with("cli:"))
+    && !calls
+      .monitors()
+      .is_ok_and(|devices| devices.contains(device))
+  {
+    return false;
   }
-  fn set(self, level: u32) -> bool {
-    let mut cmd = match self {
-      Self::Panel => {
-        let mut c = Command::new("light");
-        c.arg("-S");
-        c
-      }
-      Self::Ddc(bus) => {
-        let mut c = Command::new("ddcutil");
-        c.args([&format!("--bus={bus}"), "setvcp", "10"]);
-        c
-      }
-    };
-    output(cmd.arg(level.to_string())).is_some()
-  }
+  calls.access(device, Some(level)).is_ok()
 }
 
 pub fn dim() -> io::Result<()> {
@@ -270,19 +397,23 @@ pub fn dim() -> io::Result<()> {
     if ended() {
       return false;
     }
-    if let Some(level) = device.get().filter(|v| *v > limit) {
+    if let Some(level) = Calls::seconds(1)
+      .access(&device, None)
+      .ok()
+      .filter(|v| v.percentage() > limit)
+    {
       if ended() {
         return false;
       }
-      restore.push((device, level));
-      device.set(limit);
+      restore.push((device.clone(), level));
+      let _ = Calls::seconds(1).set(&device, limit);
     }
     !ended()
   };
-  if lower(Device::Panel) {
-    if let Some(text) = output(Command::new("ddcutil").arg("detect")) {
-      for bus in buses(&text) {
-        if !lower(Device::Ddc(bus)) {
+  if Calls::seconds(1).panel().map_or(true, &mut lower) {
+    if let Ok(devices) = Calls::seconds(1).monitors() {
+      for device in devices {
+        if !lower(device) {
           break;
         }
       }
@@ -294,9 +425,9 @@ pub fn dim() -> io::Result<()> {
   for (device, level) in restore {
     // EOF can start restoration just before systemd sends TERM to the
     // entire unit, including the first light/ddcutil process.
-    if !device.set(level) {
+    if !restore_level(&device, level) {
       std::thread::sleep(Duration::from_millis(200));
-      if !device.set(level) {
+      if !restore_level(&device, level) {
         eprintln!("Failed to restore display brightness after unlock");
       }
     }

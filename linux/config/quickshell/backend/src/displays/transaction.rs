@@ -236,21 +236,7 @@ impl Paths {
         rule.push_str("})");
         rules.push(rule);
       }
-      let response = command(Command::new("hyprctl").args(["eval", &rules.join("; ")]))?;
-      if response.trim().is_empty()
-        || response
-          .lines()
-          .map(str::trim)
-          .any(|line| !line.is_empty() && line != "ok")
-      {
-        return Err(
-          format!(
-            "Hyprland rejected the monitor configuration: {}",
-            response.trim()
-          )
-          .into(),
-        );
-      }
+      qs_backend::hypr::command(&format!("eval {}", rules.join("; ")), 10)?;
     } else {
       let native = self.dir.join("native");
       let dir = native.join("autorandr/trial");

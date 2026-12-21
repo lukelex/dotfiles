@@ -122,7 +122,7 @@ function service() {
     Kmonad: api, binary: 'manager', unit: 'manager.service', available: false, healthy: false,
     entries: [], capabilities: [], serverId: '', operationId: '', generation: 0, busy: false,
     failedMappings: null, pageActive: true, resident: false, recovering: false, requesting: false,
-    pendingRecovery: false, missing: '',
+    pendingRecovery: false, missing: '', backend: null,
     retryDelay: 1500, request: {}, snapshot: {}, serviceJob: {}, unitState: {}, metadata: {}, events: {},
     refreshTimer: { stop() {}, restart() {} }, clearFeedback: { stop() {} }, expiry: { stop() {} },
     reconnect: { restart() { this.running = true; }, stop() { this.running = false; } }

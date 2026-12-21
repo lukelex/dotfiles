@@ -160,6 +160,11 @@ impl Manager {
   }
 
   fn unit_action(&self) -> &'static str {
+    if let Ok(properties) =
+      qs_backend::systemd::Manager::connect().and_then(|m| m.state(UNIT, true))
+    {
+      return recovery(&properties, !self.data.is_null());
+    }
     let cmd = [
       "--user",
       "show",
@@ -274,16 +279,10 @@ impl Manager {
           && self.unit_action() == action
         {
           self.events = None;
-          let result = query::run(
-            Command::new("systemctl").args(["--user", action, UNIT]),
-            45,
-            Some(&self.input),
-          );
-          error = match result {
-            Ok(r) if r.status.success() => String::new(),
-            Ok(r) if !r.stderr.is_empty() => String::from_utf8_lossy(&r.stderr).trim().to_owned(),
-            _ => "Service action failed or timed out.".into(),
-          };
+          error = qs_backend::systemd::service(action, UNIT, 45, Some(&self.input))
+            .err()
+            .map(|e| e.to_string())
+            .unwrap_or_default();
         }
         self.out.data(json!({"kind":"recovered", "error":error}))?;
         self.delay = RETRY;

@@ -157,15 +157,21 @@ fn choose(path: &Path, dest: &Path, shuffle: bool, crop: Option<(&str, &str)>) -
 }
 fn dimensions() -> Option<(u64, u64)> {
   if wayland() {
-    let monitors: Value =
-      serde_json::from_str(&checked(Command::new("hyprctl").args(["monitors", "-j"])).ok()?)
-        .ok()?;
+    let monitors: Value = qs_backend::hypr::json("monitors", 15).ok()?;
     let monitor = monitors
       .as_array()?
       .iter()
       .find(|m| m["focused"] == true)
       .unwrap_or(&monitors[0]);
     return Some((monitor["width"].as_u64()?, monitor["height"].as_u64()?));
+  }
+  if let Some(outputs) = crate::randr::query(crate::randr::Read::Screens) {
+    let (w, h, _, _) = outputs
+      .into_iter()
+      .filter(|o| o.geometry.is_some())
+      .max_by_key(|o| o.primary)?
+      .geometry?;
+    return Some((w.into(), h.into()));
   }
   let raw = checked(Command::new("xrandr").arg("--current")).ok()?;
   let line = raw
@@ -260,10 +266,22 @@ pub fn run(args: &[OsString]) -> io::Result<()> {
         .ok_or_else(|| io::Error::other("Invalid wallpaper path"))
     })
     .collect::<io::Result<Vec<_>>>()?;
+  println!("{}", apply(&args)?);
+  Ok(())
+}
+
+pub fn action(args: &[&str]) -> io::Result<String> {
+  let ["wallpaper", rest @ ..] = args else {
+    return Err(io::Error::other("Invalid wallpaper action"));
+  };
+  apply(rest)
+}
+
+fn apply(args: &[&str]) -> io::Result<String> {
   let data = load()?;
   let prefs = &data["wallpaper"];
   let dest = home()?.join("wallpaper.png");
-  let selected = match args.as_slice() {
+  let selected = match args {
     ["choose", path, rest @ ..] => {
       let crop = match rest {
         [] => None,
@@ -286,8 +304,7 @@ pub fn run(args: &[OsString]) -> io::Result<()> {
     ["random", folder] => random(&local(folder)?, &dest)?,
     _ => return Err(io::Error::other("Invalid wallpaper action")),
   };
-  println!("{}", selected.display());
-  Ok(())
+  Ok(selected.display().to_string())
 }
 
 #[test]

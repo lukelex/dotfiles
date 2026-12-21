@@ -11,17 +11,8 @@ use std::{
 };
 
 pub fn hypr(name: &str) -> Option<Value> {
-  let mut path = PathBuf::from(env::var_os("XDG_RUNTIME_DIR")?);
-  path.push("hypr");
-  path.push(env::var_os("HYPRLAND_INSTANCE_SIGNATURE")?);
-  let mut socket = UnixStream::connect(path.join(".socket.sock")).ok()?;
-  let timeout = Some(Duration::from_millis(350));
-  socket.set_read_timeout(timeout).ok()?;
-  socket.set_write_timeout(timeout).ok()?;
-  socket.write_all(format!("j/{name}").as_bytes()).ok()?;
-  let mut data = Vec::new();
-  socket.take(1024 * 1024).read_to_end(&mut data).ok()?;
-  serde_json::from_slice(&data).ok()
+  let end = std::time::Instant::now() + Duration::from_millis(350);
+  qs_backend::hypr::json_until(name, end).ok()
 }
 
 fn cpu(path: &Path) -> Option<String> {

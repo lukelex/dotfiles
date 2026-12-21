@@ -131,7 +131,7 @@ fn location(data: &str) -> Option<String> {
   (header == *b"TZif").then(|| zone.to_owned())
 }
 
-fn suggest(args: &[OsString], clear: impl Fn() -> bool) -> Option<Value> {
+fn suggest(args: &[&str], clear: impl Fn() -> bool, stop: Option<&UnixStream>) -> Option<Value> {
   if !clear() {
     return None;
   }
@@ -148,7 +148,7 @@ fn suggest(args: &[OsString], clear: impl Fn() -> bool) -> Option<Value> {
       "https://ipwho.is/",
     ],
     9,
-    None,
+    stop,
   )?)?;
   if !clear() {
     return None;
@@ -157,7 +157,7 @@ fn suggest(args: &[OsString], clear: impl Fn() -> bool) -> Option<Value> {
     command(
       &["timedatectl", "show", "--property=Timezone", "--value"],
       8,
-      None,
+      stop,
     )
     .map(|s| s.trim().to_string())
     .filter(|s| !s.is_empty())
@@ -174,7 +174,7 @@ fn suggest(args: &[OsString], clear: impl Fn() -> bool) -> Option<Value> {
   if !clear() {
     return None;
   }
-  if command(&["timedatectl", "set-timezone", &zone], 45, None).is_some()
+  if command(&["timedatectl", "set-timezone", &zone], 45, stop).is_some()
     && current().as_ref() == Some(&zone)
   {
     Some(json!({"safe":true,"applied":zone}))
@@ -184,16 +184,33 @@ fn suggest(args: &[OsString], clear: impl Fn() -> bool) -> Option<Value> {
 }
 
 pub fn run(args: &[OsString]) -> io::Result<()> {
+  let args = args
+    .iter()
+    .map(|s| {
+      s.to_str()
+        .ok_or_else(|| io::Error::other("Invalid timezone argument"))
+    })
+    .collect::<io::Result<Vec<_>>>()?;
+  println!("{}", action(&args, None)?);
+  Ok(())
+}
+
+pub fn action(args: &[&str], stop: Option<&UnixStream>) -> io::Result<String> {
+  static APPLY: std::sync::Mutex<()> = std::sync::Mutex::new(());
   let bus = Connection::new_system().ok();
-  let clear = || safe(bus.as_ref(), None);
+  let clear = || safe(bus.as_ref(), stop);
   let result = match args {
-    [op] if op == "safe" => Some(json!({"safe":clear()})),
-    [op] if op == "check" => suggest(args, clear),
-    [op, _, _] if op == "apply" => suggest(args, clear),
+    ["safe"] => Some(json!({"safe":clear()})),
+    ["check"] => suggest(args, clear, stop),
+    ["apply", _, _] => {
+      let _guard = APPLY
+        .try_lock()
+        .map_err(|_| io::Error::other("Timezone change in progress"))?;
+      suggest(args, clear, stop)
+    }
     _ => return Err(io::Error::other("Invalid timezone request")),
   };
-  println!("{}", result.unwrap_or_else(|| json!({"safe":false})));
-  Ok(())
+  Ok(result.unwrap_or_else(|| json!({"safe":false})).to_string())
 }
 
 #[cfg(test)]

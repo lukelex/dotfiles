@@ -148,7 +148,7 @@ pub fn supervise() -> io::Result<()> {
     }
   };
   let result = wait();
-  // Reap any outstanding grim/hyprctl work even if GTK crashed.
+  // Reap outstanding grim processes even if GTK crashed.
   let _ = kill_process_group(pid, Signal::KILL);
   let status = child.wait()?;
   if matches!(result, Ok(false)) {

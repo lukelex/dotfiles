@@ -1,8 +1,24 @@
 use std::process::Command;
 
 #[test]
+fn concurrent_desktop_actions() {
+  assert!(Command::new("python3")
+    .args([
+      "-B",
+      "tests/bench_actions.py",
+      env!("CARGO_BIN_EXE_qs-backend")
+    ])
+    .status()
+    .unwrap()
+    .success());
+}
+
+#[test]
 fn wallpaper_and_battery_fixtures() {
   assert!(Command::new("dbus-run-session")
+    // Use the fixture monitor geometry even on a workstation running X11.
+    .env_remove("DISPLAY")
+    .env_remove("HYPRLAND_INSTANCE_SIGNATURE")
     .args([
       "--",
       "sh",
@@ -19,6 +35,9 @@ fn wallpaper_and_battery_fixtures() {
 #[test]
 fn brightness_fixtures() {
   assert!(Command::new("node")
+    .env("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent")
+    .env_remove("DISPLAY")
+    .env_remove("HYPRLAND_INSTANCE_SIGNATURE")
     .args([
       "--test",
       "../tests/brightness-routing.test.cjs",
@@ -71,6 +90,8 @@ fn desktop_pages() {
 #[test]
 fn settings_fixtures() {
   assert!(Command::new("node")
+    .env_remove("DISPLAY")
+    .env_remove("HYPRLAND_INSTANCE_SIGNATURE")
     .args(["--test", "../tests/system-preferences.test.cjs"])
     .env("QS_TEST_RUST_BACKEND", env!("CARGO_BIN_EXE_qs-backend"))
     .status()

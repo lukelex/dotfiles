@@ -5,10 +5,11 @@ use dbus::{
   blocking::{stdintf::org_freedesktop_dbus::Properties, Connection},
   channel::BusType,
 };
-use qs_backend::atomic;
+use qs_backend::{atomic, systemd};
 use rustix::event::{poll, PollFd, PollFlags};
 use std::{
   env, fs, io,
+  os::unix::net::UnixStream,
   path::PathBuf,
   process::Command,
   time::{Duration, Instant, SystemTime, UNIX_EPOCH},
@@ -39,47 +40,42 @@ fn id_file() -> PathBuf {
     .unwrap_or_else(|| format!("/run/user/{}", rustix::process::getuid().as_raw()).into())
     .join("night-mode-sunset-notification-id")
 }
-fn active() -> io::Result<bool> {
-  let value = checked(
-    Command::new("systemctl").args([
-      "--user",
-      "show",
-      "gammastep",
-      "--property=ActiveState",
-      "--value",
-    ]),
-    3,
-  )?;
+pub(super) fn active(stop: Option<&UnixStream>) -> io::Result<bool> {
+  let value = systemd::Manager::connect()
+    .and_then(|m| m.active("gammastep.service"))
+    .or_else(|_| {
+      super::checked_until_closed(
+        Command::new("systemctl").args([
+          "--user",
+          "show",
+          "gammastep",
+          "--property=ActiveState",
+          "--value",
+        ]),
+        3,
+        stop,
+      )
+    })?;
   Ok(matches!(
     value.as_str(),
     "active" | "activating" | "reloading"
   ))
 }
-pub fn control(action: &str) -> io::Result<()> {
+pub fn control(action: &str, stop: Option<&UnixStream>) -> io::Result<()> {
   let enable = match action {
-    "get" => {
-      println!("{}", active()?);
-      return Ok(());
-    }
     "on" => true,
     "off" => false,
-    "toggle" => !active()?,
+    "toggle" => !active(stop)?,
     _ => return Err(io::Error::other("Invalid night mode action")),
   };
   if enable {
     if !super::actions::installed("gammastep") {
       return Err(io::Error::other("Missing gammastep"));
     }
-    checked(
-      Command::new("systemctl").args(["--user", "start", "gammastep"]),
-      6,
-    )?;
+    systemd::service("start", "gammastep", 6, stop)?;
   } else {
-    let _ = checked(
-      Command::new("systemctl").args(["--user", "stop", "gammastep"]),
-      4,
-    );
-    let _ = checked(Command::new("gammastep").arg("-x"), 2);
+    systemd::service("stop", "gammastep", 4, stop)?;
+    let _ = super::checked_until_closed(Command::new("gammastep").arg("-x"), 2, stop);
     atomic(
       &state()?.join("night-mode-last-off"),
       &format!("{}\n", now()),
@@ -227,7 +223,7 @@ fn ask() -> io::Result<bool> {
   Ok(result)
 }
 pub fn offer() -> io::Result<()> {
-  if times().is_none() || active().unwrap_or(true) {
+  if times().is_none() || active(None).unwrap_or(true) {
     return Ok(());
   }
   wait_unlock()?;
@@ -247,13 +243,13 @@ pub fn offer() -> io::Result<()> {
   if read(marker) == Some(set)
     || read("night-mode-last-off")
       .is_some_and(|off| (night_start(rise, set, stamp)..=stamp).contains(&off))
-    || active().unwrap_or(true)
+    || active(None).unwrap_or(true)
   {
     return Ok(());
   }
   atomic(&dir.join(marker), &format!("{set}\n"))?;
   if ask()? {
-    control("on")?;
+    control("on", None)?;
   }
   Ok(())
 }

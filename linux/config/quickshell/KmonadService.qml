@@ -78,10 +78,11 @@ QtObject {
   function observeFailures(rows) {
     const changes = Kmonad.failures(failedMappings, rows)
     failedMappings = changes.ids
-    if (changes.added.length)
-      Quickshell.execDetached(["timeout", "5", "notify-send", "-a", "KMonad", "-u", "normal", "--",
-        changes.added.length === 1 ? "Keyboard mapping failed" : "Keyboard mappings failed",
-        Kmonad.failureMessage(changes.added)])
+    if (!changes.added.length) return
+    const title = changes.added.length === 1 ? "Keyboard mapping failed" : "Keyboard mappings failed"
+    const body = Kmonad.failureMessage(changes.added)
+    if (!backend?.postNotice("keyboard", title, body))
+      Quickshell.execDetached(["timeout", "5", "notify-send", "-a", "KMonad", "-u", "normal", "--", title, body])
   }
 
   function identify(id) {

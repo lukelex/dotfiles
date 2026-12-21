@@ -336,29 +336,36 @@ FloatingWindow {
       readonly property string folder: window.controller.preferences.value("wallpaper.folder", "")
       readonly property string absolute: folder.replace(/^~(?=\/|$)/, Quickshell.env("HOME"))
       readonly property string folderUrl: absolute.startsWith("/") ? "file://" + absolute.split("/").map(encodeURIComponent).join("/") : ""
+      readonly property bool busy: resident.running || process.running
+      property string chosen: ""
+      readonly property BackendAction resident: BackendAction {
+        backend: window.controller.preferences?.backend ?? null
+        onFinished: (code, text, error) => wallpaperAction.finish(code, error)
+      }
       property Process process: Process {
-        stderr: StdioCollector { onStreamFinished: { if (text.trim()) wallpaperAction.error = text.trim() } }
-        onExited: (code, status) => {
-          if (code || status) {
-            if (!wallpaperAction.error) wallpaperAction.error = "Could not apply the wallpaper."
-            return
-          }
-          if (command[2] === "choose") {
-            const url = command[3]
-            wallpaperAction.recent = [url].concat(wallpaperAction.recent.filter(item => item !== url)).slice(0, 5)
-          }
-          wallpaperAction.preview = ""
+        stderr: StdioCollector { id: wallpaperErrors }
+        onExited: (code, status) => wallpaperAction.finish(code || status, wallpaperErrors.text)
+      }
+      function finish(code, message) {
+        if (code) {
+          error = message.trim() || "Could not apply the wallpaper."
+          return
         }
+        if (chosen) recent = [chosen].concat(recent.filter(item => item !== chosen)).slice(0, 5)
+        preview = ""
       }
       function run(action, path = "") {
-        if (process.running) return
+        if (busy) return
         error = ""
+        chosen = action === "choose" ? path : ""
+        const args = [action].concat(path ? [path] : [])
+          .concat(action === "choose" && crop ? ["--crop", window.targetScreen.width + "x" + window.targetScreen.height,
+            ["NorthWest", "Center", "SouthEast"][gravity]] : [])
+        if (resident.run(["wallpaper", ...args], 60, {})) return
         const helper = Quickshell.env("QS_BACKEND") === "rust"
           ? [Quickshell.shellPath("backend/target/release/qs-backend"), "wallpaper"]
           : ["python3", Quickshell.env("HOME") + "/dotfiles/linux/config/system-settings/wallpaper.py"]
-        process.command = [...helper, action].concat(path ? [path] : [])
-          .concat(action === "choose" && crop ? ["--crop", window.targetScreen.width + "x" + window.targetScreen.height,
-            ["NorthWest", "Center", "SouthEast"][gravity]] : [])
+        process.command = [...helper, ...args]
         process.running = true
       }
     }
@@ -1215,7 +1222,7 @@ FloatingWindow {
             Layout.fillWidth: true
             Layout.alignment: Qt.AlignHCenter
             Layout.maximumWidth: wallpaperAction.crop ? 240 * ratio : Infinity
-            active: window.visible && window.section === "wallpaper" && !wallpaperAction.process.running
+            active: window.visible && window.section === "wallpaper" && !wallpaperAction.busy
             Layout.preferredHeight: Math.min(240, width / ratio)
             sourceComponent: Image {
               objectName: "wallpaperPreview"
@@ -1282,7 +1289,7 @@ FloatingWindow {
           Flow {
             Layout.fillWidth: true
             spacing: 8
-            enabled: !wallpaperAction.process.running
+            enabled: !wallpaperAction.busy
             SoundButton { text: "Choose image…"; primary: !wallpaperAction.preview; onClicked: wallpaperFileDialog.open() }
             SoundButton {
               visible: !!wallpaperAction.preview
@@ -1300,7 +1307,7 @@ FloatingWindow {
           Label {
             Layout.fillWidth: true
             visible: text !== ""
-            text: wallpaperAction.process.running ? "Applying wallpaper…" : wallpaperAction.error
+            text: wallpaperAction.busy ? "Applying wallpaper…" : wallpaperAction.error
             color: wallpaperAction.error ? window.controller.controlWarningText : window.controller.controlSecondaryText
           }
         }
@@ -1317,7 +1324,7 @@ FloatingWindow {
             active: window.visible && parent.visible && window.section === "wallpaper" && !!wallpaperAction.folderUrl
             sourceComponent: WallpaperGallery {
               controller: window.controller
-              enabled: !wallpaperAction.process.running
+              enabled: !wallpaperAction.busy
               folderUrl: wallpaperAction.folderUrl
               selected: wallpaperAction.preview
               recent: wallpaperAction.recent
@@ -1464,7 +1471,7 @@ FloatingWindow {
             Flow {
               Layout.fillWidth: true
               visible: preferenceGroup.modelData.fields[0]?.key === "wallpaper.folder"
-              enabled: !wallpaperAction.process.running && window.controller.preferences.ready && !window.controller.preferences.busy
+              enabled: !wallpaperAction.busy && window.controller.preferences.ready && !window.controller.preferences.busy
               spacing: 8
               SoundButton { text: "Choose folder…"; onClicked: wallpaperFolderDialog.open() }
               SoundButton { text: "Shuffle now"; onClicked: wallpaperAction.run("random") }

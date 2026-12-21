@@ -1,5 +1,6 @@
 use super::{checked, home};
-use crate::telemetry::{hypr, i3_reply, i3_request};
+use crate::telemetry::{i3_reply, i3_request};
+use qs_backend::hypr;
 use serde_json::Value;
 use std::{
   fs,
@@ -60,26 +61,10 @@ pub fn scratchpad() -> io::Result<()> {
   }
 }
 fn info(name: &str) -> io::Result<Value> {
-  if let Some(value) = hypr(name) {
-    return Ok(value);
-  }
-  let data = checked(
-    Command::new("hyprctl")
-      .args(name.split_whitespace())
-      .arg("-j"),
-    2,
-  )?;
-  Ok(serde_json::from_str(&data)?)
+  hypr::json(name, 2)
 }
 fn dispatch(target: &str) -> io::Result<()> {
-  if checked(
-    Command::new("hyprctl").args(["dispatch", "focuswindow", target]),
-    3,
-  )? != "ok"
-  {
-    return Err(failed());
-  }
-  Ok(())
+  hypr::command(&format!("dispatch focuswindow {target}"), 3)
 }
 pub fn focus(kind: &str, class: &str) -> io::Result<()> {
   if class.is_empty() || class.contains('"') || class.chars().any(char::is_control) {
@@ -129,10 +114,7 @@ pub fn layout() -> io::Result<()> {
     Some("monocle") => "scrolling",
     _ => "dwindle",
   };
-  checked(
-    Command::new("hyprctl").args(["keyword", "general:layout", next]),
-    3,
-  )?;
+  hypr::command(&format!("keyword general:layout {next}"), 3)?;
   let _ = checked(
     Command::new("qs")
       .args(["ipc", "--path"])
@@ -223,15 +205,16 @@ pub fn screenshot(args: &[&str]) -> io::Result<()> {
     .stdout(Stdio::null())
     .stderr(Stdio::null())
     .spawn();
-  let response = checked(
-    Command::new("notify-send")
-      .args(["-a", "System", "-i"])
-      .arg(home()?.join("dotfiles/linux/config/lucide/svg/camera.svg"))
-      .args(["-t", "10000", "-A", "copy=Copy path", "Screenshot saved"])
-      .arg(&path),
-    12,
-  );
-  if response.as_deref().is_ok_and(|v| v == "copy") {
+  let mut notice = qs_backend::notify::Notice::new("System", "Screenshot saved");
+  notice.icon = home()?
+    .join("dotfiles/linux/config/lucide/svg/camera.svg")
+    .to_string_lossy()
+    .into_owned();
+  let body = path.to_string_lossy();
+  notice.body = &body;
+  notice.expiry = 10000;
+  notice.actions = &["copy", "Copy path"];
+  if notice.send(12).ok().flatten().as_deref() == Some("copy") {
     let mut copy = Command::new("wl-copy").stdin(Stdio::piped()).spawn()?;
     copy
       .stdin

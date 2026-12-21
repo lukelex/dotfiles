@@ -54,9 +54,7 @@ pub fn session(op: &str) -> io::Result<()> {
     "logout" => {
       return Err(match env::var("XDG_SESSION_DESKTOP").as_deref() {
         Ok("i3" | "i3wm") => Command::new("i3-msg").arg("exit").exec(),
-        Ok("Hyprland") => Command::new("hyprctl")
-          .args(["dispatch", "exit", "1"])
-          .exec(),
+        Ok("Hyprland") => return qs_backend::hypr::command("dispatch exit 1", 3),
         _ => {
           let id = env::var("XDG_SESSION_ID")
             .ok()

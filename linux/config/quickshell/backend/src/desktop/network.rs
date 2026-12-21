@@ -46,7 +46,15 @@ fn addresses(value: &Variant) -> Result<Vec<String>> {
   }
 }
 fn profiles() -> Result<Vec<Value>> {
-  let bus = gio::bus_get_sync(gio::BusType::System, None::<&gio::Cancellable>)?;
+  // A shared GIO bus can exit the entire resident process on disconnect.
+  let address = gio::dbus_address_get_for_bus_sync(gio::BusType::System, gio::Cancellable::NONE)?;
+  let bus = gio::DBusConnection::for_address_sync(
+    &address,
+    gio::DBusConnectionFlags::AUTHENTICATION_CLIENT
+      | gio::DBusConnectionFlags::MESSAGE_BUS_CONNECTION,
+    None,
+    gio::Cancellable::NONE,
+  )?;
   let start = Instant::now();
   let call = |path: &str, iface: &str, method: &str, args: Option<&Variant>| -> Result<Variant> {
     let remaining = 5000i32.saturating_sub(start.elapsed().as_millis() as i32);

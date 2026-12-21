@@ -56,16 +56,19 @@ QtObject {
   }
 
   function check(): void {
-    if (checkRunner.running || service.applying)
+    if (checkRunner.running || service.checkAction.running || service.applying)
       return
-    checkRunner.running = true
+    if (!service.checkAction.run(["timezone", "check"], 25))
+      checkRunner.running = true
   }
 
   function accept(): void {
-    if (!service.suggestedZone || service.applying || checkRunner.running || applyRunner.running)
+    if (!service.suggestedZone || service.applying || checkRunner.running || service.checkAction.running || applyRunner.running)
       return
     service.error = ""
     service.applying = true
+    if (service.applyAction.run(["timezone", "apply", service.suggestedZone, service.currentZone], 60))
+      return
     applyRunner.command = ["timeout", "--kill-after=2s", "60s", ...service.helper,
       "apply", service.suggestedZone, service.currentZone]
     applyRunner.running = true
@@ -79,21 +82,28 @@ QtObject {
     id: checkRunner
     command: ["timeout", "--kill-after=2s", "25s", ...service.helper, "check"]
     stdout: StdioCollector { id: checkOutput }
-    onExited: (code, status) => {
-      const result = code === 0 && status === 0 ? service.result(checkOutput.text) : {}
-      if (result.safe === false) {
-        service.suggestedZone = ""
+    onExited: (code, status) => service.checkFinished(code === 0 && status === 0 ? checkOutput.text : "")
+  }
+
+  readonly property BackendAction checkAction: BackendAction {
+    backend: service.backend
+    onFinished: (code, text, error) => service.checkFinished(code === 0 ? text : "")
+  }
+
+  function checkFinished(text: string): void {
+    const result = service.result(text) || {}
+    if (result.safe === false) {
+      service.suggestedZone = ""
+      service.error = ""
+    } else if (result.safe === true && result.zone && result.current) {
+      service.currentZone = result.current
+      const candidate = result.zone !== result.current && !service.suppressed(result.zone) ? result.zone : ""
+      service.suggestedZone = candidate
+      if (!candidate)
         service.error = ""
-      } else if (result.safe === true && result.zone && result.current) {
-        service.currentZone = result.current
-        const candidate = result.zone !== result.current && !service.suppressed(result.zone) ? result.zone : ""
-        service.suggestedZone = candidate
-        if (!candidate)
-          service.error = ""
-      } else {
-        service.suggestedZone = ""
-        service.error = ""
-      }
+    } else {
+      service.suggestedZone = ""
+      service.error = ""
     }
   }
 
@@ -124,19 +134,26 @@ QtObject {
   readonly property Process applyProcess: Process {
     id: applyRunner
     stdout: StdioCollector { id: applyOutput }
-    onExited: (code, status) => {
-      service.applying = false
-      const result = code === 0 && status === 0 ? service.result(applyOutput.text) : {}
-      if (result.safe === false) {
-        service.suggestedZone = ""
-        service.error = ""
-      } else if (result.applied) {
-        service.suggestedZone = ""
-        service.error = ""
-        service.currentZone = result.applied
-      } else {
-        service.error = result.error || "Could not change the timezone. Try again."
-      }
+    onExited: (code, status) => service.applyFinished(code === 0 && status === 0 ? applyOutput.text : "")
+  }
+
+  readonly property BackendAction applyAction: BackendAction {
+    backend: service.backend
+    onFinished: (code, text, error) => service.applyFinished(code === 0 ? text : "")
+  }
+
+  function applyFinished(text: string): void {
+    service.applying = false
+    const result = service.result(text) || {}
+    if (result.safe === false) {
+      service.suggestedZone = ""
+      service.error = ""
+    } else if (result.applied) {
+      service.suggestedZone = ""
+      service.error = ""
+      service.currentZone = result.applied
+    } else {
+      service.error = result.error || "Could not change the timezone. Try again."
     }
   }
 
@@ -157,5 +174,21 @@ QtObject {
     }
   }
 
-  Component.onCompleted: service.check()
+  // Give the resident process its startup window before using the CLI.
+  readonly property Timer initialCheck: Timer {
+    interval: 5000
+    onTriggered: service.check()
+  }
+  readonly property Connections startup: Connections {
+    target: service.backend
+    function onReadyChanged() {
+      if (!service.backend.ready || !service.initialCheck.running) return
+      service.initialCheck.stop()
+      service.check()
+    }
+  }
+  Component.onCompleted: {
+    if (backend.enabled && !backend.ready) initialCheck.start()
+    else service.check()
+  }
 }

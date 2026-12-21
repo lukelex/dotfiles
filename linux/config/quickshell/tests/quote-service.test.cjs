@@ -14,13 +14,27 @@ function serviceForTest() {
   Object.defineProperty(service, 'available', { get: () => !!service._snapshot.quote });
   const context = vm.createContext({ service, Date: class extends Date { static now() { return service.clock; } },
     Qt: { formatDate: date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}` } });
-  for (const name of ['refresh', '_accept', '_refreshDelay']) {
+  for (const name of ['refresh', '_accept', '_refreshDelay', '_finish']) {
     const match = source.match(new RegExp(`^( +)function ${name}\\([^]*?\\n\\1\\}`, 'm'));
     assert.ok(match, `missing ${name}`);
     service[name] = vm.runInContext(`(${match[0]})`, context);
   }
   return service;
 }
+
+test('accepted resident quote completes without starting the fallback', () => {
+  const service = serviceForTest();
+  service._action = { run(args, timeout) {
+    assert.deepEqual([...args], ['quote']);
+    assert.equal(timeout, 15);
+    return true;
+  } };
+  service.refresh();
+  assert.equal(service._process.running, false);
+  service._finish('Daily quote.', false);
+  assert.equal(service._snapshot.quote, 'Daily quote.');
+  assert.equal(service.loading, false);
+});
 
 test('quote service starts lazily, deduplicates requests, and validates snapshots', () => {
   const service = serviceForTest();

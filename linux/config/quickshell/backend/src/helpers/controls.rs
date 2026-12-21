@@ -1,6 +1,6 @@
 use super::{checked, notify};
 use crate::{
-  brightness::{buses, ddc_value},
+  brightness::{Calls, Device},
   settings,
 };
 use rustix::fs::{flock, FlockOperation};
@@ -22,12 +22,9 @@ fn number(raw: &str) -> io::Result<i64> {
   raw.trim().parse().map_err(|_| invalid())
 }
 fn osd(label: &str, icon: &str, value: i64) {
-  let _ = notify(
-    "System",
-    icon,
-    "system",
-    &["-h", &format!("int:value:{value}"), label],
-  );
+  let mut notice = qs_backend::notify::Notice::new("System", label);
+  notice.hint("value", value as i32);
+  let _ = notify(notice, icon, "system");
 }
 fn detach(cmd: &mut Command) {
   let _ = cmd
@@ -154,7 +151,8 @@ fn light(args: &[&str]) -> io::Result<String> {
   checked(Command::new("light").args(args), 2)
 }
 pub(super) fn current() -> io::Result<i64> {
-  number(light(&["-G"])?.split('.').next().unwrap_or(""))
+  let calls = Calls::seconds(2);
+  calls.get(&calls.panel()?).map(i64::from)
 }
 fn band(level: i64) -> usize {
   usize::from(level >= 34) + usize::from(level >= 67)
@@ -162,7 +160,8 @@ fn band(level: i64) -> usize {
 pub(super) fn set_panel(level: i64) -> io::Result<()> {
   let n = level.clamp(0, 100).to_string();
   let guard = lock(true, true)?;
-  light(&["-S", &n])?;
+  let calls = Calls::seconds(2);
+  calls.set(&calls.panel()?, level.clamp(0, 100) as u32)?;
   drop(guard);
   if settings::load()?["display"]["linkBrightness"] == true {
     detach(Command::new("u_keeb-backlight").args(["set", &n, "quiet"]));
@@ -174,7 +173,11 @@ pub fn panel(args: &[&str]) -> io::Result<()> {
   const LED: &str = "sysfs/leds/tpacpi::kbd_backlight";
   match args {
     ["get"] => println!("{}", current()?),
-    ["if"] => println!("{}", light(&["-L"]).is_ok_and(|s| s.contains("auto"))),
+    ["if"] => println!(
+      "{}",
+      matches!(Calls::seconds(2).panel()?, Device::Panel(id) if !id.is_empty())
+        || light(&["-L"]).is_ok_and(|s| s.contains("auto"))
+    ),
     ["icon"] => println!("{}", ["", "", ""][band(current()?)]),
     ["dim"] => {
       light(&["-O", "-s", LED])?;
@@ -203,7 +206,8 @@ pub fn panel(args: &[&str]) -> io::Result<()> {
           Err(e) if e.kind() == io::ErrorKind::WouldBlock => return Ok(()),
           r => r?,
         };
-        let value = current()?;
+        let device = Calls::seconds(2).panel()?;
+        let value = i64::from(Calls::seconds(2).get(&device)?);
         let next = if args[0] == "inc" {
           (value / step + 1) * step
         } else {
@@ -213,7 +217,7 @@ pub fn panel(args: &[&str]) -> io::Result<()> {
         if next == value {
           return Ok(());
         }
-        light(&["-S", &next.to_string()])?;
+        Calls::seconds(2).set(&device, next as u32)?;
         if args.len() == 1 {
           detach(
             Command::new("play")
@@ -286,26 +290,29 @@ pub fn keyboard(root: &Path, args: &[&str]) -> io::Result<()> {
     println!("{n}")
   }
   if args[0] != "set" && args.len() != 3 {
-    let _ = checked(
-      Command::new("notify-send").args([
-        "-a",
-        "System",
-        "-i",
-        "notification-keyboard-brightness",
-        "-h",
-        "string:wired-tag:system",
-        "-u",
-        "low",
-        &format!("{}%  ({n}/{max})", pct(n)),
-      ]),
-      3,
-    );
+    let title = format!("{}%  ({n}/{max})", pct(n));
+    let mut notice = qs_backend::notify::Notice::new("System", &title);
+    notice.icon = "notification-keyboard-brightness".into();
+    notice.tag("system");
+    notice.hint("urgency", 0u8);
+    let _ = notice.send(3);
   }
   Ok(())
 }
 
 pub fn monitors(args: &[&str]) -> io::Result<()> {
   if args == ["xrandr"] {
+    if let Some(outputs) = crate::randr::query(crate::randr::Read::Screens) {
+      for output in outputs {
+        let primary = if output.primary { " primary" } else { "" };
+        let geometry = output
+          .geometry
+          .map(|(w, h, x, y)| format!(" {w}x{h}{x:+}{y:+}"))
+          .unwrap_or_default();
+        println!("{} connected{primary}{geometry}", output.name);
+      }
+      return Ok(());
+    }
     for line in checked(&mut Command::new("xrandr"), 4)?
       .lines()
       .filter(|s| s.split_whitespace().nth(1) == Some("connected"))
@@ -314,22 +321,11 @@ pub fn monitors(args: &[&str]) -> io::Result<()> {
     }
     return Ok(());
   }
-  let result = qs_backend::query::run(Command::new("ddcutil").arg("detect"), 5, None);
-  let ids = result
-    .map(|o| buses(&String::from_utf8_lossy(&o.stdout)))
-    .unwrap_or_default();
+  let ids = Calls::seconds(5).monitors().unwrap_or_default();
   let average = || {
     let values = ids
       .iter()
-      .filter_map(|id| {
-        ddc_value(
-          &checked(
-            Command::new("ddcutil").args([&format!("--bus={id}"), "getvcp", "10"]),
-            3,
-          )
-          .ok()?,
-        )
-      })
+      .filter_map(|device| Calls::seconds(3).get(device).ok())
       .collect::<Vec<_>>();
     values
       .iter()
@@ -346,7 +342,9 @@ pub fn monitors(args: &[&str]) -> io::Result<()> {
         println!("none")
       }
       for id in ids {
-        println!("/dev/i2c-{id}")
+        if let Device::Ddc(bus, _) = id {
+          println!("/dev/i2c-{bus}")
+        }
       }
       return Ok(());
     }
@@ -365,11 +363,7 @@ pub fn monitors(args: &[&str]) -> io::Result<()> {
   let guard = lock(false, false)?;
   let mut ok = false;
   for id in ids {
-    ok |= checked(
-      Command::new("ddcutil").args([&format!("--bus={id}"), "setvcp", "10", &level.to_string()]),
-      3,
-    )
-    .is_ok();
+    ok |= Calls::seconds(3).set(&id, level as u32).is_ok();
   }
   drop(guard);
   if !ok {
@@ -381,7 +375,7 @@ pub fn monitors(args: &[&str]) -> io::Result<()> {
   Ok(())
 }
 
-pub fn profile(root: &Path, args: &[&str]) -> io::Result<()> {
+pub fn profile(root: &Path, args: &[&str]) -> io::Result<String> {
   let file = root.join("platform_profile");
   let raw = fs::read_to_string(root.join("platform_profile_choices"))
     .unwrap_or_default()
@@ -391,16 +385,14 @@ pub fn profile(root: &Path, args: &[&str]) -> io::Result<()> {
   let current = current.trim();
   let available = !current.is_empty() && choices.len() > 1;
   let next = match args {
-    ["if"] => return line(available),
-    ["status"] if !current.is_empty() => return line(format!("{available}\n{current}")),
+    ["if"] => return Ok(format!("{available}\n")),
+    ["status"] if !current.is_empty() => return Ok(format!("{available}\n{current}\n")),
     ["get"] if !current.is_empty() => {
-      print!("{current}");
-      return Ok(());
+      return Ok(current.to_owned());
     }
-    ["list"] if !choices.is_empty() => return line(choices.join("\n")),
+    ["list"] if !choices.is_empty() => return Ok(format!("{}\n", choices.join("\n"))),
     ["icon"] => {
-      print!(
-        "{}",
+      return Ok(
         match current {
           "low-power" => "󰌪",
           "cool" => "󰈐",
@@ -409,8 +401,8 @@ pub fn profile(root: &Path, args: &[&str]) -> io::Result<()> {
           "performance" => "󰓅",
           _ => "󰒓",
         }
+        .to_owned(),
       );
-      return Ok(());
     }
     ["set", name] if available && choices.contains(name) => name,
     ["next" | "prev"] if available => {
@@ -424,8 +416,7 @@ pub fn profile(root: &Path, args: &[&str]) -> io::Result<()> {
     _ => return Err(io::Error::other("Unavailable firmware profile")),
   };
   fs::write(&file, next)?;
-  print!("{}", fs::read_to_string(file)?.trim());
-  Ok(())
+  Ok(fs::read_to_string(file)?.trim().to_owned())
 }
 
 #[test]
@@ -453,7 +444,7 @@ fn sysfs_steps_and_choices() {
   )
   .unwrap();
   fs::write(&file, "performance").unwrap();
-  profile(root, &["next"]).unwrap();
+  assert_eq!(profile(root, &["next"]).unwrap(), "quiet");
   assert_eq!(fs::read_to_string(&file).unwrap(), "quiet");
   profile(root, &["prev"]).unwrap();
   assert!(profile(root, &["set", "typo"]).is_err());

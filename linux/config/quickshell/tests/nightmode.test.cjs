@@ -69,6 +69,7 @@ test('turning night mode off suppresses offers until the next night', t => {
 
   const at = (day, hour) => Math.floor(Date.UTC(2026, 11, day, hour) / 1000);
   const env = { ...process.env, HOME: home, DOTFILES: dotfiles, PATH: `${bin}:${process.env.PATH}`,
+    DBUS_SESSION_BUS_ADDRESS: `unix:path=${runtime}/absent`,
     XDG_CACHE_HOME: path.join(home, 'cache'), XDG_STATE_HOME: path.join(home, 'state'),
     XDG_RUNTIME_DIR: runtime, TZ: 'UTC', SENT: sent, CLOSED: closed };
   const run = (script, action) => {

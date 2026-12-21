@@ -20,7 +20,7 @@ fn text(value: &Value) -> String {
     .replace(['\n', '\r', '\t'], " ")
 }
 pub fn check() -> io::Result<()> {
-  if !installed("gh") || !installed("notify-send") {
+  if !installed("gh") {
     return Ok(());
   }
   let dir = env::var_os("XDG_STATE_HOME")
@@ -105,10 +105,15 @@ pub fn check() -> io::Result<()> {
         }
         let repo = format!("{owner}/{repo}");
         let link = format!("https://github.com/{repo}/pull/{number}");
-        let mut send = Command::new("notify-send");
-        send
-          .args(["--app-name=GitHub", "--expire-time=0", "-i"])
-          .arg(home()?.join("dotfiles/linux/config/lucide/svg/message-square-quote.svg"));
+        let heading = format!("{repo}#{number}: review by {author}");
+        let body = format!("{title}: {summary}");
+        let mut notice = qs_backend::notify::Notice::new("GitHub", &heading);
+        notice.body = &body;
+        notice.expiry = 0;
+        notice.icon = home()?
+          .join("dotfiles/linux/config/lucide/svg/message-square-quote.svg")
+          .to_string_lossy()
+          .into_owned();
         for (key, value) in [
           ("url", link.as_str()),
           ("repository", &repo),
@@ -118,16 +123,9 @@ pub fn check() -> io::Result<()> {
           ("author", &author),
           ("state", &state),
         ] {
-          send.arg(format!("--hint=string:x-github-review-{key}:{value}"));
+          notice.hint(&format!("x-github-review-{key}"), value.to_owned());
         }
-        checked(
-          send.args([
-            "--",
-            &format!("{repo}#{number}: review by {author}"),
-            &format!("{title}: {summary}"),
-          ]),
-          4,
-        )?;
+        notice.send(4)?;
       }
       writeln!(file, "{id}")?;
     }

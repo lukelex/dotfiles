@@ -27,7 +27,7 @@ fi
 `, { mode: 0o755 });
   fs.writeFileSync(path.join(root, 'bin/bc'), '#!/bin/sh\ncat > /dev/null\necho 0\n', { mode: 0o755 });
   fs.writeFileSync(path.join(root, 'volume'), '0.50');
-  const env = { ...process.env, HOME: root, XDG_RUNTIME_DIR: root, DOTFILES_PREFERENCES: file,
+  const env = { ...process.env, DBUS_SESSION_BUS_ADDRESS: `unix:path=${root}/absent`, HOME: root, XDG_RUNTIME_DIR: root, DOTFILES_PREFERENCES: file,
     PATH: `${root}/bin:/usr/bin:/bin` };
   const run = (script, ...args) => {
     const rust = process.env.QS_TEST_RUST_BACKEND;

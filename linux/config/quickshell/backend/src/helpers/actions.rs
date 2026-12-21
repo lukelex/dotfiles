@@ -1,4 +1,4 @@
-use super::{checked, home, query};
+use super::{home, query};
 use dbus::blocking::Connection;
 use std::{
   env,
@@ -113,20 +113,29 @@ pub fn effects(on: bool) -> io::Result<()> {
   Ok(())
 }
 
-pub fn keep_awake(op: &str, seconds: &str) -> io::Result<()> {
+pub fn keep_awake(
+  op: &str,
+  seconds: &str,
+  stop: Option<&std::os::unix::net::UnixStream>,
+) -> io::Result<()> {
   let enabled = op == "on";
   if !matches!(op, "on" | "off") || seconds.parse::<u32>().is_err() {
     return Err(invalid());
   }
-  let _ = checked(
+  let _ = super::checked_until_closed(
     Command::new("xautolock").arg(if enabled { "-disable" } else { "-enable" }),
     1,
+    stop,
   );
   if enabled {
-    checked(Command::new("xset").args(["s", "off", "-dpms"]), 1)?;
+    super::checked_until_closed(Command::new("xset").args(["s", "off", "-dpms"]), 1, stop)?;
   } else {
-    let _ = checked(Command::new("xset").args(["s", "on", "+dpms"]), 1);
-    checked(Command::new("xset").args(["dpms", seconds, "0", "0"]), 1)?;
+    let _ = super::checked_until_closed(Command::new("xset").args(["s", "on", "+dpms"]), 1, stop);
+    super::checked_until_closed(
+      Command::new("xset").args(["dpms", seconds, "0", "0"]),
+      1,
+      stop,
+    )?;
   }
   Ok(())
 }

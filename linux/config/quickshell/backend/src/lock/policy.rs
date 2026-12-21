@@ -91,23 +91,15 @@ pub fn run(args: &[OsString]) -> io::Result<()> {
         .to_string_lossy()
         .parse::<u32>()
         .map_err(io::Error::other)?;
-      let result = query::run(
-        Command::new("notify-send")
-          .args(["-a", "System", "-i"])
-          .arg(linux.join("config/lucide/svg/alarm-clock.svg"))
-          .args([
-            "-h",
-            "string:wired-tag:lock-warning",
-            "-t",
-            "0",
-            &format!("Screen will lock in {seconds} seconds"),
-          ]),
-        2,
-        None,
-      )?;
-      if !result.status.success() {
-        return Err(io::Error::other("Lock warning failed"));
-      }
+      let title = format!("Screen will lock in {seconds} seconds");
+      let mut notice = qs_backend::notify::Notice::new("System", &title);
+      notice.icon = linux
+        .join("config/lucide/svg/alarm-clock.svg")
+        .to_string_lossy()
+        .into_owned();
+      notice.tag("lock-warning");
+      notice.expiry = 0;
+      notice.send(2)?;
       Ok(())
     }
     [action] if action == "lock" => {

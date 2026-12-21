@@ -870,11 +870,9 @@ fn dialog_interactions() {
   // or a PATH with working capture commands in this test.
   if env::var_os("QS_PICKER_FIXTURE").is_none() {
     let dir = tempfile::tempdir().unwrap();
-    for (name, script) in [("hyprctl", "echo '[]'"), ("grim", "exit 1")] {
-      let path = dir.path().join(name);
-      fs::write(&path, format!("#!/bin/sh\n{script}\n")).unwrap();
-      fs::set_permissions(path, fs::Permissions::from_mode(0o700)).unwrap();
-    }
+    let path = dir.path().join("grim");
+    fs::write(&path, "#!/bin/sh\nexit 1\n").unwrap();
+    fs::set_permissions(path, fs::Permissions::from_mode(0o700)).unwrap();
     let status = Command::new("xvfb-run")
       .args(["-a", "env"])
       .arg(format!("PATH={}", dir.path().display()))
@@ -888,6 +886,7 @@ fn dialog_interactions() {
       .env("PATH", env::var_os("PATH").unwrap())
       .env("HOME", dir.path())
       .env("XDG_RUNTIME_DIR", dir.path())
+      .env("HYPRLAND_INSTANCE_SIGNATURE", "picker-fixture")
       .env("GDK_BACKEND", "x11")
       .env("GSK_RENDERER", "cairo")
       .env("GTK_A11Y", "none")
@@ -902,6 +901,18 @@ fn dialog_interactions() {
     assert!(status.success());
     return;
   }
+  let dir =
+    std::path::PathBuf::from(env::var_os("XDG_RUNTIME_DIR").unwrap()).join("hypr/picker-fixture");
+  fs::create_dir_all(&dir).unwrap();
+  let listener = std::os::unix::net::UnixListener::bind(dir.join(".socket.sock")).unwrap();
+  std::thread::spawn(move || {
+    use std::io::{Read, Write};
+    for mut socket in listener.incoming().flatten() {
+      if socket.read(&mut [0; 64]).is_ok() {
+        let _ = socket.write_all(b"[]");
+      }
+    }
+  });
   let p = build(
     &[serde_json::json!({"address":"0x1c8","stableId":"abc","title":"Editor"})],
     &[serde_json::json!({"name":"DP-1"})],

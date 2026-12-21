@@ -19,15 +19,38 @@ def system_services(addr, run):
   time = 'org.freedesktop.timedate1'
   locale = 'org.freedesktop.locale1'
   systemd = 'org.freedesktop.systemd1'
+  calls = []
+  timer = 'quickshell-updates.timer'
+  states_by_name = {'a.service':'enabled', timer:'enabled-runtime'}
   def reply(conn, sender, path, interface, method, params, invocation):
     if method == 'ListTimezones':
       return invocation.return_value(GLib.Variant('(as)', (['UTC', 'Asia/Tokyo'],)))
+    if method != 'ListUnitFilesByPatterns':
+      calls.append(method)
+      if method in ('Subscribe', 'Reload'):
+        return invocation.return_value(None)
+      if method in ('StartUnit', 'StopUnit'):
+        assert params.unpack() == (timer, 'replace')
+        job = path+'/job/42'
+        conn.emit_signal(None, path, interface, 'JobRemoved', GLib.Variant('(uoss)', (42,job,timer,'done')))
+        return invocation.return_value(GLib.Variant('(o)', (job,)))
+      files, *flags = params.unpack()
+      assert not any(flags)
+      name = Path(files[0]).name
+      if method == 'EnableUnitFiles':
+        states_by_name[name] = 'enabled'
+        return invocation.return_value(GLib.Variant('(ba(sss))', (True,[])))
+      if method == 'DisableUnitFiles':
+        states_by_name[name] = 'disabled'
+      else:
+        assert name == 'quickshell-updates.service'
+      return invocation.return_value(GLib.Variant('(a(sss))', ([],)))
     states, patterns = params.unpack()
     if patterns == ['*.service'] and states == ['enabled','disabled']:
       rows = [('/usr/lib/systemd/user/z.service','disabled'),
-              ('/etc/systemd/user/a.service','enabled'), ('skip@.service','enabled')]
+              ('/etc/systemd/user/a.service',states_by_name['a.service']), ('skip@.service','enabled')]
     elif patterns == ['quickshell-updates.timer'] and states == []:
-      rows = [('/etc/systemd/user/quickshell-updates.timer','enabled-runtime')]
+      rows = [('/etc/systemd/user/quickshell-updates.timer',states_by_name[timer])]
     else:
       rows = []
     invocation.return_value(GLib.Variant('(a(ss))', (rows,)))
@@ -40,10 +63,21 @@ def system_services(addr, run):
       (time, ['Timezone','CanNTP','NTP','NTPSynchronized'],
        '<method name="ListTimezones"><arg type="as" direction="out"/></method>'),
       (locale, ['Locale'], ''),
-      (systemd, [], '<method name="ListUnitFilesByPatterns"><arg type="as"/><arg type="as"/>'
+      (systemd, [], '<method name="Subscribe"/><method name="Reload"/>'
+                    '<method name="StartUnit"><arg type="s"/><arg type="s"/><arg type="o" direction="out"/></method>'
+                    '<method name="StopUnit"><arg type="s"/><arg type="s"/><arg type="o" direction="out"/></method>'
+                    '<method name="LinkUnitFiles"><arg type="as"/><arg type="b"/><arg type="b"/>'
+                    '<arg type="a(sss)" direction="out"/></method>'
+                    '<method name="EnableUnitFiles"><arg type="as"/><arg type="b"/><arg type="b"/>'
+                    '<arg type="b" direction="out"/><arg type="a(sss)" direction="out"/></method>'
+                    '<method name="DisableUnitFiles"><arg type="as"/><arg type="b"/>'
+                    '<arg type="a(sss)" direction="out"/></method>'
+                    '<method name="ListUnitFilesByPatterns"><arg type="as"/><arg type="as"/>'
                     '<arg type="a(ss)" direction="out"/></method>')]:
-      bus.call_sync('org.freedesktop.DBus','/org/freedesktop/DBus','org.freedesktop.DBus',
-                    'RequestName',GLib.Variant('(su)',(name,0)),None,0,3000,None)
+      owner = bus.call_sync('org.freedesktop.DBus','/org/freedesktop/DBus','org.freedesktop.DBus',
+                    'RequestName',GLib.Variant('(su)',(name,4)),None,0,3000,None)
+      if owner.unpack() != (1,):
+        raise RuntimeError('Run pages.py inside dbus-run-session')
       iface = name+'.Manager' if name == systemd else name
       body = ''.join(f'<property name="{key}" type="{props[key][0]}" access="read"/>' for key in keys)
       xml = f'<node><interface name="{iface}">{method}{body}</interface></node>'
@@ -54,6 +88,12 @@ def system_services(addr, run):
     assert [(s['key'],s['enabled']) for s in run('startup_apps')['services']] == [
       ('a.service',True), ('z.service',False)]
     assert run('updates')['scheduled'] is True
+    assert not run('startup_apps','service',dict(key='a.service',enabled=False))['services'][0]['enabled']
+    assert not run('updates','schedule',dict(enabled=False))['scheduled']
+    assert run('updates','schedule',dict(enabled=True))['scheduled']
+    assert calls == ['DisableUnitFiles','Reload',
+                     'Subscribe','DisableUnitFiles','Reload','StopUnit',
+                     'Subscribe','LinkUnitFiles','Reload','EnableUnitFiles','Reload','StartUnit'], calls
   finally:
     loop.quit()
     bus.close_sync(None)
@@ -145,7 +185,7 @@ def exercise(base, args):
     (data/'icons/Example').mkdir(parents=True)
     (data/'icons/Example/index.theme').touch()
     env=dict(PATH=f'{base}:/usr/bin:/bin',HOME=str(folder),XDG_CONFIG_HOME=str(folder),XDG_DATA_HOME=str(data),
-             XDG_SESSION_TYPE='x11',DBUS_SYSTEM_BUS_ADDRESS=addr,DBUS_SESSION_BUS_ADDRESS=addr,
+             XDG_SESSION_TYPE='x11',DBUS_SYSTEM_BUS_ADDRESS=addr,DBUS_SESSION_BUS_ADDRESS='unix:path='+str(folder/'absent'),
              GSETTINGS_BACKEND='memory',DOTFILES_PREFERENCES=str(folder/'preferences.json'))
     shutil.copy(SETTINGS/'preferences.json',folder)
     def cmd(page,action):
@@ -217,6 +257,7 @@ def exercise(base, args):
       scheme.write_text('invalid\n')
       assert run('appearance')['mode']=='dark'
       network(addr,run,folder)
+      env['DBUS_SESSION_BUS_ADDRESS']=addr
       system_services(addr,run)
     if args.runs and label=='rust':
       for page in current:

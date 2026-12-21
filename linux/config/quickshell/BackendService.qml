@@ -8,12 +8,39 @@ QtObject {
   id: service
   readonly property bool enabled: Quickshell.env("QS_BACKEND") === "rust"
   property bool ready: false
+  property bool actions: false
   property int serial: 0
   signal frame(var message)
+  signal noticeFinished(int id, string action)
+  signal noticesInterrupted()
+
+  readonly property BackendChannel notices: BackendChannel {
+    backend: service
+    module: "notices"
+    active: false
+    onReceived: reply => service.noticeFinished(reply.id, reply.action)
+    onInterrupted: {
+      active = false
+      service.noticesInterrupted()
+    }
+  }
+
+  function postNotice(kind, title, body, target = "") {
+    if (!enabled || !ready) return 0
+    notices.active = true
+    notices.start()
+    const id = ++serial
+    return notices.request({ id, kind, title, body, target }) ? id : 0
+  }
 
   function send(module, generation, op, data = null) {
     if (!ready || !process.running) return false
-    process.write(JSON.stringify({ module, generation, op, data }) + "\n")
+    const line = JSON.stringify({ module, generation, op, data })
+    // The server bounds frames at 64 KiB. Large settings payloads can
+    // still use the CLI's stdin before dispatch.
+    if (module === "action" && line.length > 21845
+        && encodeURIComponent(line).replace(/%[0-9A-F]{2}/g, "_").length > 65536) return false
+    process.write(line + "\n")
     return true
   }
 
@@ -23,6 +50,7 @@ QtObject {
     if (!message || typeof message !== "object") return
     if (message.event === "ready" && message.version === 1) {
       startup.stop()
+      actions = message.actions === true
       ready = true
     } else if (ready && typeof message.module === "string" && Number.isInteger(message.generation)) {
       frame(message)

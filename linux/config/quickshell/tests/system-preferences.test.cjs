@@ -107,6 +107,7 @@ function fixture(t, session = 'x11') {
     fs.writeFileSync(path.join(bin, command), `#!/bin/sh\nprintf '%s\\n' '${command}' "$@" >> "$HOME/commands"\nif [ "$2" = show-environment ]; then echo XDG_SESSION_ID=test; fi\n`, { mode: 0o755 });
   }
   const env = { ...process.env, HOME: root, XDG_CACHE_HOME: path.join(root, 'cache'),
+    DBUS_SESSION_BUS_ADDRESS: `unix:path=${root}/absent`,
     XDG_RUNTIME_DIR: root, XDG_SESSION_ID: 'test', XDG_SESSION_TYPE: session, DOTFILES_PREFERENCES: file, PATH: `${bin}:/usr/bin:/bin` };
   const run = (...args) => spawnSync(command[0], [command[1], ...args], { env, encoding: 'utf8' });
   const data = () => JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -246,7 +247,9 @@ test('X11 applies repeat preferences and launches its existing idle backend with
 test('Hyprland input and generated idle config use saved values, with disabled timers omitted', t => {
   const f = fixture(t, 'wayland');
   assert.equal(f.run('patch', '{"input.sensitivity":-0.2,"input.tapToClick":false,"idle.dimSeconds":0,"idle.lockSeconds":600,"idle.screenOffSeconds":900}').status, 0);
-  assert.equal(f.run('apply', 'input').status, 0);
+  const applied = binary ? spawnSync('python3', ['-B', path.join(__dirname, '../backend/tests/hypr_socket.py'),
+    binary, 'settings', 'apply', 'input'], { env: f.env, encoding: 'utf8' }) : f.run('apply', 'input');
+  assert.equal(applied.status, 0, applied.stderr);
   assert.equal(f.run('run-idle').status, 0);
   const commands = fs.readFileSync(path.join(f.root, 'commands'), 'utf8');
   assert.match(commands, /input:sensitivity\n-0.2/);
@@ -257,6 +260,11 @@ test('Hyprland input and generated idle config use saved values, with disabled t
   assert.match(config, /timeout = 590/);
   assert.match(config, /timeout = 600/);
   assert.match(config, /timeout = 900/);
+  if (binary) {
+    assert.match(config, /on-timeout = .* helper hypr-dpms off/);
+    assert.match(config, /on-resume = .* helper hypr-dpms on/);
+    assert.match(config, /after_sleep_cmd = .* helper hypr-dpms on/);
+  }
   assert.match(config, /before_sleep_cmd = u_lock-before-sleep/);
   assert.match(config, /inhibit_sleep = 3/);
 });

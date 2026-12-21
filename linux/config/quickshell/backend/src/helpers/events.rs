@@ -34,7 +34,9 @@ pub fn workspaces() -> io::Result<()> {
       };
       let title = format!("{} on {}", current.name, current.output);
       println!("{title}");
-      let _ = super::notify("System", "monitor", "system", &["-t", "650", "--", &title]);
+      let mut notice = qs_backend::notify::Notice::new("System", &title);
+      notice.expiry = 650;
+      let _ = super::notify(notice, "monitor", "system");
     }
   }
 }
@@ -95,19 +97,16 @@ pub fn bluetooth() -> io::Result<()> {
       } else {
         "disconnected"
       };
+      let title = format!("Bluetooth device {state}");
+      let body = format!("{kind}: {name}");
+      let mut notice = qs_backend::notify::Notice::new("Bluetooth connections", &title);
+      notice.body = &body;
+      notice.expiry = 5000;
+      notice.hint("urgency", 0u8);
       let _ = super::notify(
-        "Bluetooth connections",
+        notice,
         icon,
         &format!("bluetooth-{}", address.replace('_', "-")),
-        &[
-          "-u",
-          "low",
-          "-t",
-          "5000",
-          "--",
-          &format!("Bluetooth device {state}"),
-          &format!("{kind}: {name}"),
-        ],
       );
     }
     channel

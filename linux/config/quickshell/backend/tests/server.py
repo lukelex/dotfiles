@@ -10,6 +10,33 @@ import tempfile
 import time
 
 from benchmark import bluez
+from gi.repository import Gio, GLib
+
+
+def notifications(bus):
+  name = 'org.freedesktop.Notifications'
+  path = '/org/freedesktop/Notifications'
+  bus.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus',
+                'RequestName', GLib.Variant('(su)', (name, 0)), None, 0, 3000, None)
+  args = ''.join(f'<arg type="{kind}"/>' for kind in ['s','u','s','s','s','as','a{sv}','i'])
+  xml = (f'<node><interface name="{name}"><method name="Notify">{args}'
+         '<arg type="u" direction="out"/></method></interface></node>')
+  calls = []
+
+  def notify(conn, sender, obj, iface, method, params, invocation):
+    calls.append(params.unpack())
+    key = len(calls)
+    invocation.return_value(GLib.Variant('(u)', (key,)))
+    if key == 4:
+      # Complete out of order, then deliver the redundant close emitted after an action.
+      for native_id, action in [(4, 'settings'), (3, 'switch')]:
+        bus.emit_signal(None, path, name, 'ActionInvoked', GLib.Variant('(us)', (native_id, action)))
+        bus.emit_signal(None, path, name, 'NotificationClosed', GLib.Variant('(uu)', (native_id, 2)))
+    elif key == 5:
+      bus.emit_signal(None, path, name, 'NotificationClosed', GLib.Variant('(uu)', (key, 2)))
+
+  bus.register_object(path, Gio.DBusNodeInfo.new_for_xml(xml).interfaces[0], notify, None, None)
+  return calls
 
 
 def exercise(child, gate, root):
@@ -33,6 +60,18 @@ def exercise(child, gate, root):
     return frame.get('data')
 
   receive(None, 'ready')
+  calls = notifications(bus)
+  send('notices', 'start')
+  for i, kind in enumerate(['bluetooth', 'keyboard', 'suggestion', 'failure', 'suggestion']):
+    send('notices', 'request', data=dict(id=i+20, kind=kind, title='Title', body='Message', target='Cafe'))
+  assert receive('notices', 'data') == dict(id=23, action='settings')
+  assert receive('notices', 'data') == dict(id=22, action='switch')
+  assert receive('notices', 'data') == dict(id=24, action='')
+  assert calls[0][6]['urgency'] == 2 and calls[1][0] == 'KMonad'
+  assert calls[2][5] == ['switch', 'Switch to Cafe', 'stay', 'Keep current Wi-Fi']
+  assert calls[2][7] == 0 and calls[3][7] == 15000
+  send('notices', 'stop')
+  receive('notices', 'stopped')
   send('wallpaper-preview', 'start')
   picture = root / 'test image.png'
   picture.write_bytes(b'\x89PNG\r\n\x1a\n\0\0\0\rIHDR' + (640).to_bytes(4, 'big')

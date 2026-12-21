@@ -145,12 +145,11 @@ pub fn watch() -> io::Result<()> {
       let left = b.due().saturating_duration_since(Instant::now());
       if left.is_zero() {
         let (title, body, icon, tag) = b.message();
-        let _ = super::notify(
-          "USB connections",
-          icon,
-          tag,
-          &["-u", "low", "-t", "5000", "--", &title, &body],
-        );
+        let mut notice = qs_backend::notify::Notice::new("USB connections", &title);
+        notice.body = &body;
+        notice.expiry = 5000;
+        notice.hint("urgency", 0u8);
+        let _ = super::notify(notice, icon, tag);
         batch = None;
         continue;
       }

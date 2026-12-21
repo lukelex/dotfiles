@@ -29,9 +29,7 @@ pub(super) fn prepare(mut template: String) -> io::Result<String> {
       .success()
       .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
   };
-  let monitors = read(Command::new("hyprctl").args(["monitors", "-j"]))
-    .and_then(|s| serde_json::from_str::<Vec<Value>>(&s).ok())
-    .unwrap_or_default();
+  let monitors: Vec<Value> = qs_backend::hypr::json_until("monitors", end).unwrap_or_default();
   let primary = monitors
     .iter()
     .find(|m| m["focused"] == true)

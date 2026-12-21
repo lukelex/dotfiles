@@ -1,11 +1,12 @@
 use super::{available, boolean, command, home, run, Result};
-use qs_backend::atomic;
+use crate::{atomic, systemd::Manager};
 use rustix::fs::{flock, FlockOperation};
 use serde_json::{json, Value};
 use std::{
   env, fs,
   io::{Read, Seek, SeekFrom},
   path::{Path, PathBuf},
+  time::{Duration, Instant},
 };
 
 const TIMER: &str = "quickshell-updates.timer";
@@ -89,14 +90,11 @@ fn schedule() -> Option<bool> {
 }
 pub fn scheduled() -> Result<()> {
   let n = check("check")?;
-  if n > 0 && available("notify-send") {
-    command(&[
-      "notify-send",
-      "-a",
-      "Updates",
-      "Repository updates available",
-      &format!("{n} packages. Review them in System Settings → Updates."),
-    ])?;
+  if n > 0 {
+    let body = format!("{n} packages. Review them in System Settings → Updates.");
+    let mut notice = crate::notify::Notice::new("Updates", "Repository updates available");
+    notice.body = &body;
+    notice.send(10)?;
   }
   Ok(())
 }
@@ -107,13 +105,26 @@ pub fn handle(action: &str, args: &Value) -> Result<Value> {
   }
   if action == "schedule" {
     let enabled = boolean(args, "enabled")?;
-    if enabled {
-      if !available("checkupdates") {
-        return Err("Daily checks require pacman-contrib.".into());
+    if enabled && !available("checkupdates") {
+      return Err("Daily checks require pacman-contrib.".into());
+    }
+    let path = home()?
+      .join("dotfiles/linux/config/system-settings")
+      .join(TIMER);
+    if let Ok(manager) = Manager::connect().and_then(Manager::subscribe) {
+      if enabled {
+        manager.link(&path.with_extension("service").to_string_lossy())?;
+        manager.enable(&path.to_string_lossy(), true)?;
+      } else {
+        manager.enable(TIMER, false)?;
       }
-      let path = home()?
-        .join("dotfiles/linux/config/system-settings")
-        .join(TIMER);
+      manager.job(
+        if enabled { "start" } else { "stop" },
+        TIMER,
+        Instant::now() + Duration::from_secs(10),
+        None,
+      )?;
+    } else if enabled {
       command(&[
         "systemctl",
         "--user",

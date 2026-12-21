@@ -14,7 +14,7 @@ ColumnLayout {
   property var snapshot: null
   property string error: ""
   property string notice: ""
-  readonly property bool busy: request.running
+  readonly property bool busy: resident.running || request.running
   property int timeoutSeconds: 15
   property string payload
   default property alias sections: body.data
@@ -23,6 +23,7 @@ ColumnLayout {
     if (!helper || busy) return
     error = ""
     notice = ""
+    if (resident.run(["desktop", helper, action], timeoutSeconds, args)) return
     payload = JSON.stringify(args)
     const program = Quickshell.env("QS_BACKEND") === "rust"
       ? [Quickshell.shellPath("backend/target/release/qs-desktop"), helper]
@@ -36,17 +37,22 @@ ColumnLayout {
     onStarted: { write(page.payload + "\n"); page.payload = "" }
     stdout: StdioCollector { id: output }
     stderr: StdioCollector { id: errors }
-    onExited: (code, status) => {
-      if (code || status) {
-        page.error = code === 124 ? "Request timed out." : errors.text.trim() || "Request failed."
-        return
-      }
-      try {
-        page.snapshot = JSON.parse(output.text)
-        page.notice = page.snapshot.notice ?? ""
-      } catch (_) {
-        page.error = "Could not read the response."
-      }
+    onExited: (code, status) => page.finish(code || status, output.text, errors.text)
+  }
+  readonly property BackendAction resident: BackendAction {
+    backend: page.controller.preferences?.backend ?? null
+    onFinished: (code, text, error) => page.finish(code, text, error)
+  }
+  function finish(code, text, message) {
+    if (code) {
+      error = code === 124 ? "Request timed out." : message.trim() || "Request failed."
+      return
+    }
+    try {
+      snapshot = JSON.parse(text)
+      notice = snapshot.notice ?? ""
+    } catch (_) {
+      error = "Could not read the response."
     }
   }
   property RowLayout statusRow: RowLayout {

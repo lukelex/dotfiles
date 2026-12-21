@@ -167,6 +167,10 @@ impl Probe {
           if let Ok(text) = crate::telemetry::night(bus) {
             return native(Ok(text));
           }
+        } else if let Ok(text) =
+          qs_backend::systemd::Manager::connect().and_then(|m| m.state("gammastep.service", false))
+        {
+          return native(Ok(text));
         }
         command(
           stop,

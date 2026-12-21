@@ -8,6 +8,7 @@ import tempfile
 import time
 
 from benchmark import compare, RUST
+from hypr_socket import compositor
 from service_benchmark import SETTINGS, batch
 from services import executable
 
@@ -194,4 +195,14 @@ if __name__=='__main__':
   args=parser.parse_args()
   for session in ['x11','wayland']:
     with tempfile.TemporaryDirectory() as tmp:
-      exercise(Path(tmp),session,args)
+      root = Path(tmp)
+      def respond(request):
+        if request == 'j/monitors all':
+          return (root/'layout').read_text()
+        assert request.startswith('/eval hl.monitor('), request
+        with (root/'applied').open('a') as log:
+          print(request.removeprefix('/eval '), file=log)
+        checked = subprocess.run([root/'guard-check'],env=dict(HOME=tmp,PATH='/usr/bin:/bin'),timeout=2)
+        return 'ok' if not checked.returncode else 'Lua error'
+      with compositor(root,respond):
+        exercise(root,session,args)

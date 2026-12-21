@@ -262,8 +262,7 @@ fn privacy() -> String {
   parts.join(" ")
 }
 pub(super) fn hypr(name: &str) -> Option<Value> {
-  crate::telemetry::hypr(name)
-    .or_else(|| serde_json::from_str(&read(&["hyprctl", name, "-j"])?).ok())
+  qs_backend::hypr::json(name, 2).ok()
 }
 fn network() -> Option<String> {
   use dbus::blocking::{stdintf::org_freedesktop_dbus::Properties, Connection};
@@ -300,15 +299,19 @@ pub(super) fn local_time() -> Option<libc::tm> {
     Some(time.assume_init())
   }
 }
+pub(crate) fn quote() -> Option<String> {
+  let quotes = include_str!("../../../../hypr/lock-quotes.txt");
+  let day = local_time()?.tm_yday as usize + 1;
+  quotes
+    .lines()
+    .nth(day.checked_rem(quotes.lines().count())?)
+    .map(str::to_owned)
+}
 fn local_label(name: &str) -> Option<String> {
-  let time = local_time()?;
   if name == "quote" {
-    let quotes = include_str!("../../../../hypr/lock-quotes.txt");
-    return quotes
-      .lines()
-      .nth((time.tm_yday as usize + 1) % quotes.lines().count())
-      .map(str::to_owned);
+    return quote();
   }
+  let time = local_time()?;
   let greeting = match time.tm_hour {
     5..=11 => "morning",
     12..=17 => "afternoon",

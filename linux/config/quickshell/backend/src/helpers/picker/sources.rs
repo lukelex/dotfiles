@@ -24,8 +24,11 @@ async fn command(args: &[&str]) -> io::Result<glib::Bytes> {
 }
 
 pub async fn query(kind: &str) -> io::Result<Vec<Value>> {
-  let data = command(&["hyprctl", "-j", kind]).await?;
-  let rows: Vec<Value> = serde_json::from_slice(&data)?;
+  let end = Instant::now() + Duration::from_secs(3);
+  let name = kind.to_owned();
+  let rows: Vec<Value> = gio::spawn_blocking(move || qs_backend::hypr::json_until(&name, end))
+    .await
+    .map_err(|_| io::Error::other("Picker query failed"))??;
   if rows.iter().any(|row| {
     if kind == "clients" {
       address(row).is_none()
@@ -197,7 +200,7 @@ fn dependencies() -> io::Result<()> {
   {
     return Err(io::Error::other("xdph.conf does not select this picker"));
   }
-  for name in ["hyprctl", "grim", "hyprland-share-picker"] {
+  for name in ["grim", "hyprland-share-picker"] {
     if glib::find_program_in_path(name).is_none() {
       return Err(io::Error::other(format!("Missing command: {name}")));
     }

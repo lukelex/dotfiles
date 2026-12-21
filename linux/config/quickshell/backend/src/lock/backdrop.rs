@@ -24,13 +24,30 @@ pub fn render(image: &Path) -> io::Result<()> {
   if !source.is_file() {
     return Err(io::Error::other("Invalid background"));
   }
-  let config = query::run_until(Command::new("xrandr").arg("--query"), end, None)?;
-  let screens: Vec<_> = String::from_utf8_lossy(&config.stdout)
-    .lines()
-    .filter(|s| s.split_whitespace().nth(1) == Some("connected"))
-    .filter_map(|s| s.split_whitespace().find_map(geometry))
-    .collect();
-  if !config.status.success() || screens.is_empty() {
+  let screens: Vec<_> =
+    if let Some(outputs) = crate::randr::outputs(crate::randr::Read::Screens, end) {
+      outputs
+        .into_iter()
+        .filter_map(|o| {
+          let (w, h, x, y) = o.geometry?;
+          Some((w, h, x.try_into().ok()?, y.try_into().ok()?))
+        })
+        .collect()
+    } else {
+      if Instant::now() >= end {
+        return Err(io::ErrorKind::TimedOut.into());
+      }
+      let config = query::run_until(Command::new("xrandr").arg("--query"), end, None)?;
+      if !config.status.success() {
+        return Err(io::Error::other("No X11 outputs"));
+      }
+      String::from_utf8_lossy(&config.stdout)
+        .lines()
+        .filter(|s| s.split_whitespace().nth(1) == Some("connected"))
+        .filter_map(|s| s.split_whitespace().find_map(geometry))
+        .collect()
+    };
+  if screens.is_empty() {
     return Err(io::Error::other("No X11 outputs"));
   }
   let dir = env::var_os("XDG_CACHE_HOME")

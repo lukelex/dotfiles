@@ -1,4 +1,5 @@
 use super::{layout::*, wayland, Result};
+use crate::randr::{self, Read};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{collections::HashMap, fs, path::Path, process::Command};
@@ -107,6 +108,18 @@ pub fn details(name: &str) -> Result<Value> {
     data["tenBit"] = json!(info.ten_bit);
   }
   if !wayland() {
+    if let Some(outputs) = randr::query(Read::Details(name.into())) {
+      for output in outputs {
+        for (field, value) in output.properties {
+          data[field] = json!(value);
+        }
+        if let Some(clock) = output.clock {
+          data["pixelClockMHz"] = json!(clock);
+          data["estimated8BitRgbGbps"] = json!(clock * 24. / 1000.);
+        }
+      }
+      return Ok(data);
+    }
     let mut active = false;
     for line in command(Command::new("xrandr").arg("--verbose"))?.lines() {
       if !line.is_empty() && !line.starts_with(char::is_whitespace) {
@@ -230,12 +243,23 @@ pub fn import(dir: &Path) -> Result<Vec<Profile>> {
   store.validate()?;
   Ok(store.profiles)
 }
-fn x11() -> Result<Vec<Display>> {
-  let outputs = parse(
-    &command(Command::new("autorandr").arg("--config"))?,
-    &command(Command::new("autorandr").arg("--fingerprint"))?,
-  )?;
+fn x11_modes() -> Result<HashMap<String, Vec<Mode>>> {
   let mut all = HashMap::new();
+  if let Some(outputs) = randr::query(Read::Modes) {
+    for output in outputs {
+      let mut modes = Vec::new();
+      for (mode, rate) in output.modes {
+        if resolution(&mode) {
+          let item = Mode { mode, rate };
+          if !modes.contains(&item) {
+            modes.push(item);
+          }
+        }
+      }
+      all.insert(output.name, modes);
+    }
+    return Ok(all);
+  }
   let mut current = None;
   let raw = command(Command::new("xrandr").arg("--query"))?;
   for line in raw.lines() {
@@ -246,7 +270,7 @@ fn x11() -> Result<Vec<Display>> {
     if !line.starts_with(char::is_whitespace) {
       current = (words.next() == Some("connected")).then_some(first);
     } else if let Some(name) = current.filter(|_| resolution(first)) {
-      let modes = all.entry(name).or_insert_with(Vec::new);
+      let modes = all.entry(name.into()).or_default();
       for rate in words.filter_map(|s| s.trim_end_matches(['*', '+']).parse::<f64>().ok()) {
         let item = Mode {
           mode: first.into(),
@@ -258,6 +282,14 @@ fn x11() -> Result<Vec<Display>> {
       }
     }
   }
+  Ok(all)
+}
+fn x11() -> Result<Vec<Display>> {
+  let outputs = parse(
+    &command(Command::new("autorandr").arg("--config"))?,
+    &command(Command::new("autorandr").arg("--fingerprint"))?,
+  )?;
+  let mut all = x11_modes()?;
   outputs
     .into_iter()
     .map(|mut o| {
@@ -309,10 +341,10 @@ struct Monitor {
   available_modes: Option<Vec<String>>,
 }
 fn hyprland() -> Result<Vec<Display>> {
-  let raw = command(Command::new("hyprctl").args(["-j", "monitors", "all"]))?;
+  let monitors: Vec<Monitor> = qs_backend::hypr::json("monitors all", 10)?;
   let mut displays = Vec::new();
   let (mut x, mut y) = (0, 0);
-  for m in serde_json::from_str::<Vec<Monitor>>(&raw)? {
+  for m in monitors {
     let mut o = Output::base(&m.name);
     if let Some(desc) = m.description.as_ref().filter(|s| !s.is_empty()) {
       o.identity = format!("description:{desc}");

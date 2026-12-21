@@ -15,6 +15,7 @@ import time
 
 from benchmark import ROOT, RUST, compare, report
 from network import isolate
+from notifications import notifications
 from services import Desktop, child, executable, line
 
 SETTINGS = ROOT.parent.parent / 'system-settings'
@@ -143,7 +144,7 @@ def startup(root,args):
     desktop.close()
 
 
-def locking(root,args):
+def locking(root,args,address):
   scripts=ROOT.parents[2]/'scripts'
   binary=Path(os.getenv('QS_TEST_RUST_BACKEND',RUST))
   prefs=root/'preferences.json'
@@ -157,7 +158,8 @@ def locking(root,args):
   release.mkdir(parents=True)
   (release/'qs-backend').symlink_to(binary.resolve())
   env=dict(HOME=str(root),PATH=f'{root}:/usr/bin:/bin',XDG_SESSION_TYPE='wayland',
-           XDG_RUNTIME_DIR=str(root),DOTFILES_PREFERENCES=str(prefs))
+           XDG_RUNTIME_DIR=str(root),HYPRLAND_INSTANCE_SIGNATURE='fixture',DBUS_SESSION_BUS_ADDRESS=address,
+           DOTFILES_PREFERENCES=str(prefs))
   for name,body in {
     'qs':'echo "$*" >> "$HOME/dismissed"',
     'notify-send':'echo "$*" > "$HOME/warning"',
@@ -187,8 +189,7 @@ def locking(root,args):
     (root/'locked').unlink()
   invoke(native,'lock',local=dict(env,XDG_SESSION_TYPE='x11'))
   assert not (root/'locked').exists()
-  executable(root/'hyprctl','''touch "$HOME/checked"
-    echo '{"fullscreen":2}' ''')
+  (root/'fullscreen').touch()
   with child([*native,'lock'],env) as waiting:
     end=time.monotonic()+2
     while not (root/'checked').exists():
@@ -254,7 +255,8 @@ def widget_checks(root,args,addr):
   data['notifications']['lockScreenPrivacy']='redact'
   path.write_text(json.dumps(data))
   env=dict(HOME=str(root),USER='fixture',PATH=f'{root}:/usr/bin:/bin',DBUS_SYSTEM_BUS_ADDRESS=addr,
-           DOTFILES_PREFERENCES=str(path),XDG_STATE_HOME=str(root))
+           DOTFILES_PREFERENCES=str(path),XDG_STATE_HOME=str(root),
+           XDG_RUNTIME_DIR=str(root),HYPRLAND_INSTANCE_SIGNATURE='fixture')
   state=root/'dotfiles'
   state.mkdir()
   records=[dict(appName='Example',summary='Sensitive title',time=1)]
@@ -392,13 +394,13 @@ def weather(root,args):
     compare('weather-'+action,commands,args,lambda cmd:batch(cmd,env,10))
 
 
-def power(root,args):
+def power(root,args,address):
   linux=root/'dotfiles/linux'
   linux.mkdir(parents=True)
   (linux/'variables.env').write_text('LUCIDE_PATH=/icons\n')
   (linux/'scripts').symlink_to(ROOT.parents[2]/'scripts')
   shutil.copy(SETTINGS/'preferences.json',root)
-  env=dict(HOME=str(root),PATH=f'{root}:/usr/bin:/bin',XDG_RUNTIME_DIR=str(root),DBUS_SYSTEM_BUS_ADDRESS='unix:path='+str(root/'absent'),
+  env=dict(HOME=str(root),PATH=f'{root}:/usr/bin:/bin',XDG_RUNTIME_DIR=str(root),DBUS_SESSION_BUS_ADDRESS=address,DBUS_SYSTEM_BUS_ADDRESS='unix:path='+str(root/'absent'),
            DOTFILES_PREFERENCES=str(root/'preferences.json'))
   executable(root/'upower','''if [ "$1" = -e ]; then echo /battery/BAT0; else
     printf 'state: discharging\\npercentage: 73.5%%\\n'; fi''')
@@ -423,7 +425,7 @@ def settings(root,args):
   path=root/'preferences.json'
   shutil.copy(SETTINGS/'preferences.json',path)
   env=dict(HOME=str(root),PATH=f'{root}:/usr/bin:/bin',XDG_SESSION_TYPE='wayland',
-           XDG_RUNTIME_DIR=str(root),DOTFILES_PREFERENCES=str(path))
+           XDG_RUNTIME_DIR=str(root),HYPRLAND_INSTANCE_SIGNATURE='fixture',DOTFILES_PREFERENCES=str(path))
   for cmd in ['hyprctl','hypridle','gammastep']:
     executable(root/cmd,'exit 0')
   executable(root/'pacat','printf "%s\\n" "$@" && cat')
@@ -632,8 +634,8 @@ def session(root, args, addr):
   if args.queries:
     return
   sock = root/'hypr/test/.socket2.sock'
-  sock.parent.mkdir(parents=True)
-  with socket.socket(socket.AF_UNIX) as server:
+  from hypr_socket import compositor, empty_desktop
+  with compositor(root,empty_desktop,'test'), socket.socket(socket.AF_UNIX) as server:
     server.bind(str(sock))
     server.listen(args.runs)
     compare('page',dict(python=False,rust=True),args,
@@ -657,18 +659,34 @@ if __name__ == '__main__':
   args=parser.parse_args()
   with tempfile.TemporaryDirectory() as tmp:
     root=Path(tmp)
+    from hypr_socket import compositor
     if args.locking:
-      locking(root,args)
+      def fullscreen(request):
+        assert request=='j/activewindow'
+        if (root/'fullscreen').exists():
+          (root/'checked').touch()
+          return '{"fullscreen":2}'
+        return '{"fullscreen":0}'
+      with compositor(root,fullscreen), notifications(lambda *data: (root/'warning').write_text(data[3])) as address:
+        locking(root,args,address)
     elif args.startup:
       startup(root,args)
     elif args.widgets:
-      widgets(root,args)
+      def widget(request):
+        if request=='j/monitors':
+          return '[{"focused":true,"name":"DP-1","height":1920,"width":1080}]' if (root/'fprintd-list').exists() else '[]'
+        assert request=='j/devices'
+        return '{"keyboards":[{"main":true,"active_keymap":"Example","capsLock":true,"numLock":true}]}'
+      with compositor(root,widget):
+        widgets(root,args)
     elif args.weather:
       weather(root,args)
     elif args.power:
-      power(root,args)
+      with notifications(lambda *data: None) as address:
+        power(root,args,address)
     elif args.settings:
-      settings(root,args)
+      with compositor(root,lambda req: 'ok' if req.startswith('/keyword input:') else 'error'):
+        settings(root,args)
     elif args.telemetry:
       telemetry(root,args)
     elif args.audio:

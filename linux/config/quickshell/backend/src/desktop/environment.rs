@@ -1,5 +1,5 @@
 use super::{config, text, Result};
-use qs_backend::atomic;
+use crate::atomic;
 use serde_json::{json, Value};
 use std::{collections::BTreeMap, fs};
 

@@ -91,7 +91,7 @@ case "$1 $2" in "settings apply"|"settings apply-x11-input") exit 0;; esac
 exec "$QS_TEST_BINARY" "$@"
 ''')
   (release/'qs-backend').chmod(0o755)
-  for name in ['SystemPreferences', 'BackendService', 'BackendChannel', 'BackendProbe', 'BluetoothManager',
+  for name in ['SystemPreferences', 'BackendService', 'BackendChannel', 'BackendAction', 'BackendProbe', 'BluetoothManager',
                'UsbStorageService', 'WebcamService', 'OpenEffectsService', 'HeadsetService', 'VpnService',
                'MonitorService', 'AudioMixer']:
     shutil.copy(ROOT.parent / (name + '.qml'), qs)
@@ -125,10 +125,13 @@ echo '{"sinks":[],"sources":[],"sink_inputs":[],"source_outputs":[],"cards":[]}'
     path.write_text('#!/bin/sh\n' + script + '\n')
     path.chmod(0o755)
   env = dict(os.environ, HOME=tmp, XDG_CONFIG_HOME=tmp, XDG_SESSION_TYPE=session, QS_FIXTURE_SECONDS='0',
+             XDG_RUNTIME_DIR=tmp, HYPRLAND_INSTANCE_SIGNATURE='fixture' if session=='wayland' else '',
              XAUTHORITY=os.environ.get('XAUTHORITY', str(Path.home()/'.Xauthority')),
              DOTFILES_PREFERENCES=str(settings/'preferences.json'), DBUS_SYSTEM_BUS_ADDRESS=address,
              PULSE_SERVER='unix:'+str(home/'absent'), QS_TEST_BINARY=str(Path(sys.argv[1]).resolve()),
              PATH=tmp+':/usr/bin:/bin', QS_BACKEND=implementation, QT_QPA_PLATFORM=platform)
+  if platform == 'wayland' and 'WAYLAND_DISPLAY' in env:
+    env['WAYLAND_DISPLAY'] = str(Path(os.environ['XDG_RUNTIME_DIR'])/env['WAYLAND_DISPLAY'])
   command = ['quickshell', '--no-color', '--path', qs/'shell.qml']
   if seconds:
     return measure(command, env, seconds)
@@ -162,7 +165,8 @@ bus, loop = bluez(address)
 try:
   for session in sessions[platform]:
     def run(implementation):
-      with tempfile.TemporaryDirectory() as tmp:
+      from hypr_socket import compositor, empty_desktop
+      with tempfile.TemporaryDirectory() as tmp, compositor(tmp,empty_desktop):
         return check(tmp, implementation, session, address)
     if seconds:
       compare(session, {'python': 'python', 'rust': 'rust'}, SimpleNamespace(runs=3), run)

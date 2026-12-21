@@ -19,6 +19,16 @@ function setup() {
   return { check, commands, device, service };
 }
 
+test('resident Bluetooth battery alerts do not start notify-send', () => {
+  const { check, commands, device, service } = setup();
+  const notices = [];
+  service.preferences = { backend: { postNotice(...args) { return notices.push(args); } } };
+  check(device);
+  check(device);
+  assert.deepEqual(commands, []);
+  assert.deepEqual(notices, [['bluetooth', 'Bluetooth battery low', 'Headphones has 15% battery remaining.']]);
+});
+
 test('already connected and newly connected low batteries notify once per connection', () => {
   const { check, commands, device } = setup();
   check(device);

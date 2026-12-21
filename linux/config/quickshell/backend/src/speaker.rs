@@ -8,6 +8,25 @@ use std::{
 };
 
 pub fn play(device: &OsStr, channel: &OsStr) -> io::Result<()> {
+  let (mut cmd, audio) = tone(device, channel)?;
+  Err(cmd.stdin(audio).exec())
+}
+
+pub fn test(
+  device: &str,
+  channel: &str,
+  stop: &std::os::unix::net::UnixStream,
+) -> io::Result<String> {
+  let (mut cmd, audio) = tone(device.as_ref(), channel.as_ref())?;
+  let end = std::time::Instant::now() + std::time::Duration::from_secs(4);
+  let result = qs_backend::query::collect_output(&mut cmd, end, Some(stop), audio.into())?;
+  if !result.status.success() {
+    return Err(io::Error::other("Speaker test failed"));
+  }
+  Ok(String::new())
+}
+
+fn tone(device: &OsStr, channel: &OsStr) -> io::Result<(Command, File)> {
   let channel = channel.to_str().unwrap_or("");
   if device.is_empty() || !matches!(channel, "left" | "right" | "mono") {
     return Err(io::Error::other("Invalid speaker test"));
@@ -29,7 +48,7 @@ pub fn play(device: &OsStr, channel: &OsStr) -> io::Result<()> {
   audio.write_all(&bytes)?;
   audio.rewind()?;
   let mut cmd = Command::new("pacat");
-  cmd.stdin(audio).args([
+  cmd.args([
     "--playback",
     "--raw",
     &format!("--device={}", device.to_string_lossy()),
@@ -47,6 +66,5 @@ pub fn play(device: &OsStr, channel: &OsStr) -> io::Result<()> {
       "--no-remix",
     ]);
   }
-  // The UI must retain the playback PID so closing the panel stops the tone.
-  Err(cmd.exec())
+  Ok((cmd, audio))
 }

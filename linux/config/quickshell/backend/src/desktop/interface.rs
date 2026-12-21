@@ -1,8 +1,8 @@
 use super::{command, config, home, text, Result};
+use crate::atomic;
 use gio::{
   glib, prelude::*, AppInfo, DesktopAppInfo, Settings, SettingsSchema, SettingsSchemaSource,
 };
-use qs_backend::atomic;
 use serde_json::{json, Value};
 use std::{
   collections::BTreeSet,
@@ -253,13 +253,10 @@ fn theme_state() -> Result<(PathBuf, &'static str)> {
   };
   Ok((state, old))
 }
-pub fn theme(action: &str) -> Result<()> {
+pub fn theme(action: &str) -> Result<String> {
   let (state, old) = theme_state()?;
   let mode = match action {
-    "get" => {
-      println!("{old}");
-      return Ok(());
-    }
+    "get" => return Ok(old.into()),
     "init" | "apply" => old,
     "dark" | "light" => action,
     "toggle" => {
@@ -312,25 +309,20 @@ pub fn theme(action: &str) -> Result<()> {
   if changed {
     let icon = if dark { "moon" } else { "sun" };
     let label = if dark { "Dark" } else { "Light" };
-    let _ = command(&[
-      "notify-send",
-      "-a",
-      "System",
-      "-i",
-      &home()?
-        .join(format!("dotfiles/linux/config/lucide/svg/{icon}.svg"))
-        .to_string_lossy(),
-      "-h",
-      "string:wired-tag:theme",
-      "-u",
-      "low",
-      "-t",
-      "3000",
-      &format!("{label} mode enabled"),
-      &format!("Applications will prefer {mode} colors."),
-    ]);
+    let title = format!("{label} mode enabled");
+    let body = format!("Applications will prefer {mode} colors.");
+    let mut notice = crate::notify::Notice::new("System", &title);
+    notice.body = &body;
+    notice.icon = home()?
+      .join(format!("dotfiles/linux/config/lucide/svg/{icon}.svg"))
+      .to_string_lossy()
+      .into_owned();
+    notice.tag("theme");
+    notice.hint("urgency", 0u8);
+    notice.expiry = 3000;
+    let _ = notice.send(10);
   }
-  Ok(())
+  Ok(String::new())
 }
 fn save(settings: &Settings, key: &str, value: &Value) -> Result<()> {
   let v = value
@@ -384,12 +376,13 @@ fn save(settings: &Settings, key: &str, value: &Value) -> Result<()> {
   if key.starts_with("cursor-")
     && env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some_and(|v| !v.is_empty())
   {
-    command(&[
-      "hyprctl",
-      "setcursor",
-      &values["cursor-theme"],
-      &values["cursor-size"],
-    ])?;
+    crate::hypr::command(
+      &format!(
+        "setcursor {} {}",
+        values["cursor-theme"], values["cursor-size"]
+      ),
+      10,
+    )?;
   }
   Ok(())
 }
@@ -399,7 +392,7 @@ pub fn appearance(action: &str, args: &Value) -> Result<Value> {
     if !matches!(mode, "dark" | "light") {
       return Err("Unknown theme.".into());
     }
-    command(&["u_theme", mode])?;
+    theme(mode)?;
   }
   let (_, mode) = theme_state()?;
   let Some((schema, settings)) = settings("org.gnome.desktop.interface") else {

@@ -33,6 +33,35 @@ test('resize mode follows i3 mode and Hyprland submap events with a themed bar i
   assert.ok(fs.existsSync(path.join(__dirname, '../../lucide/svg/scan-line.svg')));
 });
 
+test('resident battery warnings coalesce updates and fall back only when declined', () => {
+  const calls = [];
+  const root = { batteryAvailable: true, backend: { enabled: true }, batteryState: 'discharging' };
+  const UPower = { displayDevice: { percentage: 0.157 } };
+  const batteryWarnings = { running: false };
+  const warningAction = {
+    running: false,
+    run(args) { calls.push(Array.from(args)); return this.running = true; }
+  };
+  for (const name of ['checkBatteryWarnings', 'finishWarnings']) {
+    const fn = source.match(new RegExp(`  function ${name}\\([^]*?\\n  \\}`))[0];
+    root[name] = vm.runInNewContext(`(${fn})`, { root, UPower, batteryWarnings, warningAction });
+  }
+  root.checkBatteryWarnings();
+  UPower.displayDevice.percentage = 0.14;
+  root.checkBatteryWarnings();
+  root.batteryState = 'charging';
+  root.checkBatteryWarnings();
+  warningAction.running = false;
+  root.finishWarnings();
+  assert.deepEqual(calls, [['battery', 'warn', 'discharging', '15.70000'],
+                           ['battery', 'warn', 'charging', '14.00000']]);
+  assert.equal(batteryWarnings.running, false);
+  warningAction.running = false;
+  warningAction.run = () => false;
+  root.checkBatteryWarnings();
+  assert.equal(batteryWarnings.running, true);
+});
+
 test('power-source changes notify once per transition after the battery is ready', () => {
   const match = source.match(/  function updatePowerSource\(\) \{[^]*?\n  \}/);
   assert.ok(match);

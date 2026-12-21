@@ -53,6 +53,7 @@ Scope {
     id: weatherLoader
     module: "WeatherService.qml"
     initialProperties: () => ({
+      backend: root.preferences.backend,
       preferences: root.preferences,
       panelVisible: Qt.binding(() => root.todayCenterTarget !== null && root.todayCenterTarget.visible)
     })
@@ -61,6 +62,7 @@ Scope {
     id: quoteLoader
     module: "QuoteService.qml"
     initialProperties: () => ({
+      backend: root.preferences.backend,
       panelVisible: Qt.binding(() => root.todayCenterTarget !== null && root.todayCenterTarget.visible)
     })
   }
@@ -469,7 +471,8 @@ Scope {
   }
 
   function toggleNightMode() {
-    nightModeToggle.running = true
+    if (!nightModeToggle.running && !nightAction.running && !nightAction.run(["helper", "nightmode", "toggle"], 12))
+      nightModeToggle.running = true
   }
 
   function toggleAudio() {
@@ -524,21 +527,22 @@ Scope {
 
   function applyKeepAwake(value) {
     root.keepAwake = value
-    if (!root.hyprlandSession && !keepAwakeProcess.running)
-      keepAwakeProcess.running = true
+    if (root.hyprlandSession || keepAwakeProcess.running || awakeAction.running) return
+    const args = ["helper", "keep-awake", value ? "on" : "off", String(root.preferences.value("idle.x11ScreenOffSeconds", 1200))]
+    if (!awakeAction.run(args, 4)) keepAwakeProcess.running = true
   }
 
   function toggleKeepAwake() {
-    if (keepAwakeProcess.running)
+    if (keepAwakeProcess.running || awakeAction.running)
       return
 
     keepAwakeSettings.keepAwake = !root.keepAwake
   }
 
   function toggleTheme() {
-    if (themeToggle.running)
+    if (themeToggle.running || themeAction.running)
       return
-    themeToggle.running = true
+    if (!themeAction.run(["desktop", "theme", "toggle"], 15)) themeToggle.running = true
   }
 
   function syncTheme() {
@@ -611,7 +615,7 @@ Scope {
   BackendProbe {
     backend: root.preferences.backend
     module: "night-light"
-    active: root.controlCenterVisible && !nightModeToggle.running
+    active: root.controlCenterVisible && !nightModeToggle.running && !nightAction.running
     onSampled: (text, code) => root.applyNightStatus(code === 0 ? text : "")
   }
   StatusProbe {
@@ -678,6 +682,14 @@ Scope {
     function onMutedChanged() { root.confirmAudioAdjustment(true) }
   }
 
+  BackendAction {
+    id: nightAction
+    backend: root.preferences.backend
+    onFinished: {
+      if (root.controlCenterVisible && !root.preferences.backend.enabled) nightStatus.running = true
+    }
+  }
+
   Process {
     id: nightModeToggle
     command: ["timeout", "--kill-after=1s", "10s", root.quickshellScripts + "/nightmode", "toggle"]
@@ -701,6 +713,11 @@ Scope {
     command: ["u_exit", "lock"]
   }
 
+  BackendAction {
+    id: awakeAction
+    backend: root.preferences.backend
+  }
+
   Process {
     id: keepAwakeProcess
     command: root.preferences.backend.enabled
@@ -716,6 +733,11 @@ Scope {
     location: "file://" + Quickshell.env("HOME") + "/.local/state/dotfiles/keep-awake.conf"
     property bool keepAwake: false
     onKeepAwakeChanged: root.applyKeepAwake(keepAwakeSettings.keepAwake)
+  }
+
+  BackendAction {
+    id: themeAction
+    backend: root.preferences.backend
   }
 
   Process {
@@ -842,7 +864,7 @@ Scope {
     repeat: true
     onTriggered: {
       if (!root.brightnessBusy) brightnessStatus.running = true
-      if (!nightModeToggle.running) nightStatus.running = true
+      if (!nightModeToggle.running && !nightAction.running) nightStatus.running = true
     }
   }
 

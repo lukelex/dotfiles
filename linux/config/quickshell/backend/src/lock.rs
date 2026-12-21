@@ -33,6 +33,7 @@ mod notifications;
 pub mod policy;
 mod theme;
 mod widgets;
+pub(crate) use widgets::quote;
 
 fn pidfd(pid: u32) -> io::Result<OwnedFd> {
   let pid = Pid::from_raw(pid as i32)

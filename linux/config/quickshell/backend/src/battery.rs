@@ -2,7 +2,10 @@
 //! markers as scripts/battery so switching owners doesn't repeat warnings.
 use dbus::blocking::Connection;
 use qs_backend::query;
-use std::{env, ffi::OsString, fs, io, path::PathBuf, process::Command, time::Duration};
+use std::{
+  env, ffi::OsString, fs, io, os::unix::net::UnixStream, path::PathBuf, process::Command,
+  time::Duration,
+};
 
 fn owner() -> bool {
   let Ok(bus) = Connection::new_system() else {
@@ -21,29 +24,29 @@ fn owner() -> bool {
     );
   matches!(result, Ok((true,)))
 }
-fn read(cmd: &str, arg: &str) -> Option<String> {
-  let out = query::run(Command::new(cmd).arg(arg), 3, None).ok()?;
+fn read(cmd: &str, arg: &str, stop: Option<&UnixStream>) -> Option<String> {
+  let out = query::run(Command::new(cmd).arg(arg), 3, stop).ok()?;
   out
     .status
     .success()
     .then(|| String::from_utf8_lossy(&out.stdout).trim().to_owned())
 }
-fn can_lower() -> bool {
+fn can_lower(stop: Option<&UnixStream>) -> bool {
   if owner() {
     return matches!(
-      read("powerprofilesctl", "get").as_deref(),
+      read("powerprofilesctl", "get", stop).as_deref(),
       Some("performance" | "balanced")
     );
   }
-  let Some(current) = read("u_performance-profile", "get") else {
+  let Some(current) = read("u_performance-profile", "get", stop) else {
     return false;
   };
-  read("u_performance-profile", "list")
+  read("u_performance-profile", "list", stop)
     .is_some_and(|list| list.lines().skip_while(|v| *v != current).nth(1).is_some())
 }
-fn lower() -> io::Result<()> {
+fn lower(stop: Option<&UnixStream>) -> io::Result<()> {
   let mut cmd = if owner() {
-    let target = match read("powerprofilesctl", "get").as_deref() {
+    let target = match read("powerprofilesctl", "get", stop).as_deref() {
       Some("performance") => "balanced",
       Some("balanced") => "power-saver",
       _ => return Err(io::Error::other("No lower power profile available")),
@@ -56,35 +59,41 @@ fn lower() -> io::Result<()> {
     cmd.arg("prev");
     cmd
   };
-  if !query::run(&mut cmd, 5, None)?.status.success() {
+  if !query::run(&mut cmd, 5, stop)?.status.success() {
     return Err(io::Error::other("Could not lower power profile"));
   }
   Ok(())
 }
-fn notify(charge: u32, tag: &str, icon: &str, title: &str, body: &str) -> io::Result<()> {
-  let mut cmd = Command::new("notify-send");
-  let power = matches!(tag, "battery" | "battery-charging");
-  if tag == "battery-critical" {
-    cmd.args(["-u", "critical", "-t", "86400000"]);
-  }
-  let icon = PathBuf::from(env::var_os("HOME").ok_or_else(|| io::Error::other("Missing HOME"))?)
+fn notify(
+  stop: Option<&UnixStream>,
+  charge: u32,
+  tag: &str,
+  icon: &str,
+  title: &str,
+  body: &str,
+) -> io::Result<()> {
+  let app = if matches!(tag, "battery" | "battery-charging") {
+    "Power connection"
+  } else {
+    "System"
+  };
+  let mut notice = qs_backend::notify::Notice::new(app, title);
+  notice.body = body;
+  notice.icon = PathBuf::from(env::var_os("HOME").ok_or_else(|| io::Error::other("Missing HOME"))?)
     .join("dotfiles/linux/config/lucide/svg")
-    .join(format!("battery{icon}.svg"));
-  cmd
-    .args([
-      "-a",
-      if power { "Power connection" } else { "System" },
-      "-i",
-    ])
-    .arg(icon)
-    .args(["-h", &format!("string:wired-tag:{tag}")]);
-  if tag == "battery-low" && can_lower() {
-    cmd.args(["-h", "boolean:x-power-profile-can-lower:true"]);
+    .join(format!("battery{icon}.svg"))
+    .to_string_lossy()
+    .into_owned();
+  notice.tag(tag);
+  notice.hint("value", charge as i32);
+  if tag == "battery-critical" {
+    notice.expiry = 86400000;
+    notice.hint("urgency", 2u8);
   }
-  cmd.args(["-h", &format!("int:value:{charge}"), title, body]);
-  if !query::run(&mut cmd, 5, None)?.status.success() {
-    return Err(io::Error::other("Battery notification failed"));
+  if tag == "battery-low" && can_lower(stop) {
+    notice.hint("x-power-profile-can-lower", true);
   }
+  notice.send(5)?;
   Ok(())
 }
 fn percentage(raw: &str) -> io::Result<u32> {
@@ -99,7 +108,7 @@ fn percentage(raw: &str) -> io::Result<u32> {
   }
   Err(io::Error::other("Invalid battery reading"))
 }
-fn warn(state: &str, raw: &str) -> io::Result<()> {
+fn warn(stop: Option<&UnixStream>, state: &str, raw: &str) -> io::Result<()> {
   let cache = env::var_os("XDG_CACHE_HOME")
     .map(PathBuf::from)
     .or_else(|| env::var_os("HOME").map(|p| PathBuf::from(p).join(".cache")))
@@ -131,6 +140,7 @@ fn warn(state: &str, raw: &str) -> io::Result<()> {
     if power["lowWarningEnabled"] == true && !low.try_exists()? {
       fs::create_dir_all(cache)?;
       notify(
+        stop,
         charge,
         "battery-low",
         "-low",
@@ -148,6 +158,7 @@ fn warn(state: &str, raw: &str) -> io::Result<()> {
       {
         fs::create_dir_all(&critical)?;
         notify(
+          stop,
           charge,
           "battery-critical",
           "-warning",
@@ -166,12 +177,18 @@ pub fn run(args: &[OsString]) -> io::Result<()> {
     .map(|s| s.to_str().unwrap_or(""))
     .collect::<Vec<_>>();
   match args.as_slice() {
-    ["lower-profile"] => lower(),
     ["profiles"] => {
       println!("{}", owner());
       Ok(())
     }
-    ["warn", state, raw] => warn(state, raw),
+    rest => action(rest, None),
+  }
+}
+
+pub fn action(args: &[&str], stop: Option<&UnixStream>) -> io::Result<()> {
+  match args {
+    ["lower-profile"] => lower(stop),
+    ["warn", state, raw] => warn(stop, state, raw),
     ["power", "unplugged", raw, ..] => {
       let charge = percentage(raw)?;
       let icon = match charge {
@@ -182,6 +199,7 @@ pub fn run(args: &[OsString]) -> io::Result<()> {
         _ => "-full",
       };
       notify(
+        stop,
         charge,
         "battery",
         icon,
@@ -209,7 +227,7 @@ pub fn run(args: &[OsString]) -> io::Result<()> {
         ),
         _ => ("", "Power connected", format!("Battery is at {charge}%")),
       };
-      notify(charge, "battery-charging", icon, title, &body)
+      notify(stop, charge, "battery-charging", icon, title, &body)
     }
     _ => Err(io::Error::other("Invalid battery command")),
   }

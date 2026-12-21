@@ -10,19 +10,21 @@ import sys
 
 from gi.repository import GLib
 from benchmark import bluez
+from notifications import notifications
 
 
 def notify(binary):
   with tempfile.TemporaryDirectory() as tmp:
     script = Path(tmp) / 'notify-send'
-    # checked() captures stdout; use a FIFO to mark processing of the last signal.
+    # Both implementations use the FIFO as a barrier for the last signal.
     fifo = Path(tmp) / 'barrier'
     os.mkfifo(fifo)
     script.write_text('#!/bin/sh\necho "$@" > "$HOME/barrier"\n')
     script.chmod(0o700)
     env = dict(HOME=tmp, PATH=tmp, DBUS_SYSTEM_BUS_ADDRESS=address)
-    with os.fdopen(os.open(fifo, os.O_RDWR), 'rb', buffering=0) as reader, \
-         subprocess.Popen([binary, 'helper', 'bluetooth-notify'], env=env) as child:
+    with notifications(lambda *data: fifo.write_text(data[3]+'\n')) as session, \
+         os.fdopen(os.open(fifo, os.O_RDWR), 'rb', buffering=0) as reader, \
+         subprocess.Popen([binary, 'helper', 'bluetooth-notify'], env=dict(env,DBUS_SESSION_BUS_ADDRESS=session)) as child:
       def emit(props):
         bus.emit_signal(None, '/org/bluez/hci0/dev_AA', 'org.freedesktop.DBus.Properties',
                         'PropertiesChanged', props)

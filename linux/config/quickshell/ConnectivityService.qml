@@ -210,6 +210,28 @@ QtObject {
   property WifiNetwork _wifiSuggestionTarget: null
   property string _wifiSuggestionAction: ""
   property bool _wifiSuggestionConnecting: false
+  property int suggestionNoticeId: 0
+  property int failureNoticeId: 0
+  readonly property Connections noticeEvents: Connections {
+    target: service.preferences?.backend ?? null
+    function onNoticeFinished(id, action) { service.finishNotice(id, action) }
+    function onNoticesInterrupted() {
+      service.finishNotice(service.suggestionNoticeId, "")
+      service.failureNoticeId = 0
+    }
+  }
+
+  function finishNotice(id: int, action: string): void {
+    if (!id) return
+    if (id === service.suggestionNoticeId) {
+      service.suggestionNoticeId = 0
+      service._wifiSuggestionAction = action
+      service.finishWifiSuggestion(0, 0)
+    } else if (id === service.failureNoticeId) {
+      service.failureNoticeId = 0
+      if (action === "settings") service.openWifiSettings?.()
+    }
+  }
 
   onActiveNetworkChanged: service._wifiSuggestionShown = false
   onWifiStrengthChanged: {
@@ -247,7 +269,8 @@ QtObject {
   }
 
   function suggestBetterWifi(): void {
-    if (!service.wifiSuggestionsEnabled || service._wifiSuggestionShown || service._wifiSuggestion.running || !service.wifiWeak)
+    if (!service.wifiSuggestionsEnabled || service._wifiSuggestionShown || service.suggestionNoticeId
+        || service._wifiSuggestion.running || !service.wifiWeak)
       return
     const candidates = service.savedNetworks.filter(network => service.betterWifi(network))
       .sort((a, b) => b.signalStrength - a.signalStrength || a.name.localeCompare(b.name))
@@ -258,13 +281,16 @@ QtObject {
     service._wifiSuggestionTarget = target
     service._wifiSuggestionAction = ""
     service._wifiSuggestionShown = true
+    const body = service.wifiNotificationText(service.wifiSsid) + " has a weak signal. Saved network "
+      + service.wifiNotificationText(target.name) + " has a stronger signal."
+    service.suggestionNoticeId = service.preferences?.backend?.postNotice("suggestion",
+      "Stronger Wi-Fi available", body, target.name) ?? 0
+    if (service.suggestionNoticeId) return
     service._wifiSuggestion.command = ["notify-send", "-a", "Wi-Fi", "-u", "normal",
       "-i", Quickshell.env("HOME") + "/dotfiles/linux/config/lucide/svg/wifi-low.svg",
       "-t", "0", "-A", "switch=Switch to " + target.name,
       "-A", "stay=Keep current Wi-Fi",
-      "--", "Stronger Wi-Fi available",
-      service.wifiNotificationText(service.wifiSsid) + " has a weak signal. Saved network "
-        + service.wifiNotificationText(target.name) + " has a stronger signal."]
+      "--", "Stronger Wi-Fi available", body]
     service._wifiSuggestion.running = true
   }
 
@@ -291,11 +317,14 @@ QtObject {
     }
   }
   function notifyWifiSwitchFailure(error: string): void {
-    if (failureNotice.running) return
+    if (failureNotice.running || service.failureNoticeId) return
+    const body = service.wifiNotificationText(error)
+    service.failureNoticeId = service.preferences?.backend?.postNotice("failure", "Wi-Fi switch failed", body) ?? 0
+    if (service.failureNoticeId) return
     failureNotice.command = ["timeout", "60", "notify-send", "-a", "Wi-Fi", "-u", "normal",
       "-A", "settings=Open Wi-Fi settings", "-t", "15000",
       "-i", Quickshell.env("HOME") + "/dotfiles/linux/config/lucide/svg/wifi-low.svg",
-      "--", "Wi-Fi switch failed", service.wifiNotificationText(error)]
+      "--", "Wi-Fi switch failed", body]
     failureNotice.running = true
   }
 

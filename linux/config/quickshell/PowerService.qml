@@ -89,10 +89,18 @@ Scope {
       return
     }
 
-    if (batteryWarnings.running)
+    if (batteryWarnings.running || warningAction.running) {
       root.batteryWarningPending = true
-    else
-      batteryWarnings.running = true
+      return
+    }
+    const args = ["battery", "warn", root.batteryState, (UPower.displayDevice.percentage * 100).toFixed(5)]
+    if (!warningAction.run(args, 18)) batteryWarnings.running = true
+  }
+
+  function finishWarnings() {
+    if (!root.batteryWarningPending) return
+    root.batteryWarningPending = false
+    root.checkBatteryWarnings()
   }
 
   function powerProfileName(profile) {
@@ -141,16 +149,26 @@ Scope {
       return
     }
 
-    powerProfileNext.running = true
+    if (!profileAction.running && !powerProfileNext.running &&
+        !profileAction.run(["helper", "performance-profile", "next"], 5))
+      powerProfileNext.running = true
+  }
+
+  function refreshProfile() {
+    if (firmware.enabled) firmware.refresh()
+    else fallbackProfileStatus.running = true
+  }
+
+  BackendAction {
+    id: profileAction
+    backend: root.backend
+    onFinished: root.refreshProfile()
   }
 
   Process {
     id: powerProfileNext
     command: ["timeout", "--kill-after=1s", "5s", "u_performance-profile", "next"]
-    onExited: {
-      if (firmware.enabled) firmware.refresh()
-      else fallbackProfileStatus.running = true
-    }
+    onExited: root.refreshProfile()
   }
 
   StatusProbe {
@@ -160,17 +178,18 @@ Scope {
     onSampled: text => root.acceptProfile(text)
   }
 
+  BackendAction {
+    id: warningAction
+    backend: root.backend
+    onFinished: root.finishWarnings()
+  }
+
   Process {
     id: batteryWarnings
     command: root.backend?.enabled
       ? [...root.batteryCommand, "warn", root.batteryState, (UPower.displayDevice.percentage * 100).toFixed(5)]
       : [root.quickshellScripts + "/battery", "warn"]
-    onExited: {
-      if (root.batteryWarningPending) {
-        root.batteryWarningPending = false
-        root.checkBatteryWarnings()
-      }
-    }
+    onExited: root.finishWarnings()
   }
 
   StatusProbe {
@@ -191,6 +210,11 @@ Scope {
     function onDegradationReasonChanged() { root.syncPowerProfile() }
   }
 
+  BackendAction {
+    id: powerAction
+    backend: root.backend
+  }
+
   Process {
     id: powerNotification
   }
@@ -204,10 +228,13 @@ Scope {
     if (root.previousOnBattery !== null && root.previousOnBattery !== onBattery) {
       if (!onBattery)
         root.notificationService?.dismissTag("battery")
-      const command = root.backend?.enabled ? root.batteryCommand : [root.quickshellScripts + "/battery"]
-      powerNotification.command = [...command, "power",
-        onBattery ? "unplugged" : "plugged", String(root.batteryPercentage), root.batteryState]
-      powerNotification.running = true
+      const args = ["power", onBattery ? "unplugged" : "plugged", String(root.batteryPercentage), root.batteryState]
+      if (root.backend?.enabled && powerAction.running) powerAction.cancel()
+      if (!root.backend?.enabled || !powerAction.run(["battery", ...args], 6)) {
+        const command = root.backend?.enabled ? root.batteryCommand : [root.quickshellScripts + "/battery"]
+        powerNotification.command = [...command, ...args]
+        powerNotification.running = true
+      }
       if (root.backend?.enabled) root.checkBatteryWarnings()
       else batteryWarnings.running = true
     }

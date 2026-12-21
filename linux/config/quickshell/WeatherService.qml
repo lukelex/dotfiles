@@ -7,6 +7,8 @@ import Quickshell.Io
 QtObject {
   id: service
 
+  required property var backend
+
   readonly property bool available: _snapshot.available === true
   property bool loading: false
   property bool panelVisible: false
@@ -62,7 +64,13 @@ QtObject {
     service._lastAttempt = now
     service._force = force
     service.loading = true
-    service._process.running = true
+    if (!service._action?.run(force ? ["weather", "snapshot", "--refresh"] : ["weather", "snapshot"], 75))
+      service._process.running = true
+  }
+
+  readonly property BackendAction _action: BackendAction {
+    backend: service.backend
+    onFinished: (code, text, error) => service._finish(text, code !== 0)
   }
 
   function _accept(text) {
@@ -158,7 +166,7 @@ QtObject {
   // Also bounds lock contention and a process that fails to start or finish.
   readonly property Timer _timeout: Timer {
     interval: 75000
-    running: service.loading
+    running: service.loading && !service._action.running
     onTriggered: {
       service._now = Date.now() / 1000
       service._failed = true

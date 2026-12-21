@@ -52,7 +52,8 @@ def setup(root):
     executable(root/name,action)
   addr=os.environ['DBUS_SESSION_BUS_ADDRESS']
   return dict(HOME=str(root), PATH=f'{root}:/usr/bin', XDG_CONFIG_HOME=str(root/'.config'),
-              XDG_RUNTIME_DIR=str(root), GSETTINGS_BACKEND='memory', I3SOCK=str(root/'i3'),
+              XDG_RUNTIME_DIR=str(root), HYPRLAND_INSTANCE_SIGNATURE='fixture',
+              GSETTINGS_BACKEND='memory', I3SOCK=str(root/'i3'),
               CAMERA=str(root/'no-camera'), DBUS_SESSION_BUS_ADDRESS=addr,
               DBUS_SYSTEM_BUS_ADDRESS=addr, DOTFILES_PREFERENCES=str(root/'preferences.json'))
 
@@ -176,5 +177,13 @@ if __name__=='__main__':
   elif os.environ['QS_BENCH_PARENT']==os.readlink('/proc/self/ns/mnt'):
     raise RuntimeError('private mount namespace required')
   else:
-    with tempfile.TemporaryDirectory() as tmp:
+    from hypr_socket import compositor
+    replies = {
+      'j/getoption general:layout':'{"str":"master"}',
+      'j/activewindow':'{"workspace":{"id":1},"floating":false}',
+      'j/clients':'[]',
+      'j/monitors':'[{"name":"DP-1","focused":true}]',
+      '/keyword general:layout monocle':'ok',
+    }
+    with tempfile.TemporaryDirectory() as tmp, compositor(tmp,replies.__getitem__):
       main(Path(tmp),parser.parse_args())
