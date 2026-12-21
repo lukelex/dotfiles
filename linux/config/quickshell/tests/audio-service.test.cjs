@@ -28,6 +28,20 @@ test('bar audio volume and mute state use the live PipeWire default sink', () =>
 
 });
 
+test('playback groups active streams by app and actual destination', () => {
+  const collect = loadFunction('collectPlaybackApplications', {
+    PwLinkState: { Active: 1 },
+    service: { outputs: [{ name: 'usb', description: 'Headset' }] },
+  });
+  const link = (name, state = 1, ready = true) => ({
+    state, source: { ready, properties: { 'application.name': 'Browser' } },
+    target: { ready: true, name, description: 'Display' },
+  });
+  const routes = collect([link('usb'), link('usb'), link('hdmi'), link('idle', 0), link('new', 1, false)]);
+  assert.deepEqual(Array.from(routes, app => [app.name, app.outputDescription]),
+    [['Browser', 'Display'], ['Browser', 'Headset']]);
+});
+
 function adjustmentState() {
   const timer = () => ({ running: false, start() { this.running = true; }, restart() { this.running = true; }, stop() { this.running = false; } });
   const globals = {

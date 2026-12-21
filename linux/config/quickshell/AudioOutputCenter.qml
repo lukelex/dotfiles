@@ -14,6 +14,7 @@ Scope {
   required property var service
   required property var trigger
   property bool pinned: false
+  property string expandedDevice: ""
   readonly property bool reducedMotion: controller.notificationService?.reduceMotion ?? true
   property bool closing: false
   property bool promotionPending: false
@@ -115,6 +116,8 @@ Scope {
       popup.promotionSnapshot = null
       popup.promotionWindow = null
       content.reset()
+      popup.expandedDevice = ""
+      deviceScroll.contentY = 0
     }
   }
 
@@ -129,6 +132,144 @@ Scope {
     font.pixelSize: 11
     textFormat: Text.PlainText
     elide: Text.ElideRight
+  }
+
+  component DevicePicker: Column {
+    id: picker
+    required property string label
+    required property var choices
+    required property string selected
+    required property string pending
+    required property bool muted
+    readonly property var device: choices.find(option => option.name === selected)
+    readonly property bool selectable: choices.length > (device ? 1 : 0)
+    readonly property bool expanded: selectable && popup.expandedDevice === label
+    property string requestedDevice: ""
+    signal interacted()
+    signal chosen(var option)
+    width: parent.width
+    spacing: 4
+    onSelectableChanged: if (!selectable && popup.expandedDevice === label) popup.expandedDevice = ""
+    onPendingChanged: {
+      if (!pending && requestedDevice) {
+        if (requestedDevice === selected) {
+          popup.expandedDevice = ""
+          if (popup.pinned) summary.forceActiveFocus()
+        }
+        requestedDevice = ""
+      }
+    }
+
+    Label {
+      width: parent.width
+      text: picker.label.toUpperCase() + (picker.muted ? "  ·  Muted" : "")
+      font.weight: Font.DemiBold
+    }
+
+    DeviceRow {
+      id: summary
+      owner: picker
+      heading: true
+      option: picker.device
+      onClicked: {
+        picker.interacted()
+        popup.expandedDevice = picker.expanded ? "" : picker.label
+      }
+    }
+    Repeater {
+      model: picker.expanded ? picker.choices : []
+      delegate: DeviceRow {
+        required property var modelData
+        owner: picker
+        option: modelData
+        onClicked: {
+          if (current) {
+            summary.forceActiveFocus()
+            popup.expandedDevice = ""
+          } else {
+            picker.requestedDevice = option.name
+            picker.chosen(option)
+          }
+        }
+      }
+    }
+    Label {
+      width: parent.width
+      visible: !!picker.pending
+      text: "Switching to " + (picker.choices.find(item => item.name === picker.pending)?.description || picker.label) + "…"
+      wrapMode: Text.Wrap
+      elide: Text.ElideNone
+    }
+  }
+
+  component DeviceRow: Controls.AbstractButton {
+    id: row
+    required property var owner
+    required property var option
+    property bool heading: false
+    readonly property bool current: !!option && option.name === owner.selected
+    width: parent.width
+    height: Math.max(40, identity.implicitHeight + 12)
+    enabled: heading ? owner.selectable : !popup.service.busy
+    hoverEnabled: true
+    focusPolicy: popup.pinned ? Qt.StrongFocus : Qt.NoFocus
+    Accessible.name: owner.label + ": " + deviceName.text + (current ? ", default" : "")
+    Accessible.onPressAction: click()
+    Keys.onReturnPressed: event => { if (!event.isAutoRepeat) click() }
+    onActiveFocusChanged: {
+      if (!activeFocus) return
+      const top = mapToItem(deviceSections, 0, 0).y
+      if (top < deviceScroll.contentY) deviceScroll.contentY = top
+      else if (top + height > deviceScroll.contentY + deviceScroll.height)
+        deviceScroll.contentY = top + height - deviceScroll.height
+    }
+    background: Rectangle {
+      radius: 10
+      color: !row.heading && row.current ? popup.controller.controlActive
+        : row.hovered && row.enabled ? popup.controller.controlHover : "transparent"
+      border.width: row.visualFocus ? 2 : 0
+      border.color: popup.controller.controlActiveIcon
+    }
+    LucideIcon {
+      x: 8
+      anchors.verticalCenter: parent.verticalCenter
+      width: 20
+      height: 20
+      color: popup.controller.controlSecondaryText
+      source: popup.controller.icon(row.option?.iconName || (row.owner.label === "Output" ? "speaker" : "mic"))
+    }
+    Column {
+      id: identity
+      x: 38
+      width: parent.width - 70
+      anchors.verticalCenter: parent.verticalCenter
+      Label {
+        id: deviceName
+        width: parent.width
+        font.pixelSize: row.heading ? 14 : 12
+        font.weight: row.heading ? Font.DemiBold : Font.Normal
+        color: popup.controller.controlPrimaryText
+        elide: Text.ElideNone
+        wrapMode: Text.Wrap
+        text: row.option?.description || (popup.service.loading ? "Loading…" : "No default device")
+      }
+      Label {
+        width: parent.width
+        text: row.option?.bus === "usb" ? "USB" : row.option?.bus === "bluetooth" ? "Bluetooth" : ""
+        visible: !!text && !deviceName.text.toLowerCase().includes(text.toLowerCase())
+      }
+    }
+    LucideIcon {
+      anchors.right: parent.right
+      anchors.rightMargin: 8
+      anchors.verticalCenter: parent.verticalCenter
+      width: 16
+      height: 16
+      visible: row.heading ? row.owner.selectable : row.current
+      rotation: row.heading ? (row.owner.expanded ? -90 : 90) : 0
+      source: popup.controller.icon(row.heading ? "chevron-right" : "circle-check")
+      color: row.heading ? popup.controller.controlSecondaryText : popup.controller.controlActiveIcon
+    }
   }
 
   component VolumeControl: Column {
@@ -147,43 +288,20 @@ Scope {
       width: parent.width
       height: 36
 
-      Label {
-        anchors.verticalCenter: parent.verticalCenter
-        width: parent.width - muteButton.width - 12
-        color: popup.controller.controlPrimaryText
-        font.pixelSize: 12
-        text: volumeControl.title + (!volumeControl.enabled ? " unavailable" : volumeControl.muted ? " / muted" : "")
-      }
-
       SoundAction {
-        id: muteButton
-        anchors.right: parent.right
-        width: 100
-        text: volumeControl.muted ? "Unmute" : "Mute"
-        accessibleName: text + " " + volumeControl.title.toLowerCase()
+        width: 36
+        text: ""
+        accessibleName: (volumeControl.muted ? "Unmute " : "Mute ") + volumeControl.title.toLowerCase()
         iconName: volumeControl.iconName
         active: volumeControl.muted
         onActivated: volumeControl.muteRequested()
-      }
-    }
-
-    Item {
-      width: parent.width
-      height: 32
-
-      LucideIcon {
-        anchors.left: parent.left
-        anchors.verticalCenter: parent.verticalCenter
-        width: 18
-        height: 18
-        source: popup.controller.icon(volumeControl.iconName)
-        color: popup.controller.controlSecondaryText
       }
 
       Controls.Slider {
         id: volumeSlider
         anchors.left: parent.left
-        anchors.leftMargin: 28
+        anchors.leftMargin: 44
+        opacity: volumeControl.muted ? 0.55 : 1
         anchors.right: percentage.left
         anchors.rightMargin: 10
         height: parent.height
@@ -247,7 +365,7 @@ Scope {
     SettingsHint {
       controller: popup.controller
       text: action.accessibleName
-      requested: actionLabel.truncated && (actionArea.containsMouse || action.activeFocus)
+      requested: (!action.text || actionLabel.truncated) && (actionArea.containsMouse || action.activeFocus)
     }
     Accessible.onPressAction: action.activate()
     Keys.onReturnPressed: event => { if (!event.isAutoRepeat) action.activate() }
@@ -279,6 +397,7 @@ Scope {
       }
       Label {
         id: actionLabel
+        visible: !!action.text
         anchors.verticalCenter: parent.verticalCenter
         text: action.text
         color: action.enabled ? popup.controller.controlPrimaryText : popup.controller.controlSecondaryText
@@ -469,7 +588,7 @@ Scope {
         Column {
           id: deviceSections
           width: deviceScroll.contentHeight > deviceScroll.height ? deviceScroll.width - 12 : deviceScroll.width
-          spacing: 6
+          spacing: 12
 
           Label {
             width: parent.width
@@ -488,25 +607,23 @@ Scope {
 
             Column {
               id: volumeControls
-              readonly property var center: popup
               x: 14
               y: 14
               width: parent.width - 28
-              spacing: 12
+              spacing: 8
 
-              SoundChoice {
-                controller: volumeControls.center.controller
-                keyboardEnabled: volumeControls.center.pinned
-                choices: volumeControls.center.service.outputs
-                selected: volumeControls.center.service.defaultSink
+              DevicePicker {
+                choices: popup.service.outputs
+                selected: popup.service.defaultSink
+                pending: popup.service.pendingSink
+                muted: popup.controller.audioAvailable && popup.controller.audioMuted
                 label: "Output"
-                enabled: !volumeControls.center.service.busy
-                onInteracted: volumeControls.center.requestOpen(true)
-                onChosen: option => volumeControls.center.service.setDefaultSink(option.name)
+                onInteracted: popup.requestOpen(true)
+                onChosen: option => popup.service.setDefaultSink(option.name)
               }
 
               VolumeControl {
-                title: "Speaker"
+                title: "Output"
                 enabled: popup.controller.audioAvailable
                 iconName: popup.controller.audioIcon()
                 muted: popup.controller.audioMuted
@@ -515,15 +632,39 @@ Scope {
                 onMuteRequested: popup.controller.toggleAudio()
               }
 
-              SoundChoice {
-                controller: volumeControls.center.controller
-                keyboardEnabled: volumeControls.center.pinned
-                choices: volumeControls.center.service.inputs
-                selected: volumeControls.center.service.defaultSource
+              Label {
+                width: parent.width
+                visible: !!text
+                font.pixelSize: 12
+                wrapMode: Text.Wrap
+                elide: Text.ElideNone
+                text: popup.service.playbackApplications.map(app =>
+                  app.name + " → " + app.outputDescription).join("\n")
+              }
+            }
+          }
+
+          Rectangle {
+            width: parent.width
+            height: inputControls.implicitHeight + 28
+            radius: 18
+            color: popup.controller.controlSurface
+
+            Column {
+              id: inputControls
+              x: 14
+              y: 14
+              width: parent.width - 28
+              spacing: 8
+
+              DevicePicker {
+                choices: popup.service.inputs
+                selected: popup.service.defaultSource
+                pending: popup.service.pendingSource
+                muted: popup.controller.microphoneAvailable && popup.controller.microphoneMuted
                 label: "Microphone"
-                enabled: !volumeControls.center.service.busy
-                onInteracted: volumeControls.center.requestOpen(true)
-                onChosen: option => volumeControls.center.service.setDefaultSource(option.name)
+                onInteracted: popup.requestOpen(true)
+                onChosen: option => popup.service.setDefaultSource(option.name)
               }
 
               VolumeControl {
@@ -536,66 +677,73 @@ Scope {
                 onMuteRequested: popup.controller.toggleMicrophone()
               }
 
+              Row {
+                width: parent.width
+                spacing: 10
+                visible: popup.controller.microphoneAvailable && !popup.controller.microphoneMuted
+                Label { id: levelLabel; text: "Input level" }
+                Rectangle {
+                  anchors.verticalCenter: parent.verticalCenter
+                  width: parent.width - levelLabel.width - 10
+                  height: 6
+                  radius: 3
+                  color: popup.controller.controlSliderTrack
+                  Accessible.role: Accessible.ProgressBar
+                  Accessible.name: "Microphone input level"
+                  Rectangle {
+                    width: parent.width * Math.max(0, Math.min(1, microphonePeak.peak))
+                    height: parent.height
+                    radius: parent.radius
+                    color: microphonePeak.peak >= 0.95 ? popup.controller.urgent : popup.controller.controlSecondaryText
+                  }
+                }
+              }
+
               Label {
                 width: parent.width
-                visible: text !== ""
-                text: popup.controller.audioControlError
-                color: popup.controller.urgent
-                elide: Text.ElideNone
+                visible: !!text
                 wrapMode: Text.Wrap
+                elide: Text.ElideNone
+                font.pixelSize: 12
+                color: popup.controller.controlPrimaryText
+                text: popup.service.recordingApplications.map(app =>
+                  app.name + " is using " + app.inputDescription + (app.muted ? " (muted)" : "")).join("\n")
+              }
+
+              Rectangle {
+                width: parent.width
+                height: 1
+                color: popup.controller.controlSurfaceBorder
+                visible: popup.service.microphoneNodes.length > 0
+              }
+
+              SoundAction {
+                visible: popup.service.microphoneNodes.length > 0
+                text: popup.service.allMicrophonesMuted ? "All microphones muted"
+                  : popup.service.allMicrophonesMuteRequested && !popup.service.microphoneMuteError
+                    ? "Muting all microphones…" : "Mute all microphones"
+                iconName: "mic-off"
+                active: popup.service.allMicrophonesMuted
+                enabled: !popup.service.allMicrophonesMuteRequested || !!popup.service.microphoneMuteError
+                onActivated: popup.service.muteAllMicrophones()
+              }
+
+              Label {
+                width: parent.width
+                text: popup.service.microphoneMuteError || "Unmute the selected microphone above. Other inputs stay muted."
+                visible: !!popup.service.microphoneMuteError || popup.service.allMicrophonesMuted
+                color: popup.service.microphoneMuteError ? popup.controller.urgent : popup.controller.controlSecondaryText
+                wrapMode: Text.Wrap
+                elide: Text.ElideNone
               }
             }
           }
 
           Label {
             width: parent.width
-            visible: popup.controller.microphoneAvailable
-            wrapMode: Text.Wrap
-            elide: Text.ElideNone
-            text: "Microphone: " + (popup.service.inputs.find(input => input.name === popup.service.defaultSource)?.description || "Selected input")
-              + (popup.controller.microphoneMuted ? " — Muted" : " — Unmuted")
-          }
-
-          Rectangle {
-            width: parent.width
-            height: 6
-            radius: 3
-            visible: popup.controller.microphoneAvailable
-            color: popup.controller.controlSliderTrack
-            Accessible.role: Accessible.ProgressBar
-            Accessible.name: "Microphone input level"
-            Rectangle {
-              width: popup.controller.microphoneMuted ? 0 : parent.width * Math.max(0, Math.min(1, microphonePeak.peak))
-              height: parent.height
-              radius: parent.radius
-              color: microphonePeak.peak >= 0.95 ? popup.controller.urgent : popup.controller.controlSliderFill
-            }
-          }
-
-          Label {
-            width: parent.width
-            visible: popup.service.allMicrophonesMuteRequested
-            wrapMode: Text.Wrap
-            elide: Text.ElideNone
-            text: popup.service.allMicrophonesMuted ? "All microphones muted"
-              : popup.service.microphoneNodes.length === 0 ? "No microphones connected"
-              : popup.service.microphoneMuteError ? "All-input mute could not be confirmed" : "Muting all microphones…"
-            color: popup.controller.controlPrimaryText
-          }
-
-          SoundAction {
-            text: "Mute all microphones"
-            iconName: "mic-off"
-            active: popup.service.allMicrophonesMuted
-            enabled: popup.service.microphoneNodes.length > 0 && !popup.service.allMicrophonesMuted
-            onActivated: popup.service.muteAllMicrophones()
-          }
-
-          Label {
-            width: parent.width
-            text: popup.service.microphoneMuteError || "Unmute the selected microphone above to release all-input muting. Other inputs stay muted."
-            visible: popup.service.microphoneMuteError !== "" || popup.service.allMicrophonesMuteRequested
-            color: popup.service.microphoneMuteError ? popup.controller.urgent : popup.controller.controlSecondaryText
+            text: popup.controller.audioControlError
+            visible: !!text
+            color: popup.controller.urgent
             wrapMode: Text.Wrap
             elide: Text.ElideNone
           }

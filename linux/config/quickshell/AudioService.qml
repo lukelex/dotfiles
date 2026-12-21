@@ -128,6 +128,33 @@ QtObject {
     group.source.type === PwNodeType.AudioSource && group.target.type === PwNodeType.AudioInStream)
   readonly property var recordingApplications: service.collectRecordingApplications(service.captureLinks)
   readonly property bool microphoneInUse: service.recordingApplications.length > 0
+  readonly property var playbackLinks: service.activePanels > 0 ? Pipewire.linkGroups.values.filter(group =>
+    group.source.type === PwNodeType.AudioOutStream && group.target.type === PwNodeType.AudioSink) : []
+  property PwObjectTracker playbackTracker: PwObjectTracker {
+    objects: Array.from(new Set(service.playbackLinks.concat(
+      service.playbackLinks.map(group => group.source), service.playbackLinks.map(group => group.target))))
+  }
+  readonly property var playbackApplications: service.collectPlaybackApplications(service.playbackLinks)
+
+  function collectPlaybackApplications(groups) {
+    const routes = new Map()
+    for (const group of groups) {
+      const stream = group.source
+      const sink = group.target
+      if (group.state !== PwLinkState.Active || !stream.ready || !sink.ready)
+        continue
+      const properties = stream.properties || {}
+      const name = properties["application.name"] || properties["application.process.binary"]
+        || stream.description || stream.name || "Unknown application"
+      const device = service.outputs.find(output => output.name === sink.name)
+      routes.set(name + "\u0000" + sink.name, {
+        name, outputName: sink.name,
+        outputDescription: device?.description || sink.description || sink.name,
+      })
+    }
+    return Array.from(routes.values()).sort((a, b) => a.name.localeCompare(b.name)
+      || a.outputName.localeCompare(b.outputName))
+  }
   readonly property bool recordingMicrophonesMuted: service.microphoneInUse
     && service.recordingApplications.every(application => application.muted)
 
@@ -439,6 +466,7 @@ QtObject {
         .map(sink => ({
           name: sink.name,
           description: service.outputDescription(sink),
+          bus: sink.properties?.["device.bus"] || "",
           iconName: service.outputIcon(sink),
         }))
         .sort((left, right) => left.description.localeCompare(right.description)
@@ -455,6 +483,7 @@ QtObject {
         .map(source => ({
           name: source.name,
           description: service.inputDescription(source),
+          bus: source.properties?.["device.bus"] || "",
           iconName: service.inputIcon(source),
         }))
         .sort((left, right) => left.description.localeCompare(right.description)
@@ -463,10 +492,12 @@ QtObject {
       const outputsUnchanged = nextOutputs.length === service.outputs.length
         && nextOutputs.every((output, index) => output.name === service.outputs[index].name
           && output.description === service.outputs[index].description
+          && output.bus === service.outputs[index].bus
           && output.iconName === service.outputs[index].iconName)
       const inputsUnchanged = nextInputs.length === service.inputs.length
         && nextInputs.every((input, index) => input.name === service.inputs[index].name
           && input.description === service.inputs[index].description
+          && input.bus === service.inputs[index].bus
           && input.iconName === service.inputs[index].iconName)
       if (!outputsUnchanged)
         service.outputs = nextOutputs

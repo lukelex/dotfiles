@@ -1735,13 +1735,16 @@ Scope {
 
         Item {
           id: volumeWidget
+          readonly property string deviceIcon: root.audioAvailable && !root.audioMuted && root.audioVolume > 0
+            ? root.audioService.outputIcon(root.defaultAudioSink) : ""
 
           height: root.barFontSize
           width: root.barFontSize
 
           LucideIcon {
             anchors.fill: parent
-            source: root.icon(root.audioIcon())
+            source: root.icon(["headphones", "bluetooth", "monitor"].includes(volumeWidget.deviceIcon)
+              ? volumeWidget.deviceIcon : root.audioIcon())
             color: hostPanel.audioOutputCenter?.visible ? root.controlPrimaryText : root.audioAvailable && !root.audioMuted ? root.foreground : root.muted
           }
 

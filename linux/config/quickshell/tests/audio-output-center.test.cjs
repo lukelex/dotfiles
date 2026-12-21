@@ -39,8 +39,8 @@ test('hover opening refreshes devices and shows the preview without pinning', ()
 });
 
 test('default device selectors pin before interaction and route through the existing audio service', () => {
-  assert.match(source, /choices: volumeControls.center.service.outputs[^]*?onInteracted: volumeControls.center.requestOpen\(true\)[^]*?onChosen: option => volumeControls.center.service.setDefaultSink\(option.name\)/);
-  assert.match(source, /choices: volumeControls.center.service.inputs[^]*?onInteracted: volumeControls.center.requestOpen\(true\)[^]*?onChosen: option => volumeControls.center.service.setDefaultSource\(option.name\)/);
+  assert.match(source, /choices: popup.service.outputs[^]*?onInteracted: popup.requestOpen\(true\)[^]*?onChosen: option => popup.service.setDefaultSink\(option.name\)/);
+  assert.match(source, /choices: popup.service.inputs[^]*?onInteracted: popup.requestOpen\(true\)[^]*?onChosen: option => popup.service.setDefaultSource\(option.name\)/);
   assert.match(source, /openSystemSettings\(popup.panel.screen, "audio"\)/);
   assert.doesNotMatch(source, /SoundMixerControls|pavucontrol/);
 });
