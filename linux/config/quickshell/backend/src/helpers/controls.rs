@@ -169,6 +169,20 @@ pub(super) fn set_panel(level: i64) -> io::Result<()> {
   }
   Ok(())
 }
+fn panel_target(value: i64, step: i64, increase: bool) -> i64 {
+  let rounded = (value + step / 2) / step * step;
+  (rounded + if increase { step } else { -step }).clamp(0, 100)
+}
+
+#[test]
+fn panel_rounds_before_stepping() {
+  for value in 0..=100 {
+    let rounded = ((value as f64 / 5.).round() as i64) * 5;
+    assert_eq!(panel_target(value, 5, true), (rounded + 5).min(100));
+    assert_eq!(panel_target(value, 5, false), (rounded - 5).max(0));
+  }
+}
+
 pub fn panel(args: &[&str]) -> io::Result<()> {
   const LED: &str = "sysfs/leds/tpacpi::kbd_backlight";
   match args {
@@ -208,12 +222,7 @@ pub fn panel(args: &[&str]) -> io::Result<()> {
         };
         let device = Calls::seconds(2).panel()?;
         let value = i64::from(Calls::seconds(2).get(&device)?);
-        let next = if args[0] == "inc" {
-          (value / step + 1) * step
-        } else {
-          ((value + step - 1) / step - 1) * step
-        }
-        .clamp(0, 100);
+        let next = panel_target(value, step, args[0] == "inc");
         if next == value {
           return Ok(());
         }

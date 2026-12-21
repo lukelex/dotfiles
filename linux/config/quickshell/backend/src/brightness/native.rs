@@ -31,12 +31,21 @@ pub(super) struct Level {
   pub value: u32,
   pub max: u32,
 }
+#[test]
+fn panel_steps_round_trip() {
+  for percent in (0..=100).step_by(5) {
+    let max = 38_787;
+    let value = Level::percent(percent).scale(max).unwrap();
+    assert_eq!(Level { value, max }.percentage(), percent);
+  }
+}
+
 impl Level {
   pub fn percent(value: u32) -> Self {
     Self { value, max: 100 }
   }
   pub fn percentage(self) -> u32 {
-    (100 * u64::from(self.value) / u64::from(self.max)) as u32
+    self.scale(100).expect("valid brightness level")
   }
   fn scale(self, max: u32) -> Option<u32> {
     if self.max == 0 || self.value > self.max || max == 0 {
