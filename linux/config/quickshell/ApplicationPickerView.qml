@@ -143,12 +143,36 @@ FocusScope {
     else launch(choice)
   }
 
+  Connections {
+    target: picker.controller.clipboardService ?? null
+    function onChanged(action) {
+      if (picker.registry.prefix !== "clip:") return
+      const key = picker.current?.key
+      const index = picker.selected
+      picker.registry.plugin.invalidate()
+      picker.registry.runQuery(input.text)
+      picker.restoreSelection = {key, index}
+    }
+  }
+  property var restoreSelection: null
+  onChoicesChanged: {
+    if (!restoreSelection) return
+    const target = restoreSelection
+    restoreSelection = null
+    if (registry.prefix !== "clip:") return
+    const index = choices.findIndex(row => row.key === target.key)
+    select(index < 0 ? target.index : index)
+  }
+
   function handleKey(event) {
     const key = event.key
     const ctrl = event.modifiers & Qt.ControlModifier
     if (key === Qt.Key_Escape) {
       if (actionApp) back()
       else dismiss()
+    } else if (registry.prefix === "clip:" && ctrl && (key === Qt.Key_P || key === Qt.Key_Delete)) {
+      if (current && !event.isAutoRepeat)
+        controller.clipboardService.change(key === Qt.Key_Delete ? "delete" : current.pinned ? "unpin" : "pin", current.key)
     } else if ((key === Qt.Key_Up || key === Qt.Key_Down) && ["ai:", "ask:"].includes(registry.prefix)) {
       if (input.inputMethodComposing) return
       recallQuestion(key === Qt.Key_Up ? 1 : -1)
@@ -379,7 +403,9 @@ FocusScope {
     readonly property bool chosen: position === picker.selected
     readonly property var choice: picker.choices[position]
     readonly property string name: choice?.name ?? ""
-    readonly property string detail: choice?.detail ?? ""
+    readonly property string detail: picker.registry.prefix === "clip:" && chosen && choice
+      ? "Ctrl+P " + (choice.pinned ? "unpin" : "pin") + " · Ctrl+Del delete · " + choice.detail
+      : choice?.detail ?? ""
     Accessible.role: Accessible.ListItem
     Accessible.name: name
     Accessible.description: detail

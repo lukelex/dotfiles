@@ -27,6 +27,10 @@ ApplicationPickerView {
 
   registry: PickerRegistry {
     Calculator { onCopyRequested: text => Quickshell.clipboardText = text }
+    ClipboardPlugin {
+      active: popup.registry.prefix === "clip:"
+      service: popup.controller.clipboardService
+    }
     SettingsPlugin {
       controller: popup.controller
       targetScreen: popup.panel?.screen ?? null
@@ -112,8 +116,8 @@ ApplicationPickerView {
   readonly property var catalog: Search.catalog(DesktopEntries.applications.values, Search.readHistory(store.history))
   onCatalogChanged: if (!host?.visible) apps = catalog
 
-  function open(destination) {
-    if (!catalog.length) return false
+  function open(destination, prefix = "") {
+    if (!catalog.length && !prefix) return false
     if (host.visible && panel !== destination) requestClose()
     panel = destination
     host.screen = panel.screen
@@ -121,6 +125,7 @@ ApplicationPickerView {
     // Quickshell polishes the contents when it maps the window. Give it
     // the fully visible shelf before it can submit the first frame.
     start(catalog)
+    if (prefix) complete({completion: prefix})
     host.visible = true
     return host.visible
   }

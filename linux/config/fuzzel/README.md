@@ -3,7 +3,8 @@
 - **Super+D** opens the Quickshell application picker. If unavailable, Hyprland
   falls back to Fuzzel and i3 to Rofi.
 - **Super+Ctrl+D** opens the Fuzzel theme chooser, then previews your selection in Fuzzel.
-- **Super+Ctrl+C** opens clipboard history using the selected theme.
+- **Super+Ctrl+C** opens Quickshell's `clip:` history. If unavailable, Hyprland
+  falls back to Fuzzel and i3 to Rofi.
 
 Slate is the default. Graphite is compact and text-only; Porcelain uses the
 Quickshell light palette. Selection is stored in `$XDG_STATE_HOME/fuzzel/theme`

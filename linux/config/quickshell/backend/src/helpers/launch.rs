@@ -9,45 +9,6 @@ use std::{
   process::{Command, Stdio},
 };
 
-pub fn clipboard() -> io::Result<()> {
-  let mut entries = Command::new("cliphist")
-    .arg("list")
-    .stdout(Stdio::piped())
-    .spawn()?;
-  let choice = Command::new("u_fuzzel")
-    .args([
-      "--dmenu",
-      "--prompt=clip: ",
-      "--placeholder=Search clipboard…",
-    ])
-    .stdin(entries.stdout.take().unwrap())
-    .output();
-  let _ = entries.wait();
-  let choice = choice?;
-  if !choice.status.success() || choice.stdout.is_empty() {
-    return Ok(());
-  }
-  // Decode only the selected entry. Pipe images directly into wl-copy.
-  let mut decode = Command::new("cliphist")
-    .arg("decode")
-    .stdin(Stdio::piped())
-    .stdout(Stdio::piped())
-    .spawn()?;
-  let mut input = decode.stdin.take().unwrap();
-  let mut copy = Command::new("wl-copy")
-    .stdin(decode.stdout.take().unwrap())
-    .spawn()?;
-  let result = input.write_all(&choice.stdout);
-  drop(input);
-  let decoded = decode.wait()?;
-  let copied = copy.wait()?;
-  result?;
-  if !decoded.success() || !copied.success() {
-    return Err(io::Error::other("Clipboard copy failed"));
-  }
-  Ok(())
-}
-
 pub fn session(op: &str) -> io::Result<()> {
   let action = match op {
     "lock" => return lock::run("client".as_ref()),

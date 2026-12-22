@@ -96,7 +96,6 @@ pub fn run(args: &[OsString]) -> io::Result<()> {
     ["exit", op] => launch::session(op),
     ["settings", args @ ..] => launch::settings(args),
     ["fuzzel", args @ ..] => launch::fuzzel(args),
-    ["clipboard", "wayland"] => launch::clipboard(),
     ["share-picker"] => picker::supervise(),
     ["share-picker", "--picker"] => picker::dialog(),
     ["share-picker", "--check"] => picker::check(),

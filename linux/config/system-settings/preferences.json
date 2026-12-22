@@ -90,7 +90,10 @@
   "desktop": {
     "density": "comfortable",
     "hoverPreviews": true,
-    "hoverCloseDelayMs": 600
+    "hoverCloseDelayMs": 600,
+    "clipboardEnabled": true,
+    "clipboardLimit": 100,
+    "clipboardMiB": 128
   },
   "notifications": {
     "soundFilePath": "",

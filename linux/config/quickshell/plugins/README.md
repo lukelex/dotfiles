@@ -9,6 +9,7 @@ prefix disappears. Press Backspace in the empty field to return to app search.
 
 | Input | Enter or click |
 | --- | --- |
+| `clip:` or Super+Ctrl+C | Search clipboard history and put the selection back on the clipboard |
 | `set: bluetooth` or `set: night light` | Open the page or reveal the control on the current screen |
 | `session:` | Lock, suspend, reboot, shut down or log out. Select reboot, shutdown or logout twice to confirm. |
 | `wall: mountains sunset` | Apply a wallpaper matching the directory and filename |
@@ -43,6 +44,39 @@ Timers and reminders use desktop notifications and respect notification
 preferences. Quickshell must be running for delivery. Overdue items are
 processed on startup, and a suspended machine checks again within a minute
 of waking.
+
+## Clipboard history
+
+Use `clip:` from Super+D or press **Super+Ctrl+C** directly. Type part of the
+text, a file name, or a type such as `image`, `audio` or `file`. Select with
+↑ / ↓, press Enter, then paste in the destination application. Escape leaves
+the clipboard unchanged. The original Rofi and Fuzzel menus remain fallbacks.
+
+**Ctrl+P** pins or unpins the selected entry. **Ctrl+Delete** removes it.
+Pinned entries appear first. Copies are deduplicated and sorted by recency.
+The list stays still while open; reopen to see new copies. Filtering uses
+previews (up to 512 characters of text), filenames and media types.
+
+**Desktop & bar → Clipboard history** controls capture, history size (1–500,
+default 100) and payload storage (1–1024 MiB, default 128). Lowering limits
+removes older unpinned entries. Pins count toward both limits but survive
+cleanup. Clear history also removes pins after confirmation. Pausing keeps
+saved entries available. Neither action clears the current system clipboard.
+
+Both sessions use `$XDG_STATE_HOME/dotfiles/clipboard` (default
+`~/.local/state/dotfiles/clipboard`). SQLite holds metadata and content-addressed
+payloads; small PNG thumbnails live beside it. Storage limits include thumbnails
+and exclude database overhead. History is private to the user and unencrypted.
+The service skips recognized password-manager hints, but unmarked secrets can
+still be saved. Legacy Greenclip and cliphist databases are left untouched.
+
+Quickshell must be running to capture changes. X11 uses clipboard change
+signals and `xclip`; Wayland uses `wl-paste --watch` and `wl-copy`. The Rofi
+and Fuzzel fallbacks read the same history. Individual text or URI selections
+are limited to 1 MiB, raster images to 32 MiB. Copy files in a file manager
+offering `text/uri-list` or GNOME copied files. Audio, pictures, documents and
+multi-file selections are restored as references to local originals, which
+must still exist. Restoring a cut selection always copies it.
 
 ## AI answers
 

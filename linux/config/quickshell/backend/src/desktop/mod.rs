@@ -165,7 +165,7 @@ fn startup(action: &str, args: &Value) -> Result<Value> {
     ("seadrive-gui", "SeaDrive"),
   ];
   if env::var("XDG_SESSION_TYPE").as_deref() == Ok("x11") {
-    apps.extend([("flameshot", "Flameshot"), ("greenclip", "Greenclip")]);
+    apps.push(("flameshot", "Flameshot"));
   }
   let mut notice = String::new();
   if action == "app" {

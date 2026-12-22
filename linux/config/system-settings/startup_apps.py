@@ -7,7 +7,7 @@ DISABLED = CONFIG / 'system-settings/startup-disabled'
 APPS = {'nm-applet': 'NetworkManager applet', '1password': '1Password', 'dropbox': 'Dropbox',
   'playerctld': 'Media player controls', 'seadrive-gui': 'SeaDrive'}
 if os.environ.get('XDG_SESSION_TYPE') == 'x11':
-  APPS.update(flameshot='Flameshot', greenclip='Greenclip')
+  APPS.update(flameshot='Flameshot')
 
 
 def handle(action, args):

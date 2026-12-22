@@ -445,7 +445,6 @@ profiles:
         tldr:
       hyprland:
         awww:
-        cliphist:
         grim:
         hypridle:
         nwg-hello:
@@ -491,9 +490,6 @@ profiles:
           configs:
             - linux/config/rofi:$XDG_CONFIG_HOME/rofi
         rofi-bluetooth-git:
-        rofi-greenclip:
-          configs:
-            - linux/config/greenclip.toml:$XDG_CONFIG_HOME/greenclip.toml
         sddm:
         simplescreenrecorder:
         sxhkd:

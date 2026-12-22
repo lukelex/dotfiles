@@ -62,7 +62,8 @@ function fieldGroups() {
     ],
     desktop: [
       { title: "Bar appearance", icon: "layout-panel-top", keys: ["desktop.density"] },
-      { title: "Panel interactions", icon: "mouse", keys: ["desktop.hoverPreviews", "desktop.hoverCloseDelayMs"] }
+      { title: "Panel interactions", icon: "mouse", keys: ["desktop.hoverPreviews", "desktop.hoverCloseDelayMs"] },
+      { title: "Clipboard history", icon: "copy", keys: ["desktop.clipboardEnabled", "desktop.clipboardLimit", "desktop.clipboardMiB"] }
     ]
   }
 }
@@ -75,6 +76,9 @@ function groupsFor(section, fields) {
 }
 
 var help = {
+  "desktop.clipboardEnabled": "Save copies on this computer. Unmarked passwords may be saved. Pausing keeps existing entries.",
+  "desktop.clipboardLimit": "1–500 entries. Lower limits remove older unpinned entries immediately.",
+  "desktop.clipboardMiB": "1–1024 MiB for copied data and thumbnails. File references use little space.",
   "input.naturalScroll": "Move content in the direction you turn the mouse wheel.",
   "input.touchpadNaturalScroll": "Move content in the same direction as your fingers.",
   "input.disableWhileTyping": "Ignore accidental touchpad input while you type.",
@@ -121,7 +125,7 @@ function prepare(sections, fields, battery, applications = []) {
     defaults: "browser editor terminal email file manager pdf mime",
     startup: "autostart login user services",
     appearance: "theme font icons cursor accent dark light",
-    desktop: "application picker ai question history",
+    desktop: "application picker ai question clipboard history clear",
     dateTime: "timezone locale language regional formats NTP automatic time",
     privacy: "webcam camera microphone recording screen sharing",
     modified: "changed preferences reset defaults profiles import export",

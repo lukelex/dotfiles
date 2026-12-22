@@ -80,11 +80,15 @@ FIELDS = [
   ("desktop.density", "Bar sizing", "choice", ["comfortable", "compact"], ""),
   ("desktop.hoverPreviews", "Open panels on hover", "boolean", [], ""),
   ("desktop.hoverCloseDelayMs", "Hover close grace period (ms)", "number", [200, 2000], ""),
+  ("desktop.clipboardEnabled", "Save clipboard history", "boolean", [], ""),
+  ("desktop.clipboardLimit", "Maximum entries", "number", [1, 500], ""),
+  ("desktop.clipboardMiB", "Storage limit (MiB)", "number", [1, 1024], ""),
 ]
 # Explicit, portable reset targets. Never derive these from a user's live file.
 RESET_VALUES = {
   "audio.volumeStep": 2, "audio.microphoneStep": 2,
   "desktop.density": "comfortable", "desktop.hoverPreviews": True, "desktop.hoverCloseDelayMs": 600,
+  "desktop.clipboardEnabled": True, "desktop.clipboardLimit": 100, "desktop.clipboardMiB": 128,
   "clock.hourFormat": "24", "clock.firstDay": 1, "clock.dateFormat": "dd MMM - dddd",
   "display.dayTemperature": 6500, "display.nightTemperature": 4000,
   "display.brightnessStep": 5, "display.lockBrightness": 5, "display.osdDurationMs": 1500,

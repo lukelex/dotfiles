@@ -155,8 +155,6 @@ hl.on("hyprland.start", function()
   hl.exec_cmd('play "$HOME/dotfiles/sounds/desktop-login.oga" &> /dev/null &')
   hl.exec_cmd('"$HOME/dotfiles/linux/config/autostart"')
   hl.exec_cmd("xwaylandvideobridge")
-  hl.exec_cmd("wl-paste --type text --watch cliphist store")
-  hl.exec_cmd("wl-paste --type image --watch cliphist store")
 end)
 
 -- Disable X related services

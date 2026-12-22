@@ -1678,6 +1678,37 @@ FloatingWindow {
             }
             Loader {
               Layout.fillWidth: true
+              active: preferenceGroup.modelData.fields[0]?.key === "desktop.clipboardEnabled" && !!window.controller.clipboardService
+              visible: active
+              sourceComponent: SettingsGrid {
+                id: clips
+                readonly property var service: window.controller.clipboardService
+                property bool confirming: false
+                onVisibleChanged: if (!visible) confirming = false
+                Label {
+                  Layout.fillWidth: true
+                  text: clips.confirming ? "Delete all entries, including pins?" : clips.service.problem
+                    || (!clips.service.ready ? "Loading clipboard history…"
+                    : clips.service.count + " saved · " + (clips.service.size / 1048576).toFixed(1) + " MiB")
+                  color: clips.service.problem ? window.controller.controlWarningText : window.controller.controlSecondaryText
+                }
+                RowLayout {
+                  visible: clips.service.count > 0
+                  enabled: clips.service.ready && !clips.service.busy
+                  SoundButton {
+                    text: clips.confirming ? "Confirm clear" : "Clear history"
+                    Accessible.name: clips.confirming ? "Confirm clearing clipboard history including pins" : "Clear clipboard history"
+                    onClicked: {
+                      if (clips.confirming) clips.service.change("clear")
+                      clips.confirming = !clips.confirming
+                    }
+                  }
+                  SoundButton { visible: clips.confirming; text: "Cancel"; onClicked: clips.confirming = false }
+                }
+              }
+            }
+            Loader {
+              Layout.fillWidth: true
               active: ["Keyboard", "Pointer"].includes(preferenceGroup.modelData.title)
               visible: active
               sourceComponent: InputTest {

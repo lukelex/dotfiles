@@ -36,7 +36,6 @@ case "$XDG_SESSION_TYPE" in
     sxhkd -c "$HOME/dotfiles/linux/config/sxhkdrc" &
 
     startup_app flameshot
-    startup_app greenclip daemon
 
     u_i3-workspaces &
     ;;

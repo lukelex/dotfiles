@@ -44,7 +44,7 @@ ColumnLayout {
     if (seconds % 3600) return seconds / 60 + (seconds === 60 ? " minute" : " minutes")
     return seconds / 3600 + (seconds === 3600 ? " hour" : " hours")
   }
-  readonly property string unit: modelData.kind === "number" ? (modelData.label.match(/\((%|ms|K|seconds)\)$/)?.[1] ?? "") : ""
+  readonly property string unit: modelData.kind === "number" ? (modelData.label.match(/\((%|ms|K|seconds|MiB)\)$/)?.[1] ?? "") : ""
   readonly property string help: Registry.help[modelData.key] ?? ""
   readonly property bool modified: modelData.resetValue !== undefined && currentValue !== modelData.resetValue
   Keys.onPressed: event => {

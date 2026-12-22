@@ -20,6 +20,7 @@ TestCase {
   readonly property var theme: Object.assign({}, Design.palette(dark), {
     controlBackground: background,
     preferences: prefs, audioService: audio, connectivity: connection,
+    clipboardService: {ready: true, count: 25, size: 98432, busy: false, problem: ""},
     applicationPicker: { questionHistory: { available: true, remember: !test.narrow,
       limits: [10, 25, 50, 100, 250, 500], limit: 100, error: "", entries: [{question: "Example"}] } },
     captureService: { sharing: [], days: 0, events: [] },

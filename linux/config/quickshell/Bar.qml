@@ -46,6 +46,7 @@ Scope {
   property var bluetoothTarget: null
   property var batteryTarget: null
   property var audioOutputTarget: null
+  readonly property ClipboardService clipboardService: ClipboardService { preferences: root.preferences }
   readonly property var applicationPicker: pickerLoader.instance?.picker ?? null
   OptionalModule {
     id: pickerLoader
@@ -918,10 +919,10 @@ Scope {
     }
   }
 
-  function openApplications() {
+  function openApplications(prefix = "") {
     const panel = root.focusedPanel()
     if (!panel?.prepareOpen(root.applicationPicker)) return "unavailable"
-    return root.applicationPicker.open(panel) ? "ok" : "unavailable"
+    return root.applicationPicker.open(panel, prefix) ? "ok" : "unavailable"
   }
 
   // A connection is a single open request. Keep the shortcut off the Qt
@@ -950,6 +951,7 @@ Scope {
     target: "bar"
 
     function openApplications(): string { return root.openApplications() }
+    function openClipboard(): string { return root.openApplications("clip:") }
     function openCalendar() { root.openCalendarFromKeyboard() }
     function openSettings() { root.openSystemSettings(null) }
     function openConnectivity() { root.openConnectivityFromKeyboard() }

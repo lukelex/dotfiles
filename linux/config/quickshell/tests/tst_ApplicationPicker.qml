@@ -16,11 +16,21 @@ TestCase {
   property bool dark: true
   readonly property var input: findChild(picker, "pickerInput")
   readonly property var modeIcon: findChild(picker, "pickerModeIcon")
+  QtObject {
+    id: clips
+    property int serial: 0
+    property string action
+    property string key
+    signal changed(string action)
+    signal listed(int id, var rows)
+    function list() { return ++serial }
+    function change(op, target) { action = op; key = target }
+  }
 
   ApplicationPickerView {
     id: picker
     controller: Object.assign({}, Design.palette(test.dark), {
-      fontFamily: "Sans", icon: name => Qt.resolvedUrl("../../lucide/svg/" + name + ".svg")
+      fontFamily: "Sans", clipboardService: clips, icon: name => Qt.resolvedUrl("../../lucide/svg/" + name + ".svg")
     })
     iconPath: () => ""
     reducedMotion: true
@@ -44,6 +54,7 @@ TestCase {
       }
       AiPlugin { id: ai; research: false }
       AiPlugin { id: researchPlugin; research: true }
+      ClipboardPlugin { service: clips; active: picker.registry.prefix === "clip:" }
       SessionActions {}
     }
   }
@@ -116,6 +127,35 @@ TestCase {
     input.text = "sleep"
     keyClick(Qt.Key_Return)
     compare(launched.signalArguments[1][0].action, "suspend")
+  }
+
+  function test_clipboard() {
+    const song = {key: "track", name: "Song", terms: "audio", kind: "file"}
+    const note = {key: "note", name: "Note", kind: "text"}
+    picker.complete({completion: "clip:"})
+    compare(input.text, "")
+    const first = clips.serial
+    input.text = "audio song"
+    clips.listed(first, [note, song])
+    compare(picker.current.key, "track")
+    input.clear()
+    compare(clips.serial, first)
+    keyClick(Qt.Key_Down)
+    keyClick(Qt.Key_P, Qt.ControlModifier)
+    compare(clips.action, "pin")
+    compare(clips.key, "track")
+    clips.changed("pin")
+    clips.listed(first, [note])
+    compare(picker.choices.length, 0)
+    clips.listed(clips.serial, [song, note])
+    compare(picker.current.key, "track")
+    keyClick(Qt.Key_Delete, Qt.ControlModifier)
+    compare(clips.action, "delete")
+    clips.changed("delete")
+    clips.listed(clips.serial, [note])
+    compare(picker.current.key, "note")
+    keyClick(Qt.Key_Backspace)
+    compare(picker.registry.prefix, "")
   }
 
   function test_aiDelivery() {
@@ -201,7 +241,7 @@ TestCase {
 
   function test_discoverAndCalculate() {
     input.text = ":"
-    compare(picker.choices.length, 5)
+    compare(picker.choices.length, 6)
     keyClick(Qt.Key_Down)
     compare(picker.current.completion, "find: ")
     input.text = ":cal"

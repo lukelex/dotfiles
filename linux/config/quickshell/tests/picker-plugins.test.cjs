@@ -70,6 +70,10 @@ test('wallpaper catalog and selection preserve nested paths on X11 and Wayland',
   }
 });
 
+test('clipboard restores text, images and file selections with launcher fallback', () => {
+  execFileSync('python3', ['-B', '-m', 'unittest', 'test_picker_clipboard'], { cwd: __dirname });
+});
+
 test('AI session isolation, sources, cleanup and external handoff', () => {
   execFileSync('python3', ['-B', '-m', 'unittest', 'test_picker_ai'], { cwd: __dirname });
 });
