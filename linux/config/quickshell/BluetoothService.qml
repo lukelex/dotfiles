@@ -15,9 +15,11 @@ QtObject {
   required property bool panelPinned
   property bool settingsActive: false
   property var recentDevices: []
+  property var connectionTimes: ({})
   function rememberConnection(device) {
     if (!device?.connected) return
     const path = device.dbusPath
+    connectionTimes = Object.assign({}, connectionTimes, { [path]: Date.now() })
     recentDevices = [path, ...recentDevices.filter(key => key !== path)].slice(0, 32)
   }
   readonly property BluetoothManager manager: BluetoothManager {

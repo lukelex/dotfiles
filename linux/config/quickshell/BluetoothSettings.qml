@@ -212,7 +212,8 @@ ColumnLayout {
     required property var target
     property bool divider: false
     property bool confirmForget: false
-    property bool showAddress: false
+    property bool showDetails: false
+    property bool renaming: false
     readonly property var routes: page.service.routes(target)
     readonly property var readings: page.service.batteries(target)
     readonly property var single: readings[0]?.key === "aggregate" ? readings[0] : null
@@ -225,8 +226,8 @@ ColumnLayout {
     readonly property bool busy: page.manager.pendingPath === identity
     readonly property bool prompting: page.manager.prompt !== null && page.manager.prompt.path === identity
     spacing: 8
-    onTargetChanged: { confirmForget = false; showAddress = false }
-    onVisibleChanged: { if (!visible) confirmForget = false }
+    onTargetChanged: { confirmForget = false; showDetails = false; renaming = false }
+    onVisibleChanged: { if (!visible) { confirmForget = false; renaming = false } }
     Rectangle { Layout.fillWidth: true; implicitHeight: 1; visible: row.divider; color: page.controller.controlSurfaceBorder }
     ConnectivityEntry {
       Layout.fillWidth: true
@@ -272,7 +273,7 @@ ColumnLayout {
       }
       Label {
         Layout.fillWidth: true
-        visible: !row.paired || row.showAddress || row.duplicateName
+        visible: !row.paired || row.showDetails || row.duplicateName
         text: row.target?.address || ""
         color: page.controller.controlSecondaryText
       }
@@ -313,16 +314,26 @@ ColumnLayout {
                 background: Rectangle { radius: 10; color: page.controller.controlSurface; border.color: page.controller.controlSurfaceBorder }
                 Controls.MenuItem {
                   id: addressItem
-                  visible: !row.duplicateName
-                  text: row.showAddress ? "Hide address" : "Show address"
-                  onTriggered: { row.showAddress = !row.showAddress; page.disclosureToggled() }
+                  text: row.showDetails ? "Hide details" : "Device details"
+                  onTriggered: { row.showDetails = !row.showDetails; page.disclosureToggled() }
                   contentItem: Label { text: addressItem.text }
                   background: Rectangle { radius: 8; color: addressItem.highlighted ? page.controller.controlHover : "transparent" }
                 }
                 Controls.MenuItem {
+                  id: renameItem
+                  text: "Rename…"
+                  onTriggered: {
+                    row.confirmForget = false
+                    row.renaming = true
+                    page.disclosureToggled()
+                  }
+                  contentItem: Label { text: renameItem.text }
+                  background: Rectangle { radius: 8; color: renameItem.highlighted ? page.controller.controlHover : "transparent" }
+                }
+                Controls.MenuItem {
                   id: forgetItem
                   text: "Forget device…"
-                  onTriggered: { row.confirmForget = true; page.disclosureToggled() }
+                  onTriggered: { row.renaming = false; row.confirmForget = true; page.disclosureToggled() }
                   contentItem: Label { text: forgetItem.text }
                   background: Rectangle { radius: 8; color: forgetItem.highlighted ? page.controller.controlHover : "transparent" }
                 }
@@ -331,6 +342,34 @@ ColumnLayout {
           }
         }
       }
+    }
+    Label {
+      Layout.fillWidth: true
+      visible: row.showDetails && text !== ""
+      color: page.controller.controlSecondaryText
+      text: {
+        if (!row.showDetails || !row.target) return ""
+        const device = row.target
+        const since = page.service.connectionTimes[row.identity]
+        const lines = []
+        if (device.deviceName && device.deviceName !== device.name) lines.push("Original name: " + device.deviceName)
+        if (device.adapter?.name) lines.push("Adapter: " + device.adapter.name)
+        if (since && row.connected)
+          lines.push("Connected for " + Math.max(0, Math.floor((page.service.now - since) / 60000)) + " min")
+        if (since) lines.push("Last connected: " + new Date(since).toLocaleString())
+        return lines.concat(Device.batteryHistory(row.readings)).filter(Boolean).join("\n")
+      }
+    }
+    Loader {
+      Layout.fillWidth: true
+      active: row.renaming
+      visible: active
+      sourceComponent: BluetoothAlias {
+        controller: page.controller
+        device: row.target
+        onDone: { row.renaming = false; page.disclosureToggled() }
+      }
+      onLoaded: page.revealRequested(item)
     }
     Loader {
       Layout.fillWidth: true
