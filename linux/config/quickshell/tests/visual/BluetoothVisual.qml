@@ -50,7 +50,9 @@ TestCase {
   function transition() { return "" }
   function routes(entry) {
     return entry?.dbusPath === "/headset"
-      ? { output: "headset", label: "Audio output · Microphone", playback: "Playing · Music, Browser with a long application name", recording: "Recording · Call" }
+      ? { output: "headset", label: "Audio output · Microphone", playback: "Playing · Music, Browser with a long application name", recording: "Recording · Call",
+          quality: "Call mode · mSBC", sink: { ready: true, audio: { volume: 0.68, muted: false } },
+          source: { ready: true, audio: { volume: 0.52, muted: true } } }
       : entry?.connected ? { output: "studio" } : {}
   }
   function bluetoothBatteries(path) {
@@ -81,6 +83,7 @@ TestCase {
     return cases
   }
   function test_capture(data) {
+    failOnWarning(/.*/)
     dark = data.palette === "dark"
     canvas.width = data.size
     scenario = data.state

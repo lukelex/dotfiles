@@ -16,7 +16,7 @@ TestCase {
     icon: name => Qt.resolvedUrl("../../lucide/svg/" + name + ".svg"), fontFamily: "Sans", controlPrimaryText: "white",
     controlSecondaryText: "gray", controlSurface: "black", controlSurfaceBorder: "gray",
     controlActiveIcon: "blue", controlWarningText: "orange", controlHover: "gray",
-    controlActive: "navy", controlSliderTrack: "gray"
+    controlActive: "navy", controlSliderTrack: "gray", controlSliderFill: "blue"
   })
   property var service: testCase
   property var manager: testCase
@@ -38,7 +38,8 @@ TestCase {
     dbusPath: "/one", batteryAvailable: true, battery: 0.12, adapter: { enabled: true } }]
   property var savedDevices: [{ name: "Keyboard", connected: false,
     dbusPath: "/two", adapter: { enabled: true } }]
-  function routes(device) { return device?.connected ? { output: "headphones", playback: "Playing · Music" } : {} }
+  property var sink: ({ ready: true, audio: { volume: 0.45, muted: false } })
+  function routes(device) { return device?.connected ? { output: "headphones", playback: "Playing · Music", sink } : {} }
   function transition() { return "" }
   property var reports: []
   function bluetoothBatteries(path) { return reports }
@@ -94,6 +95,15 @@ TestCase {
     mouseClick(itemWithText(controls, "Headphones"))
     waitForRendering(controls, 250)
     verify(itemWithText(controls, "Disconnect").enabled)
+    const level = itemWithText(controls, "45%").parent
+    mouseClick(level.children[0])
+    verify(sink.audio.muted)
+    const slider = level.children[1]
+    mousePress(slider, 15, 16)
+    sink = { ready: true, audio: { volume: 0.8, muted: false } }
+    mouseMove(slider, 90, 16)
+    mouseRelease(slider, 90, 16)
+    compare(sink.audio.volume, 0.8)
     mouseClick(itemWithText(controls, "Disconnect"))
     compare(pendingPath, "/one")
     compare(pendingAction, "disconnect")

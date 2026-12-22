@@ -333,6 +333,18 @@ Column {
           x: 8
           text: deviceRow.open ? deviceRow.routes.quality || "" : ""
         }
+        Repeater {
+          model: deviceRow.open ? 2 : 0
+          delegate: BluetoothLevel {
+            required property int index
+            controller: controls.theme
+            service: controls.audio
+            width: content.width
+            deviceName: deviceRow.name
+            microphone: index === 1
+            node: (microphone ? deviceRow.routes.source : deviceRow.routes.sink) || null
+          }
+        }
         Button {
           visible: deviceRow.open && !!deviceRow.routes.internalMic
           width: parent.width
