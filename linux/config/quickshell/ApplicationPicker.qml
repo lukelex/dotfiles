@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtCore
 import QtQuick
 import Quickshell
+import "plugins"
 import "ApplicationSearch.js" as Search
 import "DesignTokens.js" as Design
 
@@ -19,6 +20,10 @@ ApplicationPickerView {
   opacity: 0
   y: -3 * (1 - opacity)
   iconPath: icon => icon.startsWith("/") ? "file://" + icon : Quickshell.iconPath(icon, true)
+
+  registry: PickerRegistry {
+    Calculator { onCopyRequested: text => Quickshell.clipboardText = text }
+  }
 
   Settings {
     id: store
@@ -68,9 +73,18 @@ ApplicationPickerView {
     onFinished: popup.requestClose()
   }
 
-  onDismiss: dismissAnimation.start()
+  onDismiss: {
+    registry.stop()
+    dismissAnimation.start()
+  }
   onLaunch: choice => {
     if (!host.visible || dismissAnimation.running) return
+    const plugin = registry.plugin
+    if (plugin) {
+      requestClose()
+      plugin.activate(choice)
+      return
+    }
     const entry = DesktopEntries.byId(choice.id)
     const target = choice.action ? Array.from(entry?.actions ?? []).find(a => a.id === choice.action) : entry
     if (!target?.command.length || entry.noDisplay || entry.id !== choice.id) {

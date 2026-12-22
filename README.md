@@ -34,6 +34,11 @@ open it, and **Shift+F10** or right-click for available desktop actions.
 **Escape** returns from actions or closes the picker. Launch counts stay in
 `$XDG_STATE_HOME/dotfiles/application-picker.conf` (default `~/.local/state/dotfiles/`).
 
+Type **`:`** to browse [picker plugins](linux/config/quickshell/plugins/README.md).
+For quick math, try `=sqrt(81) + 2` or `calc: (125 + 75) * 1.15`.
+**Enter** copies the result and closes the picker. **Tab** replaces the
+expression with its result so you can keep calculating.
+
 ## Screenshots
 
 <table>

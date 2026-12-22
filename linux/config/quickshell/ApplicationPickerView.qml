@@ -10,6 +10,7 @@ FocusScope {
   required property var controller
   required property var iconPath
   required property bool reducedMotion
+  required property PickerRegistry registry
   property var apps: []
   property string error: ""
   property int selected: 0
@@ -17,8 +18,8 @@ FocusScope {
   property int shelfHintIndex: -1
   property int actionIndex: -1
   readonly property bool searching: input.text.trim() !== ""
-  readonly property var matches: Search.results(apps, input.text)
-  readonly property var actionApp: matches[actionIndex] ?? null
+  readonly property var matches: registry.prefix ? registry.rows : Search.results(apps, input.text)
+  readonly property var actionApp: registry.prefix ? null : matches[actionIndex] ?? null
   readonly property var choices: actionApp?.actions ?? matches
   readonly property var current: choices[selected] ?? null
   readonly property bool expanded: searching || !!actionApp || !!error
@@ -72,7 +73,7 @@ FocusScope {
   }
 
   function showActions(index) {
-    if (actionApp || !matches[index]?.actions.length) return
+    if (registry.prefix || actionApp || !matches[index]?.actions.length) return
     shelfHintIndex = -1
     error = ""
     actionIndex = index
@@ -88,6 +89,19 @@ FocusScope {
     input.forceActiveFocus()
   }
 
+  function complete(choice) {
+    const prefix = registry.discovering ? "" : registry.prefix + (registry.prefix.endsWith(":") ? " " : "")
+    input.text = prefix + choice.completion
+    input.cursorPosition = input.length
+    input.forceActiveFocus()
+  }
+
+  function activate(choice) {
+    if (!choice || error || !choices.includes(choice)) return
+    if (registry.discovering) complete(choice)
+    else launch(choice)
+  }
+
   function handleKey(event) {
     const key = event.key
     const ctrl = event.modifiers & Qt.ControlModifier
@@ -100,8 +114,10 @@ FocusScope {
       navigate(-1)
     } else if (key === Qt.Key_Down || (ctrl && key === Qt.Key_J) || (!expanded && key === Qt.Key_Right)) {
       navigate(1)
+    } else if (key === Qt.Key_Tab && registry.prefix) {
+      if (current?.completion !== undefined && !event.isAutoRepeat) complete(current)
     } else if (key === Qt.Key_Return || key === Qt.Key_Enter) {
-      if (current && !error && !event.isAutoRepeat) launch(current)
+      if (!event.isAutoRepeat) activate(current)
     } else {
       return
     }
@@ -173,7 +189,7 @@ FocusScope {
       width: Design.icon.section
       height: width
       visible: !picker.actionApp
-      source: picker.controller.icon("search")
+      source: picker.controller.icon(picker.registry.plugin?.icon ?? "search")
       color: picker.controller.controlActiveIcon
     }
     NotificationButton {
@@ -189,6 +205,7 @@ FocusScope {
     }
     SettingsTextField {
       id: input
+      objectName: "pickerInput"
       x: 54
       y: Design.panel.padding
       width: Math.max(1, closeButton.x - x - 8)
@@ -200,9 +217,12 @@ FocusScope {
       background: null
       font.pixelSize: Design.typography.heading
       placeholderText: "Search applications…"
-      Accessible.name: "Search applications"
-      Accessible.description: picker.current?.name ?? ""
-      onTextChanged: picker.reset()
+      Accessible.name: picker.registry.discovering ? "Search plugins" : picker.registry.plugin?.name ?? "Search applications"
+      Accessible.description: picker.current?.name ?? picker.registry.message
+      onTextChanged: {
+        picker.registry.update(text)
+        picker.reset()
+      }
       Keys.onPressed: event => picker.handleKey(event)
     }
     NotificationButton {
@@ -260,12 +280,12 @@ FocusScope {
       width: picker.width - 2 * x
       height: picker.selectedHeight
       visible: !!picker.error || (picker.searching && !picker.current)
-      text: picker.error || "No matching applications"
+      text: picker.error || (picker.registry.prefix ? picker.registry.message : "No matching applications")
       textFormat: Text.PlainText
       horizontalAlignment: Text.AlignHCenter
       verticalAlignment: Text.AlignVCenter
       wrapMode: Text.Wrap
-      color: picker.error ? picker.controller.controlWarningText : picker.controller.controlSecondaryText
+      color: picker.error || picker.registry.failed ? picker.controller.controlWarningText : picker.controller.controlSecondaryText
       font.family: picker.controller.fontFamily
       font.pixelSize: Design.typography.body
     }
@@ -283,7 +303,7 @@ FocusScope {
     Accessible.name: name
     Accessible.description: detail
     Accessible.selected: chosen
-    Accessible.onPressAction: if (choice) picker.launch(choice)
+    Accessible.onPressAction: picker.activate(choice)
 
     Rectangle {
       anchors.fill: parent
@@ -307,9 +327,17 @@ FocusScope {
         source: row.choice?.icon ? picker.iconPath(row.choice.icon) : ""
         fillMode: Image.PreserveAspectFit
       }
+      LucideIcon {
+        anchors.centerIn: parent
+        width: Math.min(parent.width, Design.icon.section)
+        height: width
+        visible: !!row.choice?.symbol
+        source: visible ? picker.controller.icon(row.choice.symbol) : ""
+        color: picker.controller.controlActiveIcon
+      }
       Text {
         anchors.centerIn: parent
-        visible: image.status !== Image.Ready
+        visible: !row.choice?.symbol && image.status !== Image.Ready
         text: row.name.charAt(0).toUpperCase()
         textFormat: Text.PlainText
         color: picker.controller.controlPrimaryText
@@ -379,12 +407,12 @@ FocusScope {
       onClicked: mouse => {
         if (!target || target !== row.choice) return
         if (mouse.button === Qt.RightButton) picker.showActions(row.position)
-        else picker.launch(target)
+        else picker.activate(target)
       }
     }
     NotificationButton {
       id: actionsButton
-      visible: !row.compact && row.chosen && !!row.choice?.actions?.length
+      visible: !picker.registry.prefix && !row.compact && row.chosen && !!row.choice?.actions?.length
       anchors.right: parent.right
       anchors.rightMargin: Design.spacing.small
       anchors.verticalCenter: parent.verticalCenter

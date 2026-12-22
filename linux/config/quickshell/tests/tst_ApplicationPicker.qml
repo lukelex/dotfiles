@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtTest
 import ".."
+import "../plugins"
 import "../DesignTokens.js" as Design
 import "../ApplicationSearch.js" as Search
 
@@ -13,6 +14,7 @@ TestCase {
   width: 520
   height: 354
   property bool dark: true
+  readonly property var input: findChild(picker, "pickerInput")
 
   ApplicationPickerView {
     id: picker
@@ -21,9 +23,50 @@ TestCase {
     })
     iconPath: () => ""
     reducedMotion: true
+    registry: PickerRegistry {
+      Calculator { id: calculator }
+      PickerPlugin {
+        id: lookup
+        name: "Lookup"
+        keyword: "find"
+        description: "Search files"
+        icon: "search"
+        property var reply
+        property int cancellations: 0
+        query: (text, respond) => {
+          lookup.reply = respond
+          return () => { ++lookup.cancellations }
+        }
+        activate: () => {}
+      }
+    }
   }
+  SignalSpy { id: copied; target: calculator; signalName: "copyRequested" }
   SignalSpy { id: launched; target: picker; signalName: "launch" }
   SignalSpy { id: dismissed; target: picker; signalName: "dismiss" }
+
+  Component {
+    id: duplicates
+    PickerRegistry {
+      Calculator {}
+      Calculator { name: "Same keyword"; aliases: ["!"] }
+      Calculator { name: "Same alias"; keyword: "other" }
+    }
+  }
+
+  function test_duplicatePrefixesRejectEntirePlugin() {
+    ignoreWarning("Invalid or duplicate picker prefix for Same keyword")
+    ignoreWarning("Invalid or duplicate picker prefix for Same alias")
+    const registry = createTemporaryObject(duplicates, test)
+    registry.update(":")
+    compare(registry.rows.length, 1)
+    registry.update("!2")
+    compare(registry.prefix, "")
+    registry.update("other:2")
+    compare(registry.prefix, "")
+    registry.update("=2")
+    compare(registry.plugin.name, "Calculator")
+  }
 
   function catalog(history = []) {
     const apps = ["Firefox", "Files", "Finder", "Firestorm", "Film", "First", "Final", "Figma"].map(name => ({
@@ -41,6 +84,104 @@ TestCase {
     picker.start(catalog(["Firefox", "Files"]))
     launched.clear()
     dismissed.clear()
+    copied.clear()
+    lookup.cancellations = 0
+  }
+
+  function test_discoverAndCalculate() {
+    input.text = ":"
+    compare(picker.choices.length, 2)
+    keyClick(Qt.Key_Down)
+    compare(picker.current.completion, "find: ")
+    input.text = ":cal"
+    compare(picker.choices.length, 1)
+    keyClick(Qt.Key_Return)
+    compare(input.text, "calc: ")
+    verify(input.activeFocus)
+    compare(picker.current, null)
+    keyClick(Qt.Key_2)
+    keyClick(Qt.Key_Plus)
+    compare(picker.current, null)
+    verify(!picker.registry.failed)
+    keyClick(Qt.Key_3)
+    compare(picker.current.name, "5")
+    keyClick(Qt.Key_Tab)
+    compare(input.text, "calc: 5")
+    keyClick(Qt.Key_0)
+    compare(picker.current.value, "50")
+    keyClick(Qt.Key_Menu)
+    verify(!picker.actionApp)
+    compare(launched.count, 0)
+    compare(copied.count, 0)
+    keyClick(Qt.Key_Return)
+    compare(launched.count, 1)
+    picker.registry.plugin.activate(launched.signalArguments[0][0])
+    compare(copied.signalArguments[0][0], "50")
+  }
+
+  function test_aliasAndErrors() {
+    dark = false
+    picker.width = 300
+    input.text = "calc"
+    compare(picker.registry.prefix, "")
+    input.text = "unknown: 1"
+    compare(picker.registry.prefix, "")
+    input.text = " CALC: sqrt(9)"
+    compare(picker.current.name, "3")
+    input.text = "=1/0"
+    verify(picker.registry.failed)
+    compare(picker.current, null)
+    keyClick(Qt.Key_Return)
+    compare(launched.count, 0)
+    input.text = "=0.1+0.2"
+    compare(picker.current.name, "0.3")
+    keyClick(Qt.Key_Tab)
+    compare(input.text, "=0.3")
+    waitForRendering(picker)
+    mouseClick(picker, 100, 90)
+    compare(launched.signalArguments[0][0].value, "0.3")
+    input.text = "="
+    keyClick(Qt.Key_Backspace)
+    verify(!picker.expanded)
+    compare(picker.current.id, "Firefox")
+  }
+
+  function test_lateResults() {
+    input.text = "find: a"
+    const first = lookup.reply
+    input.text = "find: ab"
+    compare(lookup.cancellations, 1)
+    compare(picker.registry.message, "Searching…")
+    compare(picker.current, null)
+    keyClick(Qt.Key_Return)
+    compare(launched.count, 0)
+    lookup.reply([{ name: "abc" }, { name: "abd" }])
+    keyClick(Qt.Key_Down)
+    first([{ name: "obsolete" }])
+    lookup.reply([{ name: "second reply" }])
+    compare(picker.current.name, "abd")
+    input.text = "find: abc"
+    const late = lookup.reply
+    input.text = "=42"
+    late([], "Failed", true)
+    compare(picker.current.name, "42")
+    verify(!picker.registry.failed)
+    input.text = "find: x"
+    picker.prepare(catalog(["Files"]))
+    lookup.reply([{ name: "late" }])
+    compare(lookup.cancellations, 3)
+    compare(picker.current.id, "Files")
+  }
+
+  function test_invalidPluginResultsCannotLaunch() {
+    input.text = "find: broken"
+    lookup.reply([null])
+    verify(picker.registry.failed)
+    keyClick(Qt.Key_Return)
+    compare(launched.count, 0)
+    input.text = "firefox"
+    verify(!picker.registry.failed)
+    compare(picker.current.id, "Firefox")
   }
 
   function test_fastLaunchAndEmptyHistory() {
