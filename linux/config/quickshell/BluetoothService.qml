@@ -84,6 +84,9 @@ QtObject {
     return ""
   }
   readonly property bool bluetoothAvailable: Bluetooth.adapters.values.length > 0
+  readonly property bool multipleAdapters: Bluetooth.adapters.values.length > 1
+  readonly property bool someAdaptersOff: Bluetooth.adapters.values.some(adapter => !adapter.enabled)
+  readonly property var devices: Bluetooth.devices.values
   readonly property bool bluetoothEnabled: Bluetooth.adapters.values.some(adapter => adapter.enabled)
   readonly property bool bluetoothBlocked: Bluetooth.adapters.values.some(adapter => adapter.state === BluetoothAdapterState.Blocked)
   readonly property bool bluetoothChanging: Bluetooth.adapters.values.some(adapter =>

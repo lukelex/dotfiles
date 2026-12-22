@@ -10,6 +10,7 @@ Row {
   required property var node
   required property string deviceName
   property bool microphone: false
+  property bool showLabel: false
   readonly property bool available: !!node?.ready && !!node.audio
   readonly property bool muted: available && node.audio.muted
   readonly property string title: deviceName + (microphone ? " microphone" : " output")
@@ -37,9 +38,21 @@ Row {
         captured.audio.muted = !level.muted
     }
   }
+  Text {
+    id: caption
+    visible: level.showLabel && level.width >= 300
+    width: 88
+    height: parent.height
+    verticalAlignment: Text.AlignVCenter
+    font.family: level.controller.fontFamily
+    font.pixelSize: 12
+    color: level.controller.controlSecondaryText
+    text: level.microphone ? "Microphone" : "Output"
+  }
   Controls.Slider {
     id: slider
-    width: Math.max(1, level.width - mute.width - percent.width - 2 * level.spacing)
+    width: Math.max(1, level.width - mute.width - percent.width - 2 * level.spacing
+      - (caption.visible ? caption.width + level.spacing : 0))
     height: 34
     from: 0
     to: 100

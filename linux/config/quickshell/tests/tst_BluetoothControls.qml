@@ -98,7 +98,7 @@ TestCase {
     const level = itemWithText(controls, "45%").parent
     mouseClick(level.children[0])
     verify(sink.audio.muted)
-    const slider = level.children[1]
+    const slider = level.children[2]
     mousePress(slider, 15, 16)
     sink = { ready: true, audio: { volume: 0.8, muted: false } }
     mouseMove(slider, 90, 16)

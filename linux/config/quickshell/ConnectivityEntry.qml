@@ -10,6 +10,7 @@ GridLayout {
   property string iconName: "bluetooth"
   property color iconColor: controller.controlSecondaryText
   property bool current: false
+  property bool showCurrentCheck: true
   property bool locked: false
   property bool narrow: width < 370
   property Component actionDelegate: null
@@ -25,7 +26,7 @@ GridLayout {
       anchors.centerIn: parent
       width: 22
       height: 22
-      source: entry.controller.icon(entry.current ? "circle-check" : entry.iconName)
+      source: entry.controller.icon(entry.current && entry.showCurrentCheck ? "circle-check" : entry.iconName)
       color: entry.current ? entry.controller.controlActiveIcon : entry.iconColor
     }
     Rectangle {

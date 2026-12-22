@@ -1,10 +1,7 @@
 pragma ComponentBehavior: Bound
 
-import Quickshell as QS
-import Quickshell.Bluetooth
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Controls.Basic as Controls
 import "BluetoothDevice.js" as Device
 
 ColumnLayout {
@@ -16,15 +13,17 @@ ColumnLayout {
   signal disclosureToggled()
   signal revealRequested(var item)
   spacing: 16
-  readonly property QS.ObjectModel adapters: Bluetooth.adapters
-  readonly property QS.ObjectModel devices: Bluetooth.devices
-  readonly property bool multipleAdapters: adapters.values.length > 1
-  readonly property bool someAdaptersOff: adapters.values.some(adapter => !adapter.enabled)
-  readonly property var known: devices.values.filter(device => device.connected || device.paired || device.bonded)
+  readonly property var audio: service.watchedAudio
+  property string audioTarget: ""
+  readonly property bool multipleAdapters: service.multipleAdapters
+  readonly property bool someAdaptersOff: service.someAdaptersOff
+  // Use one native list so a connect/disconnect cannot temporarily remove a
+  // paired device while the two popup lists update independently.
+  readonly property var known: service.devices.filter(device => device.connected || device.paired || device.bonded)
   readonly property var discovered: {
     if (!page.adding || !manager.seen.length) return []
     const seen = new Set(manager.seen)
-    return devices.values.filter(device => !device.connected && !device.paired
+    return service.devices.filter(device => !device.connected && !device.paired
       && !device.bonded && seen.has(device.dbusPath))
   }
   readonly property bool resultHasRow: known.concat(discovered).some(device => device.dbusPath === manager.resultPath)
@@ -55,9 +54,26 @@ ColumnLayout {
     }
     for (const [identity, device] of available) model.append({ identity, device })
   }
+  function orderDevices() {
+    if (!page.active) return
+    const connected = Device.ordered(service.connectedBluetoothDevices, device => service.routes(device), [])
+    const saved = Device.ordered(service.savedDevices, () => ({}), service.recentDevices)
+    const order = connected.concat(saved)
+    for (let i = 0; i < order.length; ++i) {
+      let at = i
+      while (at < knownRows.count && knownRows.get(at).identity !== order[i].dbusPath) ++at
+      if (at > i && at < knownRows.count) knownRows.move(at, i, 1)
+    }
+  }
   onKnownChanged: syncRows(knownRows, known)
+  Component.onCompleted: {
+    syncRows(knownRows, known)
+    orderDevices()
+  }
   onDiscoveredChanged: syncRows(discoveredRows, discovered)
   onActiveChanged: {
+    if (active) Qt.callLater(page.orderDevices)
+    else audioTarget = ""
     if (!active && adding) {
       if (manager.scanning) manager.stopScan()
       if (manager.pendingAction === "pair") manager.cancelPair()
@@ -82,7 +98,9 @@ ColumnLayout {
     SettingsToggle {
       controller: page.controller
       Layout.fillWidth: true
-      text: page.multipleAdapters ? "Bluetooth on all adapters" : "Bluetooth"
+      text: (page.multipleAdapters ? "Bluetooth on all adapters" : "Bluetooth")
+        + (page.service.bluetoothEnabled ? " · " + (page.service.connectedBluetoothDevices.length
+          ? page.service.connectedBluetoothDevices.length + " connected" : "No devices connected") : "")
       checked: page.service.bluetoothEnabled
       enabled: page.service.bluetoothAvailable && !page.service.bluetoothChanging && !page.manager.pendingPath
       description: "Turns all available adapters on or off. Hardware-blocked adapters cannot be enabled here."
@@ -220,10 +238,17 @@ ColumnLayout {
     readonly property string identity: target?.dbusPath || ""
     readonly property string deviceName: target?.name || target?.address || "Bluetooth device"
     readonly property bool duplicateName: page.known.some(other =>
-      other !== row.target && other.name === row.deviceName)
+      other.dbusPath !== row.identity && other.name === row.deviceName)
     readonly property bool paired: target?.paired || target?.bonded || false
     readonly property bool connected: target?.connected || false
-    readonly property bool busy: page.manager.pendingPath === identity
+    readonly property bool busy: !!identity && page.manager.pendingPath === identity
+    readonly property bool retry: !connected && paired && page.manager.resultPath === identity
+      && page.manager.resultAction === "connect" && !!page.manager.error
+    readonly property bool canAct: !!target?.adapter?.enabled && !page.service.bluetoothChanging
+      && !page.manager.pendingPath && !page.audio?.busy && !transition
+    readonly property bool offerOutput: !!routes.output && routes.output !== page.audio?.defaultSink
+    readonly property bool offerInput: !!routes.input && routes.input !== page.audio?.defaultSource
+    readonly property string transition: page.service.transition(target)
     readonly property bool prompting: page.manager.prompt !== null && page.manager.prompt.path === identity
     spacing: 8
     onTargetChanged: { confirmForget = false; showDetails = false; renaming = false }
@@ -236,12 +261,18 @@ ColumnLayout {
       iconName: Device.icon(row.target)
       iconColor: row.connected ? page.controller.controlActiveIcon : page.controller.controlSecondaryText
       current: row.connected
+      showCurrentCheck: false
+      narrow: width < 440
       Flow {
         Layout.fillWidth: true
         spacing: 5
         Label {
-          text: row.busy ? (page.manager.pendingAction === "pair" ? "Pairing…" : "Updating…")
+          text: row.busy ? (page.manager.pendingAction === "pair" ? "Pairing…"
+            : page.manager.pendingAction === "connect" ? "Connecting…" : page.manager.pendingAction === "disconnect" ? "Disconnecting…" : "Forgetting…")
+            : row.transition === "connect" ? "Connecting…"
+            : row.transition === "disconnect" ? "Disconnecting…"
             : row.connected ? row.routes.label || "Connected" : row.paired ? "Paired · not connected" : "Discovered in this scan"
+          color: row.routes.label ? page.controller.controlActiveIcon : page.controller.controlSecondaryText
         }
         Label {
           visible: !!row.single
@@ -259,6 +290,7 @@ ColumnLayout {
       Label {
         Layout.fillWidth: true
         text: row.routes.quality || ""
+        color: page.controller.controlSecondaryText
         visible: text !== ""
       }
       Label {
@@ -273,7 +305,7 @@ ColumnLayout {
       }
       Label {
         Layout.fillWidth: true
-        visible: !row.paired || row.showDetails || row.duplicateName
+        visible: !row.paired || row.duplicateName
         text: row.target?.address || ""
         color: page.controller.controlSecondaryText
       }
@@ -284,9 +316,9 @@ ColumnLayout {
             text: row.busy ? (page.manager.pendingAction === "pair" ? "Pairing…"
               : page.manager.pendingAction === "connect" ? "Connecting…"
               : page.manager.pendingAction === "disconnect" ? "Disconnecting…" : "Forgetting…")
-              : row.connected ? "Disconnect" : row.paired ? "Connect" : "Pair"
+              : row.retry ? "Retry" : row.connected ? "Disconnect" : row.paired ? "Connect" : "Pair"
             description: text + " " + row.deviceName
-            enabled: page.manager.ready && !page.manager.pendingPath && row.target !== null && (row.target?.adapter?.enabled || false)
+            enabled: page.manager.ready && row.canAct
             onClicked: page.manager.run(row.connected ? "disconnect" : row.paired ? "connect" : "pair", row.identity)
           }
           Loader {
@@ -297,51 +329,75 @@ ColumnLayout {
               onClicked: page.manager.cancelPair()
             }
           }
-          Loader {
-            active: row.paired
-            visible: active
-            sourceComponent: Button {
-              id: more
-              iconName: "ellipsis"
-              quiet: true
-              description: "Manage " + row.deviceName
-              enabled: page.manager.ready && !page.manager.pendingPath
-              onClicked: manageMenu.popup()
-              Controls.Menu {
-                id: manageMenu
-                y: more.height
-                width: 180
-                background: Rectangle { radius: 10; color: page.controller.controlSurface; border.color: page.controller.controlSurfaceBorder }
-                Controls.MenuItem {
-                  id: addressItem
-                  text: row.showDetails ? "Hide details" : "Device details"
-                  onTriggered: { row.showDetails = !row.showDetails; page.disclosureToggled() }
-                  contentItem: Label { text: addressItem.text }
-                  background: Rectangle { radius: 8; color: addressItem.highlighted ? page.controller.controlHover : "transparent" }
-                }
-                Controls.MenuItem {
-                  id: renameItem
-                  text: "Rename…"
-                  onTriggered: {
-                    row.confirmForget = false
-                    row.renaming = true
-                    page.disclosureToggled()
-                  }
-                  contentItem: Label { text: renameItem.text }
-                  background: Rectangle { radius: 8; color: renameItem.highlighted ? page.controller.controlHover : "transparent" }
-                }
-                Controls.MenuItem {
-                  id: forgetItem
-                  text: "Forget device…"
-                  onTriggered: { row.renaming = false; row.confirmForget = true; page.disclosureToggled() }
-                  contentItem: Label { text: forgetItem.text }
-                  background: Rectangle { radius: 8; color: forgetItem.highlighted ? page.controller.controlHover : "transparent" }
-                }
-              }
+          Button {
+            visible: row.paired
+            text: row.showDetails ? "Hide details" : "Details"
+            description: text + " · " + row.deviceName
+            Accessible.expanded: row.showDetails
+            onClicked: {
+              row.showDetails = !row.showDetails
+              row.confirmForget = false
+              row.renaming = false
+              page.disclosureToggled()
             }
           }
         }
       }
+    }
+    Flow {
+      Layout.fillWidth: true
+      visible: row.connected && (row.offerOutput || row.offerInput || !!row.routes.internalMic)
+      spacing: 6
+      Button {
+        visible: row.offerOutput
+        text: row.routes.output === page.audio?.pendingSink ? "Switching…" : "Use for audio"
+        description: text + " · " + row.deviceName + ". Moves running apps to this output."
+        enabled: row.canAct
+        onClicked: {
+          page.audioTarget = row.identity
+          page.audio.setDefaultSink(row.routes.output)
+        }
+      }
+      Button {
+        visible: row.offerInput
+        text: row.routes.input === page.audio?.pendingSource ? "Switching…" : "Use as microphone"
+        description: text + " · " + row.deviceName + ". Moves running apps to this microphone."
+        enabled: row.canAct
+        onClicked: {
+          page.audioTarget = row.identity
+          page.audio.setDefaultSource(row.routes.input)
+        }
+      }
+      Button {
+        visible: !!row.routes.internalMic
+        text: row.routes.internalMic === page.audio?.pendingSource ? "Switching…" : "Use built-in microphone"
+        description: "Switch the microphone for running apps. This may restore stereo playback."
+        enabled: row.canAct
+        onClicked: {
+          page.audioTarget = row.identity
+          page.audio.setDefaultSource(row.routes.internalMic)
+        }
+      }
+    }
+    Repeater {
+      model: row.connected && (row.routes.sink || row.routes.source) ? 2 : 0
+      delegate: BluetoothLevel {
+        required property int index
+        Layout.fillWidth: true
+        Layout.preferredHeight: 34
+        controller: page.controller
+        service: page.audio
+        deviceName: row.deviceName
+        showLabel: true
+        microphone: index === 1
+        node: (microphone ? row.routes.source : row.routes.sink) || null
+      }
+    }
+    Label {
+      Layout.fillWidth: true
+      visible: text !== ""
+      text: page.audioTarget === row.identity ? page.audio?.error || "" : ""
+      color: page.controller.controlWarningText
     }
     Label {
       Layout.fillWidth: true
@@ -352,12 +408,30 @@ ColumnLayout {
         const device = row.target
         const since = page.service.connectionTimes[row.identity]
         const lines = []
+        if (device.address && !row.duplicateName) lines.push("Address: " + device.address)
         if (device.deviceName && device.deviceName !== device.name) lines.push("Original name: " + device.deviceName)
-        if (device.adapter?.name) lines.push("Adapter: " + device.adapter.name)
+        if (!page.multipleAdapters && device.adapter?.name) lines.push("Adapter: " + device.adapter.name)
         if (since && row.connected)
           lines.push("Connected for " + Math.max(0, Math.floor((page.service.now - since) / 60000)) + " min")
         if (since) lines.push("Last connected: " + new Date(since).toLocaleString())
         return lines.concat(Device.batteryHistory(row.readings)).filter(Boolean).join("\n")
+      }
+    }
+    Flow {
+      Layout.fillWidth: true
+      visible: row.showDetails && row.paired && !row.renaming && !row.confirmForget
+      spacing: 8
+      Button {
+        text: "Rename…"
+        description: "Rename " + row.deviceName
+        enabled: !page.manager.pendingPath
+        onClicked: { row.renaming = true; page.disclosureToggled() }
+      }
+      Button {
+        text: "Forget device…"
+        description: "Forget " + row.deviceName
+        enabled: page.manager.ready && !page.manager.pendingPath
+        onClicked: { row.confirmForget = true; page.disclosureToggled() }
       }
     }
     Loader {

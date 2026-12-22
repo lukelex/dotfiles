@@ -16,7 +16,7 @@ subprocess.run([os.environ.get("QMLTESTRUNNER", "/usr/lib/qt6/bin/qmltestrunner"
   cwd=args.output, check=True, env={**os.environ, "QT_QPA_PLATFORM": "offscreen",
     "QT_QUICK_BACKEND": "software", "QT_SCALE_FACTOR": "1", "LC_ALL": "C"})
 images = sorted(args.output.glob("*.png"))
-expected = 28 if args.bluetooth else 16
+expected = 36 if args.bluetooth else 16
 if len(images) != expected:
   raise SystemExit(f"Expected {expected} images, got {len(images)}")
 if args.compare:

@@ -81,7 +81,7 @@ ColumnLayout {
       description: preferenceRow.help || (preferenceRow.modelData.key === "desktop.hoverPreviews"
         ? "Calendar, connectivity, audio, reviews and Control Center. Notification history and privacy indicators remain available on hover."
         : preferenceRow.modelData.key === "display.linkBrightness" ? "When setting laptop brightness, also set keyboard and DDC-capable external displays to the same percentage. Enabling this does not immediately change any device."
-        : preferenceRow.modelData.key === "connectivity.bluetoothBatteryAlerts" ? "Warn once per device below the selected threshold. Disconnecting or recovering above the threshold rearms alerts; existing notification policies still apply."
+        : preferenceRow.modelData.key === "connectivity.bluetoothBatteryAlerts" ? "Warn once per battery at or below the threshold. Charging and outdated readings are skipped. Reconnecting or charging above the threshold resets the warning."
         : preferenceRow.settingsWindow.section === "lockScreen" ? "Changes apply on the next lock. Hiding a widget removes its label or image and stops its helper from running. Authentication, date/time and explicit locking are unchanged."
         : preferenceRow.settingsWindow.section === "connectivity" ? "Only offers a stronger saved network on the same adapter. Clicking Switch rechecks your current preferences and network availability." : "")
       onClicked: preferenceRow.history.edit(preferenceRow.modelData, !preferenceRow.currentValue)
