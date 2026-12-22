@@ -90,9 +90,10 @@ test('brightness helper uses DDC controls when an external display is available'
 });
 
 test('brightness helper falls back to the internal backlight without an external display', () => {
-  assert.deepEqual(run(false, ['get']), ['42', 'detect', 'backlight:get']);
+  const rounded = process.env.QS_TEST_RUST_BACKEND ? '43' : '42';
+  assert.deepEqual(run(false, ['get']), [rounded, 'detect', 'backlight:get']);
   if (process.env.QS_TEST_RUST_BACKEND)
-    assert.deepEqual(run(false, ['set','37']), ['42','detect','backlight:set 37','keyboard:set 37 quiet','backlight:get']);
+    assert.deepEqual(run(false, ['set','37']), [rounded,'detect','backlight:set 37','keyboard:set 37 quiet','backlight:get']);
 });
 
 test('resident brightness binds writes to the observed display and returns readback', {

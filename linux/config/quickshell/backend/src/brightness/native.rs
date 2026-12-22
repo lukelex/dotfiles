@@ -61,10 +61,7 @@ impl Level {
 pub(super) fn run(raw: &str) -> io::Result<()> {
   let request: Request = serde_json::from_str(raw)?;
   let reply = match request {
-    Request::Discover(true) | Request::Access(Device::Panel(_), _) => {
-      let access = matches!(request, Request::Access(..));
-      panel(Path::new("/sys/class/backlight"), request).or_else(|| access.then_some(Reply::Changed))
-    }
+    Request::Discover(true) | Request::Access(Device::Panel(_), _) => Some(panel_reply(request)),
     _ => ddc(request, c"libddcutil.so.5"),
   };
   println!(
@@ -72,6 +69,14 @@ pub(super) fn run(raw: &str) -> io::Result<()> {
     serde_json::to_string(&reply.unwrap_or(Reply::Unsupported))?
   );
   Ok(())
+}
+
+fn panel_reply(request: Request) -> Reply {
+  let missing = match request {
+    Request::Access(..) => Reply::Changed,
+    _ => Reply::Unsupported,
+  };
+  panel(Path::new("/sys/class/backlight"), request).unwrap_or(missing)
 }
 
 fn panel(root: &Path, request: Request) -> Option<Reply> {
@@ -173,6 +178,13 @@ fn serve_on(
   let mut previous = None;
   for line in io::BufReader::new(socket.try_clone()?).lines() {
     let request = serde_json::from_str(&line?)?;
+    if matches!(
+      request,
+      Request::Discover(true) | Request::Access(Device::Panel(_), _)
+    ) {
+      writeln!(socket, "{}", serde_json::to_string(&panel_reply(request))?)?;
+      continue;
+    }
     let reply = match topology(root) {
       Ok(current) if previous.as_ref().is_some_and(|old| old != &current) => Reply::Changed,
       Ok(current) if !current.is_empty() => {

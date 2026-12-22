@@ -205,29 +205,31 @@ pub fn stream(input: UnixStream, out: Output) -> io::Result<()> {
   // the senders so disconnects also stop playback and discard queued requests.
   let ids = [AtomicU64::new(0), AtomicU64::new(0)];
   thread::scope(|scope| {
-    let senders = ids.each_ref().map(|active| {
-      let (tx, rx) = mpsc::channel::<(u64, bool, String)>();
-      scope.spawn(move || {
-        for (id, preview, path) in rx {
-          let current = || active.load(Ordering::Acquire) == id;
-          let ok = current() && play(Path::new(&path), preview, current);
-          if active
-            .compare_exchange(id, 0, Ordering::AcqRel, Ordering::Relaxed)
-            .is_ok()
-          {
-            let _ = out.data(serde_json::json!({ "id": id, "preview": preview, "ok": ok }));
-          }
-        }
-      });
-      tx
-    });
+    // A subscription alone needs no playback threads. In particular, the
+    // preview lane is usually unused for the entire session.
+    let mut senders = [None, None];
     let result = BufReader::new(input).lines().try_for_each(|line| {
       match serde_json::from_str(&line?) {
         Ok(Request::Play { id, preview, path }) if id != 0 => {
-          ids[preview as usize].store(id, Ordering::Release);
-          senders[preview as usize]
-            .send((id, preview, path))
-            .map_err(io::Error::other)?;
+          let active = &ids[preview as usize];
+          active.store(id, Ordering::Release);
+          let tx = senders[preview as usize].get_or_insert_with(|| {
+            let (tx, rx) = mpsc::channel::<(u64, String)>();
+            scope.spawn(move || {
+              for (id, path) in rx {
+                let current = || active.load(Ordering::Acquire) == id;
+                let ok = current() && play(Path::new(&path), preview, current);
+                if active
+                  .compare_exchange(id, 0, Ordering::AcqRel, Ordering::Relaxed)
+                  .is_ok()
+                {
+                  let _ = out.data(serde_json::json!({ "id": id, "preview": preview, "ok": ok }));
+                }
+              }
+            });
+            tx
+          });
+          tx.send((id, path)).map_err(io::Error::other)?;
         }
         Ok(Request::Stop { id, preview }) => {
           let _ =

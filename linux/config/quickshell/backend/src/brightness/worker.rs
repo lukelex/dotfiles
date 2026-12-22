@@ -1,4 +1,4 @@
-//! One private, synchronous DDC connection per open brightness panel.
+//! One private, synchronous connection per brightness panel or shortcut.
 use super::{
   native::{Reply, Request},
   Calls,
@@ -13,17 +13,24 @@ use std::{
 };
 
 #[derive(Default)]
-pub(super) struct Session {
+pub(crate) struct Session {
   worker: RefCell<Option<Worker>>,
   uncached: Cell<bool>,
 }
 
 impl Session {
-  pub fn reset(&self) {
+  pub fn seconds(&self, seconds: u64) -> Calls<'_> {
+    Calls {
+      session: Some(self),
+      ..Calls::seconds(seconds)
+    }
+  }
+
+  pub(super) fn reset(&self) {
     self.worker.borrow_mut().take();
   }
 
-  pub fn request(&self, calls: &Calls, request: &Request) -> io::Result<Reply> {
+  pub(super) fn request(&self, calls: &Calls, request: &Request) -> io::Result<Reply> {
     if self.uncached.get() {
       return Ok(Reply::Uncached);
     }

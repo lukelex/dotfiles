@@ -4,6 +4,27 @@ pub mod notify;
 pub mod query;
 pub mod systemd;
 
+/// Keep one idle system connection for short, read-only requests. Take it
+/// out of the slot before doing I/O: unrelated requests never wait on it.
+/// Signal subscribers and service jobs must own their own message queues.
+pub fn system_read<T>(
+  read: impl FnOnce(&dbus::blocking::Connection) -> T,
+) -> Result<T, dbus::Error> {
+  use dbus::blocking::Connection;
+  use std::{sync::Mutex, time::Duration};
+  static IDLE: Mutex<Option<Connection>> = Mutex::new(None);
+  let cached = IDLE.lock().unwrap().take();
+  let bus = match cached {
+    Some(bus) if bus.channel().read_write(Some(Duration::ZERO)).is_ok() => bus,
+    _ => Connection::new_system()?,
+  };
+  let result = read(&bus);
+  if bus.channel().is_connected() {
+    *IDLE.lock().unwrap() = Some(bus);
+  }
+  Ok(result)
+}
+
 use std::{
   fs,
   io::{self, Write},

@@ -59,6 +59,18 @@ with tempfile.TemporaryDirectory() as tmp:
   (frozen/binaries).mkdir(parents=True)
   for name in ('qs-backend', 'qs-audio', 'qs-desktop'):
     shutil.copy(config/'quickshell'/binaries/name, frozen/binaries)
+  # An optional pre-change binary runs with exactly the same QML, settings,
+  # display and service fixtures as the current build.
+  if len(sys.argv) > 3:
+    old = frozen/binaries/'baseline'
+    old.mkdir()
+    shutil.copy(sys.argv[3], old/'qs-backend')
+    service = frozen/'BackendService.qml'
+    source = service.read_text()
+    path = '"backend/target/release/qs-backend"'
+    assert source.count(path) == 1
+    service.write_text(source.replace(path, 'Quickshell.env("QS_BASELINE") === "1" ? '
+                                     '"backend/target/release/baseline/qs-backend" : ' + path))
   shell = Path(tmp) / 'shell.qml'
   shell.write_text((config / 'quickshell/shell.qml').read_text().rsplit('}', 1)[0] + probe)
   cmd = ['bwrap', '--die-with-parent', '--unshare-all', '--clearenv',
@@ -75,6 +87,7 @@ with tempfile.TemporaryDirectory() as tmp:
                          XDG_RUNTIME_DIR='/run/test', XDG_SESSION_TYPE='x11',
                          QT_QPA_PLATFORM='xcb', QT_QUICK_BACKEND='software',
                          QS_ISOLATED_DESKTOP='1', QS_SCREENS=str(screens),
+                         QS_COMPARE_BASELINE=str(int(len(sys.argv) > 3)),
                          PYTHONPATH=str(qs / 'backend')).items():
     cmd.extend(['--setenv', key, value])
   cmd.extend(['dbus-run-session', '--', 'bash', '-eu', '-c', '''

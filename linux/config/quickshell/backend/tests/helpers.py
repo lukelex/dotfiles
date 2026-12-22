@@ -13,7 +13,7 @@ import time
 
 from gi.repository import Gio, GLib
 from notifications import notifications
-from services import bluez, child, executable
+from services import bluez, child, executable, line
 
 
 def signals(binary, root, env):
@@ -80,9 +80,12 @@ def signals(binary, root, env):
   register('/org/freedesktop/Notifications', 'org.freedesktop.Notifications',
            '<method name="Notify">' + ''.join(f'<arg type="{k}"/>' for k in ['s','u','s','s','s','as','a{sv}','i']) +
            '<arg type="u" direction="out"/></method><method name="CloseNotification"><arg type="u"/></method>', call)
+  clients = []
+  def lookup(conn, sender, path, interface, method, params, invocation):
+    clients.append(sender)
+    invocation.return_value(GLib.Variant('(o)', ('/test/device',)))
   register('/org/freedesktop/NetworkManager', nm, '<method name="GetDeviceByIpIface">'
-           '<arg type="s"/><arg type="o" direction="out"/></method>',
-           lambda *a: a[-1].return_value(GLib.Variant('(o)', ('/test/device',))))
+           '<arg type="s"/><arg type="o" direction="out"/></method>', lookup)
   register('/test/device',nm+'.Device','<property name="Ip4Config" type="o" access="read"/>'
            '<property name="Ip6Config" type="o" access="read"/>',
            props=lambda *a: GLib.Variant('o','/test/'+a[-1]))
@@ -119,6 +122,19 @@ def signals(binary, root, env):
     assert json.loads(data)==['IPv4 address: 192.0.2.3/24','IPv4 gateway: 192.0.2.1',
                               'IPv4 DNS: 192.0.2.2','IPv6 address: 2001:db8::2/64',
                               'IPv6 DNS: 2001:db8::ff', 'Frequency: 5180 MHz'],data
+    # Independent detail panels reuse one connection, but read the device
+    # again each time. The standalone CLI has its own connection.
+    with child([binary, 'serve'], env) as proc:
+      assert json.loads(line(proc))['event'] == 'ready'
+      for generation in [1, 2]:
+        for op in ['start', 'request', 'stop']:
+          request = dict(module='wifi', generation=generation, op=op, data=dict(id=1, adapter='wlan0'))
+          proc.stdin.write((json.dumps(request) + '\n').encode())
+          if op == 'request':
+            assert json.loads(line(proc))['data']['rows'] == json.loads(data)
+          if op == 'stop':
+            assert json.loads(line(proc))['event'] == 'stopped'
+    assert len(clients) == 3 and clients[0] != clients[1] == clients[2]
     executable(root/'systemctl', 'if [ "$2" = show ]; then echo inactive; else echo "$*" >> "$HOME/service"; fi')
     executable(root/'gammastep', 'exit 0')
     executable(root/'pidof', 'exit 1')

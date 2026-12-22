@@ -91,14 +91,16 @@ fn clock_status(bus: &Connection) -> Option<Value> {
 }
 
 fn date_time(action: &str, args: &Value) -> Result<Value> {
-  let bus = Connection::new_system().ok();
-  let zones = match bus.as_ref().and_then(|bus| {
+  let zones = match crate::system_read(|bus| {
     let (zones,): (Vec<String>,) = bus
       .with_proxy(TIME, "/org/freedesktop/timedate1", TIMEOUT)
       .method_call(TIME, "ListTimezones", ())
       .ok()?;
     Some(zones)
-  }) {
+  })
+  .ok()
+  .flatten()
+  {
     Some(zones) => zones,
     None => command(&["timedatectl", "list-timezones", "--no-pager"])?
       .lines()
@@ -128,7 +130,7 @@ fn date_time(action: &str, args: &Value) -> Result<Value> {
     "read" => {}
     _ => return Err("Choose an available system value.".into()),
   }
-  let mut result = match bus.as_ref().and_then(clock_status) {
+  let mut result = match crate::system_read(clock_status).ok().flatten() {
     Some(status) => status,
     None => clock_cli()?,
   };

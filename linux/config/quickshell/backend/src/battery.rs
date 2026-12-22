@@ -8,9 +8,9 @@ use std::{
 };
 
 fn owner() -> bool {
-  let Ok(bus) = Connection::new_system() else {
-    return false;
-  };
+  qs_backend::system_read(profiles_owner).unwrap_or(false)
+}
+fn profiles_owner(bus: &Connection) -> bool {
   let result: Result<(bool,), _> = bus
     .with_proxy(
       "org.freedesktop.DBus",

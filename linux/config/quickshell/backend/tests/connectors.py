@@ -13,14 +13,18 @@ from types import SimpleNamespace
 from benchmark import ROOT, bluez, compare, report
 
 
-def tree(pid):
+def tree(pid, threads):
   proc = Path('/proc') / str(pid)
   fields = (proc / 'stat').read_text().rsplit(')', 1)[1].split()
   ticks = sum(map(int, fields[11:15]))  # user, system and reaped children
   pss, private = report(pid)[2:]
   for path in proc.glob('task/*/children'):
+    task = path.parent
+    status = (task / 'status').read_text()
+    voluntary = int(status.split('\nvoluntary_ctxt_switches:')[1].split()[0])
+    threads[int(task.name)] = (int((task / 'schedstat').read_text().split()[0]), voluntary)
     for child in path.read_text().split():
-      cpu, shared, own = tree(child)
+      cpu, shared, own = tree(child, threads)
       ticks += cpu
       pss += shared
       private += own
@@ -54,7 +58,8 @@ def measure(command, env, seconds):
           if not samples and env.get('QS_ISOLATED_DESKTOP') == '1':
             verify_monitors(child.pid, env['QS_BACKEND'])
           try:
-            samples.append((time.monotonic(), *tree(child.pid)))
+            threads = {}
+            samples.append((time.monotonic(), *tree(child.pid, threads), threads))
           except (ProcessLookupError, FileNotFoundError, KeyError):
             pass  # A short-lived child exited during the sample.
         try:
@@ -67,7 +72,14 @@ def measure(command, env, seconds):
       assert not any(error in output for error in ('TypeError:', 'ReferenceError:', 'ERROR qml:')), output[-3000:]
       elapsed = samples[-1][0] - samples[0][0]
       cpu = (samples[-1][1] - samples[0][1]) / os.sysconf('SC_CLK_TCK')
-      return dict(cpu_pct=100*cpu/elapsed, pss_kib=median(s[2] for s in samples),
+      # High resolution for surviving threads; keep the tree tick count too,
+      # since it includes CPU spent in short-lived and reaped children.
+      def delta(index):
+        return sum(b[4][tid][index] - a[4][tid][index]
+                   for a,b in zip(samples, samples[1:]) for tid in a[4].keys() & b[4].keys())
+      return dict(cpu_pct=100*cpu/elapsed, thread_cpu_pct=delta(0)/1e7/elapsed,
+                  voluntary_switches_s=delta(1)/elapsed, threads=median(len(s[4]) for s in samples),
+                  pss_kib=median(s[2] for s in samples),
                   private_kib=median(s[3] for s in samples))
     finally:
       if child.poll() is None:
@@ -145,7 +157,8 @@ echo '{"sinks":[],"sources":[],"sink_inputs":[],"source_outputs":[],"cards":[]}'
 
 def desktop(implementation):
   return measure(['quickshell', '--no-color', '--path', ROOT.parent / 'shell.qml'],
-                 dict(os.environ, QS_BACKEND=implementation), seconds)
+                 dict(os.environ, QS_BACKEND='rust' if implementation == 'baseline' else implementation,
+                      QS_BASELINE='1' if implementation == 'baseline' else '0'), seconds)
 
 
 platform = sys.argv[2] if len(sys.argv) > 2 else 'offscreen'
@@ -153,7 +166,10 @@ seconds = int(sys.argv[3]) if len(sys.argv) > 3 else 0
 if platform == 'desktop':
   if os.getenv('QS_ISOLATED_DESKTOP') != '1' or seconds < 4:
     sys.exit('Use tests/desktop.py inside its isolated session')
-  compare('desktop', {'python': 'python', 'rust': 'rust'}, SimpleNamespace(runs=3), desktop)
+  modes = ['python', 'rust']
+  if os.getenv('QS_COMPARE_BASELINE') == '1':
+    modes.insert(1, 'baseline')
+  compare('desktop', {mode:mode for mode in modes}, SimpleNamespace(runs=3), desktop)
   sys.exit()
 private_x = os.getenv('QS_ISOLATED_DESKTOP') == '1' and os.getenv('DISPLAY')
 if platform == 'xcb' and not private_x:

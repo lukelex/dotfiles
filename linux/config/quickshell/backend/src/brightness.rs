@@ -56,6 +56,7 @@ pub(crate) fn ddc_value(text: &str) -> Option<u32> {
 mod native;
 mod worker;
 use native::{Level, Reply};
+pub(crate) use worker::Session;
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) enum Device {
@@ -96,14 +97,9 @@ impl Calls<'_> {
   }
   fn worker(&self, request: native::Request) -> io::Result<Reply> {
     if let Some(session) = self.session {
-      if matches!(
-        request,
-        native::Request::Discover(false) | native::Request::Access(Device::Ddc(..), _)
-      ) {
-        match session.request(self, &request)? {
-          Reply::Uncached => (),
-          reply => return Ok(reply),
-        }
+      match session.request(self, &request)? {
+        Reply::Uncached => (),
+        reply => return Ok(reply),
       }
     }
     let out = self.call(Command::new("/proc/self/exe").args([
@@ -195,7 +191,12 @@ impl Calls<'_> {
     }
     let text = String::from_utf8_lossy(&out.stdout);
     match device {
-      Device::Panel(_) => text.trim().split('.').next().and_then(|n| n.parse().ok()),
+      Device::Panel(_) => text
+        .trim()
+        .parse::<f64>()
+        .ok()
+        .filter(|v| (0.0..=100.0).contains(v))
+        .map(|v| v.round() as u32),
       Device::Ddc(..) => ddc_value(&text),
     }
     .map(Level::percent)

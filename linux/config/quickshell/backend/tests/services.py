@@ -253,6 +253,14 @@ def probes(binary, root, env, desktop):
           desktop.bypass=True
           desktop.bus.emit_signal(None,DAEMON,EFFECTS,'BypassChanged',GLib.Variant('(b)',(True,)))
           assert receive()['text']=='passthrough on (all effects bypassed)'
+          # No retry timer is armed while absent. The owner signal must
+          # restart sampling even when the old deadline was cleared.
+          for method, expected in [('ReleaseName', 1), ('RequestName', 0)]:
+            name = 'in.co.funinkina.Daemon'
+            params = GLib.Variant('(s)', (name,)) if expected else GLib.Variant('(su)', (name, 0))
+            desktop.bus.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus',
+                                  'org.freedesktop.DBus', method, params, None, 0, 3000, None)
+            assert receive()['code'] == expected
         elif module == 'headset':
           assert json.loads(first['text'])=={'devices':[]}
         elif module == 'system':

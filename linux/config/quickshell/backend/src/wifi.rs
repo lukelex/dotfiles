@@ -12,8 +12,11 @@ use std::{
 };
 
 fn native(adapter: &str) -> Result<Vec<String>, dbus::Error> {
+  qs_backend::system_read(|bus| addresses(bus, adapter))?
+}
+
+fn addresses(bus: &Connection, adapter: &str) -> Result<Vec<String>, dbus::Error> {
   const NM: &str = "org.freedesktop.NetworkManager";
-  let bus = Connection::new_system()?;
   let proxy = |path: dbus::Path<'static>| bus.with_proxy(NM, path, Duration::from_millis(700));
   let (path,): (dbus::Path<'static>,) = proxy("/org/freedesktop/NetworkManager".into())
     .method_call(NM, "GetDeviceByIpIface", (adapter,))?;

@@ -29,7 +29,7 @@ fn battery(path: &Path) -> Option<Value> {
 // A receiver can expose several hidraw interfaces. Match its battery by USB
 // ancestry, never by display name. Fall back for the entire snapshot if any
 // USB audio receiver is ambiguous, so mixed setups keep all their readings.
-pub fn read(dev: &Path, class: &Path) -> Option<String> {
+pub fn read(dev: &Path, class: &Path) -> Option<Vec<Value>> {
   let mut receivers = BTreeSet::new();
   for entry in fs::read_dir(dev).ok()? {
     let name = entry.ok()?.file_name();
@@ -89,7 +89,7 @@ pub fn read(dev: &Path, class: &Path) -> Option<String> {
     }
     devices.push(json!({"device": name, "battery": reading?}));
   }
-  Some(json!({"devices": devices}).to_string())
+  Some(devices)
 }
 
 #[cfg(test)]
@@ -116,7 +116,7 @@ mod tests {
       "HID_ID=0003:00001234:00005678",
     )
     .unwrap();
-    let sample = || read(&dev, root).map(|s| serde_json::from_str::<Value>(&s).unwrap());
+    let sample = || read(&dev, root).map(|devices| json!({"devices": devices}));
     let empty = Some(json!({"devices":[]}));
     assert_eq!(sample(), empty);
     for name in ["hidraw0", "hidraw1"] {

@@ -1,6 +1,6 @@
 use super::{checked, notify};
 use crate::{
-  brightness::{Calls, Device},
+  brightness::{Calls, Device, Session},
   settings,
 };
 use rustix::fs::{flock, FlockOperation};
@@ -151,7 +151,8 @@ fn light(args: &[&str]) -> io::Result<String> {
   checked(Command::new("light").args(args), 2)
 }
 pub(super) fn current() -> io::Result<i64> {
-  let calls = Calls::seconds(2);
+  let session = Session::default();
+  let calls = session.seconds(2);
   calls.get(&calls.panel()?).map(i64::from)
 }
 fn band(level: i64) -> usize {
@@ -160,7 +161,8 @@ fn band(level: i64) -> usize {
 pub(super) fn set_panel(level: i64) -> io::Result<()> {
   let n = level.clamp(0, 100).to_string();
   let guard = lock(true, true)?;
-  let calls = Calls::seconds(2);
+  let session = Session::default();
+  let calls = session.seconds(2);
   calls.set(&calls.panel()?, level.clamp(0, 100) as u32)?;
   drop(guard);
   if settings::load()?["display"]["linkBrightness"] == true {
@@ -212,29 +214,33 @@ pub fn panel(args: &[&str]) -> io::Result<()> {
     }
     ["set", raw] => set_panel(number(raw)?)?,
     ["show"] | ["inc" | "dec"] | ["inc" | "dec", "quiet"] => {
-      if args[0] != "show" {
+      let n = if args[0] == "show" {
+        current()?
+      } else {
+        let session = Session::default();
         let step = settings::load()?["display"]["brightnessStep"]
           .as_i64()
           .ok_or_else(invalid)?;
-        let _guard = match lock(true, false) {
+        let guard = match lock(true, false) {
           Err(e) if e.kind() == io::ErrorKind::WouldBlock => return Ok(()),
           r => r?,
         };
-        let device = Calls::seconds(2).panel()?;
-        let value = i64::from(Calls::seconds(2).get(&device)?);
+        let device = session.seconds(2).panel()?;
+        let value = i64::from(session.seconds(2).get(&device)?);
         let next = panel_target(value, step, args[0] == "inc");
         if next == value {
           return Ok(());
         }
-        Calls::seconds(2).set(&device, next as u32)?;
+        session.seconds(2).set(&device, next as u32)?;
         if args.len() == 1 {
           detach(
             Command::new("play")
               .arg(settings::home()?.join("dotfiles/sounds/audio-volume-change.oga")),
           );
         }
-      }
-      let n = current()?;
+        drop(guard);
+        i64::from(session.seconds(2).get(&device)?)
+      };
       osd("Brightness", ["sun-dim", "sun-medium", "sun"][band(n)], n);
     }
     _ => return Err(invalid()),
@@ -330,11 +336,12 @@ pub fn monitors(args: &[&str]) -> io::Result<()> {
     }
     return Ok(());
   }
-  let ids = Calls::seconds(5).monitors().unwrap_or_default();
+  let session = Session::default();
+  let ids = session.seconds(5).monitors().unwrap_or_default();
   let average = || {
     let values = ids
       .iter()
-      .filter_map(|device| Calls::seconds(3).get(device).ok())
+      .filter_map(|device| session.seconds(3).get(device).ok())
       .collect::<Vec<_>>();
     values
       .iter()
@@ -372,7 +379,7 @@ pub fn monitors(args: &[&str]) -> io::Result<()> {
   let guard = lock(false, false)?;
   let mut ok = false;
   for id in ids {
-    ok |= Calls::seconds(3).set(&id, level as u32).is_ok();
+    ok |= session.seconds(3).set(&id, level as u32).is_ok();
   }
   drop(guard);
   if !ok {

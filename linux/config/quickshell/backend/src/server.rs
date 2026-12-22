@@ -203,12 +203,15 @@ impl Worker {
     control.set_write_timeout(Some(Duration::from_millis(100)))?;
     let done = Arc::new(AtomicBool::new(false));
     let finished = Arc::clone(&done);
-    let thread = thread::Builder::new().spawn(move || {
-      let success = std::panic::catch_unwind(|| sub.run(input, data)).unwrap_or(false);
-      // Permit a new generation only after the old agent has released its resources.
-      finished.store(true, Ordering::Release);
-      let _ = sub.event(if success { "stopped" } else { "failed" }, ());
-    })?;
+    let name = serde_json::to_value(sub.module)?;
+    let thread = thread::Builder::new()
+      .name(name.as_str().unwrap().to_owned())
+      .spawn(move || {
+        let success = std::panic::catch_unwind(|| sub.run(input, data)).unwrap_or(false);
+        // Permit a new generation only after the old agent has released its resources.
+        finished.store(true, Ordering::Release);
+        let _ = sub.event(if success { "stopped" } else { "failed" }, ());
+      })?;
     Ok(Self {
       generation: sub.generation,
       control: Some(control),

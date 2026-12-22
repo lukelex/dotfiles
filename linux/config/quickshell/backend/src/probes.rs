@@ -153,7 +153,12 @@ impl Probe {
       }
     })
   }
-  fn sample(&self, source: &mut Source, stop: &UnixStream) -> (i32, String, String) {
+  fn sample(
+    &self,
+    source: &mut Source,
+    stop: &UnixStream,
+    event_only: &mut bool,
+  ) -> (i32, String, String) {
     let native = |result: io::Result<String>| match result {
       Ok(text) => (0, text, String::new()),
       Err(error) => (1, String::new(), error.to_string()),
@@ -232,7 +237,10 @@ impl Probe {
                 )
               ) =>
             {
-              return (1, String::new(), String::new())
+              // A missing daemon cannot change bypass state without first
+              // acquiring its bus name. NameOwnerChanged wakes this probe.
+              *event_only = true;
+              return (1, String::new(), String::new());
             }
             _ => {}
           }
@@ -240,7 +248,11 @@ impl Probe {
         command(stop, 5, &["openeffectsctl", "passthrough"])
       }
       Self::Headset => crate::headset::read(Path::new("/dev"), Path::new("/sys/class"))
-        .map(|text| native(Ok(text)))
+        .map(|devices| {
+          // Only suppress periodic scans when inotify can wake us on hotplug.
+          *event_only = devices.is_empty() && matches!(source, Source::Devices(_));
+          native(Ok(json!({"devices":devices}).to_string()))
+        })
         .unwrap_or_else(|| command(stop, 5, &["headsetcontrol", "-b", "-o", "json"])),
       Self::Power => {
         if let Source::Profile(file) = source {
@@ -265,7 +277,8 @@ impl Probe {
     }
   }
   pub fn run(self, control: UnixStream, out: Output) -> io::Result<()> {
-    let mut source = self.source().unwrap_or(Source::Timer);
+    let mut source = Source::Timer;
+    let mut retry_power = 5;
     let mut seq = None;
     let mut due = None;
     let mut pending = Vec::new();
@@ -276,7 +289,8 @@ impl Probe {
           if matches!(source, Source::Timer) {
             source = self.source().unwrap_or(Source::Timer)
           }
-          let (code, text, error) = self.sample(&mut source, &control);
+          let mut event_only = false;
+          let (code, text, error) = self.sample(&mut source, &control, &mut event_only);
           if code != 0 && matches!(source, Source::Profile(_)) {
             source = Source::Timer
           }
@@ -293,9 +307,17 @@ impl Probe {
             Self::NightLight => 5,
             Self::Inhibitors => 30,
             Self::I3Layout | Self::I3Mode => 0,
+            _ if event_only => 0,
             Self::Headset => 60,
-            Self::Power if matches!(source, Source::Profile(_)) => 60,
-            Self::Power => 5,
+            Self::Power if matches!(source, Source::Profile(_)) => {
+              retry_power = 5;
+              60
+            }
+            Self::Power => {
+              let delay = retry_power;
+              retry_power = (retry_power * 2).min(60);
+              delay
+            }
             Self::Effects if matches!(source, Source::Bus(_)) && code == 0 => 120,
             Self::Effects => 15,
             Self::TimezoneSafety => 10,
@@ -331,7 +353,8 @@ impl Probe {
             due = Some(Instant::now() + Duration::from_millis(100))
           }
         } else if source.drain()? && seq.is_some() {
-          due = due.map(|d| d.min(Instant::now() + Duration::from_millis(200)));
+          let refresh = Instant::now() + Duration::from_millis(200);
+          due = Some(due.map_or(refresh, |d| d.min(refresh)));
         }
       }
       if input {

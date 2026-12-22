@@ -252,6 +252,38 @@ host processes or live network and power services. It measures the background
 cost of the shell and children, not the cost of scanning a populated host
 `/proc` with cameras attached. Use the host webcam benchmarks for that.
 
+### Shortcut and idle optimization checks
+
+Save the previous release `qs-backend` as `$old` before rebuilding. From
+`backend`, run these Bubblewrap fixtures:
+
+```sh
+python3 -B tests/brightness_benchmark.py "$old" target/release/qs-backend
+python3 -B tests/idle_probes.py "$old" target/release/qs-backend
+python3 -B tests/desktop.py 12 1 "$old"
+```
+
+With fake libddcutil and sysfs, 100 alternating samples per binary gave median
+DDC increment times of 118.6 → 57.0 ms and panel times of 185.4 → 59.4 ms.
+The worker spans one shortcut invocation. The fixture checks one discovery
+scan instead of three and a single write on simulated failure.
+
+With sounds subscribed and no headset, effects daemon or firmware profile,
+62 seconds produced 17 → 3 periodic replies, 21 → 3 voluntary context
+switches and 7 → 5 backend threads. Voluntary switches are a proxy for
+wakeups. Missing firmware retries back off to once per minute.
+
+Single-screen desktop medians across three runs with the same frozen QML:
+
+| Backend | Tree CPU % | Surviving thread CPU % | Voluntary switches/s | Threads | PSS KiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Python | 0.0887 | 0.0548 | 3.82 | 10 | 135502 |
+| Previous Rust | 0.0885 | 0.0432 | 2.74 | 20 | 131938 |
+| Updated Rust | 0.0884 | 0.0424 | 2.75 | 18 | 129919 |
+
+These short runs show two fewer idle threads. Tree CPU was at the resolution
+of one scheduler tick; CPU and memory differences need longer runs to confirm.
+
 ### Integrated service fixture, X11
 
 Before the final webcam optimization, three 600-second runs per implementation via `tests/connectors.py` with

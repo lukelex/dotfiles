@@ -197,8 +197,8 @@ pub fn run(args: &[OsString]) -> io::Result<()> {
 
 pub fn action(args: &[&str], stop: Option<&UnixStream>) -> io::Result<String> {
   static APPLY: std::sync::Mutex<()> = std::sync::Mutex::new(());
-  let bus = Connection::new_system().ok();
-  let clear = || safe(bus.as_ref(), stop);
+  let clear =
+    || qs_backend::system_read(|bus| safe(Some(bus), stop)).unwrap_or_else(|_| safe(None, stop));
   let result = match args {
     ["safe"] => Some(json!({"safe":clear()})),
     ["check"] => suggest(args, clear, stop),
