@@ -27,7 +27,7 @@ test('Wi-Fi strength uses qualitative labels while Bluetooth batteries keep perc
   assert.equal(functions.percentageText(0.75), '75%');
   assert.match(panel, /popup\.strengthText\(controls\.popup\.service\.wifiStrength\)/);
   assert.match(panel, /popup\.strengthText\(modelData\.signalStrength\)/);
-  assert.match(panel, /popup\.percentageText\(deviceRow\.modelData\.battery\)/);
+  assert.match(panel, /popup\.percentageText\(deviceRow\.single\.level\)/);
 });
 
 test('Wi-Fi strength colors follow the label thresholds and theme tokens', () => {
@@ -57,7 +57,9 @@ vm.runInContext(fs.readFileSync(path.join(__dirname, '../BluetoothDevice.js'), '
 
 test('Bluetooth batteries require valid observations and use the configured warning threshold', () => {
   const match = source.match(/  function lowBattery\([^]*?\n  \}/);
-  const low = vm.runInNewContext(`(${match[0]})`, { Device, bluetoothBatteryThreshold: 0.2 });
+  const low = vm.runInNewContext(`(${match[0]})`, {
+    batteries: device => Device.batteries({ connected: true, ...device }, null, 0.2),
+  });
   for (const battery of [-1, NaN, 1.1, null]) {
     assert.equal(Device.hasBattery({ batteryAvailable: true, battery }), false);
   }
@@ -85,18 +87,41 @@ test('Bluetooth playback follows active app routes independently of the selected
   assert.equal(routes().playback, '');
 });
 
-test('Bluetooth details show reported component levels without repeating an aggregate', () => {
-  const device = { connected: true, dbusPath: '/org/bluez/hci0/dev_A', batteryAvailable: true, battery: 0.5 };
-  const entries = [{ name: 'Left', percentage: 0.6, state: 'charging' }];
+test('audio components replace the aggregate in L/R/Case order without inventing missing levels', () => {
+  const device = { connected: true, icon: 'audio-headset', dbusPath: '/org/bluez/hci0/dev_A', batteryAvailable: true, battery: 0.5 };
+  const path = device.dbusPath;
+  const entries = [{ path, name: 'Headphones', percentage: 0.5, state: 'charging' }];
   const power = { bluetoothBatteries(path) { assert.equal(path, device.dbusPath); return entries; } };
-  const details = () => Device.batteryDetails(device, power);
-  assert.equal(details().charging, true);
-  assert.equal(details().details, '');
-  entries.push({ name: 'Right', percentage: 0.4 }, { name: 'Case', percentage: NaN });
-  assert.equal(details().charging, false);
-  assert.equal(details().details, 'Left · 60% · Charging\nRight · 40%');
+  const details = () => Device.batteries(device, power, 0.15);
+  assert.equal(details()[0].charging, true);
+  entries.push({ path: path + '/3', name: 'Charging case', percentage: 0.12 },
+    { path: path + '/2', name: 'Right earbud', percentage: 0.4 },
+    { path: path + '/1', name: 'Left earbud', percentage: 0.6, state: 'charging' });
+  assert.equal(details().map(part => part.label).join(), 'L,R,Case');
+  assert.equal(details().map(Device.componentIcon).join(), 'earbud,earbud,charging-case');
+  assert.equal(details()[0].charging, true);
+  assert.equal(details()[2].low, true);
+  entries[1].percentage = NaN;
+  entries[3].percentage = -1;
+  assert.equal(details().map(part => part.label).join(), 'R');
+  assert.equal(details()[0].level, 0.4);
   device.connected = false;
-  assert.equal(details().details, undefined);
+  assert.equal(details().length, 0);
+});
+
+test('non-audio batteries retain their names and valid zero levels', () => {
+  const device = { connected: true, icon: 'input-keyboard', dbusPath: '/keyboard' };
+  const power = { bluetoothBatteries: () => [
+    { path: '/keyboard/1', name: 'Left half', percentage: 0 },
+    { path: '/keyboard/2', name: 'Right half', percentage: 1 },
+  ] };
+  const parts = Device.batteries(device, power, 0.2);
+  assert.equal(parts.map(part => part.label).join(), 'Left half,Right half');
+  assert.equal(parts[0].low, true);
+  assert.equal(parts[1].low, false);
+  assert.equal(Device.componentIcon(parts[0]), 'battery');
+  assert.equal(Device.componentIcon({ label: 'Wireless mouse' }), 'mouse');
+  assert.equal(Device.componentIcon({ label: 'Mic' }), 'mic');
 });
 
 test('Bluetooth prioritizes active routes then defaults, with recent saved devices first', () => {

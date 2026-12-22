@@ -102,6 +102,7 @@ Scope {
       preferences: root.preferences,
       panelVisible: Qt.binding(() => !!root.bluetoothTarget?.visible),
       panelPinned: Qt.binding(() => !!root.bluetoothTarget?.pinned),
+      power: Qt.binding(() => root.powerService),
       audio: Qt.binding(() => root.audioService)
     })
   }

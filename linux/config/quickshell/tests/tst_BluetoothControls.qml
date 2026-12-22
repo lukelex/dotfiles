@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import ".."
+import "../BluetoothDevice.js" as Device
 
 TestCase {
   id: testCase
@@ -12,7 +13,7 @@ TestCase {
   property bool pinned: false
   property int availableHeight: height
   property var controller: ({
-    icon: () => "", fontFamily: "Sans", controlPrimaryText: "white",
+    icon: name => Qt.resolvedUrl("../../lucide/svg/" + name + ".svg"), fontFamily: "Sans", controlPrimaryText: "white",
     controlSecondaryText: "gray", controlSurface: "black", controlSurfaceBorder: "gray",
     controlActiveIcon: "blue", controlWarningText: "orange", controlHover: "gray",
     controlActive: "navy", controlSliderTrack: "gray"
@@ -33,13 +34,15 @@ TestCase {
   property string defaultSink: ""
   property string pendingSink: ""
   property bool busy: false
-  property var connectedBluetoothDevices: [{ name: "Headphones", connected: true,
+  property var connectedBluetoothDevices: [{ name: "Headphones", connected: true, icon: "audio-headphones",
     dbusPath: "/one", batteryAvailable: true, battery: 0.12, adapter: { enabled: true } }]
   property var savedDevices: [{ name: "Keyboard", connected: false,
     dbusPath: "/two", adapter: { enabled: true } }]
   function routes(device) { return device?.connected ? { output: "headphones", playback: "Playing · Music" } : {} }
   function transition() { return "" }
-  function lowBattery(device) { return device.battery <= 0.15 }
+  property var reports: []
+  function bluetoothBatteries(path) { return reports }
+  function batteries(device) { return Device.batteries(device, testCase, 0.15) }
   function percentageText(value) { return Math.round(value * 100) + "%" }
   function requestOpen(pin) { pinned = pin }
   function run(action, path) { pendingAction = action; pendingPath = path }
@@ -65,6 +68,22 @@ TestCase {
     verify(itemWithText(controls, "Playing · Music"))
     verify(itemWithText(controls, "Low battery"))
     verify(itemWithText(controls, "+ Add device"))
+    reports = [{ path: "/one/left", percentage: 0.82 }, { path: "/one/right", percentage: 0.74 },
+      { path: "/one/case", percentage: 0.46, state: "charging" }]
+    wait(0)
+    verify(itemWithText(controls, "L 82%"))
+    verify(itemWithText(controls, "R 74%"))
+    verify(itemWithText(controls, "Case 46%"))
+    verify(!itemWithText(controls, "12%"))
+    compare(controls.expanded, null)
+    waitForRendering(controls, 250)
+    for (const text of ["L 82%", "R 74%", "Case 46%"]) {
+      const label = itemWithText(controls, text)
+      const corner = label.mapToItem(controls, label.width, label.height)
+      verify(corner.x <= controls.width && corner.y < itemWithText(controls, "Use for audio").mapToItem(controls, 0, 0).y)
+    }
+    reports = []
+    wait(0)
     mouseClick(itemWithText(controls, "Use for audio"))
     verify(pinned)
     compare(controls.expanded, null)
@@ -73,7 +92,7 @@ TestCase {
     defaultSink = "headphones"
     verify(!itemWithText(controls, "Use for audio"))
     mouseClick(itemWithText(controls, "Headphones"))
-    waitForRendering(controls)
+    waitForRendering(controls, 250)
     verify(itemWithText(controls, "Disconnect").enabled)
     mouseClick(itemWithText(controls, "Disconnect"))
     compare(pendingPath, "/one")

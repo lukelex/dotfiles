@@ -92,6 +92,7 @@ Scope {
     return UPower.devices.values.filter(device => device.ready && device.isPresent
       && (device.nativePath === path || device.nativePath.startsWith(path + "/")))
       .map(device => ({
+        path: device.nativePath,
         name: device.model,
         state: root.batteryStateName(device.state),
         percentage: device.percentage

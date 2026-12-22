@@ -10,6 +10,7 @@ QtObject {
   id: service
   required property var preferences
   required property var audio
+  required property var power
   required property bool panelVisible
   required property bool panelPinned
   property bool settingsActive: false
@@ -36,8 +37,12 @@ QtObject {
   }
   Component.onDestruction: previousAudio?.panelClosed()
 
+  function batteries(device) {
+    return Device.batteries(device, power, bluetoothBatteryThreshold)
+  }
+
   function lowBattery(device) {
-    return Device.hasBattery(device) && device.battery <= bluetoothBatteryThreshold
+    return batteries(device).some(part => part.low)
   }
 
   function routes(device) {
@@ -69,11 +74,12 @@ QtObject {
     delegate: QtObject {
       id: watcher
       required property var modelData
+      // Observe membership, levels and charging changes even with the popup closed.
+      readonly property var readings: service.batteries(modelData)
+      onReadingsChanged: service.checkBluetoothBattery(modelData)
       readonly property Connections events: Connections {
         target: watcher.modelData
-        function onConnectedChanged() { service.checkBluetoothBattery(watcher.modelData); service.rememberConnection(watcher.modelData) }
-        function onBatteryAvailableChanged() { service.checkBluetoothBattery(watcher.modelData) }
-        function onBatteryChanged() { service.checkBluetoothBattery(watcher.modelData) }
+        function onConnectedChanged() { service.rememberConnection(watcher.modelData) }
       }
       Component.onCompleted: service.checkBluetoothBattery(modelData)
     }
@@ -99,23 +105,29 @@ QtObject {
       delete service._bluetoothBatteryWarnings[key]
       return
     }
-    if (!device.batteryAvailable || !Number.isFinite(device.battery)
-        || device.battery < 0 || device.battery > 1)
-      return
-    if (device.battery > service.bluetoothBatteryThreshold) {
-      delete service._bluetoothBatteryWarnings[key]
-      return
+    const readings = service.batteries(device)
+    if (!readings.length) return
+    let entry = service._bluetoothBatteryWarnings[key]
+    if (entry?.device !== device) {
+      entry = { device, warned: new Set() }
+      service._bluetoothBatteryWarnings[key] = entry
     }
-    if (!service.bluetoothBatteryAlertsEnabled || service._bluetoothBatteryWarnings[key] === device)
-      return
-    service._bluetoothBatteryWarnings[key] = device
-    const name = (device.name || "Bluetooth device").replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;").replace(/>/g, "&gt;")
-    const body = name + " has " + Math.round(device.battery * 100) + "% battery remaining."
-    if (service.preferences?.backend?.postNotice("bluetooth", "Bluetooth battery low", body)) return
-    Quickshell.execDetached(["notify-send", "-a", "Bluetooth", "-u", "critical",
-      "-i", Quickshell.env("HOME") + "/dotfiles/linux/config/lucide/svg/battery-low.svg",
-      "--", "Bluetooth battery low", body])
+    for (const part of readings) {
+      if (!part.low) {
+        entry.warned.delete(part.key)
+        continue
+      }
+      if (!service.bluetoothBatteryAlertsEnabled || part.charging || entry.warned.has(part.key)) continue
+      entry.warned.add(part.key)
+      const component = part.side === "L" ? "Left" : part.side === "R" ? "Right" : part.label
+      const name = ((device.name || "Bluetooth device") + (component ? " · " + component : ""))
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      const body = name + " has " + Math.round(part.level * 100) + "% battery remaining."
+      if (service.preferences?.backend?.postNotice("bluetooth", "Bluetooth battery low", body)) continue
+      Quickshell.execDetached(["notify-send", "-a", "Bluetooth", "-u", "critical",
+        "-i", Quickshell.env("HOME") + "/dotfiles/linux/config/lucide/svg/battery-low.svg",
+        "--", "Bluetooth battery low", body])
+    }
   }
 
   function setBluetoothEnabled(enabled: bool): bool {

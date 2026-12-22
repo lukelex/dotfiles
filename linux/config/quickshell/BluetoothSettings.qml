@@ -214,7 +214,8 @@ ColumnLayout {
     property bool confirmForget: false
     property bool showAddress: false
     readonly property var routes: page.service.routes(target)
-    readonly property var power: Device.batteryDetails(target, page.controller.powerService)
+    readonly property var readings: page.service.batteries(target)
+    readonly property var single: readings[0]?.key === "aggregate" ? readings[0] : null
     readonly property string identity: target?.dbusPath || ""
     readonly property string deviceName: target?.name || target?.address || "Bluetooth device"
     readonly property bool duplicateName: page.known.some(other =>
@@ -242,14 +243,18 @@ ColumnLayout {
             : row.connected ? row.routes.label || "Connected" : row.paired ? "Paired · not connected" : "Discovered in this scan"
         }
         Label {
-          visible: Device.hasBattery(row.target)
-          color: page.service.lowBattery(row.target) ? page.controller.controlWarningText : page.controller.controlSecondaryText
-          text: "· " + Math.round((row.target?.battery || 0) * 100) + "% battery"
+          visible: !!row.single
+          color: row.single?.low ? page.controller.controlWarningText : page.controller.controlSecondaryText
+          text: row.single ? "· " + Math.round(row.single.level * 100) + "% battery" : ""
         }
-        Label { visible: !!row.power.charging; text: "· Charging" }
+        Label { visible: !!row.single?.charging; text: "· Charging" }
         Label { visible: page.multipleAdapters; text: "· " + (row.target?.adapter?.name || "Adapter unavailable") }
       }
-      Label { Layout.fillWidth: true; text: row.power.details || ""; visible: text !== "" }
+      BluetoothBatteries {
+        Layout.fillWidth: true
+        controller: page.controller
+        readings: row.single ? [] : row.readings
+      }
       Label {
         Layout.fillWidth: true
         text: row.routes.playback || ""

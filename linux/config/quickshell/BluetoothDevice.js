@@ -11,20 +11,60 @@ function hasBattery(device) {
     && device.battery >= 0 && device.battery <= 1
 }
 
-function batteryDetails(device, power) {
-  if (!device?.connected || !device.dbusPath || !power) return {}
-  const batteries = power.bluetoothBatteries(device.dbusPath)
-  const charging = batteries.length === 1 && batteries[0].state === "charging"
-  const details = []
-  for (const battery of batteries) {
-    const level = battery.percentage
-    if (!Number.isFinite(level) || level < 0 || level > 1) continue
-    if (batteries.length === 1 && hasBattery(device)) continue
-    const title = batteries.length > 1 && battery.name ? battery.name : "Battery"
-    details.push(title + " · " + Math.round(level * 100) + "%"
-      + (battery.state === "charging" && !charging ? " · Charging" : ""))
+function audioPart(name) {
+  const label = name.toLowerCase().replace(/[_-]/g, " ")
+  if (/\bcase\b/.test(label)) return "Case"
+  if (/\b(left|l)\b/.test(label)) return "L"
+  if (/\b(right|r)\b/.test(label)) return "R"
+  return ""
+}
+
+function componentIcon(part) {
+  if (part.side === "Case") return "charging-case"
+  if (part.side === "L" || part.side === "R") return "earbud"
+  const label = part.label.toLowerCase().replace(/[_-]/g, " ")
+  for (const name of ["keyboard", "mouse", "speaker", "tablet", "camera", "headset", "headphones"])
+    if (new RegExp("\\b" + name + "\\b").test(label)) return name
+  if (/\b(mic|microphone)\b/.test(label)) return "mic"
+  return "battery"
+}
+
+function batteries(device, power, threshold) {
+  if (!device?.connected) return []
+  const path = device.dbusPath
+  const sources = power && path ? power.bluetoothBatteries(path) : []
+  const children = sources.filter(source => source.path !== path)
+  // Prefer child measurements over a parent's summary. A missing earbud
+  // must never inherit the overall level or change the other earbud's side.
+  const candidates = children.length ? children : sources
+  const audio = ["audio-headset", "audio-headphones", "audio-card"].includes(device.icon)
+    || candidates.some(source => /\b(earbuds?|earphones?)\b/i.test(source.name || ""))
+  const parts = candidates.map(source => {
+    const suffix = source.path === path ? "" : source.path.slice(path.length + 1)
+    const name = source.name?.trim() || ""
+    const side = audio ? audioPart(suffix) || audioPart(name) : ""
+    const label = !name || name === device.name || candidates.some(other =>
+      other !== source && other.name === source.name) ? suffix || name || "Battery" : name
+    const key = suffix && !candidates.some(other => other !== source && other.path === source.path)
+      ? source.path : source.path + ":" + name
+    return { key, label, side, level: source.percentage, charging: source.state === "charging" }
+  }).filter(part => Number.isFinite(part.level) && part.level >= 0 && part.level <= 1)
+
+  const component = children.length > 0 || sources.length > 1 || parts.some(part => part.side)
+  if (!component || !parts.length) {
+    const level = hasBattery(device) ? device.battery : parts[0]?.level
+    if (level === undefined) return []
+    return [{ key: "aggregate", label: "", level, low: level <= threshold,
+      charging: !component && sources[0]?.state === "charging" }]
   }
-  return { charging, details: details.join("\n") }
+  const order = ["L", "R", "Case"]
+  for (const part of parts) {
+    if (part.side && parts.filter(other => other.side === part.side).length === 1)
+      part.label = part.side
+    part.low = part.level <= threshold
+  }
+  const rank = part => part.side ? order.indexOf(part.side) : order.length
+  return parts.sort((a, b) => rank(a) - rank(b) || a.label.localeCompare(b.label))
 }
 
 // Input is alphabetical. Preserve ties and append arrivals after interaction.

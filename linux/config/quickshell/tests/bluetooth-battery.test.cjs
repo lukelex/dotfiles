@@ -5,10 +5,26 @@ const vm = require('node:vm');
 const { test } = require('node:test');
 
 const source = fs.readFileSync(path.join(__dirname, '../BluetoothService.qml'), 'utf8');
+const Device = vm.createContext({});
+vm.runInContext(fs.readFileSync(path.join(__dirname, '../BluetoothDevice.js'), 'utf8'), Device);
+
+test('power readings must belong to the exact device or its descendants', () => {
+  const power = fs.readFileSync(path.join(__dirname, '../PowerService.qml'), 'utf8');
+  const match = power.match(/  function bluetoothBatteries\([^]*?\n  \}/);
+  const device = { ready: true, isPresent: true, nativePath: '/dev_A', model: 'Headphones', percentage: 0.9 };
+  const values = [device, { ...device, nativePath: '/dev_A/left' }, { ...device, nativePath: '/dev_AB/left' },
+    { ...device, isPresent: false }, { ...device, ready: false }];
+  const read = vm.runInNewContext(`(${match[0]})`, {
+    root: { batteryStateName: () => 'unknown' }, UPower: { devices: { values } },
+  });
+  assert.equal(read('/dev_A').map(part => part.path).join(), '/dev_A,/dev_A/left');
+  assert.equal(read('').length, 0);
+});
 
 function setup() {
   const commands = [];
   const service = { _bluetoothBatteryWarnings: {}, bluetoothBatteryAlertsEnabled: true, bluetoothBatteryThreshold: 0.15 };
+  service.batteries = device => Device.batteries(device, service.power, service.bluetoothBatteryThreshold);
   const match = source.match(/^( +)function checkBluetoothBattery\([^]*?\n\1\}/m);
   assert.ok(match);
   const check = vm.runInNewContext(`(${match[0].replace('): void', ')')})`, {
@@ -91,10 +107,38 @@ test('device names are passed as arguments with notification markup escaped', ()
 
 test('native watchers cover startup, connections, battery availability and charge updates', () => {
   assert.match(source, /_bluetoothBatteryWatchers: Instantiator \{\s+model: Bluetooth\.devices\s*\n/);
-  for (const event of ['onConnectedChanged', 'onBatteryAvailableChanged', 'onBatteryChanged']) {
-    assert.match(source, new RegExp(`${event}\\(\\) \\{ service\\.checkBluetoothBattery`));
-  }
+  assert.match(source, /readings: service\.batteries\(modelData\)/);
+  assert.match(source, /onReadingsChanged: service\.checkBluetoothBattery\(modelData\)/);
   assert.match(source, /Component\.onCompleted: service\.checkBluetoothBattery/);
+});
+
+test('components notify independently, skip charging, and rearm only after recovery or disconnect', () => {
+  const { check, commands, device, service } = setup();
+  device.icon = 'audio-headphones';
+  const left = { path: '/headphones/left', name: 'Left', percentage: 0.1 };
+  const right = { path: '/headphones/right', name: 'Right', percentage: 0.05, state: 'charging' };
+  service.power = { bluetoothBatteries: () => [left, right] };
+  check(device);
+  assert.equal(commands.length, 1);
+  assert.match(commands[0].at(-1), /Left has 10%/);
+  right.state = 'discharging';
+  check(device);
+  assert.match(commands[1].at(-1), /Right has 5%/);
+  left.percentage = NaN;
+  check(device);
+  left.percentage = 0.09;
+  check(device);
+  assert.equal(commands.length, 2);
+  left.percentage = 0.8;
+  check(device);
+  left.percentage = 0.12;
+  check(device);
+  assert.equal(commands.length, 3);
+  device.connected = false;
+  check(device);
+  device.connected = true;
+  check(device);
+  assert.equal(commands.length, 5);
 });
 
 test('Bluetooth alert preference and threshold re-evaluate without replaying a warned device', () => {

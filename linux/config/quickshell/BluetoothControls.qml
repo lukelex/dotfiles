@@ -117,7 +117,6 @@ Column {
       id: deviceRow
       required property int index
       required property var entry
-      readonly property var modelData: entry
       readonly property string name: entry?.name || entry?.address || "Bluetooth device"
       readonly property bool connected: !!entry?.connected
       readonly property bool open: connected && controls.expanded === entry
@@ -131,14 +130,14 @@ Column {
         && (!controls.popup.pinned || controls.manager.ready || !controls.manager.error)
         && !controls.manager.pendingPath && !controls.queued && !transition
       readonly property var routes: controls.service.routes(entry)
-      readonly property bool battery: connected && Device.hasBattery(entry)
-      readonly property var power: Device.batteryDetails(entry, controls.theme.powerService)
-      readonly property bool low: battery && controls.service.lowBattery(entry)
+      readonly property var readings: controls.service.batteries(entry)
+      readonly property var single: readings[0]?.key === "aggregate" ? readings[0] : null
+      readonly property bool low: readings.some(part => part.low)
       readonly property string status: transition === "disconnect" || (pending && controls.manager.pendingAction === "disconnect")
         ? "Disconnecting…" : transition === "connect" || pending ? "Connecting…"
         : !entry?.adapter?.enabled ? "Adapter off"
         : connected ? [routes.label || (routes.playback || routes.recording ? "" : "Connected"),
-            power.charging ? "Charging" : "", low ? "Low battery" : ""].filter(Boolean).join(" · ")
+            single?.charging ? "Charging" : "", low ? "Low battery" : ""].filter(Boolean).join(" · ")
         : controls.manager.pendingPath === entry?.dbusPath ? "Updating…" : ""
       width: list.rowWidth
       height: content.implicitHeight + 8
@@ -169,7 +168,8 @@ Column {
           id: actions
           width: parent.width
           spacing: 4
-          readonly property bool inlineSwitch: outputButton.visible && width >= outputButton.implicitWidth + 238
+          readonly property bool inlineSwitch: outputButton.visible && width >= outputButton.implicitWidth
+            + (deviceRow.readings.length > 1 ? 318 : 238)
           Controls.Control {
             id: header
             width: actions.width - (actions.inlineSwitch ? outputButton.width + actions.spacing : 0)
@@ -251,6 +251,11 @@ Column {
                 visible: text !== ""
                 color: controls.theme.controlPrimaryText
               }
+              BluetoothBatteries {
+                width: parent.width
+                controller: controls.theme
+                readings: deviceRow.single ? [] : deviceRow.readings
+              }
             }
             Row {
               id: trailing
@@ -259,18 +264,18 @@ Column {
               anchors.verticalCenter: parent.verticalCenter
               spacing: 5
               LucideIcon {
-                visible: deviceRow.battery
+                visible: !!deviceRow.single
                 width: 16
                 height: 16
-                source: controls.theme.icon(deviceRow.power.charging ? "battery-charging"
-                  : deviceRow.low ? "battery-low" : deviceRow.entry?.battery >= 0.8
-                  ? "battery-full" : deviceRow.entry?.battery >= 0.5 ? "battery-high" : "battery-medium")
+                source: controls.theme.icon(deviceRow.single?.charging ? "battery-charging"
+                  : deviceRow.low ? "battery-low" : deviceRow.single?.level >= 0.8
+                  ? "battery-full" : deviceRow.single?.level >= 0.5 ? "battery-high" : "battery-medium")
                 color: percent.color
               }
               Label {
                 id: percent
-                visible: deviceRow.battery
-                text: deviceRow.battery ? controls.popup.percentageText(deviceRow.modelData.battery) : ""
+                visible: !!deviceRow.single
+                text: deviceRow.single ? controls.popup.percentageText(deviceRow.single.level) : ""
                 color: deviceRow.low ? controls.theme.controlWarningText : controls.theme.controlSecondaryText
                 anchors.verticalCenter: parent.verticalCenter
               }
@@ -315,12 +320,6 @@ Column {
               controls.audio.setDefaultSink(target)
             }
           }
-        }
-        Notice {
-          x: 8
-          width: parent.width - 16
-          visible: deviceRow.open && text !== ""
-          text: deviceRow.power.details || ""
         }
         Button {
           readonly property string route: deviceRow.routes.input || ""
