@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Quickshell System Settings
+Comment=Configure your desktop and devices
+Exec=sh -c "exec qs -p ~/dotfiles/linux/config/quickshell/shell.qml ipc call bar openSettings"
+Icon=quickshell-system-settings
+Terminal=false
+Categories=Settings;
+Keywords=Preferences;Configuration;Control Center;

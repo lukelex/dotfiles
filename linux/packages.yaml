@@ -401,6 +401,8 @@ profiles:
           configs:
             - linux/config/quickshell:$XDG_CONFIG_HOME/quickshell
             - linux/config/quickshell/quickshell.service:$XDG_CONFIG_HOME/systemd/user/quickshell.service
+            - linux/config/quickshell/quickshell-system-settings.desktop:$HOME/.local/share/applications/quickshell-system-settings.desktop
+            - linux/config/quickshell/quickshell-system-settings.png:$HOME/.local/share/icons/hicolor/128x128/apps/quickshell-system-settings.png
         rubygems:
         rust:
         seadrive-gui:
