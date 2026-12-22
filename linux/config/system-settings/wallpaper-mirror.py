@@ -116,6 +116,20 @@ def main():
       'enabled': source.is_relative_to(Path.home() / 'SeaDrive'), 'limit': 0}
 
   state = read()
+  if action == 'catalog':
+    if not local_path(prefs['folder']).is_absolute():
+      raise ValueError('Choose a wallpaper folder first.')
+    folder = mirror if state['enabled'] and mirror.is_dir() else source
+    rows = []
+    for directory, _, files in os.walk(folder, onerror=raise_error):
+      parent = Path(directory)
+      detail = str(parent.relative_to(folder)) if parent != folder else source.name
+      for name in files:
+        image = parent / name
+        if image.suffix.lower() in EXTENSIONS and image.is_file():
+          rows.append({'name': name, 'detail': detail, 'thumbnail': image.as_uri()})
+    print(json.dumps(sorted(rows, key=lambda row: (row['detail'], row['name']))))
+    return
   if action == 'policy':
     print(json.dumps({'minutes': state.get('minutes', 0), 'layout': layout(),
                       'url': mirror.as_uri() if state['enabled'] and mirror.is_dir() else ''}))

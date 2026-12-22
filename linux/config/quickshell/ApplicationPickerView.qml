@@ -135,7 +135,11 @@ FocusScope {
   function activate(choice, delivery = "inline") {
     if (!choice || error || answer || !choices.includes(choice)) return
     if (registry.discovering) complete(choice)
-    else if (registry.plugin?.keepOpen) registry.plugin.activate(choice, delivery)
+    else if (registry.plugin && choice.confirm === true) {
+      registry.rows = [Object.assign({}, choice, {confirm: false, name: "Confirm " + choice.name.toLowerCase(),
+        detail: "Unsaved work may be lost. Press Escape to cancel."})]
+      select(0)
+    } else if (registry.plugin?.keepOpen) registry.plugin.activate(choice, delivery)
     else launch(choice)
   }
 
@@ -401,7 +405,9 @@ FocusScope {
         id: image
         anchors.fill: parent
         sourceSize: Qt.size(width, height)
-        source: row.choice?.icon ? picker.iconPath(row.choice.icon) : ""
+        source: row.choice?.thumbnail || (row.choice?.icon ? picker.iconPath(row.choice.icon) : "")
+        asynchronous: !!row.choice?.thumbnail
+        cache: !row.choice?.thumbnail
         fillMode: Image.PreserveAspectFit
       }
       LucideIcon {

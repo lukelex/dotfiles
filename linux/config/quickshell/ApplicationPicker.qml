@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtCore
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import "plugins"
 import "ApplicationSearch.js" as Search
 import "StatePaths.js" as State
@@ -30,6 +31,21 @@ ApplicationPickerView {
       controller: popup.controller
       targetScreen: popup.panel?.screen ?? null
     }
+    SessionActions {
+      onRunRequested: action => Quickshell.execDetached(["u_exit", action])
+    }
+    Wallpapers {
+      active: popup.registry.prefix === "wall:"
+      lookup: PickerLookup {
+        mode: "catalog"
+        helper: Quickshell.env("HOME") + "/dotfiles/linux/config/system-settings/wallpaper-mirror.py"
+      }
+      onApplyRequested: url => wallpaper.apply(url)
+    }
+    UnicodePicker {
+      lookup: PickerLookup { mode: "unicode" }
+      onCopyRequested: text => Quickshell.clipboardText = text
+    }
     Emoji {
       lookup: PickerLookup { mode: "emoji" }
       onCopyRequested: text => Quickshell.clipboardText = text
@@ -44,6 +60,19 @@ ApplicationPickerView {
     AlarmPlugin { reminder: true; store: alarms }
     AiPlugin { research: false; onSubmit: (question, search, delivery) => popup.ask(question, search, delivery) }
     AiPlugin { research: true; onSubmit: (question, search, delivery) => popup.ask(question, search, delivery) }
+  }
+
+  Process {
+    id: wallpaper
+    function apply(url) {
+      if (running) return alarms.notify("Already applying a wallpaper", "")
+      command = ["timeout", "-k", "2", "60", "python3", "-B",
+        Quickshell.env("HOME") + "/dotfiles/linux/config/system-settings/wallpaper.py", "choose", url]
+      running = true
+    }
+    onExited: (code, status) => {
+      if (code || status) alarms.notify("Could not apply wallpaper", "")
+    }
   }
 
   Component {

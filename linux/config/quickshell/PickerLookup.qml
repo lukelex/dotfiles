@@ -7,6 +7,7 @@ import Quickshell.Io
 QtObject {
   id: lookup
   required property string mode
+  property string helper: Quickshell.shellPath("scripts/picker-data.py")
   property var pending: null
   property var current: null
   property var cache: null
@@ -36,8 +37,8 @@ QtObject {
 
   readonly property Timer debounce: Timer { interval: 65; onTriggered: lookup.start() }
   readonly property Process worker: Process {
-    command: ["timeout", "--kill-after=1", "4", "python3", "-B", Quickshell.shellPath("scripts/picker-data.py"), lookup.mode]
-    stdinEnabled: lookup.mode === "tz"
+    command: ["timeout", "--kill-after=1", lookup.mode === "catalog" ? "15" : "4", "python3", "-B", lookup.helper, lookup.mode]
+    stdinEnabled: lookup.mode === "tz" || lookup.mode === "unicode"
     onStarted: if (stdinEnabled) write(JSON.stringify(lookup.current?.text ?? "") + "\n")
     stdout: StdioCollector { id: output }
     onExited: (code, status) => {

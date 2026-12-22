@@ -10,6 +10,9 @@ prefix disappears. Press Backspace in the empty field to return to app search.
 | Input | Enter or click |
 | --- | --- |
 | `set: bluetooth` or `set: night light` | Open the page or reveal the control on the current screen |
+| `session:` | Lock, suspend, reboot, shut down or log out. Select reboot, shutdown or logout twice to confirm. |
+| `wall: mountains sunset` | Apply a wallpaper matching the directory and filename |
+| `unicode: right arrow`, `unicode: U+2192` or `unicode: 2192` | Copy → |
 | `emoji: rocket` | Copy 🚀 |
 | `web: arch wiki` | Search DuckDuckGo in the default browser |
 | `unit: 180 cm to ft` | Copy the conversion with its unit; Tab starts another conversion |
@@ -21,6 +24,13 @@ prefix disappears. Press Backspace in the empty field to return to app search.
 | `timer: cancel` or `rem: cancel` | Cancel the selected item; type after `cancel` to filter by label |
 | `ai: explain TCP` | Stream a general answer |
 | `ask: latest Firefox release` | Search the web and answer with numbered sources |
+
+`wall:` searches the folder configured in Wallpaper settings, including subfolders.
+It uses the offline copy when enabled and available. Choosing an image updates
+the shared wallpaper and preserves per-display overrides.
+
+`unicode:` starts with common symbols. Search by words in the Unicode name
+(`not equal`, `em dash`) or hexadecimal codepoint (`0x2260`, `U+2014`).
 
 Unit conversions cover length, mass, US volume, temperature, speed, duration
 and data sizes (`MB` is decimal and `MiB` is binary). Time zones use the

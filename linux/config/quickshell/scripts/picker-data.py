@@ -1,8 +1,9 @@
-"""Read local emoji and IANA zone data for the application picker."""
+"""Read local emoji, Unicode and IANA zone data for the application picker."""
 import datetime as dt
 import json
 import re
 import sys
+import unicodedata
 from zoneinfo import ZoneInfo, available_timezones
 
 
@@ -25,6 +26,38 @@ def emoji_catalog():
     if glyph:
       result.append([glyph, name, " ".join(terms)])
   return result
+
+
+def unicode_rows(text):
+  def row(glyph):
+    return {"glyph": glyph, "name": unicodedata.name(glyph), "detail": f"U+{ord(glyph):04X} · Copy character"}
+
+  query = " ".join(text.upper().split())
+  common = "←↑→↓↔⇒⇔±×÷≈≠≤≥∞√∑∫π•…–—‘’“”"
+  if not query:
+    return [row(g) for g in common]
+  code = re.fullmatch(r"(?:U\+|0X)([0-9A-F]{1,6})|([0-9A-F]{4,6})", query)
+  codes = []
+  if code:
+    value = int(code[1] or code[2], 16)
+    if value <= sys.maxunicode and unicodedata.name(chr(value), None):
+      codes.append(row(chr(value)))
+    # A bare word like FACE can also be a name search.
+    if code[1] or any(c.isdigit() for c in query):
+      return codes
+
+  words = query.replace("-", " ").split() or [query]
+  matches = []
+  for value in range(sys.maxunicode + 1):
+    glyph = chr(value)
+    name = unicodedata.name(glyph, "")
+    if not name or not all(word in name for word in words):
+      continue
+    if name == query:
+      return [row(glyph)]
+    rank = 0 if glyph in common else 1 if unicodedata.category(glyph)[0] in "PS" else 2
+    matches.append((rank, len(name), value))
+  return codes + [row(chr(value)) for _, _, value in sorted(matches)[:50 - len(codes)]]
 
 
 def normalize(zone):
@@ -103,6 +136,8 @@ def time_zones(text, now):
 if __name__ == "__main__":
   if sys.argv[1] == "emoji":
     print(json.dumps(emoji_catalog(), ensure_ascii=False))
+  elif sys.argv[1] == "unicode":
+    print(json.dumps(unicode_rows(json.loads(sys.stdin.readline()))))
   elif sys.argv[1] == "tz":
     text = json.loads(sys.stdin.readline())
     try:

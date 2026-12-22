@@ -25,6 +25,18 @@ TestCase {
   }
   PickerRegistry {
     id: registry
+    Wallpapers {
+      active: registry.prefix === "wall:"
+      lookup: ({ request: (_, reply) => reply([
+        {name: "Lake.png", detail: "Winter/Alps", thumbnail: "file:///Winter/Alps/Lake.png"},
+        {name: "Lake.png", detail: "Summer", thumbnail: "file:///Summer/Lake.png"}
+      ]) })
+      onApplyRequested: url => test.record(url)
+    }
+    UnicodePicker {
+      lookup: ({ request: (_, reply) => reply([{name: "RIGHTWARDS ARROW", glyph: "→"}]) })
+      onCopyRequested: value => test.record(value)
+    }
     SettingsPlugin {
       targetScreen: "focused"
       controller: ({
@@ -55,6 +67,16 @@ TestCase {
     compare(actions.length, 0)
     verify(registry.rows.length > 0, registry.message)
     registry.plugin.activate(registry.rows[0])
+  }
+  function test_wallpapers() {
+    registry.update("wall: lake")
+    compare(registry.rows.length, 2)
+    choose("alps LAKE")
+    compare(actions, ["file:///Winter/Alps/Lake.png"])
+  }
+  function test_unicode() {
+    choose("unicode: U+2192")
+    compare(actions, ["→"])
   }
   function test_settings() {
     registry.update("set: lock screen")

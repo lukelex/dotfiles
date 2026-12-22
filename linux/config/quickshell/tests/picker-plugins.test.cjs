@@ -39,6 +39,37 @@ test('relative alarms use elapsed seconds and absolute alarms use local calendar
 });
 
 const helper = path.resolve(__dirname, '../scripts/picker-data.py');
+test('Unicode names, hexadecimal codepoints and invalid scalars', () => {
+  const search = text => JSON.parse(execFileSync('python3', ['-B', helper, 'unicode'], { input: JSON.stringify(text) }));
+  for (const [query, glyph] of [['right arrow', '→'], ['not equal', '≠'], ['em dash', '—'],
+    ['u+2192', '→'], ['2260', '≠'], ['0x1F680', '🚀']])
+    assert.equal(search(query)[0].glyph, glyph);
+  for (const query of ['U+D800', 'U+110000']) assert.deepEqual(search(query), []);
+});
+
+test('wallpaper catalog and selection preserve nested paths on X11 and Wayland', t => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'picker-wall-'));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const settings = path.resolve(__dirname, '../../system-settings');
+  const prefs = JSON.parse(fs.readFileSync(path.join(settings, 'preferences.json')));
+  prefs.wallpaper.folder = '~/Pictures';
+  const env = { ...process.env, HOME: home, XDG_DATA_HOME: home, DOTFILES_PREFERENCES: path.join(home, 'prefs.json') };
+  fs.writeFileSync(env.DOTFILES_PREFERENCES, JSON.stringify(prefs));
+  const album = path.join(home, 'Pictures', 'Day trips');
+  fs.mkdirSync(album, { recursive: true });
+  fs.writeFileSync(path.join(album, '山 #1.JPG'), 'image');
+  fs.writeFileSync(path.join(album, 'notes.txt'), 'ignored');
+  const rows = JSON.parse(execFileSync('python3', ['-B', path.join(settings, 'wallpaper-mirror.py'), 'catalog'], { env }));
+  assert.deepEqual(rows.map(row => [row.name, row.detail]), [['山 #1.JPG', 'Day trips']]);
+  for (const [session, tool] of [['x11', 'xwallpaper'], ['wayland', 'awww']]) {
+    fs.writeFileSync(path.join(home, tool), '#!/bin/sh\necho "$0" > "$HOME/called"\n', { mode: 0o700 });
+    execFileSync('/usr/bin/python3', ['-B', path.join(settings, 'wallpaper.py'), 'choose', rows[0].thumbnail],
+      { env: { ...env, PATH: home, XDG_SESSION_TYPE: session } });
+    assert.equal(fs.readFileSync(path.join(home, 'called'), 'utf8').trim(), path.join(home, tool));
+    assert.equal(fs.readFileSync(path.join(home, 'wallpaper.png'), 'utf8'), 'image');
+  }
+});
+
 test('AI session isolation, sources, cleanup and external handoff', () => {
   execFileSync('python3', ['-B', '-m', 'unittest', 'test_picker_ai'], { cwd: __dirname });
 });

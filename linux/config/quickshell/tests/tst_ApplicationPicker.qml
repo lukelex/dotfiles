@@ -44,6 +44,7 @@ TestCase {
       }
       AiPlugin { id: ai; research: false }
       AiPlugin { id: researchPlugin; research: true }
+      SessionActions {}
     }
   }
   SignalSpy { id: submitted; target: ai; signalName: "submit" }
@@ -96,6 +97,25 @@ TestCase {
     lookup.cancellations = 0
     submitted.clear()
     searched.clear()
+  }
+
+  function test_sessionConfirmation() {
+    input.text = "session:"
+    compare(picker.choices.map(row => row.action), ["lock", "suspend", "reboot", "shutdown", "logout"])
+    keyClick(Qt.Key_Down)
+    keyClick(Qt.Key_Down)
+    keyClick(Qt.Key_Return)
+    compare(launched.count, 0)
+    compare(picker.current.name, "Confirm reboot")
+    input.text = "power off"
+    keyClick(Qt.Key_Return)
+    compare(launched.count, 0)
+    compare(picker.current.name, "Confirm shutdown")
+    keyClick(Qt.Key_Return)
+    compare(launched.signalArguments[0][0].action, "shutdown")
+    input.text = "sleep"
+    keyClick(Qt.Key_Return)
+    compare(launched.signalArguments[1][0].action, "suspend")
   }
 
   function test_aiDelivery() {
@@ -181,7 +201,7 @@ TestCase {
 
   function test_discoverAndCalculate() {
     input.text = ":"
-    compare(picker.choices.length, 4)
+    compare(picker.choices.length, 5)
     keyClick(Qt.Key_Down)
     compare(picker.current.completion, "find: ")
     input.text = ":cal"
