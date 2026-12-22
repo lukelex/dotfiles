@@ -413,7 +413,8 @@ ColumnLayout {
     Label {
       Layout.fillWidth: true
       visible: page.manager.resultPath === row.identity && (page.manager.error !== "" || page.manager.message !== "")
-      text: page.manager.error || page.manager.message
+      text: page.manager.resultAction === "connect" && page.manager.error
+        ? Device.connectionFailure(page.manager.error).message : page.manager.error || page.manager.message
       color: page.manager.error ? page.controller.controlWarningText : page.controller.controlSecondaryText
     }
   }

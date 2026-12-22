@@ -126,6 +126,7 @@ Column {
       readonly property bool busy: pending || transition !== "" || controls.manager.pendingPath === entry?.dbusPath
       readonly property string failure: controls.popup.pinned && controls.manager.resultPath === entry?.dbusPath
         ? controls.manager.error : ""
+      readonly property var recovery: Device.connectionFailure(controls.manager.resultAction === "connect" ? failure : "")
       readonly property bool canAct: !!entry?.adapter?.enabled && !controls.service.bluetoothChanging
         && (!controls.popup.pinned || controls.manager.ready || !controls.manager.error)
         && !controls.manager.pendingPath && !controls.queued && !transition
@@ -345,8 +346,14 @@ Column {
           width: parent.width - 16
           x: 8
           color: controls.theme.controlWarningText
-          text: !controls.popup.pinned ? "" : deviceRow.failure
+          text: !controls.popup.pinned ? "" : deviceRow.recovery.message || deviceRow.failure
             || (controls.audioTarget === deviceRow.entry?.dbusPath ? controls.audio?.error || "" : "")
+        }
+        Button {
+          visible: deviceRow.recovery.repair
+          width: parent.width
+          text: "Open pairing settings…"
+          onClicked: controls.theme.openSystemSettings(controls.popup.panel.screen, "bluetooth")
         }
       }
     }

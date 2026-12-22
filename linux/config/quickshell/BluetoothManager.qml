@@ -23,6 +23,7 @@ QtObject {
   property string pendingPath: ""
   property string pendingAction: ""
   property string resultPath: ""
+  property string resultAction: ""
   property string error: ""
   property string message: ""
   property string scanError: ""
@@ -58,6 +59,7 @@ QtObject {
     error = ""
     message = ""
     resultPath = path
+    resultAction = action
     pendingPath = path
     pendingAction = action
     pendingId = ++serial

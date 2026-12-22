@@ -1,3 +1,16 @@
+function connectionFailure(error) {
+  if (!error) return { message: "", repair: false }
+  if (/authenticationfailed|authenticationrejected|authentication failed|pin or key missing|link[_ -]key|key-missing/i.test(error))
+    return { message: "Authentication failed. If retrying fails, forget the device in Settings and pair it again.", repair: true }
+  if (/timeout|timed out|no[_ -]?reply|page-timeout/i.test(error))
+    return { message: "The device didn’t respond. Move it closer and retry.", repair: false }
+  if (/notready|rfkill|hardware blocked|adapter.*off/i.test(error))
+    return { message: "Bluetooth isn’t ready. Check the adapter and airplane mode.", repair: false }
+  if (/org\.bluez\.error\.(failed|notavailable)|host is down|unreachable|connection refused|profile-unavailable/i.test(error))
+    return { message: "Couldn’t connect. Check that the device is on, nearby and available.", repair: false }
+  return { message: error, repair: false }
+}
+
 function icon(device) {
   return ({
     "audio-headset": "headphones", "audio-headphones": "headphones",

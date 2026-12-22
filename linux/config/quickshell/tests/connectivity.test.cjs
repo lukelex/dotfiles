@@ -68,6 +68,14 @@ test('Bluetooth batteries require valid observations and use the configured warn
   assert.equal(low({ batteryAvailable: true, battery: 0.21 }), false);
 });
 
+test('Bluetooth retries distinguish pairing failures from transient connection errors', () => {
+  assert.equal(Device.connectionFailure('org.bluez.Error.AuthenticationFailed').repair, true);
+  assert.match(Device.connectionFailure('org.freedesktop.DBus.Error.NoReply').message, /closer/);
+  assert.match(Device.connectionFailure('org.bluez.Error.NotReady').message, /adapter/);
+  assert.equal(Device.connectionFailure('org.bluez.Error.Failed').repair, false);
+  assert.equal(Device.connectionFailure('Custom driver diagnostic').message, 'Custom driver diagnostic');
+});
+
 test('Bluetooth playback follows active app routes independently of the selected roles', () => {
   const device = { address: 'AA:BB:CC:11:22:33', connected: true };
   const output = 'bluez_output.AA_BB_CC_11_22_33.1';
