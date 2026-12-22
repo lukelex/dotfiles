@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Controls.Basic as Controls
 import "BluetoothDevice.js" as Device
 
 Column {
@@ -110,6 +111,9 @@ Column {
       readonly property bool pending: !!entry && (controls.queued === entry || (controls.manager.pendingPath === entry.dbusPath
         && ["connect", "disconnect"].includes(controls.manager.pendingAction)))
       readonly property string transition: controls.service.transition(entry)
+      readonly property bool busy: pending || transition !== "" || controls.manager.pendingPath === entry?.dbusPath
+      readonly property string failure: controls.popup.pinned && controls.manager.resultPath === entry?.dbusPath
+        ? controls.manager.error : ""
       readonly property bool canAct: !!entry?.adapter?.enabled && !controls.service.bluetoothChanging
         && (!controls.popup.pinned || controls.manager.ready || !controls.manager.error)
         && !controls.manager.pendingPath && !controls.queued && !transition
@@ -144,16 +148,18 @@ Column {
         y: 4
         width: parent.width - 8
         spacing: 4
-        Rectangle {
+        Controls.Control {
           id: header
           width: parent.width
           height: Math.max(46, labels.implicitHeight + 12)
-          radius: 10
-          color: pointer.containsMouse ? controls.theme.controlHover : "transparent"
-          border.width: activeFocus ? 2 : 0
-          border.color: controls.theme.controlActiveIcon
+          background: Rectangle {
+            radius: 10
+            color: pointer.containsMouse ? controls.theme.controlHover : "transparent"
+            border.width: header.visualFocus ? 2 : 0
+            border.color: controls.theme.controlActiveIcon
+          }
           focus: true
-          activeFocusOnTab: controls.popup.pinned
+          focusPolicy: controls.popup.pinned ? Qt.TabFocus : Qt.NoFocus
           Accessible.role: Accessible.Button
           Accessible.name: (deviceRow.connected ? "Device actions for " : "Connect ") + deviceRow.name
           Accessible.expanded: deviceRow.open
@@ -162,7 +168,6 @@ Column {
             deviceRow.routes.recording, percent.text, deviceRow.entry?.address].filter(Boolean).join("\n")
           function activate() {
             controls.popup.requestOpen(true)
-            header.forceActiveFocus()
             if (deviceRow.connected) {
               controls.expanded = deviceRow.open ? null : deviceRow.entry
             } else if (deviceRow.canAct) {
@@ -175,7 +180,8 @@ Column {
           Keys.onSpacePressed: event => { if (!event.isAutoRepeat) activate() }
           ConnectivityHint {
             host: controls.popup
-            visible: controls.popup.visible && (pointer.containsMouse || header.activeFocus) && !deviceRow.open
+            visible: controls.popup.visible && (pointer.containsMouse || header.visualFocus)
+              && !deviceRow.open && !deviceRow.busy && !controls.queued && !controls.manager.pendingPath
             text: header.detail
           }
           LucideIcon {
@@ -252,9 +258,10 @@ Column {
               color: controls.theme.controlSecondaryText
             }
             Label {
-              visible: !deviceRow.connected && deviceRow.canAct
-              text: "Connect"
-              color: controls.theme.controlActiveIcon
+              visible: !deviceRow.connected && !deviceRow.busy
+              text: deviceRow.failure ? "Retry" : "Connect"
+              color: deviceRow.canAct ? controls.theme.controlActiveIcon : controls.theme.controlSecondaryText
+              opacity: deviceRow.canAct ? 1 : 0.65
               font.pixelSize: 12
             }
           }
@@ -298,8 +305,8 @@ Column {
           width: parent.width - 16
           x: 8
           color: controls.theme.controlWarningText
-          text: !controls.popup.pinned ? "" : (controls.manager.resultPath === deviceRow.entry?.dbusPath
-            ? controls.manager.error : "") || (controls.audioTarget === deviceRow.entry?.dbusPath ? controls.audio?.error || "" : "")
+          text: !controls.popup.pinned ? "" : deviceRow.failure
+            || (controls.audioTarget === deviceRow.entry?.dbusPath ? controls.audio?.error || "" : "")
         }
       }
     }

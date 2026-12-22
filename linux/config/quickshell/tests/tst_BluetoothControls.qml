@@ -75,6 +75,7 @@ TestCase {
     mouseClick(itemWithText(controls, "Disconnect"))
     compare(pendingPath, "/one")
     compare(pendingAction, "disconnect")
+    verify(itemWithText(controls, "Connect"))
     pendingPath = ""
     pendingAction = ""
     ready = false
@@ -91,6 +92,14 @@ TestCase {
     ready = true
     compare(pendingPath, "/two")
     compare(pendingAction, "connect")
+    verify(itemWithText(controls, "Connecting…"))
+    pendingPath = ""
+    pendingAction = ""
+    resultPath = "/two"
+    error = "Connection failed."
+    verify(itemWithText(controls, "Connection failed."))
+    mouseClick(itemWithText(controls, "Retry"))
+    compare(pendingPath, "/two")
     bluetoothEnabled = false
     verify(!itemWithText(controls, "Headphones"))
     verify(itemWithText(controls, "Bluetooth off"))
