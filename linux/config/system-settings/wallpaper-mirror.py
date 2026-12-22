@@ -12,7 +12,7 @@ import sys
 import tempfile
 import time
 
-from wallpaper import EXTENSIONS, load, local_path
+from wallpaper import EXTENSIONS, layout, load, local_path
 from settings import atomic_write
 
 
@@ -95,6 +95,7 @@ def expired(*_):
 
 def report(state, mirror):
   result = dict(state)
+  result['layout'] = layout()
   if mirror.is_dir():
     result['url'] = mirror.as_uri()
     result['images'] = sorted(p.as_uri() for p in mirror.rglob('*') if p.suffix.lower() in EXTENSIONS and p.is_file())
@@ -116,7 +117,7 @@ def main():
 
   state = read()
   if action == 'policy':
-    print(json.dumps({'minutes': state.get('minutes', 0),
+    print(json.dumps({'minutes': state.get('minutes', 0), 'layout': layout(),
                       'url': mirror.as_uri() if state['enabled'] and mirror.is_dir() else ''}))
     return
   if action == 'status':

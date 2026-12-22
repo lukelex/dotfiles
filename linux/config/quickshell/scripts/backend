@@ -20,6 +20,11 @@ case "${1:-status}" in
     # Independent owners read the selection on start. Switching the shell
     # must never tear down a sleep lock or a display trial.
     shift
+    # Custom positioning and output assignments share one local layout.
+    if [[ $1 == wallpaper && -f "${XDG_DATA_HOME:-$HOME/.local/share}/wallpaper-displays/layout.json" ]]; then
+      shift
+      exec /usr/bin/python3 -B "$root/../system-settings/wallpaper.py" "$@"
+    fi
     target="$root/backend/target/release"
     case "$1" in
       appearance|updates)

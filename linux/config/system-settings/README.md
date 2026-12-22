@@ -165,6 +165,13 @@ reconnects. Device IDs remain runtime-only. Without Quickshell, run
   folders. Favorites and automatic shuffle intervals are stored per folder on
   this computer next to the mirror. Rotation runs while Quickshell is running;
   it defaults to off. Recent picks last for the session.
+  Select an image to choose Fill, Fit, Center or Stretch and the target display.
+  Applying to All displays removes individual assignments. Shuffle updates
+  the shared image only. Restore reapplies the layout to connected outputs.
+  The Python renderer handles custom layouts on both sessions, storing named
+  output copies under `$XDG_DATA_HOME/wallpaper-displays` (default
+  `~/.local/share/wallpaper-displays`). The shared image remains the lock
+  screen source.
   `u_wallpaper random FOLDER` overrides the folder for one selection; `change IMAGE`
   and `update IMAGE` apply a specific image. Random selection ignores non-image
   extensions, searches nested folders recursively, and prefers images at least

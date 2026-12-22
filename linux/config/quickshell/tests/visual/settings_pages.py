@@ -74,7 +74,14 @@ def prepare(base):
       signal exited(int code, int status)
       signal started()
       property string input
-      onRunningChanged: if (running && command[4] === "-B") {
+      onRunningChanged: if (running && command[6]?.endsWith("/wallpaper-mirror.py")) {
+        Qt.callLater(() => {
+          stdout.read(JSON.stringify({ enabled: true, limit: 1024, minutes: 0, favorites: [],
+            layout: { position: "fill", outputs: {} } }))
+          running = false
+          exited(0, 0)
+        })
+      } else if (running && command[4] === "-B") {
         started()
         Qt.callLater(finish)
       }

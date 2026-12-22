@@ -3,6 +3,8 @@
 import argparse
 import errno
 import filecmp
+import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -14,9 +16,31 @@ import sys
 import tempfile
 from urllib.parse import unquote, urlparse
 
-from settings import load, run
+from settings import atomic_write, load, run
 
 EXTENSIONS = {'.png', '.jpg', '.jpeg', '.webp', '.bmp', '.gif'}
+POSITIONS = {'fill': ('--zoom', 'crop'), 'fit': ('--maximize', 'fit'),
+             'center': ('--center', 'no'), 'stretch': ('--stretch', 'stretch')}
+DISPLAYS = Path(os.environ.get('XDG_DATA_HOME') or Path.home() / '.local/share') / 'wallpaper-displays'
+LAYOUT = DISPLAYS / 'layout.json'
+
+
+def layout():
+  return json.loads(LAYOUT.read_text()) if LAYOUT.exists() else {'position': 'fill', 'outputs': {}}
+
+
+def output_file(name):
+  if not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.:-]{0,127}', name) or name == 'all':
+    raise ValueError('Invalid display name.')
+  return DISPLAYS / (hashlib.sha256(name.encode()).hexdigest() + '.png')
+
+
+def connected():
+  if os.environ.get('XDG_SESSION_TYPE') == 'wayland':
+    data = subprocess.check_output(['hyprctl', '-j', 'monitors'], timeout=5)
+    return {monitor['name'] for monitor in json.loads(data)}
+  data = subprocess.check_output(['xrandr', '--current'], timeout=5, text=True)
+  return set(re.findall(r'^(\S+) connected (?:primary )?\d+x\d+', data, re.M))
 
 
 def local_path(value):
@@ -28,22 +52,48 @@ def local_path(value):
   return Path(value).expanduser()
 
 
-def restore():
+def restore(config=None, selected_output=""):
+  config = layout() if config is None else config
   path = Path.home() / 'wallpaper.png'
-  if not path.is_file():
+  targets = []
+  if config['outputs']:
+    outputs = connected()
+    if selected_output and selected_output not in outputs:
+      raise ValueError('Display disconnected. Select a connected display.')
+    for name in sorted(outputs):
+      if name in config['outputs']:
+        targets.append((name, output_file(name), config['outputs'][name]))
+      elif path.is_file():
+        targets.append((name, path, config['position']))
+  elif path.is_file():
+    targets.append(('', path, config['position']))
+  if not targets:
     raise ValueError('No saved wallpaper. Choose an image or use Shuffle now.')
   if os.environ.get('XDG_SESSION_TYPE') == 'wayland':
-    run('awww', 'img', str(path), '--resize', 'crop', '--transition-type', 'wipe')
+    for name, image, mode in targets:
+      args = ['--outputs', name] if name else []
+      run('awww', 'img', str(image), *args, '--resize', POSITIONS[mode][1], '--transition-type', 'wipe')
   else:
-    run('xwallpaper', '--zoom', str(path))
+    args = []
+    for name, image, mode in targets:
+      if name:
+        args.extend(['--output', name])
+      args.extend([POSITIONS[mode][0], str(image)])
+    run('xwallpaper', *args)
 
 
-def choose(path, skip_current=False, crop=None):
+def choose(path, skip_current=False, crop=None, output='', position=None):
   path = local_path(str(path))
   if not path.is_file() or path.suffix.lower() not in EXTENSIONS:
     raise ValueError('Choose a supported image file')
-  destination = Path.home() / 'wallpaper.png'
-  fd, name = tempfile.mkstemp(prefix='.wallpaper-', dir=Path.home())
+  config = layout()
+  old_outputs = set(config['outputs'])
+  destination = output_file(output) if output else Path.home() / 'wallpaper.png'
+  if output:
+    config['outputs'][output] = position or 'fill'
+  elif position:
+    config = {'position': position, 'outputs': {}}
+  fd, name = tempfile.mkstemp(prefix='.wallpaper-', dir=destination.parent)
   os.close(fd)
   backup = None
   try:
@@ -58,18 +108,25 @@ def choose(path, skip_current=False, crop=None):
     if skip_current and destination.is_file() and filecmp.cmp(name, destination, shallow=False):
       return False
     if destination.is_file():
-      fd, backup = tempfile.mkstemp(prefix='.wallpaper-backup-', dir=Path.home())
+      fd, backup = tempfile.mkstemp(prefix='.wallpaper-backup-', dir=destination.parent)
       os.close(fd)
       shutil.copyfile(destination, backup)
     os.replace(name, destination)
     try:
-      restore()
-    except (OSError, RuntimeError, ValueError):
+      restore(config, output)
+      if output or position:
+        if config == {'position': 'fill', 'outputs': {}}:
+          LAYOUT.unlink(missing_ok=True)
+        else:
+          atomic_write(LAYOUT, json.dumps(config))
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
       if backup:
         os.replace(backup, destination)
       else:
         destination.unlink(missing_ok=True)
       raise
+    for removed in old_outputs - set(config['outputs']):
+      output_file(removed).unlink(missing_ok=True)
     return True
   finally:
     Path(name).unlink(missing_ok=True)
@@ -176,12 +233,21 @@ def main():
   parser.add_argument('action', choices=['startup', 'restore', 'random', 'choose'])
   parser.add_argument('path', nargs='?')
   parser.add_argument('--crop', nargs=2, metavar=('SIZE', 'GRAVITY'))
+  parser.add_argument('--position', choices=POSITIONS)
+  parser.add_argument('--output', default='')
   args = parser.parse_args()
+  DISPLAYS.mkdir(mode=0o700, parents=True, exist_ok=True)
+  with (DISPLAYS / 'lock').open('a') as lock:
+    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    apply(args)
+
+
+def apply(args):
   preferences = load()['wallpaper']
   if args.action == 'choose':
     if not args.path:
       raise ValueError('Choose requires an image path')
-    choose(args.path, crop=args.crop)
+    choose(args.path, crop=args.crop, output=args.output, position=args.position)
     selected = local_path(args.path)
   elif args.action == 'restore' or args.action == 'startup' and preferences['startupMode'] == 'restore':
     restore()
@@ -194,6 +260,6 @@ def main():
 if __name__ == '__main__':
   try:
     main()
-  except (OSError, ValueError, RuntimeError) as error:
+  except (OSError, ValueError, RuntimeError, subprocess.SubprocessError, KeyError) as error:
     print(str(error), file=sys.stderr)
     sys.exit(1)

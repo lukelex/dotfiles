@@ -422,3 +422,33 @@ test('offline storage protects a complete collection and remembers local choices
   assert.equal(read('clear').url, undefined);
   assert.ok(fs.existsSync(file));
 });
+
+for (const session of ['wayland', 'x11']) {
+  test(`display assignments survive restore and clear on shared apply (${session})`, t => {
+    const f = fixture(t);
+    f.env.XDG_DATA_HOME = path.join(f.root, 'data');
+    f.env.XDG_SESSION_TYPE = session;
+    for (const [name, text] of [['hyprctl', '[{"name":"DP-1"},{"name":"DP-2"}]'],
+      ['xrandr', 'DP-1 connected primary 1280x720+0+0\nDP-2 connected 1280x720+1280+0']]) {
+      fs.writeFileSync(path.join(f.root, 'bin', name), `#!/bin/sh\necho '${text}'\n`, { mode: 0o755 });
+    }
+    const image = path.join(f.root, 'picture.png');
+    const apply = (...args) => spawnSync('python3', ['-B', path.join(directory, 'wallpaper.py'), 'choose', image, ...args],
+      { env: f.env, encoding: 'utf8' });
+    fs.writeFileSync(image, 'shared');
+    assert.equal(apply('--position', 'fit').status, 0);
+    fs.writeFileSync(image, 'individual');
+    assert.equal(apply('--output', 'DP-2', '--position', 'center').status, 0);
+    assert.equal(fs.readFileSync(path.join(f.root, 'wallpaper.png'), 'utf8'), 'shared');
+    assert.notEqual(apply('--output', 'DP-3').status, 0);
+    fs.writeFileSync(path.join(f.root, 'actions'), '');
+    const restore = spawnSync(path.resolve(directory, '../../scripts/wallpaper'), ['load'], { env: f.env });
+    assert.equal(restore.status, 0, restore.stderr.toString());
+    assert.match(f.actions(), session === 'wayland' ? /DP-1\s+--resize\s+fit[^]*DP-2\s+--resize\s+no/ : /DP-1\s+--maximize[^]*DP-2\s+--center/);
+    assert.equal(apply('--position', 'stretch').status, 0);
+    const dir = path.join(f.env.XDG_DATA_HOME, 'wallpaper-displays');
+    assert.equal(fs.readdirSync(dir).filter(name => name.endsWith('.png')).length, 0);
+    assert.equal(apply('--position', 'fill').status, 0);
+    assert.equal(fs.existsSync(path.join(dir, 'layout.json')), false);
+  });
+}

@@ -294,9 +294,19 @@ FloatingWindow {
       readonly property bool offline: library.cached && !browseSource
       property string error: ""
       property string preview: ""
+      property string output: ""
+      property int placement: 0
+      readonly property var positions: ["fill", "fit", "center", "stretch"]
+      readonly property var screens: Quickshell.screens.filter(screen => !!screen.name)
+      readonly property var display: output ? screens.find(screen => screen.name === output) : window.targetScreen
+      readonly property var layout: library.state.layout ?? ({ position: "fill", outputs: {} })
+      function selectOutput(name) {
+        output = name
+        placement = Math.max(0, positions.indexOf(layout.outputs[name] ?? layout.position))
+      }
       property bool crop: false
       property int gravity: 1
-      onPreviewChanged: { crop = false; gravity = 1 }
+      onPreviewChanged: { crop = false; gravity = 1; selectOutput("") }
       property string dimensions: ""
       property int previewId: 0
       readonly property BackendChannel metadata: BackendChannel {
@@ -361,6 +371,7 @@ FloatingWindow {
           error = message.trim() || "Could not apply the wallpaper."
           return
         }
+        if (chosen) library.refresh()
         if (chosen) recent = [chosen].concat(recent.filter(item => item !== chosen)).slice(0, 5)
         preview = ""
       }
@@ -369,9 +380,24 @@ FloatingWindow {
         error = ""
         chosen = action === "choose" ? path : ""
         if (action === "random" && !path && offline) path = library.state.url
+        if (action === "choose" && !display) {
+          error = "Display disconnected. Select a connected display."
+          return
+        }
         const args = [action].concat(path ? [path] : [])
-          .concat(action === "choose" && crop ? ["--crop", window.targetScreen.width + "x" + window.targetScreen.height,
+          .concat(action === "choose" && crop ? ["--crop", display.width + "x" + display.height,
             ["NorthWest", "Center", "SouthEast"][gravity]] : [])
+        const customized = layout.position !== "fill" || Object.keys(layout.outputs).length > 0
+        if (customized || (action === "choose" && (output || placement !== 0))) {
+          if (action === "choose") {
+            args.push("--position", positions[placement])
+            if (output) args.push("--output", output)
+          }
+          process.command = ["timeout", "-k", "2", "60", "python3", "-B",
+            Quickshell.env("HOME") + "/dotfiles/linux/config/system-settings/wallpaper.py", ...args]
+          process.running = true
+          return
+        }
         if (resident.run(["wallpaper", ...args], 60, {})) return
         const helper = Quickshell.env("QS_BACKEND") === "rust"
           ? [Quickshell.shellPath("backend/target/release/qs-backend"), "wallpaper"]
@@ -1230,10 +1256,10 @@ FloatingWindow {
           iconName: "gallery-horizontal-end"
           Loader {
             id: wallpaperFrame
-            readonly property real ratio: wallpaperAction.crop ? window.targetScreen.width / window.targetScreen.height : 16 / 9
+            readonly property real ratio: wallpaperAction.preview && wallpaperAction.display ? wallpaperAction.display.width / wallpaperAction.display.height : 16 / 9
             Layout.fillWidth: true
             Layout.alignment: Qt.AlignHCenter
-            Layout.maximumWidth: wallpaperAction.crop ? 240 * ratio : Infinity
+            Layout.maximumWidth: wallpaperAction.preview ? 240 * ratio : Infinity
             active: window.visible && window.section === "wallpaper" && !wallpaperAction.busy
             Layout.preferredHeight: Math.min(240, width / ratio)
             sourceComponent: Image {
@@ -1244,7 +1270,8 @@ FloatingWindow {
               cache: false
               sourceSize.width: 1024
               source: wallpaperAction.preview || "file://" + Quickshell.env("HOME") + "/wallpaper.png"
-              fillMode: wallpaperAction.crop ? Image.PreserveAspectCrop : Image.PreserveAspectFit
+              fillMode: wallpaperAction.crop ? Image.PreserveAspectCrop : !wallpaperAction.preview ? Image.PreserveAspectFit
+                : [Image.PreserveAspectCrop, Image.PreserveAspectFit, Image.Pad, Image.Stretch][wallpaperAction.placement]
               horizontalAlignment: [Image.AlignLeft, Image.AlignHCenter, Image.AlignRight][wallpaperAction.gravity]
               verticalAlignment: [Image.AlignTop, Image.AlignVCenter, Image.AlignBottom][wallpaperAction.gravity]
               DropArea {
@@ -1276,10 +1303,34 @@ FloatingWindow {
             visible: !wallpaperAction.preview
             color: window.controller.controlSecondaryText
           }
+          Label {
+            Layout.fillWidth: true
+            visible: Object.keys(wallpaperAction.layout.outputs).length > 0
+            text: "Individual wallpapers: " + Object.keys(wallpaperAction.layout.outputs).join(", ")
+              + (wallpaperAction.preview && !wallpaperAction.output ? ". Applying to all displays replaces these." : "")
+          }
+          SettingsChoice {
+            Layout.fillWidth: true
+            controller: window.controller
+            visible: !!wallpaperAction.preview && (wallpaperAction.screens.length > 1 || !!wallpaperAction.output)
+            Accessible.name: "Apply wallpaper to display"
+            model: ["All displays"].concat(wallpaperAction.screens.map(screen => screen.name))
+            currentIndex: wallpaperAction.output ? model.indexOf(wallpaperAction.output) : 0
+            onActivated: index => wallpaperAction.selectOutput(index ? model[index] : "")
+          }
+          SettingsChoice {
+            Layout.fillWidth: true
+            controller: window.controller
+            visible: !!wallpaperAction.preview
+            Accessible.name: "Wallpaper position"
+            model: ["Fill", "Fit", "Center", "Stretch"]
+            currentIndex: wallpaperAction.placement
+            onActivated: index => wallpaperAction.placement = index
+          }
           Toggle {
             Layout.fillWidth: true
             visible: !!wallpaperAction.preview
-            text: "Crop a copy to this screen"
+            text: "Crop a copy to the selected screen"
             checked: wallpaperAction.crop
             onClicked: wallpaperAction.crop = !wallpaperAction.crop
           }
@@ -1301,7 +1352,7 @@ FloatingWindow {
           Flow {
             Layout.fillWidth: true
             spacing: 8
-            enabled: !wallpaperAction.busy
+            enabled: !wallpaperAction.busy && !library.busy
             SoundButton { text: "Choose image…"; primary: !wallpaperAction.preview; onClicked: wallpaperFileDialog.open() }
             SoundButton {
               visible: !!wallpaperAction.preview
