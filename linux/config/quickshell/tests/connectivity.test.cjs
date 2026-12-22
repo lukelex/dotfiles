@@ -66,6 +66,25 @@ test('Bluetooth batteries require valid observations and use the configured warn
   assert.equal(low({ batteryAvailable: true, battery: 0.21 }), false);
 });
 
+test('Bluetooth playback follows active app routes independently of the selected roles', () => {
+  const device = { address: 'AA:BB:CC:11:22:33', connected: true };
+  const output = 'bluez_output.AA_BB_CC_11_22_33.1';
+  const other = 'bluez_output.AA_BB_CC_11_22_34.1';
+  const audio = { outputs: [{ name: output }], inputs: [], defaultSink: output,
+    playbackApplications: [{ name: 'Browser', outputName: other }] };
+  const routes = () => Device.routes(device, audio, [device]);
+  assert.equal(routes().label, 'Audio output');
+  audio.playbackApplications.push({ name: 'Music', outputName: output });
+  assert.equal(routes().label, 'Audio output');
+  assert.equal(routes().playback, 'Playing · Music');
+  audio.defaultSink = other;
+  assert.equal(routes().label, '');
+  assert.equal(routes().playback, 'Playing · Music');
+  audio.playbackApplications = [];
+  assert.equal(routes().label, '');
+  assert.equal(routes().playback, '');
+});
+
 test('Bluetooth routes distinguish selected defaults from available devices and reject ambiguous matches', () => {
   const device = { address: 'AA:BB:CC:11:22:33', connected: true };
   const output = 'bluez_output.aa_bb_cc_11_22_33.1';

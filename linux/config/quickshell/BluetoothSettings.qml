@@ -213,7 +213,7 @@ ColumnLayout {
     property bool divider: false
     property bool confirmForget: false
     property bool showAddress: false
-    readonly property string roleLabel: page.service.routes(target).label || "Connected"
+    readonly property var routes: page.service.routes(target)
     readonly property string identity: target?.dbusPath || ""
     readonly property string deviceName: target?.name || target?.address || "Bluetooth device"
     readonly property bool duplicateName: page.known.some(other =>
@@ -238,7 +238,7 @@ ColumnLayout {
         spacing: 5
         Label {
           text: row.busy ? (page.manager.pendingAction === "pair" ? "Pairing…" : "Updating…")
-            : row.connected ? row.roleLabel : row.paired ? "Paired · not connected" : "Discovered in this scan"
+            : row.connected ? row.routes.label || "Connected" : row.paired ? "Paired · not connected" : "Discovered in this scan"
         }
         Label {
           visible: Device.hasBattery(row.target)
@@ -246,6 +246,11 @@ ColumnLayout {
           text: "· " + Math.round((row.target?.battery || 0) * 100) + "% battery"
         }
         Label { visible: page.multipleAdapters; text: "· " + (row.target?.adapter?.name || "Adapter unavailable") }
+      }
+      Label {
+        Layout.fillWidth: true
+        text: row.routes.playback || ""
+        visible: text !== ""
       }
       Label {
         Layout.fillWidth: true

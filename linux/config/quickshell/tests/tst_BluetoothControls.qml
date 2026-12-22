@@ -37,7 +37,7 @@ TestCase {
     dbusPath: "/one", batteryAvailable: true, battery: 0.12, adapter: { enabled: true } }]
   property var savedDevices: [{ name: "Keyboard", connected: false,
     dbusPath: "/two", adapter: { enabled: true } }]
-  function routes(device) { return device?.connected ? { output: "headphones" } : {} }
+  function routes(device) { return device?.connected ? { output: "headphones", playback: "Playing · Music" } : {} }
   function transition() { return "" }
   function lowBattery(device) { return device.battery <= 0.15 }
   function percentageText(value) { return Math.round(value * 100) + "%" }
@@ -62,6 +62,7 @@ TestCase {
   function test_actions() {
     waitForRendering(controls)
     verify(itemWithText(controls, "12%"))
+    verify(itemWithText(controls, "Playing · Music"))
     verify(itemWithText(controls, "Connected · Low battery"))
     mouseClick(itemWithText(controls, "Headphones"))
     verify(pinned)

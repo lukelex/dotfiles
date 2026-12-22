@@ -158,7 +158,8 @@ Column {
           Accessible.name: (deviceRow.connected ? "Device actions for " : "Connect ") + deviceRow.name
           Accessible.expanded: deviceRow.open
           Accessible.description: detail
-          readonly property string detail: [deviceRow.name, deviceRow.status, percent.text, deviceRow.entry?.address].filter(Boolean).join("\n")
+          readonly property string detail: [deviceRow.name, deviceRow.status, deviceRow.routes.playback,
+            percent.text, deviceRow.entry?.address].filter(Boolean).join("\n")
           function activate() {
             controls.popup.requestOpen(true)
             header.forceActiveFocus()
@@ -205,6 +206,13 @@ Column {
               wrapMode: Text.Wrap
               elide: Text.ElideNone
               color: deviceRow.routes.label ? controls.theme.controlActiveIcon : controls.theme.controlSecondaryText
+            }
+            Label {
+              id: playback
+              width: parent.width
+              text: deviceRow.routes.playback || ""
+              visible: text !== ""
+              color: controls.theme.controlPrimaryText
             }
           }
           Row {

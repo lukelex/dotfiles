@@ -18,18 +18,24 @@ function routes(device, audio, connected) {
   if (!device?.connected || !audio || !/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(address)
       || connected.filter(other => other.address?.toUpperCase() === address).length !== 1)
     return {}
+  function matchesDevice(name, kinds) {
+    const [kind, id] = name.split(".")
+    return kinds.includes(kind) && id?.replace(/_/g, ":").toUpperCase() === address
+  }
   function find(nodes, kinds, selected) {
-    const matches = nodes.filter(node => {
-      const [kind, id] = node.name.split(".")
-      return kinds.includes(kind) && id?.replace(/_/g, ":").toUpperCase() === address
-    })
+    const matches = nodes.filter(node => matchesDevice(node.name, kinds))
     return matches.find(node => node.name === selected)?.name
       || (matches.length === 1 ? matches[0].name : "")
   }
-  const output = find(audio.outputs, ["bluez_output", "bluez_sink"], audio.defaultSink)
+  const outputKinds = ["bluez_output", "bluez_sink"]
+  const output = find(audio.outputs, outputKinds, audio.defaultSink)
   const input = find(audio.inputs, ["bluez_input", "bluez_source"], audio.defaultSource)
   const roles = []
+  // An application can play to a different sink than the system default.
+  const players = (audio.playbackApplications || []).filter(app => matchesDevice(app.outputName, outputKinds))
   if (output && output === audio.defaultSink) roles.push("Audio output")
   if (input && input === audio.defaultSource) roles.push("Microphone")
-  return { output, input, label: roles.join(" · ") }
+  const applications = Array.from(new Set(players.map(app => app.name))).join(", ")
+  return { output, input, label: roles.join(" · "),
+    playback: applications ? "Playing · " + applications : "" }
 }
