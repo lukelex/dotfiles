@@ -159,7 +159,7 @@ Column {
           Accessible.expanded: deviceRow.open
           Accessible.description: detail
           readonly property string detail: [deviceRow.name, deviceRow.status, deviceRow.routes.playback,
-            percent.text, deviceRow.entry?.address].filter(Boolean).join("\n")
+            deviceRow.routes.recording, percent.text, deviceRow.entry?.address].filter(Boolean).join("\n")
           function activate() {
             controls.popup.requestOpen(true)
             header.forceActiveFocus()
@@ -211,6 +211,13 @@ Column {
               id: playback
               width: parent.width
               text: deviceRow.routes.playback || ""
+              visible: text !== ""
+              color: controls.theme.controlPrimaryText
+            }
+            Label {
+              id: recording
+              width: parent.width
+              text: deviceRow.routes.recording || ""
               visible: text !== ""
               color: controls.theme.controlPrimaryText
             }

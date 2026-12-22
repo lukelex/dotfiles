@@ -254,6 +254,11 @@ ColumnLayout {
       }
       Label {
         Layout.fillWidth: true
+        text: row.routes.recording || ""
+        visible: text !== ""
+      }
+      Label {
+        Layout.fillWidth: true
         visible: !row.paired || row.showAddress || row.duplicateName
         text: row.target?.address || ""
         color: page.controller.controlSecondaryText

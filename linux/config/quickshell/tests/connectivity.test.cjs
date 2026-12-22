@@ -85,6 +85,20 @@ test('Bluetooth playback follows active app routes independently of the selected
   assert.equal(routes().playback, '');
 });
 
+test('Bluetooth recording follows the actual microphone and reports mute state', () => {
+  const device = { address: 'AA:BB:CC:11:22:33', connected: true };
+  const inputName = 'bluez_input.AA_BB_CC_11_22_33.0';
+  const audio = { outputs: [], inputs: [{ name: inputName }], defaultSource: 'internal',
+    recordingApplications: [{ name: 'Browser', inputName: 'internal' }, { name: 'Call', inputName, muted: true }] };
+  const routes = () => Device.routes(device, audio, [device]);
+  assert.equal(routes().recording, 'Recording · Call (muted)');
+  assert.equal(routes().label, '');
+  audio.recordingApplications[1].muted = false;
+  assert.equal(routes().recording, 'Recording · Call');
+  audio.recordingApplications = [];
+  assert.equal(routes().recording, '');
+});
+
 test('Bluetooth routes distinguish selected defaults from available devices and reject ambiguous matches', () => {
   const device = { address: 'AA:BB:CC:11:22:33', connected: true };
   const output = 'bluez_output.aa_bb_cc_11_22_33.1';

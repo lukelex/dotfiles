@@ -29,13 +29,17 @@ function routes(device, audio, connected) {
   }
   const outputKinds = ["bluez_output", "bluez_sink"]
   const output = find(audio.outputs, outputKinds, audio.defaultSink)
-  const input = find(audio.inputs, ["bluez_input", "bluez_source"], audio.defaultSource)
+  const inputKinds = ["bluez_input", "bluez_source"]
+  const input = find(audio.inputs, inputKinds, audio.defaultSource)
   const roles = []
   // An application can play to a different sink than the system default.
   const players = (audio.playbackApplications || []).filter(app => matchesDevice(app.outputName, outputKinds))
   if (output && output === audio.defaultSink) roles.push("Audio output")
   if (input && input === audio.defaultSource) roles.push("Microphone")
   const applications = Array.from(new Set(players.map(app => app.name))).join(", ")
+  const recorders = (audio.recordingApplications || []).filter(app => matchesDevice(app.inputName, inputKinds))
+  const recording = recorders.map(app => app.name + (app.muted ? " (muted)" : "")).join(", ")
   return { output, input, label: roles.join(" · "),
+    recording: recording ? "Recording · " + recording : "",
     playback: applications ? "Playing · " + applications : "" }
 }
