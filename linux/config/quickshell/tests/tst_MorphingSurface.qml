@@ -178,7 +178,9 @@ TestCase {
     compare(open.pixel(18, 100), Qt.color("red"))
     compare(open.pixel(1, 47), Qt.color("black"))
     compare(open.pixel(200, 44), Qt.color("black"))
-    compare(open.pixel(200, 47), Qt.color("white"))
+    const shade = open.pixel(200, 47)
+    verify(shade.r < 1 && shade.r > 0.8)
+    compare(open.pixel(200, 50), Qt.color("white"))
     mouseClick(scene, 340, 100)
     compare(clicks.count, 1)
   }

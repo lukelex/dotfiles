@@ -1606,7 +1606,8 @@ Scope {
           LucideIcon {
             anchors.fill: parent
             source: root.icon((root.audioService?.recordingMicrophonesMuted ?? false) ? "mic-off" : "mic")
-            color: (root.audioService?.recordingMicrophonesMuted ?? false) ? root.muted : root.controlActiveIcon
+            color: microphoneHint.visible || (hostPanel.audioOutputCenter?.visible && hostPanel.audioOutputCenter.trigger === microphoneHover.parent)
+              ? root.controlPrimaryText : (root.audioService?.recordingMicrophonesMuted ?? false) ? root.muted : root.controlActiveIcon
           }
           MouseArea {
             id: microphoneHover
@@ -1621,6 +1622,7 @@ Scope {
             TapHandler { acceptedButtons: Qt.RightButton; onTapped: root.openSystemSettings(hostPanel.screen, "audio") }
           }
           PrivacyHint {
+            id: microphoneHint
             controller: root
             panel: hostPanel
             trigger: microphoneHover
@@ -1713,7 +1715,7 @@ Scope {
             source: root.icon(!root.bluetooth?.bluetoothAvailable ? "info" : !root.bluetooth.bluetoothEnabled
               ? "bluetooth-off" : root.bluetooth.connectedBluetoothDevices.length ? "bluetooth-connected" : "bluetooth")
             color: !root.bluetooth ? root.muted : root.bluetooth.connectedBluetoothDevices.some(device => root.bluetooth.lowBattery(device))
-              ? root.urgent : bluetoothCenter.visible ? root.controlPrimaryText : root.bluetooth.connectedBluetoothDevices.length > 0 ? root.foreground : root.muted
+              ? (bluetoothCenter.visible ? root.controlWarningText : root.urgent) : bluetoothCenter.visible ? root.controlPrimaryText : root.bluetooth.connectedBluetoothDevices.length > 0 ? root.foreground : root.muted
           }
           MouseArea {
             anchors.fill: parent
@@ -1736,7 +1738,8 @@ Scope {
           width: root.barFontSize
           visible: root.batteryAvailable || root.powerProfileAvailable
           onVisibleChanged: if (!visible) batteryCenter.requestClose(true)
-          color: root.batteryAvailable && root.batteryPercentage < 15 ? root.urgent
+          color: root.batteryAvailable && root.batteryPercentage < 15
+            ? (batteryCenter.visible ? root.controlWarningText : root.urgent)
             : batteryCenter.visible ? root.controlPrimaryText : root.foreground
           source: root.icon(root.batteryAvailable ? root.batteryIcon() : "gauge")
 
@@ -1777,7 +1780,8 @@ Scope {
             anchors.fill: parent
             source: root.icon(["headphones", "bluetooth", "monitor"].includes(volumeWidget.deviceIcon)
               ? volumeWidget.deviceIcon : root.audioIcon())
-            color: hostPanel.audioOutputCenter?.visible ? root.controlPrimaryText : root.audioAvailable && !root.audioMuted ? root.foreground : root.muted
+            color: hostPanel.audioOutputCenter?.visible && hostPanel.audioOutputCenter.trigger === volumeWidget
+              ? root.controlPrimaryText : root.audioAvailable && !root.audioMuted ? root.foreground : root.muted
           }
 
           MouseArea {

@@ -120,69 +120,22 @@ FocusScope {
 
   // X11 also clips the drawing to the input mask. Its bar can render the
   // portion above the popup with exactly the same path and animation clock.
+  // Keep the shadow inside the masked surface. Expanding the native
+  // window mask for a blur would intercept clicks outside the panel.
   component Outline: Shape {
     preferredRendererType: Shape.CurveRenderer
-    ShapePath {
-      id: path
-      readonly property var f: surface.frame
-      readonly property var l: f.left
-      readonly property var r: f.right
-      readonly property real bottom: f.bottom
-      readonly property real radius: f.bottomRadius
-      fillColor: surface.controller.controlBackground
-      strokeColor: surface.controller.controlBorder
-      strokeWidth: Design.stroke.outline
-      joinStyle: ShapePath.RoundJoin
-      startX: l.neck + f.cap
-      startY: f.capTop
-      PathLine { x: path.r.neck - path.f.cap; y: path.startY }
-      PathCubic {
-        control1X: path.r.neck - path.f.cap * 0.448; control1Y: path.startY
-        control2X: path.r.neck; control2Y: path.startY + path.f.cap * 0.448
-        x: path.r.neck; y: path.startY + path.f.cap
-      }
-      PathLine { x: path.r.neck; y: path.f.top - path.f.rise }
-      PathCubic {
-        control1X: path.r.neck; control1Y: path.f.top - path.f.rise * 0.45
-        control2X: path.r.intoJoin; control2Y: path.f.top - path.r.aboveJoin
-        x: path.r.join; y: path.f.top
-      }
-      PathLine { x: path.r.turn; y: path.f.top }
-      PathCubic {
-        control1X: path.r.outOfTurn; control1Y: path.f.top + path.r.belowTurn
-        control2X: path.r.edge; control2Y: path.f.top + path.f.drop * 0.45
-        x: path.r.edge; y: path.f.top + path.f.drop
-      }
-      PathLine { x: path.r.edge; y: path.bottom - path.radius }
-      PathCubic {
-        control1X: path.r.edge; control1Y: path.bottom - path.radius * 0.448
-        control2X: path.r.edge - path.radius * 0.448; control2Y: path.bottom
-        x: path.r.edge - path.radius; y: path.bottom
-      }
-      PathLine { x: path.l.edge + path.radius; y: path.bottom }
-      PathCubic {
-        control1X: path.l.edge + path.radius * 0.448; control1Y: path.bottom
-        control2X: path.l.edge; control2Y: path.bottom - path.radius * 0.448
-        x: path.l.edge; y: path.bottom - path.radius
-      }
-      PathLine { x: path.l.edge; y: path.f.top + path.f.drop }
-      PathCubic {
-        control1X: path.l.edge; control1Y: path.f.top + path.f.drop * 0.45
-        control2X: path.l.outOfTurn; control2Y: path.f.top + path.l.belowTurn
-        x: path.l.turn; y: path.f.top
-      }
-      PathLine { x: path.l.join; y: path.f.top }
-      PathCubic {
-        control1X: path.l.intoJoin; control1Y: path.f.top - path.l.aboveJoin
-        control2X: path.l.neck; control2Y: path.f.top - path.f.rise * 0.45
-        x: path.l.neck; y: path.f.top - path.f.rise
-      }
-      PathLine { x: path.l.neck; y: path.startY + path.f.cap }
-      PathCubic {
-        control1X: path.l.neck; control1Y: path.startY + path.f.cap * 0.448
-        control2X: path.startX - path.f.cap * 0.552; control2Y: path.startY
-        x: path.startX; y: path.startY
-      }
+    MorphContour { hostSurface: surface }
+    MorphContour {
+      hostSurface: surface
+      fillColor: "transparent"
+      strokeWidth: 5
+      strokeColor: Qt.rgba(0, 0, 0, 0.045 * surface.progress)
+    }
+    MorphContour {
+      hostSurface: surface
+      fillColor: "transparent"
+      strokeWidth: 3
+      strokeColor: Qt.rgba(0, 0, 0, 0.055 * surface.progress)
     }
   }
 
