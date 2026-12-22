@@ -1,116 +1,307 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "BluetoothDevice.js" as Device
 
 Column {
   id: controls
   required property var popup
   required property var closeButtonItem
+  readonly property var theme: popup.controller
+  readonly property var service: popup.service
+  readonly property var manager: service.manager
+  readonly property var audio: service.watchedAudio
+  readonly property int count: service.connectedBluetoothDevices.length
+  readonly property bool powered: service.bluetoothAvailable && service.bluetoothEnabled
+  property var expanded: null
+  property var queued: null
+  property string audioTarget: ""
   spacing: 10
-
-  component Label: ConnectivityLabel { host: controls.popup }
-  component Action: ConnectivityAction { host: controls.popup }
-  component Hint: ConnectivityHint { host: controls.popup }
-
-  Action {
-    width: parent.width
-    title: "Bluetooth"
-    iconName: "bluetooth"
-    radioSwitch: true
-    active: controls.popup.service.bluetoothEnabled
-    enabled: controls.popup.service.bluetoothAvailable && !controls.popup.service.bluetoothChanging
-      && (controls.popup.service.bluetoothEnabled || !controls.popup.service.bluetoothBlocked)
-    subtitle: !controls.popup.service.bluetoothAvailable ? "No Bluetooth adapter"
-      : controls.popup.service.bluetoothBlocked ? "Hardware blocked"
-      : controls.popup.service.bluetoothChanging ? "Updating radio..."
-      : controls.popup.service.bluetoothConnecting ? "Connecting..."
-      : controls.popup.service.bluetoothEnabled ? "On" : "Off"
-    onActivated: {
-      controls.popup.requestOpen()
-      controls.popup.service.setBluetoothEnabled(!controls.popup.service.bluetoothEnabled)
+  onPoweredChanged: {
+    if (!powered) {
+      queued = null
+      expanded = null
     }
   }
 
-  Label {
-    width: parent.width
-    text: "Connected devices"
-
-    font.pixelSize: 12
+  Connections {
+    target: controls.popup
+    function onVisibleChanged() {
+      if (!controls.popup.visible) {
+        controls.expanded = null
+        controls.audioTarget = ""
+        controls.queued = null
+      }
+    }
+  }
+  Connections {
+    target: controls.manager
+    function onReadyChanged() {
+      const device = controls.queued
+      controls.queued = null
+      if (device && controls.popup.pinned && controls.manager.ready && controls.powered
+          && !controls.service.bluetoothChanging && !controls.service.transition(device)
+          && controls.service.savedDevices.includes(device) && device.adapter?.enabled)
+        controls.manager.run("connect", device.dbusPath)
+    }
+    function onErrorChanged() { if (controls.manager.error) controls.queued = null }
   }
 
-  Label {
+  component Label: ConnectivityLabel { host: controls.popup }
+  component Action: ConnectivityAction { host: controls.popup }
+  component Button: SettingsButton {
+    controller: controls.theme
+    focusPolicy: controls.popup.pinned ? Qt.StrongFocus : Qt.NoFocus
+  }
+
+  Action {
     width: parent.width
+    title: !controls.service.bluetoothAvailable ? "No Bluetooth adapter"
+      : controls.service.bluetoothChanging ? "Updating Bluetooth…"
+      : controls.powered ? (controls.count ? controls.count + " connected" : "No devices connected")
+      : controls.service.bluetoothBlocked ? "Hardware blocked" : "Bluetooth off"
+    detail: "Bluetooth power · " + title
+    iconName: controls.powered ? "bluetooth" : "bluetooth-off"
+    radioSwitch: true
+    active: controls.powered
+    enabled: controls.service.bluetoothAvailable && !controls.service.bluetoothChanging
+      && !controls.manager.pendingPath && !controls.queued && (active || !controls.service.bluetoothBlocked)
+    onActivated: {
+      controls.popup.requestOpen()
+      controls.service.setBluetoothEnabled(!active)
+    }
+  }
+
+  component Notice: Label {
+    width: controls.width
     visible: text !== ""
-    text: controls.popup.service.bluetoothError
-    color: controls.popup.controller.urgent
     elide: Text.ElideNone
     wrapMode: Text.Wrap
   }
+  Notice {
+    text: controls.service.bluetoothError || (controls.service.bluetoothBlocked
+      ? "Check the hardware switch or airplane mode." : "")
+      || (controls.service.bluetoothAvailable && !controls.powered && !controls.service.bluetoothChanging
+        ? "Turn on Bluetooth to connect your devices." : "")
+      || (controls.powered && !controls.count && !controls.service.savedDevices.length ? "No saved devices yet." : "")
+  }
+  Notice {
+    color: controls.theme.controlWarningText
+    text: controls.popup.pinned && !controls.service.connectedBluetoothDevices.concat(controls.service.savedDevices)
+      .some(device => device.dbusPath === controls.manager.resultPath) ? controls.manager.error : ""
+  }
 
-  ConnectionDeviceList {
-    id: bluetoothScroll
-
-    width: parent.width
-    maximumHeight: 140
-    entries: controls.popup.service.connectedBluetoothDevices
+  component Devices: ConnectionDeviceList {
+    id: list
+    width: controls.width
+    visible: controls.powered && entries.length > 0
+    maximumHeight: Math.max(150, Math.min(320, controls.popup.availableHeight * 0.38))
     keyForEntry: device => device.dbusPath
     panelVisible: controls.popup.visible
     keyboardEnabled: controls.popup.pinned
     focusFallback: controls.closeButtonItem
-    delegate: Rectangle {
+    delegate: FocusScope {
       id: deviceRow
       required property var entry
       readonly property var modelData: entry
-      readonly property string deviceName: modelData ? modelData.name : "Device unavailable"
-      width: bluetoothScroll.rowWidth
-      height: 48
-      radius: 14
-      color: controls.popup.controller.controlSurface
-      activeFocusOnTab: controls.popup.pinned
-      Accessible.role: Accessible.StaticText
-      Accessible.name: deviceName + ", " + batteryLabel.text
-      HoverHandler { id: deviceHover }
-      Hint {
-        visible: controls.popup.visible && (deviceHover.hovered || deviceRow.activeFocus)
-        text: deviceRow.deviceName + "\n" + batteryLabel.text
+      readonly property string name: entry?.name || entry?.address || "Bluetooth device"
+      readonly property bool connected: !!entry?.connected
+      readonly property bool open: connected && controls.expanded === entry
+      readonly property bool pending: !!entry && (controls.queued === entry || (controls.manager.pendingPath === entry.dbusPath
+        && ["connect", "disconnect"].includes(controls.manager.pendingAction)))
+      readonly property string transition: controls.service.transition(entry)
+      readonly property bool canAct: !!entry?.adapter?.enabled && !controls.service.bluetoothChanging
+        && (!controls.popup.pinned || controls.manager.ready || !controls.manager.error)
+        && !controls.manager.pendingPath && !controls.queued && !transition
+      readonly property var routes: controls.service.routes(entry)
+      readonly property bool battery: connected && Device.hasBattery(entry)
+      readonly property bool low: battery && controls.service.lowBattery(entry)
+      readonly property string status: transition === "disconnect" || (pending && controls.manager.pendingAction === "disconnect")
+        ? "Disconnecting…" : transition === "connect" || pending ? "Connecting…"
+        : !entry?.adapter?.enabled ? "Adapter off"
+        : connected ? (routes.label || "Connected") + (low ? " · Low battery" : "")
+        : controls.manager.pendingPath === entry?.dbusPath ? "Updating…" : ""
+      width: list.rowWidth
+      height: content.implicitHeight + 8
+      onConnectedChanged: if (!connected && controls.expanded === entry) controls.expanded = null
+      function reveal() {
+        if (!activeFocus || list.moving) return
+        if (y < list.contentY) list.contentY = y
+        else if (y + height > list.contentY + list.height)
+          list.contentY = Math.max(0, Math.min(y, y + height - list.height))
       }
-      LucideIcon {
-        anchors.left: parent.left
-        anchors.leftMargin: 12
-        anchors.verticalCenter: parent.verticalCenter
-        width: 18
-        height: 18
-        source: controls.popup.controller.icon("bluetooth-connected")
-        color: controls.popup.controller.controlActiveIcon
+      onActiveFocusChanged: if (activeFocus) Qt.callLater(reveal)
+      onHeightChanged: if (open) Qt.callLater(reveal)
+
+      Rectangle {
+        anchors.fill: parent
+        radius: 14
+        color: controls.theme.controlSurface
       }
-      Label {
-        anchors.left: parent.left
-        anchors.leftMargin: 40
-        anchors.right: batteryLabel.left
-        anchors.rightMargin: 8
-        anchors.verticalCenter: parent.verticalCenter
-        text: deviceRow.deviceName
-        font.pixelSize: 12
-        color: controls.popup.controller.controlPrimaryText
-      }
-      Label {
-        id: batteryLabel
-        anchors.right: parent.right
-        anchors.rightMargin: 12
-        anchors.verticalCenter: parent.verticalCenter
-        text: !deviceRow.modelData ? "Unavailable" : deviceRow.modelData.batteryAvailable
-          ? controls.popup.percentageText(deviceRow.modelData.battery) : "Connected"
-        color: deviceRow.modelData && deviceRow.modelData.batteryAvailable
-          ? controls.popup.strengthColor(deviceRow.modelData.battery) : controls.popup.controller.controlSecondaryText
+      Column {
+        id: content
+        x: 4
+        y: 4
+        width: parent.width - 8
+        spacing: 4
+        Rectangle {
+          id: header
+          width: parent.width
+          height: Math.max(46, labels.implicitHeight + 12)
+          radius: 10
+          color: pointer.containsMouse ? controls.theme.controlHover : "transparent"
+          border.width: activeFocus ? 2 : 0
+          border.color: controls.theme.controlActiveIcon
+          focus: true
+          activeFocusOnTab: controls.popup.pinned
+          Accessible.role: Accessible.Button
+          Accessible.name: (deviceRow.connected ? "Device actions for " : "Connect ") + deviceRow.name
+          Accessible.expanded: deviceRow.open
+          Accessible.description: detail
+          readonly property string detail: [deviceRow.name, deviceRow.status, percent.text, deviceRow.entry?.address].filter(Boolean).join("\n")
+          function activate() {
+            controls.popup.requestOpen(true)
+            header.forceActiveFocus()
+            if (deviceRow.connected) {
+              controls.expanded = deviceRow.open ? null : deviceRow.entry
+            } else if (deviceRow.canAct) {
+              if (controls.manager.ready) controls.manager.run("connect", deviceRow.entry.dbusPath)
+              else if (!controls.manager.error) controls.queued = deviceRow.entry
+            }
+          }
+          Accessible.onPressAction: activate()
+          Keys.onReturnPressed: event => { if (!event.isAutoRepeat) activate() }
+          Keys.onSpacePressed: event => { if (!event.isAutoRepeat) activate() }
+          ConnectivityHint {
+            host: controls.popup
+            visible: controls.popup.visible && (pointer.containsMouse || header.activeFocus) && !deviceRow.open
+            text: header.detail
+          }
+          LucideIcon {
+            x: 8
+            anchors.verticalCenter: parent.verticalCenter
+            width: 18
+            height: 18
+            source: controls.theme.icon(Device.icon(deviceRow.entry))
+            color: deviceRow.routes.label ? controls.theme.controlActiveIcon : controls.theme.controlSecondaryText
+          }
+          Column {
+            id: labels
+            x: 36
+            width: Math.max(0, trailing.x - x - 6)
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 2
+            Label {
+              width: parent.width
+              text: deviceRow.name
+              font.pixelSize: 12
+              font.bold: true
+              color: controls.theme.controlPrimaryText
+            }
+            Label {
+              width: parent.width
+              visible: text !== ""
+              text: deviceRow.status
+              wrapMode: Text.Wrap
+              elide: Text.ElideNone
+              color: deviceRow.routes.label ? controls.theme.controlActiveIcon : controls.theme.controlSecondaryText
+            }
+          }
+          Row {
+            id: trailing
+            anchors.right: parent.right
+            anchors.rightMargin: 8
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 5
+            LucideIcon {
+              visible: deviceRow.battery
+              width: 16
+              height: 16
+              source: controls.theme.icon(deviceRow.low ? "battery-low" : deviceRow.entry?.battery >= 0.8
+                ? "battery-full" : deviceRow.entry?.battery >= 0.5 ? "battery-high" : "battery-medium")
+              color: percent.color
+            }
+            Label {
+              id: percent
+              visible: deviceRow.battery
+              text: deviceRow.battery ? controls.popup.percentageText(deviceRow.modelData.battery) : ""
+              color: deviceRow.low ? controls.theme.controlWarningText : controls.theme.controlSecondaryText
+              anchors.verticalCenter: parent.verticalCenter
+            }
+            LucideIcon {
+              visible: deviceRow.connected
+              width: 16
+              height: 16
+              rotation: deviceRow.open ? 90 : 0
+              source: controls.theme.icon("chevron-right")
+              color: controls.theme.controlSecondaryText
+            }
+            Label {
+              visible: !deviceRow.connected && deviceRow.canAct
+              text: "Connect"
+              color: controls.theme.controlActiveIcon
+              font.pixelSize: 12
+            }
+          }
+          MouseArea {
+            id: pointer
+            anchors.fill: parent
+            enabled: deviceRow.connected || deviceRow.canAct
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: header.activate()
+          }
+        }
+        Repeater {
+          model: deviceRow.open ? 2 : 0
+          delegate: Button {
+            required property int index
+            readonly property var audio: controls.audio
+            readonly property string route: (index ? deviceRow.routes.input : deviceRow.routes.output) || ""
+            readonly property bool changing: !!route && route === (index ? audio?.pendingSource : audio?.pendingSink)
+            visible: !!route && route !== (index ? audio?.defaultSource : audio?.defaultSink)
+            width: parent.width
+            enabled: deviceRow.canAct && !audio?.busy
+            text: changing ? "Switching…" : index ? "Use as microphone" : "Use as audio output"
+            description: text + " · " + deviceRow.name
+            onClicked: {
+              controls.audioTarget = deviceRow.entry.dbusPath
+              if (index) audio.setDefaultSource(route)
+              else audio.setDefaultSink(route)
+            }
+          }
+        }
+        Button {
+          visible: deviceRow.open
+          width: parent.width
+          enabled: deviceRow.canAct && controls.manager.ready && !controls.audio?.busy
+          text: "Disconnect"
+          description: "Disconnect " + deviceRow.name
+          onClicked: controls.manager.run("disconnect", deviceRow.entry.dbusPath)
+        }
+        Notice {
+          width: parent.width - 16
+          x: 8
+          color: controls.theme.controlWarningText
+          text: !controls.popup.pinned ? "" : (controls.manager.resultPath === deviceRow.entry?.dbusPath
+            ? controls.manager.error : "") || (controls.audioTarget === deviceRow.entry?.dbusPath ? controls.audio?.error || "" : "")
+        }
       }
     }
   }
 
+  Devices { entries: controls.service.connectedBluetoothDevices }
   Label {
+    visible: controls.powered && controls.service.savedDevices.length > 0
+    text: "Saved devices"
+    font.pixelSize: 12
+  }
+  Devices { entries: controls.service.savedDevices }
+  Action {
     width: parent.width
-    height: visible ? 30 : 0
-    visible: controls.popup.service.connectedBluetoothDevices.length === 0
-    text: "No connected devices"
-    verticalAlignment: Text.AlignVCenter
+    visible: controls.powered
+    title: "Add device in Settings…"
+    iconName: "search"
+    onActivated: controls.theme.openSystemSettings(controls.popup.panel.screen, "bluetooth")
   }
 }

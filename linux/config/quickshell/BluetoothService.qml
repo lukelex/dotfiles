@@ -4,10 +4,46 @@ import Quickshell
 import Quickshell.Bluetooth
 import QtQml
 import QtQml.Models
+import "BluetoothDevice.js" as Device
 
 QtObject {
   id: service
   required property var preferences
+  required property var audio
+  required property bool panelVisible
+  required property bool panelPinned
+  property bool settingsActive: false
+  readonly property BluetoothManager manager: BluetoothManager {
+    backend: service.preferences.backend
+    active: service.settingsActive || service.panelPinned
+  }
+  readonly property var savedDevices: Bluetooth.devices.values.filter(device =>
+    !device.connected && (device.paired || device.bonded))
+    .sort((a, b) => a.name.localeCompare(b.name) || a.dbusPath.localeCompare(b.dbusPath))
+  readonly property var watchedAudio: (panelVisible || settingsActive) && connectedBluetoothDevices.length ? audio : null
+  property var previousAudio: null
+  onWatchedAudioChanged: {
+    previousAudio?.panelClosed()
+    previousAudio = watchedAudio
+    watchedAudio?.panelOpened()
+    watchedAudio?.refresh(true)
+  }
+  Component.onDestruction: previousAudio?.panelClosed()
+
+  function lowBattery(device) {
+    return Device.hasBattery(device) && device.battery <= bluetoothBatteryThreshold
+  }
+
+  function routes(device) {
+    if (!watchedAudio?.loaded || watchedAudio.error === "Audio devices are unavailable.") return {}
+    return Device.routes(device, watchedAudio, connectedBluetoothDevices)
+  }
+
+  function transition(device) {
+    if (device?.state === BluetoothDeviceState.Connecting) return "connect"
+    if (device?.state === BluetoothDeviceState.Disconnecting) return "disconnect"
+    return ""
+  }
   readonly property bool bluetoothAvailable: Bluetooth.adapters.values.length > 0
   readonly property bool bluetoothEnabled: Bluetooth.adapters.values.some(adapter => adapter.enabled)
   readonly property bool bluetoothBlocked: Bluetooth.adapters.values.some(adapter => adapter.state === BluetoothAdapterState.Blocked)

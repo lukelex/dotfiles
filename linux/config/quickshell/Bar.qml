@@ -92,7 +92,12 @@ Scope {
   OptionalModule {
     id: bluetoothLoader
     module: "BluetoothService.qml"
-    initialProperties: () => ({ preferences: root.preferences })
+    initialProperties: () => ({
+      preferences: root.preferences,
+      panelVisible: Qt.binding(() => !!root.bluetoothTarget?.visible),
+      panelPinned: Qt.binding(() => !!root.bluetoothTarget?.pinned),
+      audio: Qt.binding(() => root.audioService)
+    })
   }
 
   function focusedPanel() {
@@ -1680,8 +1685,9 @@ Scope {
           id: bluetoothWidget
           LucideIcon {
             anchors.fill: parent
-            source: root.icon(!root.bluetooth ? "info" : root.bluetooth.bluetoothEnabled ? "bluetooth" : "bluetooth-off")
-            color: !root.bluetooth ? root.muted : root.bluetooth.connectedBluetoothDevices.some(device => device.batteryAvailable && device.battery <= 0.15)
+            source: root.icon(!root.bluetooth?.bluetoothAvailable ? "info" : !root.bluetooth.bluetoothEnabled
+              ? "bluetooth-off" : root.bluetooth.connectedBluetoothDevices.length ? "bluetooth-connected" : "bluetooth")
+            color: !root.bluetooth ? root.muted : root.bluetooth.connectedBluetoothDevices.some(device => root.bluetooth.lowBattery(device))
               ? root.urgent : bluetoothCenter.visible ? root.controlPrimaryText : root.bluetooth.connectedBluetoothDevices.length > 0 ? root.foreground : root.muted
           }
           MouseArea {

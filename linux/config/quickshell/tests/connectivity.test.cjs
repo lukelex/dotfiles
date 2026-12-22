@@ -52,26 +52,40 @@ test('Wi-Fi strength colors follow the label thresholds and theme tokens', () =>
   assert.match(panel, /modelData && !connecting\s*\? controls\.popup\.strengthColor\(modelData\.signalStrength\)/);
 });
 
-test('Bluetooth battery percentages use qualitative colors only when available', () => {
-  const panel = ['ConnectivityCenter', 'NetworkControls', 'BluetoothControls'].map(name => fs.readFileSync(path.join(__dirname, `../${name}.qml`), 'utf8')).join('\n');
-  const controller = {
-    controlDownloadIcon: 'green', controlActiveIcon: 'blue',
-    controlWarningText: 'amber', urgent: 'red', controlSecondaryText: 'neutral',
-  };
-  const match = panel.match(/^( +)function strengthColor\([^]*?\n\1\}/m);
-  const popup = { controller };
-  popup.strengthColor = vm.runInNewContext(`(${match[0]})`, { popup });
-  const binding = panel.match(/color: (deviceRow\.modelData && deviceRow\.modelData\.batteryAvailable\s*\? controls\.popup\.strengthColor\(deviceRow\.modelData\.battery\) : controls\.popup\.controller\.controlSecondaryText)/);
-  assert.ok(binding);
-  const colorFor = modelData => vm.runInNewContext(binding[1], { controls: { popup }, deviceRow: { modelData } });
-  for (const [battery, color] of [
-    [0, 'red'], [0.24, 'red'], [0.25, 'amber'], [0.49, 'amber'],
-    [0.5, 'blue'], [0.74, 'blue'], [0.75, 'green'], [1, 'green'],
-  ]) {
-    assert.equal(colorFor({ batteryAvailable: true, battery }), color);
+const Device = vm.createContext({});
+vm.runInContext(fs.readFileSync(path.join(__dirname, '../BluetoothDevice.js'), 'utf8'), Device);
+
+test('Bluetooth batteries require valid observations and use the configured warning threshold', () => {
+  const match = source.match(/  function lowBattery\([^]*?\n  \}/);
+  const low = vm.runInNewContext(`(${match[0]})`, { Device, bluetoothBatteryThreshold: 0.2 });
+  for (const battery of [-1, NaN, 1.1, null]) {
+    assert.equal(Device.hasBattery({ batteryAvailable: true, battery }), false);
   }
-  assert.equal(colorFor({ batteryAvailable: false, battery: 0 }), 'neutral');
-  assert.equal(colorFor(null), 'neutral');
+  assert.equal(low({ batteryAvailable: false, battery: 0 }), false);
+  assert.equal(low({ batteryAvailable: true, battery: 0.2 }), true);
+  assert.equal(low({ batteryAvailable: true, battery: 0.21 }), false);
+});
+
+test('Bluetooth routes distinguish selected defaults from available devices and reject ambiguous matches', () => {
+  const device = { address: 'AA:BB:CC:11:22:33', connected: true };
+  const output = 'bluez_output.aa_bb_cc_11_22_33.1';
+  const input = 'bluez_source.AA_BB_CC_11_22_33.headset_head_unit';
+  const audio = { outputs: [{ name: output }], inputs: [{ name: input }], defaultSink: output, defaultSource: input };
+  const routes = () => Device.routes(device, audio, [device]);
+  assert.equal(routes().label, 'Audio output · Microphone');
+  audio.defaultSource = 'internal';
+  assert.equal(routes().label, 'Audio output');
+  assert.equal(routes().input, input);
+  audio.defaultSink = 'speakers';
+  assert.equal(routes().label, '');
+  assert.equal(routes().output, output);
+  assert.equal(Device.routes(device, audio, [device, { ...device }]).output, undefined);
+  audio.outputs.push({ name: output + '2' });
+  assert.equal(routes().output, '');
+  audio.outputs = [{ name: 'bluez_output.AA_BB_CC_11_22_334.1' }];
+  assert.equal(routes().output, '');
+  device.connected = false;
+  assert.equal(routes().input, undefined);
 });
 
 function serviceForTest() {

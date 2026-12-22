@@ -5,6 +5,7 @@ import Quickshell.Bluetooth
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls.Basic as Controls
+import "BluetoothDevice.js" as Device
 
 ColumnLayout {
   id: page
@@ -28,10 +29,11 @@ ColumnLayout {
   }
   readonly property bool resultHasRow: known.concat(discovered).some(device => device.dbusPath === manager.resultPath)
 
-  BluetoothManager {
-    id: manager
-    backend: page.controller.preferences.backend
-    active: page.active
+  readonly property var manager: service.manager
+  Binding {
+    target: page.service
+    property: "settingsActive"
+    value: page.active
   }
   ListModel { id: knownRows }
   ListModel { id: discoveredRows }
@@ -55,7 +57,13 @@ ColumnLayout {
   }
   onKnownChanged: syncRows(knownRows, known)
   onDiscoveredChanged: syncRows(discoveredRows, discovered)
-  onActiveChanged: { if (!active) adding = false }
+  onActiveChanged: {
+    if (!active && adding) {
+      if (manager.scanning) manager.stopScan()
+      if (manager.pendingAction === "pair") manager.cancelPair()
+      adding = false
+    }
+  }
 
   component Label: Text {
     color: page.controller.controlPrimaryText
@@ -76,7 +84,7 @@ ColumnLayout {
       Layout.fillWidth: true
       text: page.multipleAdapters ? "Bluetooth on all adapters" : "Bluetooth"
       checked: page.service.bluetoothEnabled
-      enabled: page.service.bluetoothAvailable && !page.service.bluetoothChanging && !manager.pendingPath
+      enabled: page.service.bluetoothAvailable && !page.service.bluetoothChanging && !page.manager.pendingPath
       description: "Turns all available adapters on or off. Hardware-blocked adapters cannot be enabled here."
       onClicked: page.service.setBluetoothEnabled(!page.service.bluetoothEnabled)
     }
@@ -99,27 +107,27 @@ ColumnLayout {
     }
     Label {
       Layout.fillWidth: true
-      visible: manager.error !== "" && !page.resultHasRow
-      text: manager.error
+      visible: page.manager.error !== "" && !page.resultHasRow
+      text: page.manager.error
       color: page.controller.controlWarningText
     }
     Label {
       Layout.fillWidth: true
-      visible: manager.message !== "" && !page.resultHasRow
-      text: manager.message
+      visible: page.manager.message !== "" && !page.resultHasRow
+      text: page.manager.message
       color: page.controller.controlSecondaryText
     }
     Label {
       Layout.fillWidth: true
-      visible: page.service.bluetoothAvailable && !manager.ready && manager.error === ""
+      visible: page.service.bluetoothAvailable && !page.manager.ready && page.manager.error === ""
       text: "Starting Bluetooth management…"
       color: page.controller.controlSecondaryText
     }
     Button {
       text: "Add device…"
       visible: page.service.bluetoothAvailable
-      enabled: manager.ready && page.service.bluetoothEnabled && !manager.pendingPath && !page.adding
-      onClicked: { manager.scan(); page.adding = true; page.disclosureToggled() }
+      enabled: page.manager.ready && page.service.bluetoothEnabled && !page.manager.pendingPath && !page.adding
+      onClicked: { page.manager.scan(); page.adding = true; page.disclosureToggled() }
     }
   }
 
@@ -130,14 +138,14 @@ ColumnLayout {
     iconName: "search"
     Label {
       Layout.fillWidth: true
-      text: manager.scanning ? "Searching for 60 seconds… Put your device in pairing mode."
+      text: page.manager.scanning ? "Searching for 60 seconds… Put your device in pairing mode."
         : "Discovery stopped. Results are from this scan and may no longer be nearby."
       color: page.controller.controlSecondaryText
     }
     Label {
       Layout.fillWidth: true
-      visible: manager.scanError !== ""
-      text: manager.scanError
+      visible: page.manager.scanError !== ""
+      text: page.manager.scanError
       color: page.controller.controlWarningText
     }
     Label {
@@ -150,15 +158,15 @@ ColumnLayout {
       Layout.fillWidth: true
       spacing: 8
       Button {
-        text: manager.scanning ? "Stop discovery" : "Scan again"
-        enabled: manager.ready && page.service.bluetoothEnabled && !manager.pendingPath
-        onClicked: manager.scanning ? manager.stopScan() : manager.scan()
+        text: page.manager.scanning ? "Stop discovery" : "Scan again"
+        enabled: page.manager.ready && page.service.bluetoothEnabled && !page.manager.pendingPath
+        onClicked: page.manager.scanning ? page.manager.stopScan() : page.manager.scan()
       }
       Button {
         text: "Done"
         onClicked: {
-          manager.stopScan()
-          manager.cancelPair()
+          page.manager.stopScan()
+          page.manager.cancelPair()
           page.adding = false
           page.disclosureToggled()
         }
@@ -179,11 +187,11 @@ ColumnLayout {
   Section {
     Layout.fillWidth: true
     title: "Your devices"
-    visible: (page.service.bluetoothAvailable && manager.ready) || knownRows.count > 0
+    visible: (page.service.bluetoothAvailable && page.manager.ready) || knownRows.count > 0
     iconName: "bluetooth"
     Label {
       Layout.fillWidth: true
-      visible: manager.ready && knownRows.count === 0
+      visible: page.manager.ready && knownRows.count === 0
       text: "No connected or paired devices."
       color: page.controller.controlSecondaryText
     }
@@ -204,59 +212,65 @@ ColumnLayout {
     required property var target
     property bool divider: false
     property bool confirmForget: false
+    property bool showAddress: false
+    readonly property string roleLabel: page.service.routes(target).label || "Connected"
     readonly property string identity: target?.dbusPath || ""
     readonly property string deviceName: target?.name || target?.address || "Bluetooth device"
+    readonly property bool duplicateName: page.known.some(other =>
+      other !== row.target && other.name === row.deviceName)
     readonly property bool paired: target?.paired || target?.bonded || false
     readonly property bool connected: target?.connected || false
-    readonly property bool busy: manager.pendingPath === identity
-    readonly property bool prompting: manager.prompt !== null && manager.prompt.path === identity
+    readonly property bool busy: page.manager.pendingPath === identity
+    readonly property bool prompting: page.manager.prompt !== null && page.manager.prompt.path === identity
     spacing: 8
-    onTargetChanged: confirmForget = false
+    onTargetChanged: { confirmForget = false; showAddress = false }
     onVisibleChanged: { if (!visible) confirmForget = false }
     Rectangle { Layout.fillWidth: true; implicitHeight: 1; visible: row.divider; color: page.controller.controlSurfaceBorder }
     ConnectivityEntry {
       Layout.fillWidth: true
       controller: page.controller
       title: row.deviceName
-      iconName: ({
-        "audio-headset": "headphones", "audio-headphones": "headphones",
-        "audio-card": "speaker", "audio-speakers": "speaker", "input-keyboard": "keyboard",
-        "input-mouse": "mouse", phone: "smartphone", computer: "laptop", "input-tablet": "tablet"
-      })[row.target?.icon] || "bluetooth"
+      iconName: Device.icon(row.target)
       iconColor: row.connected ? page.controller.controlActiveIcon : page.controller.controlSecondaryText
       current: row.connected
       Flow {
         Layout.fillWidth: true
         spacing: 5
         Label {
-          text: row.busy ? (manager.pendingAction === "pair" ? "Pairing…" : "Updating…")
-            : row.connected ? "Connected" : row.paired ? "Paired · not connected" : "Discovered in this scan"
+          text: row.busy ? (page.manager.pendingAction === "pair" ? "Pairing…" : "Updating…")
+            : row.connected ? row.roleLabel : row.paired ? "Paired · not connected" : "Discovered in this scan"
         }
         Label {
-          visible: row.target?.batteryAvailable && Number.isFinite(row.target.battery) && row.target.battery >= 0 && row.target.battery <= 1
+          visible: Device.hasBattery(row.target)
+          color: page.service.lowBattery(row.target) ? page.controller.controlWarningText : page.controller.controlSecondaryText
           text: "· " + Math.round((row.target?.battery || 0) * 100) + "% battery"
         }
         Label { visible: page.multipleAdapters; text: "· " + (row.target?.adapter?.name || "Adapter unavailable") }
       }
-      Label { Layout.fillWidth: true; text: row.target?.address || ""; color: page.controller.controlSecondaryText }
+      Label {
+        Layout.fillWidth: true
+        visible: !row.paired || row.showAddress || row.duplicateName
+        text: row.target?.address || ""
+        color: page.controller.controlSecondaryText
+      }
       actionDelegate: Component {
         RowLayout {
           spacing: 4
           Button {
-            text: row.busy ? (manager.pendingAction === "pair" ? "Pairing…"
-              : manager.pendingAction === "connect" ? "Connecting…"
-              : manager.pendingAction === "disconnect" ? "Disconnecting…" : "Forgetting…")
+            text: row.busy ? (page.manager.pendingAction === "pair" ? "Pairing…"
+              : page.manager.pendingAction === "connect" ? "Connecting…"
+              : page.manager.pendingAction === "disconnect" ? "Disconnecting…" : "Forgetting…")
               : row.connected ? "Disconnect" : row.paired ? "Connect" : "Pair"
             description: text + " " + row.deviceName
-            enabled: manager.ready && !manager.pendingPath && row.target !== null && (row.target?.adapter?.enabled || false)
-            onClicked: manager.run(row.connected ? "disconnect" : row.paired ? "connect" : "pair", row.identity)
+            enabled: page.manager.ready && !page.manager.pendingPath && row.target !== null && (row.target?.adapter?.enabled || false)
+            onClicked: page.manager.run(row.connected ? "disconnect" : row.paired ? "connect" : "pair", row.identity)
           }
           Loader {
-            active: row.busy && manager.pendingAction === "pair" && !row.prompting
+            active: row.busy && page.manager.pendingAction === "pair" && !row.prompting
             visible: active
             sourceComponent: Button {
               text: "Cancel pairing"
-              onClicked: manager.cancelPair()
+              onClicked: page.manager.cancelPair()
             }
           }
           Loader {
@@ -267,13 +281,21 @@ ColumnLayout {
               iconName: "ellipsis"
               quiet: true
               description: "Manage " + row.deviceName
-              enabled: manager.ready && !manager.pendingPath
+              enabled: page.manager.ready && !page.manager.pendingPath
               onClicked: manageMenu.popup()
               Controls.Menu {
                 id: manageMenu
                 y: more.height
                 width: 180
                 background: Rectangle { radius: 10; color: page.controller.controlSurface; border.color: page.controller.controlSurfaceBorder }
+                Controls.MenuItem {
+                  id: addressItem
+                  visible: !row.duplicateName
+                  text: row.showAddress ? "Hide address" : "Show address"
+                  onTriggered: { row.showAddress = !row.showAddress; page.disclosureToggled() }
+                  contentItem: Label { text: addressItem.text }
+                  background: Rectangle { radius: 8; color: addressItem.highlighted ? page.controller.controlHover : "transparent" }
+                }
                 Controls.MenuItem {
                   id: forgetItem
                   text: "Forget device…"
@@ -302,8 +324,8 @@ ColumnLayout {
           Button {
             text: "Forget device"
             destructive: true
-            enabled: manager.ready && !manager.pendingPath && row.target !== null
-            onClicked: { const path = row.identity; row.confirmForget = false; manager.run("forget", path) }
+            enabled: page.manager.ready && !page.manager.pendingPath && row.target !== null
+            onClicked: { const path = row.identity; row.confirmForget = false; page.manager.run("forget", path) }
           }
           Button { text: "Cancel"; onClicked: row.confirmForget = false }
         }
@@ -315,7 +337,7 @@ ColumnLayout {
       visible: active
       sourceComponent: ColumnLayout {
         id: pairingPrompt
-        readonly property var request: row.prompting ? manager.prompt : null
+        readonly property var request: row.prompting ? page.manager.prompt : null
         readonly property bool pin: request?.kind === "RequestPinCode"
         readonly property bool passkey: request?.kind === "RequestPasskey"
         readonly property bool displayOnly: request?.kind === "DisplayPinCode" || request?.kind === "DisplayPasskey"
@@ -363,18 +385,18 @@ ColumnLayout {
               const token = pairingPrompt.token
               const value = secret.text
               secret.clear()
-              manager.answer(token, true, value)
+              page.manager.answer(token, true, value)
             }
           }
-          Button { text: "Cancel pairing"; onClicked: { secret.clear(); manager.cancelPair() } }
+          Button { text: "Cancel pairing"; onClicked: { secret.clear(); page.manager.cancelPair() } }
         }
       }
     }
     Label {
       Layout.fillWidth: true
-      visible: manager.resultPath === row.identity && (manager.error !== "" || manager.message !== "")
-      text: manager.error || manager.message
-      color: manager.error ? page.controller.controlWarningText : page.controller.controlSecondaryText
+      visible: page.manager.resultPath === row.identity && (page.manager.error !== "" || page.manager.message !== "")
+      text: page.manager.error || page.manager.message
+      color: page.manager.error ? page.controller.controlWarningText : page.controller.controlSecondaryText
     }
   }
 }
