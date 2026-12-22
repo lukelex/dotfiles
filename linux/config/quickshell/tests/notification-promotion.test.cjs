@@ -4,7 +4,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { test } = require('node:test');
 
-const source = fs.readFileSync(path.join(__dirname, '../NotificationCenter.qml'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../NotificationCenter.qml'), 'utf8') + '\n' + fs.readFileSync(path.join(__dirname, '../PinnableCenter.qml'), 'utf8');
 
 function fixture() {
   const later = [];
@@ -25,10 +25,11 @@ function fixture() {
       },
     },
     headerMenu: { close() {}, open() {} },
-    hoverCloseTimer: { stop() {}, restart() { assert.fail('Pinned panel must not hover-close'); } },
+    closeTimer: { stop() {}, restart() { assert.fail('Pinned panel must not hover-close'); } },
     Qt: { callLater(callback, ...args) { later.push(() => callback(...args)); } },
   });
   Object.defineProperty(context.popup, 'visible', { get: () => context.preview.visible || context.pinnedPopup.visible });
+  Object.assign(context.popup, { focused() {}, dismissing() {}, preparing() {} });
   for (const match of source.matchAll(/^  function (\w+)\(([^\n]*)\) \{\n([\s\S]*?)^  \}/gm))
     context.popup[match[1]] = vm.runInContext(`(function(${match[2]}) {${match[3]}\n})`, context);
   for (const name of ['open', 'close']) {
@@ -50,7 +51,7 @@ test('promotion retains the preview snapshot until a pinned frame and focuses co
   assert.equal(f.pinnedPopup.visible, true);
   assert.equal(f.content.focused, true);
   assert.equal(f.content.progress, 1);
-  f.popup.requestHoverClose();
+  f.popup.scheduleClose();
   f.frame();
   assert.equal(f.preview.visible, false);
   assert.equal(f.popup.promotionSnapshot, null);
@@ -82,4 +83,15 @@ test('failed snapshot leaves preview available for retry', () => {
   assert.equal(f.popup.pinned, false);
   assert.equal(f.popup.promotionPending, false);
   assert.equal(f.preview.visible, true);
+});
+
+test('re-entry reverses hover dismissal but respects deliberate dismissal', () => {
+  const f = fixture();
+  f.popup.requestOpen();
+  f.popup.requestClose(false, true);
+  f.popup.resumeHover();
+  assert.equal(f.content.progress, 1);
+  f.popup.requestClose();
+  f.popup.resumeHover();
+  assert.equal(f.content.progress, 0);
 });

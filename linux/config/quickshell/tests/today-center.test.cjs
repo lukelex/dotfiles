@@ -4,7 +4,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { test } = require('node:test');
 
-const source = fs.readFileSync(path.join(__dirname, '../TodayCenter.qml'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../TodayCenter.qml'), 'utf8') + '\n' + fs.readFileSync(path.join(__dirname, '../PinnableCenter.qml'), 'utf8');
 
 function fixture() {
   const later = [];
@@ -31,6 +31,7 @@ function fixture() {
     Qt: { callLater(callback, ...args) { later.push(() => callback(...args)); } },
   });
   Object.defineProperty(context.popup, 'visible', { get: () => context.preview.visible || context.pinnedPopup.visible });
+  Object.assign(context.popup, { focused() {}, dismissing() {}, preparing: vm.runInContext(`(function(fresh) {${source.match(/onPreparing: fresh => \{([^]*?)\n  \}/)[1]}})`, context) });
   for (const match of source.matchAll(/^  function (\w+)\(([^\n]*)\) \{\n([\s\S]*?)^  \}/gm)) {
     context.popup[match[1]] = vm.runInContext(`(function(${match[2]}) {\n${match[3]}\n})`, context);
   }

@@ -4,7 +4,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { test } = require('node:test');
 
-const source = fs.readFileSync(path.join(__dirname, '../NotificationCenter.qml'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../NotificationCenter.qml'), 'utf8') + '\n' + fs.readFileSync(path.join(__dirname, '../PinnableCenter.qml'), 'utf8');
 
 function fixture() {
   const service = { activationPendingId: null, activationErrorId: null, activationError: '', history: [{ id: 'target' }] };
@@ -12,9 +12,10 @@ function fixture() {
     readingEntries: () => [{ id: 'target', y: 150 }],
     requestOpen(pin) { this.opened = pin; } };
   const context = { popup, historyView: { contentY: 120 },
-    headerMenu: { close() {} }, hoverCloseTimer: { stop() {} },
+    headerMenu: { close() {} }, closeTimer: { stop() {} },
     preview: { visible: true }, pinnedPopup: { visible: false } };
-  for (const name of ['activateFromCenter', 'checkActivationReturn', 'requestClose']) {
+  popup.dismissing = vm.runInNewContext(`(function() {${source.match(/onDismissing: \{([^]*?)\n  \}/)[1]}})`, context);
+  for (const name of ['activateFromCenter', 'checkActivationReturn', 'requestClose', 'cancelClose']) {
     const match = source.match(new RegExp(`  function ${name}\\([^]*?\\n  \\}`));
     popup[name] = vm.runInNewContext(`(${match[0]})`, context);
   }

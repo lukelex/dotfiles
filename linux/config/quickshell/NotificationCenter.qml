@@ -6,23 +6,31 @@ import "DesignTokens.js" as Design
 import QtQml
 import QtQuick.Controls.Basic as Controls
 
-Scope {
+PinnableCenter {
   id: popup
 
-  required property var controller
-  required property var panel
-  required property Item trigger
+  reducedMotion: service.reduceMotion
+  hoverDelay: 250
+  readonly property bool closePending: closing
+  onPreparing: popup.activationReturn = null
+  onDismissing: {
+    popup.activationReturn = null
+    popup.restoreAfterOpen = null
+    popup.overflowRequested = false
+    headerMenu.close()
+  }
+  onFocused: {
+    Qt.callLater(popup.restoreActivationPosition)
+    if (popup.overflowRequested) {
+      popup.overflowRequested = false
+      headerMenu.open()
+    }
+  }
+
   required property var service
 
   readonly property real height: Math.min(548, panel.screen.height - panel.height - 24)
   readonly property real width: Math.min(Design.panel.width, panel.screen.width - Design.panel.gap * 2)
-  readonly property bool visible: preview.visible || pinnedPopup.visible
-  readonly property bool reducedMotion: service.reduceMotion
-  property bool pinned: false
-  property bool promotionPending: false
-  property var promotionSnapshot: null
-  property var promotionWindow: null
-  property int pinRequest: 0
   property var activationReturn: null
   property var restoreAfterOpen: null
   readonly property bool compactHeader: width < 400
@@ -85,7 +93,7 @@ Scope {
   function openOverflow() {
     popup.overflowRequested = true
     popup.requestOpen(true)
-    if (pinnedPopup.visible) {
+    if (popup.pinVisible) {
       popup.overflowRequested = false
       headerMenu.open()
     }
@@ -864,7 +872,6 @@ Scope {
 
   }
 
-  property bool closePending: false
   property string expandedGroupKey: ""
   property var expandedText: new Set()
   property var clearingRecords: []
@@ -1067,176 +1074,20 @@ Scope {
     }
   }
 
-  function openPinned(request) {
-    if (request !== popup.pinRequest)
-      return
-    if (popup.pinned && !popup.closePending)
-      pinnedPopup.open()
-    popup.promotionPending = false
-  }
-
-  function requestOpen(pin = false) {
-    popup.activationReturn = null
-    if (!pin && popup.closePending && popup.pinned)
-      return
-    hoverCloseTimer.stop()
-    popup.closePending = false
-    if (pin || popup.pinned) {
-      popup.pinned = true
-      if (pinnedPopup.visible || popup.promotionPending)
-        return
-      popup.promotionPending = true
-      const request = ++popup.pinRequest
-      if (preview.visible) {
-        content.animate(true)
-        const captured = content.grabToImage(result => {
-          if (request !== popup.pinRequest || !popup.pinned || popup.closePending)
-            return
-          popup.promotionSnapshot = result
-        })
-        if (!captured) {
-          popup.promotionPending = false
-          popup.pinned = false
-        }
-      } else {
-        Qt.callLater(popup.openPinned, request)
-      }
-    } else {
-      preview.visible = true
-      content.animate(true)
-    }
-  }
-
-  function requestClose(immediate = false) {
-    popup.activationReturn = null
-    popup.restoreAfterOpen = null
-    popup.overflowRequested = false
-    headerMenu.close()
-    popup.pinRequest++
-    popup.promotionPending = false
-    popup.promotionSnapshot = null
-    popup.promotionWindow = null
-    hoverCloseTimer.stop()
-    popup.closePending = true
-    if (pinnedPopup.visible)
-      pinnedPopup.close(immediate)
-    else
-      popup.pinned = false
-    if (immediate) {
-      preview.visible = false
-    } else if (preview.visible) {
-      content.animate(false)
-    }
-  }
-
-  function requestHoverClose() {
-    if (!popup.pinned)
-      hoverCloseTimer.restart()
-  }
-
-  Timer {
-    id: hoverCloseTimer
-    interval: 250
-    onTriggered: { if (!popup.pinned && !content.overTrigger) popup.requestClose() }
-  }
-
-  MorphPreview {
-    id: preview
-    surface: content
-    window: popup.panel.previewWindow
-
-    Image {
-      anchors.fill: parent
-      source: popup.promotionSnapshot ? popup.promotionSnapshot.url : ""
-      visible: popup.promotionSnapshot !== null
-      z: 1
-      onStatusChanged: {
-        if (status === Image.Ready)
-          Qt.callLater(popup.openPinned, popup.pinRequest)
-      }
-    }
-  }
-
-  Connections {
-    target: popup.promotionWindow
-    function onFrameSwapped() {
-      if (pinnedPopup.visible && popup.promotionSnapshot) {
-        preview.visible = false
-        popup.promotionSnapshot = null
-        popup.promotionWindow = null
-      }
-    }
-  }
-
-  MorphPopup {
-    id: pinnedPopup
-    surface: content
-    grabFocus: true
-
-    function open() {
-      pinnedPopup.visible = true
-      if (popup.promotionSnapshot) {
-        popup.promotionWindow = content.nativeWindow
-        preview.contentItem.Window.window.raise()
-      }
-      content.forceActiveFocus()
-      Qt.callLater(popup.restoreActivationPosition)
-      if (popup.overflowRequested) {
-        popup.overflowRequested = false
-        headerMenu.open()
-      }
-      content.animate(true)
-    }
-
-    function close(immediate = true) {
-      preview.visible = !immediate && !popup.reducedMotion
-      popup.pinned = false
-      pinnedPopup.visible = false
-      popup.promotionSnapshot = null
-      popup.promotionWindow = null
-    }
-    onVisibleChanged: {
-      if (!visible && popup.pinned)
-        popup.requestClose(true)
-    }
-  }
-
   onVisibleChanged: {
     if (popup.visible) {
       popup.syncHistory()
     } else {
-      popup.pinned = false
-      popup.pinRequest++
-      popup.promotionPending = false
-      popup.promotionSnapshot = null
-      popup.promotionWindow = null
       popup.readingAnchor = null
       anchorRelease.stop()
       centerModel.clear()
       popup.expandedText.clear()
-      popup.closePending = false
       popup.expandedGroupKey = ""
-      content.reset()
-    }
-  }
-
-  BarMorph {
-    id: content
-    host: popup
-    previewWindow: preview
-    pinnedWindow: pinnedPopup
-    HoverHandler {
-      onHoveredChanged: {
-        if (hovered)
-          hoverCloseTimer.stop()
-        else
-          popup.requestHoverClose()
-      }
     }
   }
 
   FocusScope {
-    parent: content.contentItem
+    parent: popup.surface.contentItem
     width: popup.width
     height: popup.height
     focus: popup.pinned

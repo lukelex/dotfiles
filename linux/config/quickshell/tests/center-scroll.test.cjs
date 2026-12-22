@@ -4,7 +4,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { test } = require('node:test');
 
-const source = fs.readFileSync(path.join(__dirname, '../NotificationCenter.qml'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../NotificationCenter.qml'), 'utf8') + '\n' + fs.readFileSync(path.join(__dirname, '../PinnableCenter.qml'), 'utf8');
 
 function loadFunction(name, globals = {}) {
   const match = source.match(new RegExp(`  function ${name}\\([^]*?\\n  \\}`));
@@ -159,11 +159,11 @@ test('a failed action materializes its group before restoring the card offset', 
 });
 
 test('hover-close cancellation and open reversal belong to the local notification panel', () => {
-  const popup = { visible: true, closePending: true };
-  const content = { animate(open) { assert.equal(popup.closePending, false); this.open = open; } };
-  const hoverCloseTimer = { running: true, stop() { this.running = false; } };
-  loadFunction('requestOpen', { popup, content, hoverCloseTimer, preview: { visible: true } })();
-  assert.equal(hoverCloseTimer.running, false);
+  const popup = { visible: true, closing: true, preparing() {}, cancelClose() { closeTimer.stop(); } };
+  const content = { animate(open) { assert.equal(popup.closing, false); this.open = open; } };
+  const closeTimer = { running: true, stop() { this.running = false; } };
+  loadFunction('requestOpen', { popup, content, closeTimer, preview: { visible: true } })();
+  assert.equal(closeTimer.running, false);
   assert.equal(content.open, true);
   assert.equal(popup.visible, true);
 });

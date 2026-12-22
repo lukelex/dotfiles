@@ -4,7 +4,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { test } = require('node:test');
 
-const source = fs.readFileSync(path.join(__dirname, '..', 'AudioOutputCenter.qml'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '..', 'AudioOutputCenter.qml'), 'utf8') + '\n' + fs.readFileSync(path.join(__dirname, '../PinnableCenter.qml'), 'utf8');
 
 function loadFunction(name, globals) {
   const match = source.match(new RegExp(`  function ${name}\\([^]*?\\n  \\}`));
@@ -22,6 +22,7 @@ test('hover opening refreshes devices and shows the preview without pinning', ()
     service: { refresh(force) { this.forced = force; } },
     cancelClose() {},
   };
+  popup.preparing = vm.runInNewContext(`(fresh => {${source.match(/onPreparing: fresh => \{(.*?)\}/)[1]}})`, { popup });
   const preview = { visible: false };
   let opened = false;
   loadFunction('requestOpen', {

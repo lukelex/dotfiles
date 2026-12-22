@@ -1823,7 +1823,7 @@ Scope {
             onEntered: {
               hostPanel.showNotifications()
             }
-            onExited: hostPanel.notificationCenter?.requestHoverClose()
+            onExited: hostPanel.notificationCenter?.scheduleClose()
             onClicked: root.toggleDoNotDisturb()
             TapHandler { acceptedButtons: Qt.RightButton; onTapped: root.openSystemSettings(hostPanel.screen, "notifications") }
           }

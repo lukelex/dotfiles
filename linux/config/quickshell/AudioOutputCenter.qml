@@ -1,28 +1,20 @@
 pragma ComponentBehavior: Bound
 
-import Quickshell
 import Quickshell.Services.Pipewire
 import QtQuick
 import "DesignTokens.js" as Design
 import QtQuick.Controls as Controls
 
-Scope {
+PinnableCenter {
   id: popup
 
-  required property var controller
-  required property var panel
+  surface.bodyLeft: Math.max(12, Math.min(popup.panel.width - popup.width - 12,
+    Math.round(surface.capsule.x + (surface.capsule.width - popup.width) / 2)))
+  onPreparing: fresh => { if (fresh) popup.service.refresh(true) }
+
   required property var service
-  required property var trigger
-  property bool pinned: false
   property string expandedDevice: ""
-  readonly property bool reducedMotion: controller.notificationService?.reduceMotion ?? true
-  property bool closing: false
-  property bool promotionPending: false
-  property var promotionSnapshot: null
-  property var promotionWindow: null
-  property int pinRequest: 0
   property bool _audioPanelActive: false
-  readonly property bool visible: preview.visible || pinnedPopup.visible
   readonly property real width: Math.max(1, Math.min(432, (panel.screen ? panel.screen.width : panel.width) - 24))
   readonly property real availableHeight: Math.max(1, (panel.screen ? panel.screen.height : 768) - panel.height - 24)
   readonly property real height: Math.min(availableHeight, sections.implicitHeight + 32)
@@ -33,76 +25,6 @@ Scope {
     enabled: popup.visible && popup.controller.microphoneAvailable && !popup.controller.microphoneMuted
   }
 
-  function openPinned(request) {
-    if (request !== popup.pinRequest)
-      return
-    if (popup.pinned && !popup.closing)
-      pinnedPopup.open()
-    popup.promotionPending = false
-  }
-
-  function requestOpen(pin = false) {
-    if (!pin && popup.closing && popup.pinned)
-      return
-    const fresh = !popup.visible && !popup.pinned
-    popup.cancelClose()
-    popup.closing = false
-    if (fresh)
-      popup.service.refresh(true)
-
-    if (pin || popup.pinned) {
-      popup.pinned = true
-      if (pinnedPopup.visible || popup.promotionPending)
-        return
-      popup.promotionPending = true
-      const request = ++popup.pinRequest
-      if (preview.visible) {
-        content.animate(true)
-        const captured = content.grabToImage(result => {
-          if (request !== popup.pinRequest || !popup.pinned || popup.closing)
-            return
-          popup.promotionSnapshot = result
-        })
-        if (!captured) {
-          popup.promotionPending = false
-          popup.pinned = false
-        }
-      } else {
-        Qt.callLater(popup.openPinned, request)
-      }
-    } else {
-      preview.visible = true
-      content.animate(true)
-    }
-  }
-
-  function requestClose(immediate = false) {
-    popup.pinRequest++
-    popup.promotionPending = false
-    popup.promotionSnapshot = null
-    popup.promotionWindow = null
-    popup.closing = true
-    popup.cancelClose()
-    if (pinnedPopup.visible)
-      pinnedPopup.close(immediate)
-    else
-      popup.pinned = false
-    if (immediate) {
-      preview.visible = false
-    } else if (preview.visible) {
-      content.animate(false)
-    }
-  }
-
-  function scheduleClose() {
-    if (!popup.pinned)
-      closeTimer.restart()
-  }
-
-  function cancelClose() {
-    closeTimer.stop()
-  }
-
   onVisibleChanged: {
     if (visible && !popup._audioPanelActive) {
       popup._audioPanelActive = true
@@ -110,12 +32,6 @@ Scope {
     } else if (!visible && popup._audioPanelActive) {
       popup._audioPanelActive = false
       popup.service.panelClosed()
-      closeTimer.stop()
-      popup.pinRequest++
-      popup.promotionPending = false
-      popup.promotionSnapshot = null
-      popup.promotionWindow = null
-      content.reset()
       popup.expandedDevice = ""
       deviceScroll.contentY = 0
     }
@@ -414,86 +330,8 @@ Scope {
     }
   }
 
-  MorphPreview {
-    id: preview
-    surface: content
-    window: popup.panel.previewWindow
-
-    Image {
-      anchors.fill: parent
-      source: popup.promotionSnapshot ? popup.promotionSnapshot.url : ""
-      visible: popup.promotionSnapshot !== null
-      z: 1
-      onStatusChanged: {
-        if (status === Image.Ready)
-          Qt.callLater(popup.openPinned, popup.pinRequest)
-      }
-    }
-  }
-
-  Connections {
-    target: popup.promotionWindow
-    function onFrameSwapped() {
-      if (pinnedPopup.visible && popup.promotionSnapshot) {
-        preview.visible = false
-        popup.promotionSnapshot = null
-        popup.promotionWindow = null
-      }
-    }
-  }
-
-  MorphPopup {
-    id: pinnedPopup
-    surface: content
-    grabFocus: true
-
-    function open() {
-      pinnedPopup.visible = true
-      if (popup.promotionSnapshot) {
-        popup.promotionWindow = content.nativeWindow
-        preview.contentItem.Window.window.raise()
-      }
-      content.forceActiveFocus()
-      content.animate(true)
-    }
-
-    function close(immediate = true) {
-      preview.visible = !immediate && !popup.reducedMotion
-      popup.pinned = false
-      pinnedPopup.visible = false
-      popup.promotionSnapshot = null
-      popup.promotionWindow = null
-    }
-    onVisibleChanged: if (!visible && popup.pinned) popup.requestClose(true)
-  }
-
-  Timer {
-    id: closeTimer
-    interval: popup.controller.preferences.value("desktop.hoverCloseDelayMs", 600)
-    onTriggered: {
-      if (!popup.pinned && !content.overTrigger)
-        popup.requestClose()
-    }
-  }
-
-  BarMorph {
-    id: content
-    host: popup
-    previewWindow: preview
-    pinnedWindow: pinnedPopup
-    bodyLeft: Math.max(12, Math.min(host.panel.width - host.width - 12, Math.round(capsule.x + (capsule.width - host.width) / 2)))
-    HoverHandler {
-      onHoveredChanged: {
-        if (hovered)
-          popup.cancelClose()
-        else
-          popup.scheduleClose()
-      }
-    }
-  }
-
   FocusScope {
-    parent: content.contentItem
+    parent: popup.surface.contentItem
     width: popup.width
     height: popup.height
     focus: popup.pinned
