@@ -114,6 +114,7 @@ SettingsTextField {
         width: results.width
         padding: 10
         Accessible.name: label
+        Accessible.selected: result.ListView.isCurrentItem
         onPressed: pressedMatch = search.matches[index]
         onCanceled: pressedMatch = null
         onClicked: {
@@ -123,6 +124,8 @@ SettingsTextField {
         }
         background: Rectangle {
           radius: Design.radius.control
+          border.width: result.ListView.isCurrentItem ? Design.stroke.focus : 0
+          border.color: search.controller.controlActiveIcon
           color: result.ListView.isCurrentItem ? search.controller.controlActive
             : result.hovered ? search.controller.controlHover : "transparent"
         }
@@ -137,6 +140,7 @@ SettingsTextField {
             textFormat: Text.PlainText
             font.family: search.controller.fontFamily
             font.pixelSize: Design.typography.body
+            font.bold: result.ListView.isCurrentItem
             color: search.controller.controlPrimaryText
           }
           Text {

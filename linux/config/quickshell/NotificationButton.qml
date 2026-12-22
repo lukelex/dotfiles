@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic as Controls
+import "DesignTokens.js" as Design
 
 Controls.AbstractButton {
   id: button
@@ -9,11 +10,12 @@ Controls.AbstractButton {
   property int iconSize: 14
   property string description: text
   property bool keyboardEnabled: true
+  property bool quiet: false
   property real maximumWidth: implicitWidth
   property color foregroundColor: controller.controlPrimaryText
 
-  implicitWidth: text ? label.implicitWidth + 20 : 28
-  implicitHeight: Math.max(28, text ? label.implicitHeight + 12 : iconSize + 12)
+  implicitWidth: text ? label.implicitWidth + 20 : Design.panel.headerHeight
+  implicitHeight: Math.max(Design.panel.headerHeight, text ? label.implicitHeight + 12 : iconSize + 12)
   width: Math.min(implicitWidth, maximumWidth)
   height: implicitHeight
   hoverEnabled: true
@@ -26,10 +28,10 @@ Controls.AbstractButton {
   Keys.onEnterPressed: event => { if (!event.isAutoRepeat && enabled) clicked() }
 
   background: Rectangle {
-    radius: 7
+    radius: Design.radius.control
     color: button.down ? button.controller.controlSliderTrack
-      : button.hovered ? button.controller.controlHover : button.controller.controlBackground
-    border.width: button.visualFocus ? 2 : 1
+      : button.hovered ? button.controller.controlHover : button.quiet ? "transparent" : button.controller.controlBackground
+    border.width: button.visualFocus ? Design.stroke.focus : button.quiet ? 0 : Design.stroke.outline
     border.color: button.activeFocus ? button.controller.controlActiveIcon : button.controller.controlSurfaceBorder
   }
 
@@ -45,7 +47,7 @@ Controls.AbstractButton {
       visible: text.length > 0
       color: button.foregroundColor
       font.family: button.controller.fontFamily
-      font.pixelSize: 11
+      font.pixelSize: Design.typography.caption
     }
     LucideIcon {
       anchors.centerIn: parent

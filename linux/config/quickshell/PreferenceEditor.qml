@@ -152,11 +152,12 @@ ColumnLayout {
       id: fieldLayout
       readonly property bool density: preferenceRow.modelData.key === "desktop.density"
       readonly property real editorWidth: density ? 244 : preferenceRow.modelData.kind === "choice"
-        ? Math.max(140, ...preferenceRow.modelData.values.map(value => fieldMetrics.advanceWidth(labelFor(value)) + 56))
+        ? Math.max(140, selectedMetrics.advanceWidth + 56,
+          ...preferenceRow.modelData.values.map(value => fieldMetrics.advanceWidth(labelFor(value)) + 56))
         : preferenceRow.modelData.kind === "number"
         ? Math.max(112, ...preferenceRow.modelData.values.map(value => fieldMetrics.advanceWidth(String(value) + preferenceRow.unit) + 36))
         : Math.max(180, fieldMetrics.advanceWidth(String(preferenceRow.currentValue)) + 28)
-      readonly property bool inlineEditor: width >= labelMetrics.advanceWidth(preferenceRow.modelData.label) + editorWidth + 16
+      readonly property bool inlineEditor: width >= Math.ceil(labelMetrics.advanceWidth(preferenceRow.modelData.label)) + Math.ceil(editorWidth) + columnSpacing
       FontMetrics { id: labelMetrics; font.family: preferenceRow.settingsWindow.controller.fontFamily; font.pixelSize: Design.settings.label }
       columns: inlineEditor ? 2 : 1
       columnSpacing: 16
@@ -166,6 +167,11 @@ ColumnLayout {
         font.family: preferenceRow.settingsWindow.controller.fontFamily
         font.pixelSize: 12
       }
+      TextMetrics {
+        id: selectedMetrics
+        font: fieldMetrics.font
+        text: preferenceRow.modelData.kind === "choice" ? fieldLayout.labelFor(preferenceRow.currentValue) : ""
+      }
       Label {
         Layout.fillWidth: true
         text: preferenceRow.unit ? preferenceRow.modelData.label.split(" (")[0] : preferenceRow.modelData.label
@@ -174,6 +180,7 @@ ColumnLayout {
       function labelFor(value) { return preferenceRow.choiceLabel(value) }
       Loader {
         Layout.fillWidth: !fieldLayout.inlineEditor
+        Layout.minimumWidth: fieldLayout.inlineEditor ? Math.ceil(fieldLayout.editorWidth) : 0
         Layout.preferredWidth: fieldLayout.inlineEditor ? fieldLayout.editorWidth : -1
         Layout.alignment: Qt.AlignRight
         focus: true
@@ -312,8 +319,11 @@ ColumnLayout {
       "24": "24-hour", "12": "12-hour", "0": "Sunday", "1": "Monday"
     }
     return modelData.key === "clock.dateFormat"
-      ? Qt.formatDate(new Date(), String(value)) : labels[String(value)] || String(value)
+      ? Qt.formatDate(new Date(preferenceRow.sampleDay), String(value)) : labels[String(value)] || String(value)
   }
+  // Rebuild date choices only when the day changes, keeping an open menu stable.
+  readonly property double sampleDay: modelData.key === "clock.dateFormat"
+    ? new Date(settingsWindow.controller.currentDate).setHours(12, 0, 0, 0) : 0
   Loader {
     Layout.alignment: Qt.AlignRight
     active: preferenceRow.modified

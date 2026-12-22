@@ -14,9 +14,10 @@ Item {
   activeFocusOnTab: true
   Keys.onSpacePressed: event => { if (!event.isAutoRepeat) activated() }
   Keys.onReturnPressed: event => { if (!event.isAutoRepeat) activated() }
+  Keys.onEnterPressed: event => { if (!event.isAutoRepeat) activated() }
   SettingsHint {
     controller: action.controller
-    requested: actionArea.containsMouse || action.activeFocus
+    requested: (action.checkableAction || actionLabel.truncated) && (actionArea.containsMouse || action.activeFocus)
     text: action.title + (action.checkableAction ? (action.active ? ": on" : ": off") : "")
   }
 
@@ -48,18 +49,20 @@ Item {
 
     LucideIcon {
       color: action.active ? action.controller.controlPrimaryText : action.controller.controlSecondaryText
-      height: 17
+      height: Design.icon.header
       source: action.controller.icon(action.iconName)
-      width: 17
+      width: height
     }
 
     Text {
+      id: actionLabel
       horizontalAlignment: Text.AlignHCenter
       color: action.controller.controlPrimaryText
       font.family: action.controller.fontFamily
-      font.pixelSize: 12
+      font.pixelSize: Design.typography.body
+      textFormat: Text.PlainText
       text: action.title
-      width: parent.width - (parent.columns === 2 ? 17 + parent.spacing : 0)
+      width: Math.max(0, parent.width - (parent.columns === 2 ? Design.icon.header + parent.spacing : 0))
       elide: Text.ElideRight
     }
   }

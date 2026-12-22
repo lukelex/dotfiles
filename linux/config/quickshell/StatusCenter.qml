@@ -37,6 +37,7 @@ PinnableCenter {
 
     Flickable {
       id: panelScroll
+      FocusReveal { view: panelScroll; enabled: popup.pinned }
       x: 16
       y: 66
       width: parent.width - 32
@@ -76,8 +77,15 @@ PinnableCenter {
             width: parent.width
             text: popup.subtitle
             visible: text.length > 0
-            color: popup.controller.controlPrimaryText
+            color: popup.controller.controlSecondaryText
             Accessible.name: popup.subtitleDescription
+            activeFocusOnTab: popup.pinned && truncated
+            HoverHandler { id: subtitleHover }
+            SettingsHint {
+              controller: popup.controller
+              requested: parent.truncated && (subtitleHover.hovered || parent.activeFocus)
+              text: popup.subtitleDescription
+            }
           }
         }
         HeaderSettingsButton {
@@ -90,8 +98,8 @@ PinnableCenter {
         Item {
           id: closeButton
           anchors.verticalCenter: parent.verticalCenter
-          width: 32
-          height: 32
+          width: Design.panel.headerHeight
+          height: Design.panel.headerHeight
           activeFocusOnTab: popup.pinned
           Keys.onReturnPressed: popup.requestClose()
           Keys.onSpacePressed: popup.requestClose()
@@ -101,14 +109,14 @@ PinnableCenter {
           Rectangle {
             anchors.fill: parent
             color: closeArea.containsMouse ? popup.controller.controlHover : popup.controller.controlSurface
-            border.width: closeButton.activeFocus ? 2 : 0
+            border.width: closeButton.activeFocus ? Design.stroke.focus : 0
             border.color: popup.controller.controlActiveIcon
-            radius: 10
+            radius: Design.radius.menu
           }
           LucideIcon {
             anchors.centerIn: parent
-            width: 16
-            height: 16
+            width: Design.icon.header
+            height: Design.icon.header
             source: popup.controller.icon("x")
             color: popup.controller.controlSecondaryText
           }

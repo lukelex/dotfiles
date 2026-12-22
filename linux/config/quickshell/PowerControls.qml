@@ -11,17 +11,17 @@ Column {
 
   Rectangle {
     width: parent.width
-    height: batteryDetails.implicitHeight + 28
+    height: batteryDetails.implicitHeight + Design.spacing.card * 2
     visible: controls.popup.controller.batteryAvailable
     color: controls.popup.controller.controlSurface
-    radius: 18
+    radius: Design.radius.card
 
     Column {
       id: batteryDetails
-      x: 14
-      y: 14
-      width: parent.width - 28
-      spacing: 10
+      x: Design.spacing.card
+      y: Design.spacing.card
+      width: parent.width - Design.spacing.card * 2
+      spacing: Design.spacing.related
 
       Row {
         width: parent.width

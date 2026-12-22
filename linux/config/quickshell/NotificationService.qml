@@ -62,6 +62,15 @@ QtObject {
   property var githubSeenIds: ({})
   property int githubSeenRevision: 0
   property var historyGroups: []
+  // Local reading state is independent of app activation and GitHub review state.
+  property var unreadIds: new Set()
+
+  function markRead(id) {
+    if (!service.unreadIds.has(id)) return
+    const remaining = new Set(service.unreadIds)
+    remaining.delete(id)
+    service.unreadIds = remaining
+  }
   property int historyGroupSequence: 0
   readonly property var popupGroups: service.groupPopup(service.popupReversed)
   signal popupRecordAdded(var record)
@@ -1039,6 +1048,11 @@ QtObject {
       && (!tag || service.replacementTag(entry.tag) !== tag))
     next.unshift(record)
     service.history = next.slice(0, service.historyLimit)
+    const unread = new Set([record.id])
+    for (const entry of service.history.concat(service.clearedHistory)) {
+      if (service.unreadIds.has(entry.id)) unread.add(entry.id)
+    }
+    service.unreadIds = unread
     historyGroupTimer.start()
     service.saveHistory()
   }

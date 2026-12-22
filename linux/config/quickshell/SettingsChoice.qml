@@ -13,6 +13,9 @@ Controls.ComboBox {
   readonly property real preferredEditorWidth: Math.max(140, ...Array.from({ length: model ? count : 0 }, (_, index) => metrics.advanceWidth(textAt(index)) + 56))
   implicitHeight: Design.settings.control
   implicitWidth: preferredEditorWidth
+  // The content label already reserves space for the custom indicator.
+  leftPadding: 0
+  rightPadding: 0
   Layout.minimumWidth: 0
   font.family: controller.fontFamily
   font.pixelSize: Design.typography.body

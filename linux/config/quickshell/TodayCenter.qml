@@ -249,6 +249,7 @@ PinnableCenter {
 
     Flickable {
       id: scroll
+      FocusReveal { view: scroll; enabled: popup.pinned }
       x: 16
       y: 16
       width: Math.max(1, parent.width - 32)

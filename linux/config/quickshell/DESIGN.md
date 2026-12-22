@@ -34,10 +34,10 @@ the base background has approximately 85% opacity.
 | `controlBorder` | `#3A424E` | `#D8DDE4` | Panel outline |
 | `controlSurfaceBorder` | `#33404D` | `#D7DCE3` | Card outlines and dividers |
 | `controlPrimaryText` | `#F8F9FB` | `#20242A` | Main labels and values |
-| `controlSecondaryText` | `#B7BEC9` | `#59616D` | Supporting text and intentional muted states |
+| `controlSecondaryText` | `#C0C7D2` | `#555E69` | Supporting text and intentional muted states |
 | `controlHover` | `#38404C` | `#DCE1E8` | Ordinary neutral hover |
-| `controlActive` | `#3E5978` | `#C9E1F7` | Selected/enabled background |
-| `controlActiveIcon` | `#8CAED8` | `#5C94C8` | Active icon, focus and section identity |
+| `controlActive` | `#384F6B` | `#C9E1F7` | Selected/enabled background |
+| `controlActiveIcon` | `#99BDE4` | `#356993` | Active icon, focus and section identity |
 | `controlSliderFill` | `#DDE1E7` | `#477AA8` | Level fill |
 | `controlSliderTrack` | `#20242C` | `#D4D9E0` | Level track |
 | `controlWarningText` | `#F0C674` | `#805500` | Actual warning |

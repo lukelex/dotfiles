@@ -108,10 +108,10 @@ PinnableCenter {
     property bool destructive: false
     controller: popup.controller
     keyboardEnabled: popup.pinned
-    iconSize: 16
+    iconSize: Design.icon.header
     foregroundColor: button.active || (button.destructive && button.hovered) ? button.activeColor : button.idleColor
-    height: 32
-    width: 32
+    height: Design.panel.headerHeight
+    width: Design.panel.headerHeight
 
     background: Rectangle {
       color: button.active
@@ -121,8 +121,8 @@ PinnableCenter {
             ? Qt.rgba(button.activeColor.r, button.activeColor.g, button.activeColor.b, 0.25)
             : popup.controller.controlHover)
           : "transparent")
-      radius: 8
-      border.width: button.activeFocus ? 1 : 0
+      radius: button.iconName === "settings" ? Design.radius.control : Design.radius.menu
+      border.width: button.activeFocus ? Design.stroke.focus : 0
       border.color: popup.controller.controlActiveIcon
     }
   }
@@ -147,6 +147,7 @@ PinnableCenter {
     readonly property bool isLive: { void service.liveRevision; return Boolean(service.live[record.id]) }
     readonly property var icon: service.iconFor(card.record)
     readonly property string body: service.displayBody(card.record)
+    readonly property bool unread: service.unreadIds.has(record.id)
     readonly property real contentHeight: textColumn.height + 24
 
     property bool dismissing: false
@@ -178,13 +179,15 @@ PinnableCenter {
     MouseArea {
       anchors.fill: parent
       acceptedButtons: Qt.LeftButton | Qt.RightButton
-      cursorShape: card.canExpand ? Qt.PointingHandCursor : Qt.ArrowCursor
+      cursorShape: card.canExpand || card.unread ? Qt.PointingHandCursor : Qt.ArrowCursor
       hoverEnabled: true
       onClicked: mouse => {
         if (mouse.button === Qt.RightButton)
           card.startDismiss()
-        else if (card.canExpand)
-          card.expanded = !card.expanded
+        else {
+          card.service.markRead(card.record.id)
+          if (card.canExpand) card.expanded = !card.expanded
+        }
       }
     }
 
@@ -255,6 +258,8 @@ PinnableCenter {
 
           Text {
             id: summaryLabel
+            font.bold: card.unread
+            Accessible.name: (card.unread ? "Unread. " : "") + card.record.appName + ": " + text
             anchors.verticalCenter: parent.verticalCenter
             color: card.controller.controlPrimaryText
             elide: Text.ElideRight
@@ -317,19 +322,22 @@ PinnableCenter {
           visible: card.canExpand
           enabled: !card.dismissing && !card.groupDismissing
           width: Math.min(parent.width, disclosureLabel.implicitWidth + 34)
-          height: 28
+          height: Design.panel.headerHeight
           focusPolicy: popup.pinned ? Qt.TabFocus : Qt.NoFocus
           hoverEnabled: true
           Accessible.name: card.expanded ? "Collapse notification text" : "Read full notification"
           Keys.onReturnPressed: event => { if (!event.isAutoRepeat) clicked() }
           Keys.onEnterPressed: event => { if (!event.isAutoRepeat) clicked() }
-          onClicked: card.expanded = !card.expanded
+          onClicked: {
+            card.service.markRead(card.record.id)
+            card.expanded = !card.expanded
+          }
 
           background: Rectangle {
-            radius: 7
+            radius: Design.radius.control
             color: disclosure.down ? card.controller.controlSliderTrack
               : disclosure.hovered ? card.controller.controlHover : "transparent"
-            border.width: disclosure.activeFocus ? 1 : 0
+            border.width: disclosure.activeFocus ? Design.stroke.focus : 0
             border.color: card.controller.controlActiveIcon
           }
 
@@ -374,9 +382,13 @@ PinnableCenter {
           topPadding: 7
 
           DismissButton {
+            id: copyButton
             label: card.copied ? "Copied" : "Copy"
+            quiet: true
+            foregroundColor: card.controller.controlSecondaryText
             description: "Copy notification text"
             onClicked: {
+              card.service.markRead(card.record.id)
               Quickshell.clipboardText = card.record.summary + (card.body ? "\n" + card.body : "")
               card.copied = true
               copyFeedback.restart()
@@ -407,6 +419,7 @@ PinnableCenter {
               onClicked: {
                 const id = card.record.id
                 const index = actionDelegate.modelData.sourceIndex
+                card.service.markRead(id)
                 popup.activateFromCenter(id, index)
               }
             }
@@ -419,7 +432,7 @@ PinnableCenter {
           text: card.service.activationError
           textFormat: Text.PlainText
           wrapMode: Text.Wrap
-          color: card.controller.urgent
+          color: card.controller.controlWarningText
           font.family: card.controller.fontFamily
           font.pixelSize: 11
         }
@@ -456,6 +469,44 @@ PinnableCenter {
           visible: card.icon.kind === "lucide"
           width: 20
         }
+        Controls.AbstractButton {
+          id: readButton
+          anchors.fill: parent
+          visible: card.unread
+          enabled: !card.dismissing && !card.groupDismissing
+          hoverEnabled: true
+          focusPolicy: popup.pinned ? Qt.StrongFocus : Qt.NoFocus
+          Accessible.name: "Mark as read: " + card.record.summary
+          onClicked: {
+            if (visualFocus) copyButton.forceActiveFocus(Qt.TabFocusReason)
+            card.service.markRead(card.record.id)
+          }
+          Keys.onReturnPressed: event => { if (!event.isAutoRepeat) clicked() }
+          Keys.onEnterPressed: event => { if (!event.isAutoRepeat) clicked() }
+          HoverHandler { cursorShape: Qt.PointingHandCursor }
+          NotificationHint {
+            controller: card.controller
+            visible: readButton.hovered || readButton.visualFocus
+            text: "Mark as read"
+          }
+          background: Rectangle {
+            radius: 12
+            color: "transparent"
+            border.width: readButton.visualFocus ? Design.stroke.focus : 0
+            border.color: card.controller.controlActiveIcon
+            Rectangle {
+              anchors.right: parent.right
+              anchors.top: parent.top
+              anchors.margins: -3
+              width: 12
+              height: 12
+              radius: 6
+              color: card.controller.controlActiveIcon
+              border.width: 2
+              border.color: card.controller.controlSurface
+            }
+          }
+        }
       }
     }
 
@@ -478,6 +529,7 @@ PinnableCenter {
       if (card.dismissing || card.groupDismissing || card.service.activationPendingId !== null)
         return
       const id = card.record.id
+      card.service.markRead(id)
       popup.activateFromCenter(id)
     }
 
@@ -638,12 +690,14 @@ PinnableCenter {
     readonly property Component headerContent: Item {
       id: header
       readonly property var latest: notificationGroup.records[0] ?? null
+      readonly property int unread: notificationGroup.records.filter(record => notificationGroup.service.unreadIds.has(record.id)).length
       readonly property var icon: latest ? notificationGroup.service.iconFor(latest) : ({ kind: "lucide", source: "bell" })
 
       enabled: !notificationGroup.dismissing
       activeFocusOnTab: popup.pinned && enabled
       Accessible.role: Accessible.Button
       Accessible.name: (header.latest ? header.latest.appName : "") + "; "
+        + (unread ? unread + " unread; " : "")
         + notificationGroup.records.length + " notifications; " + (notificationGroup.expanded ? "collapse" : "expand")
       Accessible.onPressAction: notificationGroup.toggleExpanded()
       Keys.onSpacePressed: event => { if (!event.isAutoRepeat) notificationGroup.toggleExpanded() }
@@ -667,7 +721,7 @@ PinnableCenter {
       Rectangle {
         anchors.fill: parent
         border.color: header.activeFocus ? notificationGroup.controller.controlActiveIcon : notificationGroup.controller.controlSurfaceBorder
-        border.width: 1
+        border.width: header.activeFocus ? Design.stroke.focus : Design.stroke.outline
         color: notificationGroup.controller.controlSurface
         radius: 16
       }
@@ -763,6 +817,7 @@ PinnableCenter {
           maximumLineCount: 2
           textFormat: Text.PlainText
           text: (header.latest && header.latest.urgency === "critical" ? "Critical · " : "")
+            + (header.unread ? header.unread + " unread · " : "")
             + popup.service.timeAgo(header.latest)
           Accessible.name: text + "; " + popup.service.exactTime(header.latest)
         }
@@ -1118,7 +1173,7 @@ PinnableCenter {
         background: Rectangle {
           radius: 7
           color: menuItem.highlighted ? popup.controller.controlHover : "transparent"
-          border.width: menuItem.activeFocus ? 1 : 0
+          border.width: menuItem.activeFocus ? Design.stroke.focus : 0
           border.color: popup.controller.controlActiveIcon
         }
       }
@@ -1296,6 +1351,11 @@ PinnableCenter {
 
         ListView {
           id: historyView
+          FocusReveal {
+            view: historyView
+            enabled: popup.pinned
+            onScrolled: popup.readingAnchor = null
+          }
           anchors.fill: parent
           clip: true
           model: centerModel

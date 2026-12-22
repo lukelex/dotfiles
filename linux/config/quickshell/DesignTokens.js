@@ -27,26 +27,42 @@ function barMetrics(compact) {
 
 // Alpha is Qt's #AARRGGBB. Background deliberately retains its current translucency.
 function palette(dark, accent) {
-  function tint(base, amount) {
+  // Keep custom accents within the contrast budget of the original role.
+  function tint(base, amount, limit) {
     if (!/^[0-9a-f]{6}$/i.test(accent)) return base
-    return "#" + [0, 2, 4].map(i => {
-      const from = parseInt(base.slice(i + 1, i + 3), 16)
-      const to = parseInt(accent.slice(i, i + 2), 16)
-      return Math.round(from + (to - from) * amount).toString(16).padStart(2, "0")
-    }).join("")
+    for (; amount > 0.01; amount /= 2) {
+      const color = "#" + [0, 2, 4].map(i => {
+        const from = parseInt(base.slice(i + 1, i + 3), 16)
+        const to = parseInt(accent.slice(i, i + 2), 16)
+        return Math.round(from + (to - from) * amount).toString(16).padStart(2, "0")
+      }).join("")
+      if (limit(color)) return color
+    }
+    return base
   }
+  function luminance(color) {
+    const values = color.slice(1).match(/../g).map(hex => {
+      const c = parseInt(hex, 16) / 255
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+    })
+    return 0.2126 * values[0] + 0.7152 * values[1] + 0.0722 * values[2]
+  }
+  const active = tint(dark ? "#384F6B" : "#C9E1F7", 0.28,
+    color => dark ? luminance(color) <= 0.083 : luminance(color) >= 0.69)
+  const iconColor = tint(dark ? "#99BDE4" : "#356993", dark ? 0.4 : 0.8,
+    color => dark ? luminance(color) >= 0.35 : luminance(color) <= 0.17)
   return {
     foreground: "#F3F4F5",
     urgent: "#DA4939",
     muted: "#A9ADB4",
-    controlActive: tint(dark ? "#3E5978" : "#C9E1F7", 0.28),
-    controlActiveIcon: tint(dark ? "#8CAED8" : "#5C94C8", dark ? 0.4 : 0.8),
+    controlActive: active,
+    controlActiveIcon: iconColor,
     controlDownloadIcon: dark ? "#83E6B2" : "#167044",
     controlUploadIcon: dark ? "#D6B4FF" : "#7442AD",
     controlWarningText: dark ? "#F0C674" : "#805500",
     controlBackground: dark ? "#D9171A20" : "#D9F8F9FB",
     controlPrimaryText: dark ? "#F8F9FB" : "#20242A",
-    controlSecondaryText: dark ? "#B7BEC9" : "#59616D",
+    controlSecondaryText: dark ? "#C0C7D2" : "#555E69",
     controlSliderFill: dark ? "#DDE1E7" : "#477AA8",
     controlSliderTrack: dark ? "#20242C" : "#D4D9E0",
     controlSurface: dark ? "#2B303A" : "#E8EBEF",

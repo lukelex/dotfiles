@@ -184,6 +184,7 @@ test('opening a history card never implicitly dismisses its text', () => {
   const calls = [];
   const card = { record: { id: 1 }, dismissing: false, service: {
     activationPendingId: null,
+    markRead: id => calls.push(['read', id]),
     activateRecord: id => { calls.push(id); return false; },
     dismissRecord() { assert.fail('Open must retain history'); },
   } };
@@ -193,5 +194,5 @@ test('opening a history card never implicitly dismisses its text', () => {
     card.service.activateRecord(id);
   } };
   vm.runInNewContext(`(${match[0]})`, { card, popup })();
-  assert.deepEqual(calls, [1]);
+  assert.deepEqual(calls, [['read', 1], 1]);
 });

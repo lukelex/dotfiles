@@ -444,11 +444,12 @@ Scope {
               height: Design.panel.headerHeight
               checkable: true
               hoverEnabled: true
-              Accessible.name: "Show temperatures and load average"
+              Accessible.name: (checked ? "Hide" : "Show") + " temperatures and load average"
               background: Rectangle {
                 radius: Design.radius.control
                 color: metricDetails.hovered ? popup.controller.controlHover : "transparent"
                 border.color: metricDetails.visualFocus ? popup.controller.controlActiveIcon : "transparent"
+                border.width: metricDetails.visualFocus ? Design.stroke.focus : 0
               }
               contentItem: Text {
                 color: popup.controller.controlPrimaryText

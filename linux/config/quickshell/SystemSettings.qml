@@ -101,6 +101,30 @@ FloatingWindow {
   Shortcut { sequence: "Ctrl+-"; onActivated: window.adjustZoom(-10) }
   Shortcut { sequence: "Ctrl+0"; onActivated: window.adjustZoom(0) }
   Shortcut { sequence: "Ctrl+/"; onActivated: shortcutHelp.open() }
+  readonly property bool scrollablePage: !!viewport && viewport.contentHeight > viewport.height + 1
+  function jumpToEdge(bottom) {
+    const view = viewport
+    if (!view || view.dragging) return
+    restorePage.stop()
+    searchReveal.stop()
+    view.cancelFlick()
+    if (view instanceof ListView) {
+      if (bottom) view.positionViewAtEnd()
+      else view.positionViewAtBeginning()
+    } else {
+      view.contentY = view.originY + (bottom ? Math.max(0, view.contentHeight - view.height) : 0)
+    }
+  }
+  Shortcut {
+    sequence: "Alt+Home"
+    enabled: window.visible && window.scrollablePage && !shortcutHelp.visible
+    onActivated: window.jumpToEdge(false)
+  }
+  Shortcut {
+    sequence: "Alt+End"
+    enabled: window.visible && window.scrollablePage && !shortcutHelp.visible
+    onActivated: window.jumpToEdge(true)
+  }
   color: Qt.rgba(controller.controlBackground.r, controller.controlBackground.g, controller.controlBackground.b, 1)
   onVisibleChanged: {
     if (!visible) {
@@ -235,6 +259,7 @@ FloatingWindow {
       Label { text: "Keyboard shortcuts"; font.bold: true; Accessible.role: Accessible.Heading }
       Repeater {
         model: [["Find settings", "Ctrl+F"], ["Find on page", "Ctrl+Shift+F"], ["Back / forward", "Alt+← / →"],
+          ["Page top / bottom", "Alt+Home / End"],
           ["Reset focused setting", "Ctrl+Shift+R"], ["Zoom in / out", "Ctrl++ / −"],
           ["Reset zoom", "Ctrl+0"], ["Show shortcuts", "Ctrl+/"], ["Close", "Esc"]]
         delegate: RowLayout {
@@ -456,6 +481,13 @@ FloatingWindow {
         onChosen: result => window.showSetting(result.section, result.key)
       }
       SoundButton {
+        visible: window.scrollablePage
+        iconName: "arrow-up"
+        description: "Top of page (Alt+Home)"
+        enabled: (window.viewport?.contentY ?? 0) > (window.viewport?.originY ?? 0) + 1
+        onClicked: window.jumpToEdge(false)
+      }
+      SoundButton {
         text: "?"
         description: "Keyboard shortcuts and zoom (Ctrl+/)"
         onClicked: shortcutHelp.open()
@@ -476,7 +508,7 @@ FloatingWindow {
         background: Rectangle {
           radius: 10
           color: closeButton.hovered ? window.controller.controlHover : window.controller.controlSurface
-          border.width: closeButton.activeFocus ? 1 : 0
+          border.width: closeButton.activeFocus ? Design.stroke.focus : 0
           border.color: window.controller.controlActiveIcon
         }
       }
@@ -1581,15 +1613,47 @@ FloatingWindow {
                 }
               }
             }
-            Label {
+            Rectangle {
               Layout.fillWidth: true
               visible: preferenceGroup.modelData.fields[0]?.key === "clock.hourFormat"
-              horizontalAlignment: Text.AlignHCenter
-              font.pixelSize: Design.typography.section
-              text: visible ? Qt.formatTime(window.controller.currentDate,
-                window.controller.preferences.value("clock.hourFormat", "24") === "12" ? "h:mm AP" : "HH:mm")
-                + "  ·  " + Qt.formatDate(window.controller.currentDate,
-                  window.controller.preferences.value("clock.dateFormat", "dd MMM - dddd")) : ""
+              implicitHeight: clockSample.implicitHeight + Design.spacing.row * 2
+              radius: Design.radius.control
+              color: window.controller.controlBackground
+              ColumnLayout {
+                id: clockSample
+                anchors.centerIn: parent
+                width: parent.width - Design.spacing.row * 2
+                spacing: Design.spacing.small
+                Label {
+                  Layout.fillWidth: true
+                  horizontalAlignment: Text.AlignHCenter
+                  font.pixelSize: Design.typography.section
+                  font.bold: true
+                  text: visible ? Qt.formatTime(window.controller.currentDate,
+                    window.controller.preferences.value("clock.hourFormat", "24") === "12" ? "h:mm AP" : "HH:mm")
+                    + "  ·  " + Qt.formatDate(window.controller.currentDate,
+                      window.controller.preferences.value("clock.dateFormat", "dd MMM - dddd")) : ""
+                  Accessible.name: "Clock preview: " + text
+                }
+                RowLayout {
+                  Layout.fillWidth: true
+                  spacing: 0
+                  Repeater {
+                    model: clockSample.visible ? 7 : 0
+                    delegate: Label {
+                      required property int index
+                      readonly property int weekday: (index + window.controller.preferences.value("clock.firstDay", 1)) % 7
+                      Layout.fillWidth: true
+                      Layout.preferredWidth: 1
+                      horizontalAlignment: Text.AlignHCenter
+                      text: Qt.formatDate(new Date(2024, 0, 7 + weekday), "ddd")
+                      font.pixelSize: Design.typography.caption
+                      font.bold: weekday === window.controller.currentDate.getDay()
+                      color: font.bold ? window.controller.controlPrimaryText : window.controller.controlSecondaryText
+                    }
+                  }
+                }
+              }
             }
             Repeater {
               model: preferenceGroup.modelData.fields

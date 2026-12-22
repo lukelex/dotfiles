@@ -103,6 +103,11 @@ TestCase {
     property bool bluetoothChanging: false
     property bool bluetoothBlocked: false
     property string bluetoothError: ""
+    property bool settingsActive: false
+    readonly property var manager: ({
+      ready: true, scanning: false, seen: [], error: "", message: "", scanError: "",
+      pendingPath: "", pendingAction: "", resultPath: "", prompt: null
+    })
   }
   readonly property var notifications: ({
     applications: [{ key: "system", appName: "System", enabled: true, sound: true }],
@@ -182,6 +187,24 @@ TestCase {
     compare(app.zoomPercent, 110)
     keyClick(Qt.Key_0, Qt.ControlModifier)
     compare(app.zoomPercent, 100)
+  }
+  function test_pageEdges() {
+    narrow = true
+    const app = createTemporaryObject(settings, test)
+    app.open(null)
+    app.navigate("notifications")
+    tryVerify(() => app.scrollablePage)
+    waitForRendering(app)
+    keyClick(Qt.Key_End, Qt.AltModifier)
+    tryVerify(() => app.viewport.atYEnd)
+    keyClick(Qt.Key_Home, Qt.AltModifier)
+    tryVerify(() => app.viewport.atYBeginning)
+    app.navigate("weather")
+    tryVerify(() => app.scrollablePage)
+    keyClick(Qt.Key_End, Qt.AltModifier)
+    tryVerify(() => app.viewport.atYEnd)
+    keyClick(Qt.Key_Home, Qt.AltModifier)
+    tryVerify(() => app.viewport.atYBeginning)
   }
   function test_keyboardSearch() {
     narrow = true

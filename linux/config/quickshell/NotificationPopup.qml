@@ -491,7 +491,7 @@ PopupWindow {
         textFormat: Text.PlainText
         wrapMode: Text.Wrap
         color: toast.service.activationPendingId === toast.record.id
-          ? toast.controller.controlSecondaryText : toast.controller.urgent
+          ? toast.controller.controlSecondaryText : toast.controller.controlWarningText
         font.family: toast.controller.fontFamily
         font.pixelSize: 11
       }

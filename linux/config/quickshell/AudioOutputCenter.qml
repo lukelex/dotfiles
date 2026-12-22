@@ -132,13 +132,6 @@ PinnableCenter {
     Accessible.name: owner.label + ": " + deviceName.text + (current ? ", default" : "")
     Accessible.onPressAction: click()
     Keys.onReturnPressed: event => { if (!event.isAutoRepeat) click() }
-    onActiveFocusChanged: {
-      if (!activeFocus) return
-      const top = mapToItem(deviceSections, 0, 0).y
-      if (top < deviceScroll.contentY) deviceScroll.contentY = top
-      else if (top + height > deviceScroll.contentY + deviceScroll.height)
-        deviceScroll.contentY = top + height - deviceScroll.height
-    }
     background: Rectangle {
       radius: 10
       color: !row.heading && row.current ? popup.controller.controlActive
@@ -410,6 +403,7 @@ PinnableCenter {
 
       Flickable {
         id: deviceScroll
+        FocusReveal { view: deviceScroll; enabled: popup.pinned }
 
         width: parent.width
         height: Math.max(1, Math.min(deviceSections.implicitHeight,

@@ -286,10 +286,10 @@ ColumnLayout {
       onToggled: notificationOptions.toggleDetails("presentationExpanded")
       Rectangle {
         Layout.fillWidth: true
-        implicitHeight: 118
+        implicitHeight: Math.max(118, sampleText.implicitHeight + 48)
         color: notifications.settingsWindow.controller.controlBackground
         radius: Design.radius.control
-        Accessible.name: "Example popup: " + popupPosition.displayText
+        Accessible.name: "Example popup: " + popupPosition.displayText + ", " + popupDuration.displayText
         Rectangle {
           width: Math.min(225, parent.width - 28)
           height: sampleText.implicitHeight + 16
@@ -297,11 +297,13 @@ ColumnLayout {
           y: notifications.settingsWindow.service.popupCorner.startsWith("bottom") ? parent.height - height - 8 : 8
           radius: Design.radius.control
           color: notifications.settingsWindow.controller.controlSurface
+          border.color: notifications.settingsWindow.controller.controlSurfaceBorder
           Label {
             id: sampleText
             anchors.centerIn: parent
             width: parent.width - 16
             text: "Calendar · Sample\n" + (notifications.settingsWindow.service.popupPreviews ? "Meeting in 10 minutes" : "New notification")
+              + "\n" + popupDuration.displayText
           }
         }
       }
@@ -357,10 +359,10 @@ ColumnLayout {
     }
     Toggle {
       Layout.fillWidth: true
-      text: "Reduce notification motion"
+      text: "Reduce motion"
       iconName: "bell"
       checked: notifications.settingsWindow.service.reduceMotion
-      description: "Skip popup slides, notification history animations and settings transitions."
+      description: "Reduce motion in notifications, panels, system indicators and settings."
       onClicked: notifications.settingsWindow.service.setReduceMotion(!notifications.settingsWindow.service.reduceMotion)
     }
     }
@@ -435,6 +437,7 @@ ColumnLayout {
   }
   ListView {
     id: applicationList
+    FocusReveal { view: applicationList }
     readonly property var appHeader: headerItem
     function focusRow(row) { row?.focusNotifications() }
     property string query: ""

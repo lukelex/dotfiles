@@ -12,6 +12,7 @@ const NotificationDefaults = vm.runInNewContext(defaultsSource.replace(/^\.pragm
 function serviceForTest(settings = { historyJson: '[]', githubSeenJson: '[]', doNotDisturb: false }, callLater = callback => callback()) {
   const service = {
     history: [],
+    unreadIds: new Set(),
     popup: [],
     live: {},
     nativeIds: {},
@@ -62,7 +63,7 @@ function serviceForTest(settings = { historyJson: '[]', githubSeenJson: '[]', do
     const functionSource = name === 'bluetoothConnectedBody' ? match[0].replace('): string', ')') : match[0];
     service[name] = vm.runInContext(`(${functionSource})`, context);
   }
-  for (const name of ['clearHistoryWithUndo', 'undoClearHistory', 'scheduleExpiry', 'replaceOsd', 'showOsd', 'applicationEntry', 'replacementTag']) {
+  for (const name of ['markRead', 'clearHistoryWithUndo', 'undoClearHistory', 'scheduleExpiry', 'replaceOsd', 'showOsd', 'applicationEntry', 'replacementTag']) {
     const match = source.match(new RegExp(`  function ${name}\\([^]*?\\n  \\}`));
     service[name] = vm.runInContext(`(${match[0]})`, context);
   }
@@ -70,6 +71,24 @@ function serviceForTest(settings = { historyJson: '[]', githubSeenJson: '[]', do
   service.refreshBluetoothNotificationBatteries = vm.runInContext(`(${retry[0]})`, context);
   return { service, removed, settings, Bluetooth };
 }
+
+test('unread state tracks new deliveries and replacements independently of restored history', () => {
+  const { service } = serviceForTest();
+  service.history = [{ id: 'restored' }];
+  service.historyLimit = 2;
+  service.addHistory({ id: 'a' });
+  assert.deepEqual([...service.unreadIds], ['a']);
+  service.markRead('a');
+  assert.equal(service.unreadIds.size, 0);
+  service.addHistory({ id: 'a' });
+  assert.ok(service.unreadIds.has('a'));
+  service.addHistory({ id: 'b' });
+  service.addHistory({ id: 'c' });
+  assert.deepEqual([...service.unreadIds], ['c', 'b']);
+  service.markRead('b');
+  assert.deepEqual([...service.unreadIds], ['c']);
+  assert.deepEqual(service.githubSeenIds, {});
+});
 
 test('expiry sleeps without eligible deadlines and tracks replacements and hover', () => {
   const { service } = serviceForTest();

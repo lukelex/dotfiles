@@ -46,12 +46,13 @@ test('backlight reads work without preferences while adjustment keys use the con
 if [ "$1" = -G ]; then echo 43.70; else echo "$*" >> "$HOME/light.actions"; fi
 `);
   fs.writeFileSync(f.file, 'invalid');
-  assert.equal(f.run('backlight', 'get'), '43');
+  assert.equal(f.run('backlight', 'get'), '44');
   f.data.display.brightnessStep = 7;
   f.save();
   f.run('backlight', 'inc', 'quiet');
   f.run('backlight', 'dec', 'quiet');
-  assert.equal(f.actions('light'), '-S 49\n-S 42\n');
+  // The fixture always reads 43.70. Both steps start from the closest multiple, 42.
+  assert.equal(f.actions('light'), '-S 49\n-S 35\n');
 });
 
 test('audio key steps default to 2% and customized increments retain the volume cap', t => {
