@@ -64,12 +64,14 @@ TestCase {
     verify(itemWithText(controls, "12%"))
     verify(itemWithText(controls, "Playing · Music"))
     verify(itemWithText(controls, "Connected · Low battery"))
-    mouseClick(itemWithText(controls, "Headphones"))
+    mouseClick(itemWithText(controls, "Use for audio"))
     verify(pinned)
-    wait(0)
-    mouseClick(itemWithText(controls, "Use as audio output"))
+    compare(controls.expanded, null)
     compare(pendingSink, "headphones")
     pendingSink = ""
+    defaultSink = "headphones"
+    verify(!itemWithText(controls, "Use for audio"))
+    mouseClick(itemWithText(controls, "Headphones"))
     waitForRendering(controls)
     verify(itemWithText(controls, "Disconnect").enabled)
     mouseClick(itemWithText(controls, "Disconnect"))

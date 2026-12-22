@@ -148,149 +148,164 @@ Column {
         y: 4
         width: parent.width - 8
         spacing: 4
-        Controls.Control {
-          id: header
+        Flow {
+          id: actions
           width: parent.width
-          height: Math.max(46, labels.implicitHeight + 12)
-          background: Rectangle {
-            radius: 10
-            color: pointer.containsMouse ? controls.theme.controlHover : "transparent"
-            border.width: header.visualFocus ? 2 : 0
-            border.color: controls.theme.controlActiveIcon
-          }
-          focus: true
-          focusPolicy: controls.popup.pinned ? Qt.TabFocus : Qt.NoFocus
-          Accessible.role: Accessible.Button
-          Accessible.name: (deviceRow.connected ? "Device actions for " : "Connect ") + deviceRow.name
-          Accessible.expanded: deviceRow.open
-          Accessible.description: detail
-          readonly property string detail: [deviceRow.name, deviceRow.status, deviceRow.routes.playback,
-            deviceRow.routes.recording, percent.text, deviceRow.entry?.address].filter(Boolean).join("\n")
-          function activate() {
-            controls.popup.requestOpen(true)
-            if (deviceRow.connected) {
-              controls.expanded = deviceRow.open ? null : deviceRow.entry
-            } else if (deviceRow.canAct) {
-              if (controls.manager.ready) controls.manager.run("connect", deviceRow.entry.dbusPath)
-              else if (!controls.manager.error) controls.queued = deviceRow.entry
+          spacing: 4
+          readonly property bool inlineSwitch: outputButton.visible && width >= outputButton.implicitWidth + 238
+          Controls.Control {
+            id: header
+            width: actions.width - (actions.inlineSwitch ? outputButton.width + actions.spacing : 0)
+            height: Math.max(46, labels.implicitHeight + 12)
+            background: Rectangle {
+              radius: 10
+              color: pointer.containsMouse ? controls.theme.controlHover : "transparent"
+              border.width: header.visualFocus ? 2 : 0
+              border.color: controls.theme.controlActiveIcon
             }
-          }
-          Accessible.onPressAction: activate()
-          Keys.onReturnPressed: event => { if (!event.isAutoRepeat) activate() }
-          Keys.onSpacePressed: event => { if (!event.isAutoRepeat) activate() }
-          ConnectivityHint {
-            host: controls.popup
-            visible: controls.popup.visible && (pointer.containsMouse || header.visualFocus)
-              && !deviceRow.open && !deviceRow.busy && !controls.queued && !controls.manager.pendingPath
-            text: header.detail
-          }
-          LucideIcon {
-            x: 8
-            anchors.verticalCenter: parent.verticalCenter
-            width: 18
-            height: 18
-            source: controls.theme.icon(Device.icon(deviceRow.entry))
-            color: deviceRow.routes.label ? controls.theme.controlActiveIcon : controls.theme.controlSecondaryText
-          }
-          Column {
-            id: labels
-            x: 36
-            width: Math.max(0, trailing.x - x - 6)
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 2
-            Label {
-              width: parent.width
-              text: deviceRow.name
-              font.pixelSize: 12
-              font.bold: true
-              color: controls.theme.controlPrimaryText
+            focus: true
+            focusPolicy: controls.popup.pinned ? Qt.TabFocus : Qt.NoFocus
+            Accessible.role: Accessible.Button
+            Accessible.name: (deviceRow.connected ? "Device actions for " : "Connect ") + deviceRow.name
+            Accessible.expanded: deviceRow.open
+            Accessible.description: detail
+            readonly property string detail: [deviceRow.name, deviceRow.status, deviceRow.routes.playback,
+              deviceRow.routes.recording, percent.text, deviceRow.entry?.address].filter(Boolean).join("\n")
+            function activate() {
+              controls.popup.requestOpen(true)
+              if (deviceRow.connected) {
+                controls.expanded = deviceRow.open ? null : deviceRow.entry
+              } else if (deviceRow.canAct) {
+                if (controls.manager.ready) controls.manager.run("connect", deviceRow.entry.dbusPath)
+                else if (!controls.manager.error) controls.queued = deviceRow.entry
+              }
             }
-            Label {
-              width: parent.width
-              visible: text !== ""
-              text: deviceRow.status
-              wrapMode: Text.Wrap
-              elide: Text.ElideNone
+            Accessible.onPressAction: activate()
+            Keys.onReturnPressed: event => { if (!event.isAutoRepeat) activate() }
+            Keys.onSpacePressed: event => { if (!event.isAutoRepeat) activate() }
+            ConnectivityHint {
+              host: controls.popup
+              visible: controls.popup.visible && (pointer.containsMouse || header.visualFocus)
+                && !deviceRow.open && !deviceRow.busy && !controls.queued && !controls.manager.pendingPath
+              text: header.detail
+            }
+            LucideIcon {
+              x: 8
+              anchors.verticalCenter: parent.verticalCenter
+              width: 18
+              height: 18
+              source: controls.theme.icon(Device.icon(deviceRow.entry))
               color: deviceRow.routes.label ? controls.theme.controlActiveIcon : controls.theme.controlSecondaryText
             }
-            Label {
-              id: playback
-              width: parent.width
-              text: deviceRow.routes.playback || ""
-              visible: text !== ""
-              color: controls.theme.controlPrimaryText
-            }
-            Label {
-              id: recording
-              width: parent.width
-              text: deviceRow.routes.recording || ""
-              visible: text !== ""
-              color: controls.theme.controlPrimaryText
-            }
-          }
-          Row {
-            id: trailing
-            anchors.right: parent.right
-            anchors.rightMargin: 8
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 5
-            LucideIcon {
-              visible: deviceRow.battery
-              width: 16
-              height: 16
-              source: controls.theme.icon(deviceRow.low ? "battery-low" : deviceRow.entry?.battery >= 0.8
-                ? "battery-full" : deviceRow.entry?.battery >= 0.5 ? "battery-high" : "battery-medium")
-              color: percent.color
-            }
-            Label {
-              id: percent
-              visible: deviceRow.battery
-              text: deviceRow.battery ? controls.popup.percentageText(deviceRow.modelData.battery) : ""
-              color: deviceRow.low ? controls.theme.controlWarningText : controls.theme.controlSecondaryText
+            Column {
+              id: labels
+              x: 36
+              width: Math.max(0, trailing.x - x - 6)
               anchors.verticalCenter: parent.verticalCenter
+              spacing: 2
+              Label {
+                width: parent.width
+                text: deviceRow.name
+                font.pixelSize: 12
+                font.bold: true
+                color: controls.theme.controlPrimaryText
+              }
+              Label {
+                width: parent.width
+                visible: text !== ""
+                text: deviceRow.status
+                wrapMode: Text.Wrap
+                elide: Text.ElideNone
+                color: deviceRow.routes.label ? controls.theme.controlActiveIcon : controls.theme.controlSecondaryText
+              }
+              Label {
+                id: playback
+                width: parent.width
+                text: deviceRow.routes.playback || ""
+                visible: text !== ""
+                color: controls.theme.controlPrimaryText
+              }
+              Label {
+                id: recording
+                width: parent.width
+                text: deviceRow.routes.recording || ""
+                visible: text !== ""
+                color: controls.theme.controlPrimaryText
+              }
             }
-            LucideIcon {
-              visible: deviceRow.connected
-              width: 16
-              height: 16
-              rotation: deviceRow.open ? 90 : 0
-              source: controls.theme.icon("chevron-right")
-              color: controls.theme.controlSecondaryText
+            Row {
+              id: trailing
+              anchors.right: parent.right
+              anchors.rightMargin: 8
+              anchors.verticalCenter: parent.verticalCenter
+              spacing: 5
+              LucideIcon {
+                visible: deviceRow.battery
+                width: 16
+                height: 16
+                source: controls.theme.icon(deviceRow.low ? "battery-low" : deviceRow.entry?.battery >= 0.8
+                  ? "battery-full" : deviceRow.entry?.battery >= 0.5 ? "battery-high" : "battery-medium")
+                color: percent.color
+              }
+              Label {
+                id: percent
+                visible: deviceRow.battery
+                text: deviceRow.battery ? controls.popup.percentageText(deviceRow.modelData.battery) : ""
+                color: deviceRow.low ? controls.theme.controlWarningText : controls.theme.controlSecondaryText
+                anchors.verticalCenter: parent.verticalCenter
+              }
+              LucideIcon {
+                visible: deviceRow.connected
+                width: 16
+                height: 16
+                rotation: deviceRow.open ? 90 : 0
+                source: controls.theme.icon("chevron-right")
+                color: controls.theme.controlSecondaryText
+              }
+              Label {
+                visible: !deviceRow.connected && !deviceRow.busy
+                text: deviceRow.failure ? "Retry" : "Connect"
+                color: deviceRow.canAct ? controls.theme.controlActiveIcon : controls.theme.controlSecondaryText
+                opacity: deviceRow.canAct ? 1 : 0.65
+                font.pixelSize: 12
+              }
             }
-            Label {
-              visible: !deviceRow.connected && !deviceRow.busy
-              text: deviceRow.failure ? "Retry" : "Connect"
-              color: deviceRow.canAct ? controls.theme.controlActiveIcon : controls.theme.controlSecondaryText
-              opacity: deviceRow.canAct ? 1 : 0.65
-              font.pixelSize: 12
+            MouseArea {
+              id: pointer
+              anchors.fill: parent
+              enabled: deviceRow.connected || deviceRow.canAct
+              hoverEnabled: true
+              cursorShape: Qt.PointingHandCursor
+              onClicked: header.activate()
             }
           }
-          MouseArea {
-            id: pointer
-            anchors.fill: parent
-            enabled: deviceRow.connected || deviceRow.canAct
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: header.activate()
-          }
-        }
-        Repeater {
-          model: deviceRow.open ? 2 : 0
-          delegate: Button {
-            required property int index
-            readonly property var audio: controls.audio
-            readonly property string route: (index ? deviceRow.routes.input : deviceRow.routes.output) || ""
-            readonly property bool changing: !!route && route === (index ? audio?.pendingSource : audio?.pendingSink)
-            visible: !!route && route !== (index ? audio?.defaultSource : audio?.defaultSink)
-            width: parent.width
-            enabled: deviceRow.canAct && !audio?.busy
-            text: changing ? "Switching…" : index ? "Use as microphone" : "Use as audio output"
+          Button {
+            id: outputButton
+            readonly property string route: deviceRow.routes.output || ""
+            visible: !!route && route !== controls.audio?.defaultSink
+            width: actions.inlineSwitch ? implicitWidth : actions.width
+            height: actions.inlineSwitch ? header.height : implicitHeight
+            enabled: deviceRow.canAct && !controls.audio?.busy
+            text: route === controls.audio?.pendingSink ? "Switching…" : "Use for audio"
             description: text + " · " + deviceRow.name
             onClicked: {
+              const target = route
+              controls.popup.requestOpen(true)
               controls.audioTarget = deviceRow.entry.dbusPath
-              if (index) audio.setDefaultSource(route)
-              else audio.setDefaultSink(route)
+              controls.audio.setDefaultSink(target)
             }
+          }
+        }
+        Button {
+          readonly property string route: deviceRow.routes.input || ""
+          visible: deviceRow.open && !!route && route !== controls.audio?.defaultSource
+          width: parent.width
+          enabled: deviceRow.canAct && !controls.audio?.busy
+          text: route === controls.audio?.pendingSource ? "Switching…" : "Use as microphone"
+          description: text + " · " + deviceRow.name
+          onClicked: {
+            controls.audioTarget = deviceRow.entry.dbusPath
+            controls.audio.setDefaultSource(route)
           }
         }
         Button {
