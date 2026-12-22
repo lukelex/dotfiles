@@ -92,17 +92,19 @@ TestCase {
     surface.animate(false)
     second.visible = true
     neighbor.animate(true)
-    verify(!first.visible && second.visible)
+    verify(first.visible && second.visible)
+    compare(surface.fadingInto, neighbor)
     compare(neighbor.frame.left.neck, surface.frame.left.neck)
     compare(neighbor.frame.bottom, surface.frame.bottom)
-    surface.reset()
     // Switch again while the neck is between icons.
     neighbor.travel = 0.4
     compare(neighbor.frame.left.neck, 380.5)
     compare(neighbor.frame.right.edge - neighbor.frame.left.edge, 431)
+    neighbor.releaseOutgoing()
     first.visible = true
     surface.animate(true)
     verify(first.visible && !second.visible)
+    verify(surface.slideDuration < neighbor.slideDuration)
     compare(previewHost.gaps, 0)
     compare(surface.frame.left.neck, neighbor.frame.left.neck)
     compare(surface.frame.bottom, neighbor.frame.bottom)
@@ -118,12 +120,15 @@ TestCase {
     neighbor.windowLeft = 80
     second.visible = true
     compare(neighbor.progress, 0.42)
+    compare(surface.fadingInto, neighbor)
     compare(neighbor.frame.left.neck + neighbor.windowLeft, surface.frame.left.neck)
     compare(neighbor.frame.left.edge + neighbor.windowLeft, surface.frame.left.edge)
     neighbor.animate(true)
     neighbor.reducedMotion = true
     compare(neighbor.progress, 1)
     compare(neighbor.travel, 1)
+    verify(!first.visible)
+    compare(surface.fadingInto, null)
     compare(neighbor.frame.left.neck, 362.5)
     surface.reducedMotion = true
     first.visible = true

@@ -34,9 +34,24 @@ FocusScope {
       from.width + (to.width - from.width) * travel, from.height + (to.height - from.height) * travel)
   }
 
+  // A second switch during a slide indicates a fast sweep.
+  property int slideDuration: Design.motion.morphEnter
+  property var outgoing: null
+  property var fadingInto: null
+  readonly property alias viewportItem: viewport
+
+  function releaseOutgoing() {
+    if (!outgoing) return
+    const old = outgoing
+    outgoing = null
+    old.surface.fadingInto = null
+    old.visible = false
+  }
+
   function takeOver(previous) {
     if (reducedMotion || previous.progress === 0) return
     const absolute = r => Qt.rect(previous.windowLeft + r.x, r.y, r.width, r.height)
+    slideDuration = previous.travel < 1 ? Math.round(Design.motion.morphEnter * 0.6) : Design.motion.morphEnter
     slide.stop()
     transition.stop()
     progress = previous.progress
@@ -50,9 +65,19 @@ FocusScope {
     target: surface
     property: "travel"
     to: 1
-    duration: Design.motion.morphEnter
+    duration: surface.slideDuration
     easing.type: Easing.OutCubic
-    onFinished: surface.origin = null
+    onFinished: {
+      surface.releaseOutgoing()
+      surface.origin = null
+    }
+  }
+
+  function fadeInto(next, preview) {
+    transition.stop()
+    slide.stop()
+    fadingInto = next
+    next.outgoing = preview
   }
 
   function animate(open) {
@@ -71,6 +96,7 @@ FocusScope {
   }
 
   function reset() {
+    releaseOutgoing()
     transition.stop()
     slide.stop()
     origin = null
@@ -177,16 +203,21 @@ FocusScope {
   // inset the viewport past the rounded corners and clip pointer hits too.
   Item {
     id: viewport
+    parent: surface.fadingInto?.viewportItem ?? surface
+    z: surface.fadingInto ? -1 : 0
+    opacity: surface.fadingInto ? 1 - Geometry.ramp(surface.fadingInto.travel, 0, 0.85) : 1
+    readonly property real offsetX: surface.fadingInto ? surface.windowLeft - surface.fadingInto.windowLeft - parent.x : 0
+    readonly property real offsetY: surface.fadingInto ? -parent.y : 0
     readonly property real inset: Math.ceil(Math.max(surface.frame.drop, surface.frame.bottomRadius) * 0.32) + 1
-    x: surface.frame.left.edge + inset
-    y: surface.frame.top + inset
-    width: Math.max(0, surface.frame.right.edge - x - inset)
-    height: Math.max(0, surface.frame.bottom - y - inset)
+    x: surface.frame.left.edge + inset + offsetX
+    y: surface.frame.top + inset + offsetY
+    width: Math.max(0, surface.frame.right.edge - x + offsetX - inset)
+    height: Math.max(0, surface.frame.bottom - y + offsetY - inset)
     clip: true
     Item {
       id: layout
-      x: surface.body.x - viewport.x
-      y: surface.body.y - viewport.y - 3 * (1 - opacity)
+      x: surface.body.x - viewport.x + viewport.offsetX
+      y: surface.body.y - viewport.y + viewport.offsetY - 3 * (1 - opacity)
       width: surface.body.width
       height: surface.body.height
       opacity: Geometry.ramp(surface.progress, 0.16, 0.76) * Geometry.ramp(surface.travel, 0, 0.85)

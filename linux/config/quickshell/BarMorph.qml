@@ -63,7 +63,7 @@ MorphingSurface {
   // and status colors. The mask starts at the same edge on both platforms.
   Loader {
     parent: surface.host.panel.contentItem
-    active: surface.host.visible
+    active: surface.host.visible && !surface.fadingInto
     sourceComponent: surface.outline
     x: surface.windowLeft
     width: surface.width

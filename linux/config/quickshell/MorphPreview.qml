@@ -19,9 +19,18 @@ QtObject {
   onVisibleChanged: {
     if (visible) {
       const previous = window.currentPreview
-      if (previous && previous !== preview) surface.takeOver(previous.surface)
+      if (previous && previous !== preview) {
+        previous.surface.releaseOutgoing()
+        surface.takeOver(previous.surface)
+      }
       window.currentPreview = preview
-      if (previous && previous !== preview) previous.visible = false
+      if (previous && previous !== preview) {
+        const old = previous.surface
+        if ((!(old instanceof BarMorph) || !old.pinnedWindow?.visible) && surface.origin && old.travel === 1)
+          old.fadeInto(surface, previous)
+        else
+          previous.visible = false
+      }
     } else if (window.currentPreview === preview) {
       window.currentPreview = null
     }

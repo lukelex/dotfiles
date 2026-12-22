@@ -982,7 +982,22 @@ Scope {
           hostPanel.showNotifications(true)
       }
 
+      Timer {
+        id: hoverIntent
+        property var action
+        property var area
+        interval: 32
+        onTriggered: if (area?.containsMouse) action()
+      }
+      function previewAfterPause(area, action) {
+        hoverIntent.area = area
+        hoverIntent.action = action
+        hoverIntent.restart()
+      }
+
       function cancelPending() {
+        hoverIntent.stop()
+        hostPanel.previewWindow.currentPreview?.surface.releaseOutgoing()
         controlLoader.pendingOpen = false
         todayLoader.pendingPin = null
         audioLoader.pendingPin = null
@@ -1682,7 +1697,7 @@ Scope {
             Accessible.onPressAction: hostPanel.openConnectivity(true)
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
-            onEntered: { if (root.preferences.value("desktop.hoverPreviews", true)) hostPanel.openConnectivity() }
+            onEntered: { if (root.preferences.value("desktop.hoverPreviews", true)) hostPanel.previewAfterPause(this, () => hostPanel.openConnectivity()) }
             onExited: connectivityCenter.scheduleClose()
             onClicked: hostPanel.openConnectivity(true)
             TapHandler { acceptedButtons: Qt.RightButton; onTapped: root.openSystemSettings(hostPanel.screen, "wifi") }
@@ -1708,7 +1723,7 @@ Scope {
             Accessible.onPressAction: hostPanel.openBluetooth(true)
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
-            onEntered: { if (root.preferences.value("desktop.hoverPreviews", true)) hostPanel.openBluetooth() }
+            onEntered: { if (root.preferences.value("desktop.hoverPreviews", true)) hostPanel.previewAfterPause(this, () => hostPanel.openBluetooth()) }
             onExited: bluetoothCenter.scheduleClose()
             onClicked: hostPanel.openBluetooth(true)
             TapHandler { acceptedButtons: Qt.RightButton; onTapped: root.openSystemSettings(hostPanel.screen, "bluetooth") }
@@ -1736,7 +1751,7 @@ Scope {
             Accessible.onPressAction: hostPanel.openBattery(true)
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
-            onEntered: { if (root.preferences.value("desktop.hoverPreviews", true)) hostPanel.openBattery() }
+            onEntered: { if (root.preferences.value("desktop.hoverPreviews", true)) hostPanel.previewAfterPause(this, () => hostPanel.openBattery()) }
             onExited: batteryCenter.scheduleClose()
             onClicked: hostPanel.openBattery(true)
             TapHandler { acceptedButtons: Qt.RightButton; onTapped: root.openSystemSettings(hostPanel.screen, "power") }
@@ -1773,7 +1788,7 @@ Scope {
             Accessible.onPressAction: hostPanel.openAudioOutput(true)
             cursorShape: Qt.PointingHandCursor
             hoverEnabled: true
-            onEntered: { if (root.preferences.value("desktop.hoverPreviews", true)) hostPanel.openAudioOutput() }
+            onEntered: { if (root.preferences.value("desktop.hoverPreviews", true)) hostPanel.previewAfterPause(this, () => hostPanel.openAudioOutput()) }
             onExited: {
               if (!audioLoader.pendingPin) audioLoader.pendingPin = null
               hostPanel.audioOutputCenter?.scheduleClose()
@@ -1821,7 +1836,7 @@ Scope {
             cursorShape: Qt.PointingHandCursor
             hoverEnabled: true
             onEntered: {
-              hostPanel.showNotifications()
+              hostPanel.previewAfterPause(this, () => hostPanel.showNotifications())
             }
             onExited: hostPanel.notificationCenter?.scheduleClose()
             onClicked: root.toggleDoNotDisturb()
@@ -1847,7 +1862,7 @@ Scope {
             cursorShape: Qt.PointingHandCursor
             hoverEnabled: true
             onEntered: {
-              if (root.preferences.value("desktop.hoverPreviews", true)) hostPanel.openControlCenter()
+              if (root.preferences.value("desktop.hoverPreviews", true)) hostPanel.previewAfterPause(this, () => hostPanel.openControlCenter())
               else if (hostPanel.controlCenter?.visible) hostPanel.controlCenter.resumeHover()
             }
             onExited: {

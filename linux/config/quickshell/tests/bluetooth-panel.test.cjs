@@ -29,9 +29,9 @@ const routes = [
 ];
 
 function screen(root, calls, controlCenter) {
-  const panel = { cancelHoverClose: () => calls.push('cancel') };
+  const panel = { previewWindow: {}, cancelHoverClose: () => calls.push('cancel') };
   const loader = { acquire() {} };
-  const context = vm.createContext({ root, panel, hostPanel: panel, controlCenter, audioLoader: loader, todayLoader: loader, controlLoader: loader });
+  const context = vm.createContext({ hoverIntent: { stop() {} }, root, panel, hostPanel: panel, controlCenter, audioLoader: loader, todayLoader: loader, controlLoader: loader });
   function load(name) {
     const indent = ['closeOtherCenters', 'cancelPendingPanels'].includes(name) ? '  ' : '      ';
     const match = bar.match(new RegExp(`^${indent}function ${name}\\([^]*?\\n${indent}\\}`, 'm'));
