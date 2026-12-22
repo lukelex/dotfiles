@@ -84,7 +84,6 @@ ColumnLayout {
         : preferenceRow.modelData.key === "connectivity.bluetoothBatteryAlerts" ? "Warn once per device below the selected threshold. Disconnecting or recovering above the threshold rearms alerts; existing notification policies still apply."
         : preferenceRow.settingsWindow.section === "lockScreen" ? "Changes apply on the next lock. Hiding a widget removes its label or image and stops its helper from running. Authentication, date/time and explicit locking are unchanged."
         : preferenceRow.settingsWindow.section === "connectivity" ? "Only offers a stronger saved network on the same adapter. Clicking Switch rechecks your current preferences and network availability." : "")
-      showHint: !preferenceRow.help
       onClicked: preferenceRow.history.edit(preferenceRow.modelData, !preferenceRow.currentValue)
     }
   }

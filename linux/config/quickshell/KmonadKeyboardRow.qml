@@ -58,19 +58,12 @@ GridLayout {
     spacing: Design.spacing.tight
     Label {
       id: nameLabel
-      readonly property var controllerRef: item.controller
       readonly property bool external: item.row.ownership === "External"
       Accessible.description: external ? "This mapping is managed outside System Settings." : ""
       color: item.row.parent ? item.controller.controlSecondaryText : item.controller.controlPrimaryText
       font.pixelSize: item.row.parent ? Design.typography.body : Design.settings.label
       font.weight: item.row.parent ? Font.Normal : Font.DemiBold
       text: item.displayName + (item.row.mapping ? " · " + item.row.ownership : "")
-      SettingsHint {
-        controller: nameLabel.controllerRef
-        requested: mappingHover.hovered && nameLabel.external
-        text: nameLabel.Accessible.description
-      }
-      HoverHandler { id: mappingHover }
     }
     Label {
       visible: !!item.row.detail

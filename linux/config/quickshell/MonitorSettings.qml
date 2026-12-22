@@ -30,10 +30,6 @@ ColumnLayout {
     wrapMode: Text.Wrap
   }
 
-  component Hint: SettingsHint {
-    controller: monitorPage.settingsWindow.controller
-  }
-
   component Toggle: SettingsToggle {
     controller: monitorPage.settingsWindow.controller
   }
@@ -407,12 +403,7 @@ ColumnLayout {
         }
         Label {
           text: "Scale"
-          activeFocusOnTab: true
-          HoverHandler { id: scaleHover }
-          Hint {
-            requested: scaleHover.hovered || scaleHover.parent.activeFocus
-            text: monitors.snapshot.session === "x11" ? "X11 scales the output using resampling; application DPI remains session-wide. Hyprland uses native per-display scaling." : "Native per-display scale. Some modes only support particular scale factors."
-          }
+          Accessible.description: monitors.snapshot.session === "x11" ? "X11 scales the output using resampling; application DPI remains session-wide. Hyprland uses native per-display scaling." : "Native per-display scale. Some modes only support particular scale factors."
         }
         Choice {
           Layout.fillWidth: true
@@ -522,12 +513,7 @@ ColumnLayout {
             + "\nNegotiated link capacity: Not exposed"
             + "\nActive color depth / DSC: Not exposed"
         }
-        HoverHandler { id: linkHintHover }
-        activeFocusOnTab: true
-        Hint {
-          requested: linkHintHover.hovered || linkHintHover.parent.activeFocus
-          text: "These describe the current applied layout, not the draft. The estimate assumes uncompressed 8-bit RGB. EDID limits describe the monitor's HDMI capability, not the negotiated GPU/cable/dock link. max bpc is a limit, not active color depth."
-        }
+        Accessible.description: "These describe the current applied layout, not the draft. The estimate assumes uncompressed 8-bit RGB. EDID limits describe the monitor's HDMI capability, not the negotiated GPU/cable/dock link. max bpc is a limit, not active color depth."
       }
       }
       SettingsSubsection {

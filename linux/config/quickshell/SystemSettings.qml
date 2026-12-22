@@ -562,7 +562,7 @@ FloatingWindow {
               Keys.onUpPressed: if (sectionEntry.index > 0) nextItemInFocusChain(false).forceActiveFocus(Qt.BacktabFocusReason)
               Keys.onDownPressed: if (sectionEntry.index + 1 < sectionEntries.count) nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason)
               Hint {
-                requested: (sidebar.compact || !!sectionButton.summary) && (sectionButton.hovered || sectionButton.activeFocus)
+                requested: (sidebar.compact || statusLabel.truncated) && (sectionButton.hovered || sectionButton.activeFocus)
                 text: [sectionButton.text, sectionButton.summary].filter(Boolean).join(" · ")
               }
               background: Rectangle {

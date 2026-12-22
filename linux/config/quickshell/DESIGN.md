@@ -264,8 +264,9 @@ Use disclosure only for secondary material. Preserve focus and scroll position.
 Use `SettingsButton`, `SettingsToggle`, `SettingsChoice`, `SettingsTextField` and
 `SettingsHint` for settings controls, including embedded Wi-Fi and audio views.
 Inputs and ordinary action targets are 36px high; header actions retain their
-32px targets. Help is available on hover and keyboard focus. Password fields
-never reveal their contents through a tooltip.
+32px targets. Reserve tooltips for unlabeled controls and hidden or truncated
+values. Offer them on hover and keyboard focus. Keep essential help inline
+and never reveal password contents in a tooltip.
 
 `SettingsGrid` lays out alternating label/editor pairs using their measured
 widths and stacks the same items when space is tight. `SettingsScrollView`

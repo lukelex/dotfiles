@@ -27,6 +27,7 @@ Hyprland/Wayland; platform-specific behavior must be verified independently.
 
 ## System Settings Pattern
 
+- Avoid tooltips by default. Use them only to identify unlabeled controls or reveal hidden or truncated values. Keep essential guidance inline, preserve accessible descriptions, and never repeat visible text in a tooltip.
 - Before changing any settings surface, follow the **Settings decision procedure** in `DESIGN.md`. Use its acceptance checks in review and report any unverified cases.
 - Use the shared resizable window, preserving its `Quickshell System Settings` title for window-manager rules. Close/Escape dismisses it. Generic requests open Overview (`system`); explicit requests keep their destination.
 - Keep the page title and icon-and-label sidebar fixed. Collapse the sidebar to icons with tooltips at narrow widths, and let it scroll when necessary.

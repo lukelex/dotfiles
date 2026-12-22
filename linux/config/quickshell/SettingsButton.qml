@@ -10,7 +10,6 @@ Controls.Button {
   required property var controller
   property string iconName: ""
   property string description: text
-  property bool showHint: text === "" || description !== text
   property bool quiet: false
   property bool primary: false
   property bool destructive: false
@@ -54,7 +53,7 @@ Controls.Button {
   }
   SettingsHint {
     controller: button.controller
-    text: button.description
-    requested: (button.showHint || label.truncated) && text !== "" && (button.hovered || button.activeFocus)
+    text: button.text || button.description
+    requested: (button.text === "" || label.truncated) && text !== "" && (button.hovered || button.activeFocus)
   }
 }

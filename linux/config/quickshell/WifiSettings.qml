@@ -113,10 +113,6 @@ ColumnLayout {
     wrapMode: Text.Wrap
   }
 
-  component Hint: SettingsHint {
-    controller: page.controller
-  }
-
   component Button: SettingsButton {
     controller: page.controller
   }
@@ -169,11 +165,6 @@ ColumnLayout {
             visible: page.multipleAdapters || row.current
             text: "· " + (row.details.device?.name || "Adapter unavailable")
           }
-        }
-        HoverHandler { id: detailsHover }
-        Hint {
-          requested: detailsHover.hovered
-          text: row.details.name + "\n" + WifiSecurityType.toString(row.details.security) + " · " + (row.details.device?.name || "")
         }
       }
       actionDelegate: Component {

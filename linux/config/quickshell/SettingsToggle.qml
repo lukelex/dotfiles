@@ -8,7 +8,6 @@ Controls.Switch {
   id: toggle
   required property var controller
   property string description: ""
-  property bool showHint: true
   property bool reduceMotion: true
   property string iconName: ""
   Accessible.description: description
@@ -20,11 +19,6 @@ Controls.Switch {
   background: Rectangle {
     radius: Design.radius.control
     color: toggle.hovered && toggle.enabled ? toggle.controller.controlHover : "transparent"
-  }
-  SettingsHint {
-    controller: toggle.controller
-    text: toggle.description
-    requested: toggle.showHint && text !== "" && (toggle.hovered || toggle.activeFocus)
   }
   indicator: Rectangle {
     x: toggle.width - width

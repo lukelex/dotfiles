@@ -127,7 +127,6 @@ ColumnLayout {
     Toggle {
       Layout.fillWidth: true
       text: "Do Not Disturb"
-      showHint: false
       iconName: "bell-off"
       description: "Pauses popups and sounds, except allowed critical alerts. Notifications from enabled apps are still saved in history."
       checked: notifications.settingsWindow.service.doNotDisturb
@@ -137,7 +136,6 @@ ColumnLayout {
     Toggle {
       Layout.fillWidth: true
       text: "Notification sounds"
-      showHint: false
       iconName: checked ? "volume-2" : "volume-x"
       description: "Controls sound for all apps without changing popups or history. Per-app sound preferences are preserved while muted."
       checked: !notifications.settingsWindow.service.notificationSoundsMuted
@@ -238,22 +236,22 @@ ColumnLayout {
       Label {
         Layout.fillWidth: true
         Layout.minimumWidth: 0
+        id: soundNameLabel
         text: notifications.settingsWindow.service.notificationSoundName
-        activeFocusOnTab: true
+        activeFocusOnTab: truncated
         maximumLineCount: 1
         elide: Text.ElideMiddle
         Accessible.name: "Notification sound: " + text
         HoverHandler { id: soundNameHover }
         Hint {
           text: notifications.settingsWindow.service.notificationSoundPath
-          requested: soundNameHover.hovered || soundNameHover.parent.activeFocus
+          requested: soundNameLabel.truncated && (soundNameHover.hovered || soundNameLabel.activeFocus)
         }
       }
       SoundButton {
         iconName: "search"
         text: "Choose file…"
         description: "Choose a notification sound from this computer"
-        showHint: false
         onClicked: notifications.chooseSound()
       }
       SoundButton {
@@ -337,12 +335,7 @@ ColumnLayout {
       }
       Label {
         text: "Popup duration"
-        activeFocusOnTab: true
-        HoverHandler { id: durationHover }
-        Hint {
-          text: "Default lifetime for new notifications. Explicit app timeouts and critical alerts keep their own lifetime. Hover pauses expiry; history remains after expiry."
-          requested: durationHover.hovered || durationHover.parent.activeFocus
-        }
+        Accessible.description: "Default lifetime for new notifications. Explicit app timeouts and critical alerts keep their own lifetime. Hover pauses expiry; history remains after expiry."
       }
       Choice {
         Layout.fillWidth: true
@@ -395,12 +388,7 @@ ColumnLayout {
       rowSpacing: 12
       Label {
         text: "Lock screen"
-        activeFocusOnTab: true
-        HoverHandler { id: lockPrivacyHover }
-        Hint {
-          text: "Controls the lock-screen notification panel. Message bodies are always hidden; choose whether titles or app names are shown."
-          requested: lockPrivacyHover.hovered || lockPrivacyHover.parent.activeFocus
-        }
+        Accessible.description: "Controls the lock-screen notification panel. Message bodies are always hidden; choose whether titles or app names are shown."
       }
       Choice {
         Layout.fillWidth: true
@@ -416,12 +404,7 @@ ColumnLayout {
       }
       Label {
         text: "Keep history"
-        activeFocusOnTab: true
-        HoverHandler { id: retentionHover }
-        Hint {
-          text: "Removes older inactive notifications, up to the existing 100-entry limit. Live notifications are kept; cleanup pauses while history is open. App preferences are kept."
-          requested: retentionHover.hovered || retentionHover.parent.activeFocus
-        }
+        Accessible.description: "Removes older inactive notifications, up to the existing 100-entry limit. Live notifications are kept; cleanup pauses while history is open. App preferences are kept."
       }
       Choice {
         Layout.fillWidth: true

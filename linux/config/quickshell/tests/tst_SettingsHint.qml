@@ -21,6 +21,25 @@ TestCase {
     text: "A long value that needs a hint"
   }
 
+  SettingsButton {
+    id: action
+    controller: field.controller
+    width: 180
+    text: "Apply changes"
+    description: "Apply changes to this display"
+  }
+
+  function test_buttonLabel() {
+    action.forceActiveFocus()
+    mouseMove(action, 10, 10)
+    wait(Design.motion.tooltipDelay + 100)
+    verify(!hintVisible())
+    action.width = 40
+    tryVerify(hintVisible, 1000)
+    action.width = 180
+    tryVerify(() => !hintVisible())
+  }
+
   function hintVisible() {
     return field.Overlay.overlay.children.some(child => child.visible && child.width > 0)
   }
