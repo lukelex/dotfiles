@@ -14,6 +14,12 @@ QtObject {
   required property bool panelVisible
   required property bool panelPinned
   property bool settingsActive: false
+  readonly property OptionalModule fallbackLoader: OptionalModule {
+    module: "BluetoothFallback.qml"
+    active: !!service.audio
+    initialProperties: () => ({ service })
+  }
+  readonly property var fallback: fallbackLoader.item
   property var recentDevices: []
   property var connectionTimes: ({})
   function rememberConnection(device) {

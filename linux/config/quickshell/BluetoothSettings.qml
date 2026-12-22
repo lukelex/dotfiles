@@ -362,6 +362,37 @@ ColumnLayout {
     }
     Loader {
       Layout.fillWidth: true
+      active: row.showDetails && row.paired && !!row.target?.address && !!page.service.fallback
+        && (!!row.routes.output || row.target?.icon?.startsWith("audio-") || !!page.service.fallback.policies[row.target.address])
+      visible: active
+      sourceComponent: ColumnLayout {
+        id: policy
+        readonly property var fallback: page.service.fallback
+        readonly property string address: row.target?.address || ""
+        readonly property var entries: fallback.options(address)
+        readonly property var selected: fallback.policies[address] || { action: "system" }
+        Label { Layout.fillWidth: true; text: "When this device disconnects as the default output" }
+        SettingsChoice {
+          controller: page.controller
+          Layout.fillWidth: true
+          Accessible.name: "When " + row.deviceName + " disconnects"
+          model: policy.entries.map(entry => entry.label)
+          currentIndex: policy.entries.findIndex(entry => entry.action === policy.selected.action && entry.name === policy.selected.name)
+          onActivated: index => policy.fallback.save(policy.address, policy.entries[index])
+        }
+        Label {
+          Layout.fillWidth: true
+          color: page.controller.controlSecondaryText
+          text: "Saved on this computer. " + (policy.selected.action === "pause"
+            ? "Pauses all playing media apps that support pause. Other audio can continue."
+            : policy.selected.action === "mute" ? "Mutes the next output when it becomes available. Audio may play briefly first."
+            : policy.selected.action === "system" ? "Your system chooses the next output."
+            : "If the output is unavailable, the system chooses instead.")
+        }
+      }
+    }
+    Loader {
+      Layout.fillWidth: true
       active: row.renaming
       visible: active
       sourceComponent: BluetoothAlias {
