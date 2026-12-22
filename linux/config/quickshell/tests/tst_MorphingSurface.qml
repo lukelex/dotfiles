@@ -190,12 +190,15 @@ TestCase {
     // an entire short transition on a busy or low-refresh display.
     surface.progress = 0.65
     surface.animate(true)
+    verify(surface.opening)
     surface.animate(false)
+    verify(!surface.opening)
     compare(surface.progress, 0.65)
     surface.progress = 0.4
     surface.animate(true)
     compare(surface.progress, 0.4)
     tryCompare(surface, "progress", 1)
+    verify(!surface.opening)
     compare(closed.count, 0)
     surface.animate(false)
     tryCompare(closed, "count", 1)
@@ -205,6 +208,7 @@ TestCase {
   function test_reducedMotion() {
     surface.animate(true)
     surface.reducedMotion = true
+    verify(!surface.opening)
     compare(surface.progress, 1)
     surface.animate(false)
     compare(surface.progress, 0)

@@ -45,8 +45,19 @@ MorphingSurface {
   width: Math.ceil(Math.max(bodyLeft + host.width, capsule.x + capsule.width,
     origin ? origin.body.x + origin.body.width : 0, origin ? origin.trigger.x + origin.trigger.width : 0)) - windowLeft
   height: bodyTop + Math.max(host.height, bodyHeight, origin?.body.height ?? 0)
+  // Expanding the X11 bounding mask every frame halves the animation rate.
+  // Restore precise hit testing on pointer entry and keep it until the next
+  // opening, even if shrinking the mask generates a leave event.
+  property bool pointerEntered: false
+  onOpeningChanged: if (!opening) pointerEntered = false
+  HoverHandler {
+    id: popupHover
+    onHoveredChanged: if (hovered && surface.opening) surface.pointerEntered = true
+  }
+  readonly property bool reserveBody: Qt.platform.pluginName === "xcb" && opening
+    && !origin && !pointerEntered && !popupHover.hovered
   readonly property MorphingMask inputRegion: MorphingMask {
-    frame: surface.frame
+    frame: surface.reserveBody ? surface.frameAt(1) : surface.frame
     barBottom: surface.host.panel.height
     triggerBottom: barBottom
   }

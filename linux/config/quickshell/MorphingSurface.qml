@@ -15,6 +15,7 @@ FocusScope {
   property real shoulderWidth: 25
   property real bodyRadius: Design.radius.panel
   property real progress: 0
+  readonly property bool opening: transition.running && transition.to === 1
   property int clipAbove: 0
   property int windowLeft: 0
   property real travel: 1
@@ -22,7 +23,10 @@ FocusScope {
   readonly property rect currentTrigger: origin ? interpolate(origin.trigger, trigger) : trigger
   readonly property rect currentBody: origin ? interpolate(origin.body, body) : body
   readonly property real currentRadius: origin ? origin.radius + (bodyRadius - origin.radius) * travel : bodyRadius
-  readonly property var frame: Geometry.frame(currentTrigger, currentBody, progress, currentRadius, shoulderWidth, Design.stroke.outline)
+  function frameAt(value) {
+    return Geometry.frame(currentTrigger, currentBody, value, currentRadius, shoulderWidth, Design.stroke.outline)
+  }
+  readonly property var frame: frameAt(progress)
   readonly property alias contentItem: layout
   signal collapsed()
 
