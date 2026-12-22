@@ -115,6 +115,10 @@ QtObject {
     || setOutputProcess.running || _settingInput || _switchKind !== ""
   property bool _settingInput: false
   readonly property var microphoneNodes: Pipewire.nodes.values.filter(node => node.type === PwNodeType.AudioSource)
+  readonly property var bluetoothNodes: activePanels > 0 ? Pipewire.nodes.values.filter(node =>
+    (node.type === PwNodeType.AudioSink || node.type === PwNodeType.AudioSource)
+    && node.name.startsWith("bluez_")) : []
+  property PwObjectTracker bluetoothTracker: PwObjectTracker { objects: service.bluetoothNodes }
   readonly property bool allMicrophonesMuteRequested: muteIntent.allInputs
   readonly property bool allMicrophonesMuted: service.allMicrophonesMuteRequested
     && service.microphoneNodes.length > 0
@@ -483,6 +487,7 @@ QtObject {
         .map(source => ({
           name: source.name,
           description: service.inputDescription(source),
+          internalMic: /(^|-)internal-mic($|-)/.test(source.active_port || ""),
           bus: source.properties?.["device.bus"] || "",
           iconName: service.inputIcon(source),
         }))
@@ -497,6 +502,7 @@ QtObject {
       const inputsUnchanged = nextInputs.length === service.inputs.length
         && nextInputs.every((input, index) => input.name === service.inputs[index].name
           && input.description === service.inputs[index].description
+          && input.internalMic === !!service.inputs[index].internalMic
           && input.bus === service.inputs[index].bus
           && input.iconName === service.inputs[index].iconName)
       if (!outputsUnchanged)

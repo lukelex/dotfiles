@@ -328,6 +328,22 @@ Column {
           x: 8
           text: deviceRow.open ? Device.batteryHistory(deviceRow.readings) : ""
         }
+        Notice {
+          width: parent.width - 16
+          x: 8
+          text: deviceRow.open ? deviceRow.routes.quality || "" : ""
+        }
+        Button {
+          visible: deviceRow.open && !!deviceRow.routes.internalMic
+          width: parent.width
+          enabled: deviceRow.canAct && !controls.audio?.busy
+          text: "Use built-in microphone"
+          description: "Switch the microphone for running apps. This may restore stereo playback."
+          onClicked: {
+            controls.audioTarget = deviceRow.entry.dbusPath
+            controls.audio.setDefaultSource(deviceRow.routes.internalMic)
+          }
+        }
         Button {
           readonly property string route: deviceRow.routes.input || ""
           visible: deviceRow.open && !!route && route !== controls.audio?.defaultSource

@@ -143,6 +143,21 @@ test('Bluetooth prioritizes active routes then defaults, with recent saved devic
   assert.equal(devices.map(d => d.dbusPath).join(''), 'abcd');
 });
 
+test('Bluetooth audio mode uses active node metadata and only offers an unambiguous internal microphone', () => {
+  const device = { connected: true, address: 'AA:BB:CC:DD:EE:FF' };
+  const name = 'bluez_input.AA_BB_CC_DD_EE_FF.0';
+  const node = { name, ready: true, properties: { 'api.bluez5.profile': 'headset-head-unit', 'api.bluez5.codec': 'msbc' } };
+  const audio = { defaultSource: name, bluetoothNodes: [node], outputs: [], inputs: [{ name }, { name: 'mic', internalMic: true }] };
+  const routes = () => Device.routes(device, audio, [device]);
+  assert.equal(routes().quality, 'Call mode · mSBC');
+  assert.equal(routes().internalMic, 'mic');
+  audio.inputs.push({ name: 'mic2', internalMic: true });
+  assert.equal(routes().internalMic, '');
+  node.ready = false;
+  assert.equal(routes().quality, '');
+  assert.equal(Device.soundInfo({ 'api.bluez5.profile': 'a2dp-sink' }).text, 'Media · A2DP');
+});
+
 test('Bluetooth recording follows the actual microphone and reports mute state', () => {
   const device = { address: 'AA:BB:CC:11:22:33', connected: true };
   const inputName = 'bluez_input.AA_BB_CC_11_22_33.0';

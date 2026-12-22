@@ -137,6 +137,16 @@ function routes(device, audio, connected) {
   const output = find(audio.outputs, outputKinds, audio.defaultSink)
   const inputKinds = ["bluez_input", "bluez_source"]
   const input = find(audio.inputs, inputKinds, audio.defaultSource)
+  function nodeFor(name) {
+    if (!name) return null
+    const matches = (audio.bluetoothNodes || []).filter(node => node.name === name && node.ready)
+    return matches.length === 1 ? matches[0] : null
+  }
+  const sink = nodeFor(output)
+  const source = nodeFor(input)
+  const quality = soundInfo(sink?.properties || source?.properties)
+  const builtIn = quality.call && input && input === audio.defaultSource
+    ? audio.inputs.filter(node => node.internalMic) : []
   const roles = []
   // An application can play to a different sink than the system default.
   const players = (audio.playbackApplications || []).filter(app => matchesDevice(app.outputName, outputKinds))
@@ -145,7 +155,17 @@ function routes(device, audio, connected) {
   const applications = Array.from(new Set(players.map(app => app.name))).join(", ")
   const recorders = (audio.recordingApplications || []).filter(app => matchesDevice(app.inputName, inputKinds))
   const recording = recorders.map(app => app.name + (app.muted ? " (muted)" : "")).join(", ")
-  return { output, input, label: roles.join(" · "),
+  return { output, input, sink, source, quality: quality.text,
+    internalMic: builtIn.length === 1 ? builtIn[0].name : "",
+    label: roles.join(" · "),
     recording: recording ? "Recording · " + recording : "",
     playback: applications ? "Playing · " + applications : "" }
+}
+function soundInfo(properties) {
+  const profile = properties?.["api.bluez5.profile"] || properties?.["bluetooth.protocol"] || ""
+  const codec = properties?.["api.bluez5.codec"] || properties?.["bluetooth.codec"] || ""
+  const call = /^(hsp|hfp|headset|handsfree)([-_]|$)/i.test(profile)
+  const mode = call ? "Call mode" : /^a2dp/i.test(profile) ? "Media · A2DP" : profile
+  const format = /^msbc$/i.test(codec) ? "mSBC" : String(codec).toUpperCase()
+  return { call, text: [mode, format].filter(Boolean).join(" · ") }
 }

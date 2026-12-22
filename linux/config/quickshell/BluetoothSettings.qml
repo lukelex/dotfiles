@@ -257,6 +257,11 @@ ColumnLayout {
       }
       Label {
         Layout.fillWidth: true
+        text: row.routes.quality || ""
+        visible: text !== ""
+      }
+      Label {
+        Layout.fillWidth: true
         text: row.routes.playback || ""
         visible: text !== ""
       }
