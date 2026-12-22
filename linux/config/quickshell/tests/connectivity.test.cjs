@@ -85,6 +85,17 @@ test('Bluetooth playback follows active app routes independently of the selected
   assert.equal(routes().playback, '');
 });
 
+test('Bluetooth prioritizes active routes then defaults, with recent saved devices first', () => {
+  const devices = ['a', 'b', 'c', 'd'].map(dbusPath => ({ dbusPath, connected: true }));
+  const routes = { a: {}, b: { label: 'Audio output' }, c: { recording: 'Call' }, d: { playback: 'Music' } };
+  const ranked = Device.ordered(devices, d => routes[d.dbusPath], []);
+  assert.equal(ranked.map(d => d.dbusPath).join(''), 'cdba');
+  devices.forEach(d => { d.connected = false });
+  const saved = Device.ordered(devices, () => ({}), ['d', 'b']);
+  assert.equal(saved.map(d => d.dbusPath).join(''), 'dbac');
+  assert.equal(devices.map(d => d.dbusPath).join(''), 'abcd');
+});
+
 test('Bluetooth recording follows the actual microphone and reports mute state', () => {
   const device = { address: 'AA:BB:CC:11:22:33', connected: true };
   const inputName = 'bluez_input.AA_BB_CC_11_22_33.0';

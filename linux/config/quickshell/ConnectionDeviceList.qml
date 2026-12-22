@@ -13,6 +13,7 @@ Flickable {
   required property var focusFallback
   property real maximumHeight: 180
   property real rowSpacing: 6
+  property bool keepOrder: false
   readonly property real rowWidth: width - (contentHeight > height ? 12 : 0)
   readonly property bool interacting: listHover.hovered || moving || focusedKey !== ""
   readonly property string focusedKey: {
@@ -71,7 +72,7 @@ Flickable {
     }
     let desired = available
     // Existing rows retain their order during pointer/keyboard interaction.
-    if (view.panelVisible && view.interacting) {
+    if (view.panelVisible && (view.interacting || view.keepOrder)) {
       desired = []
       const retained = new Set()
       for (let index = 0; index < records.count; index++) {

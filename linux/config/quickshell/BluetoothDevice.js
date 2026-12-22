@@ -11,6 +11,18 @@ function hasBattery(device) {
     && device.battery >= 0 && device.battery <= 1
 }
 
+// Input is alphabetical. Preserve ties and append arrivals after interaction.
+function ordered(devices, routes, recent) {
+  return devices.map(device => {
+    const route = routes(device)
+    const index = recent.indexOf(device.dbusPath)
+    const priority = device.connected
+      ? (route.playback || route.recording ? 0 : route.label ? 1 : 2)
+      : (index < 0 ? recent.length : index)
+    return { device, priority }
+  }).sort((a, b) => a.priority - b.priority).map(row => row.device)
+}
+
 // Both PulseAudio and PipeWire expose BlueZ node names with an address.
 // Never guess from a display name or choose between multiple profiles.
 function routes(device, audio, connected) {

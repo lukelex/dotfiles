@@ -13,6 +13,12 @@ QtObject {
   required property bool panelVisible
   required property bool panelPinned
   property bool settingsActive: false
+  property var recentDevices: []
+  function rememberConnection(device) {
+    if (!device?.connected) return
+    const path = device.dbusPath
+    recentDevices = [path, ...recentDevices.filter(key => key !== path)].slice(0, 32)
+  }
   readonly property BluetoothManager manager: BluetoothManager {
     backend: service.preferences.backend
     active: service.settingsActive || service.panelPinned
@@ -65,7 +71,7 @@ QtObject {
       required property var modelData
       readonly property Connections events: Connections {
         target: watcher.modelData
-        function onConnectedChanged() { service.checkBluetoothBattery(watcher.modelData) }
+        function onConnectedChanged() { service.checkBluetoothBattery(watcher.modelData); service.rememberConnection(watcher.modelData) }
         function onBatteryAvailableChanged() { service.checkBluetoothBattery(watcher.modelData) }
         function onBatteryChanged() { service.checkBluetoothBattery(watcher.modelData) }
       }

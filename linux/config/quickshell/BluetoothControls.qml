@@ -17,6 +17,7 @@ Column {
   property var expanded: null
   property var queued: null
   property string audioTarget: ""
+  property bool orderLocked: false
   spacing: 10
   onPoweredChanged: {
     if (!powered) {
@@ -29,6 +30,7 @@ Column {
     target: controls.popup
     function onVisibleChanged() {
       if (!controls.popup.visible) {
+        controls.orderLocked = false
         controls.expanded = null
         controls.audioTarget = ""
         controls.queued = null
@@ -102,6 +104,8 @@ Column {
     keyboardEnabled: controls.popup.pinned
     focusFallback: controls.closeButtonItem
     rowSpacing: 0
+    keepOrder: controls.orderLocked
+    onInteractingChanged: if (panelVisible && interacting) controls.orderLocked = true
     Rectangle {
       parent: list
       anchors.fill: parent
@@ -341,13 +345,18 @@ Column {
     }
   }
 
-  Devices { entries: controls.service.connectedBluetoothDevices }
+  Devices {
+    entries: Device.ordered(controls.service.connectedBluetoothDevices,
+      device => controls.service.routes(device), [])
+  }
   Label {
     visible: controls.powered && controls.service.savedDevices.length > 0
     text: "Saved devices"
     font.pixelSize: 12
   }
-  Devices { entries: controls.service.savedDevices }
+  Devices {
+    entries: Device.ordered(controls.service.savedDevices, () => ({}), controls.service.recentDevices || [])
+  }
   Button {
     width: parent.width
     visible: controls.powered
