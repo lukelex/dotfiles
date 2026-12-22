@@ -11,6 +11,22 @@ function hasBattery(device) {
     && device.battery >= 0 && device.battery <= 1
 }
 
+function batteryDetails(device, power) {
+  if (!device?.connected || !device.dbusPath || !power) return {}
+  const batteries = power.bluetoothBatteries(device.dbusPath)
+  const charging = batteries.length === 1 && batteries[0].state === "charging"
+  const details = []
+  for (const battery of batteries) {
+    const level = battery.percentage
+    if (!Number.isFinite(level) || level < 0 || level > 1) continue
+    if (batteries.length === 1 && hasBattery(device)) continue
+    const title = batteries.length > 1 && battery.name ? battery.name : "Battery"
+    details.push(title + " · " + Math.round(level * 100) + "%"
+      + (battery.state === "charging" && !charging ? " · Charging" : ""))
+  }
+  return { charging, details: details.join("\n") }
+}
+
 // Input is alphabetical. Preserve ties and append arrivals after interaction.
 function ordered(devices, routes, recent) {
   return devices.map(device => {

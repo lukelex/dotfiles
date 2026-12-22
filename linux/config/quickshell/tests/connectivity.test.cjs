@@ -85,6 +85,20 @@ test('Bluetooth playback follows active app routes independently of the selected
   assert.equal(routes().playback, '');
 });
 
+test('Bluetooth details show reported component levels without repeating an aggregate', () => {
+  const device = { connected: true, dbusPath: '/org/bluez/hci0/dev_A', batteryAvailable: true, battery: 0.5 };
+  const entries = [{ name: 'Left', percentage: 0.6, state: 'charging' }];
+  const power = { bluetoothBatteries(path) { assert.equal(path, device.dbusPath); return entries; } };
+  const details = () => Device.batteryDetails(device, power);
+  assert.equal(details().charging, true);
+  assert.equal(details().details, '');
+  entries.push({ name: 'Right', percentage: 0.4 }, { name: 'Case', percentage: NaN });
+  assert.equal(details().charging, false);
+  assert.equal(details().details, 'Left · 60% · Charging\nRight · 40%');
+  device.connected = false;
+  assert.equal(details().details, undefined);
+});
+
 test('Bluetooth prioritizes active routes then defaults, with recent saved devices first', () => {
   const devices = ['a', 'b', 'c', 'd'].map(dbusPath => ({ dbusPath, connected: true }));
   const routes = { a: {}, b: { label: 'Audio output' }, c: { recording: 'Call' }, d: { playback: 'Music' } };

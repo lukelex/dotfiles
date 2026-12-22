@@ -214,6 +214,7 @@ ColumnLayout {
     property bool confirmForget: false
     property bool showAddress: false
     readonly property var routes: page.service.routes(target)
+    readonly property var power: Device.batteryDetails(target, page.controller.powerService)
     readonly property string identity: target?.dbusPath || ""
     readonly property string deviceName: target?.name || target?.address || "Bluetooth device"
     readonly property bool duplicateName: page.known.some(other =>
@@ -245,8 +246,10 @@ ColumnLayout {
           color: page.service.lowBattery(row.target) ? page.controller.controlWarningText : page.controller.controlSecondaryText
           text: "· " + Math.round((row.target?.battery || 0) * 100) + "% battery"
         }
+        Label { visible: !!row.power.charging; text: "· Charging" }
         Label { visible: page.multipleAdapters; text: "· " + (row.target?.adapter?.name || "Adapter unavailable") }
       }
+      Label { Layout.fillWidth: true; text: row.power.details || ""; visible: text !== "" }
       Label {
         Layout.fillWidth: true
         text: row.routes.playback || ""

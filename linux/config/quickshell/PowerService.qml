@@ -85,6 +85,19 @@ Scope {
     }
   }
 
+  // A display name can be shared by unrelated peripherals. Only trust the
+  // BlueZ object path or a battery underneath that exact device.
+  function bluetoothBatteries(path) {
+    if (!path) return []
+    return UPower.devices.values.filter(device => device.ready && device.isPresent
+      && (device.nativePath === path || device.nativePath.startsWith(path + "/")))
+      .map(device => ({
+        name: device.model,
+        state: root.batteryStateName(device.state),
+        percentage: device.percentage
+      }))
+  }
+
   function formatBatteryTime(seconds) {
     if (!(seconds > 0))
       return ""

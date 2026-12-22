@@ -132,12 +132,13 @@ Column {
         && !controls.manager.pendingPath && !controls.queued && !transition
       readonly property var routes: controls.service.routes(entry)
       readonly property bool battery: connected && Device.hasBattery(entry)
+      readonly property var power: Device.batteryDetails(entry, controls.theme.powerService)
       readonly property bool low: battery && controls.service.lowBattery(entry)
       readonly property string status: transition === "disconnect" || (pending && controls.manager.pendingAction === "disconnect")
         ? "Disconnecting…" : transition === "connect" || pending ? "Connecting…"
         : !entry?.adapter?.enabled ? "Adapter off"
         : connected ? [routes.label || (routes.playback || routes.recording ? "" : "Connected"),
-            low ? "Low battery" : ""].filter(Boolean).join(" · ")
+            power.charging ? "Charging" : "", low ? "Low battery" : ""].filter(Boolean).join(" · ")
         : controls.manager.pendingPath === entry?.dbusPath ? "Updating…" : ""
       width: list.rowWidth
       height: content.implicitHeight + 8
@@ -261,7 +262,8 @@ Column {
                 visible: deviceRow.battery
                 width: 16
                 height: 16
-                source: controls.theme.icon(deviceRow.low ? "battery-low" : deviceRow.entry?.battery >= 0.8
+                source: controls.theme.icon(deviceRow.power.charging ? "battery-charging"
+                  : deviceRow.low ? "battery-low" : deviceRow.entry?.battery >= 0.8
                   ? "battery-full" : deviceRow.entry?.battery >= 0.5 ? "battery-high" : "battery-medium")
                 color: percent.color
               }
@@ -313,6 +315,12 @@ Column {
               controls.audio.setDefaultSink(target)
             }
           }
+        }
+        Notice {
+          x: 8
+          width: parent.width - 16
+          visible: deviceRow.open && text !== ""
+          text: deviceRow.power.details || ""
         }
         Button {
           readonly property string route: deviceRow.routes.input || ""
