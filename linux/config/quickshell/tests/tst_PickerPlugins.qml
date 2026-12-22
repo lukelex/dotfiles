@@ -1,0 +1,96 @@
+import QtQuick
+import QtTest
+import ".."
+import "../plugins"
+import "../SettingsRegistry.js" as Settings
+
+TestCase {
+  id: test
+  name: "PickerPlugins"
+  property var actions: []
+  function record(value) { actions.push(value) }
+  function init() {
+    registry.clear()
+    actions = []
+  }
+  QtObject {
+    id: alarms
+    property bool ready: true
+    property var pending: [
+      { id: 12, label: "Tea", due: 1800000000000, kind: "timer" },
+      { id: 13, label: "Read", due: 1800000000001, kind: "rem" }
+    ]
+    function cancel(id) { test.record(id) }
+    function schedule(kind, spec) { test.record([kind, spec.delay, spec.label]) }
+  }
+  PickerRegistry {
+    id: registry
+    SettingsPlugin {
+      targetScreen: "focused"
+      controller: ({
+        systemSettings: {
+          sections: Settings.pages(false),
+          supportedFields: [{key: "display.nightTemperature", label: "Night temperature"}],
+          showSetting: (section, key) => test.record([section, key])
+        },
+        openSystemSettings: (screen, section) => test.record([screen, section])
+      })
+    }
+    Emoji {
+      lookup: ({request: (_, reply) => reply([["🛸", "flying saucer", "space"], ["🚀", "rocket", "space launch"]])})
+      onCopyRequested: value => test.record(value)
+    }
+    WebSearch { onOpenRequested: url => test.record(url) }
+    Units { onCopyRequested: value => test.record(value) }
+    TimeZones {
+      lookup: ({request: (text, reply) => reply({ rows: [{name: "12:00 UTC", detail: text}] })})
+      onCopyRequested: value => test.record(value)
+    }
+    AlarmPlugin { reminder: false; store: alarms }
+    AlarmPlugin { reminder: true; store: alarms }
+  }
+
+  function choose(text) {
+    registry.update(text)
+    compare(actions.length, 0)
+    verify(registry.rows.length > 0, registry.message)
+    registry.plugin.activate(registry.rows[0])
+  }
+  function test_settings() {
+    registry.update("set: lock screen")
+    verify(!registry.rows.some(row => row.section === "lockScreen"))
+    choose("night light")
+    compare(actions, [["focused", "display"], ["display", "display.nightTemperature"]])
+  }
+  function test_emoji() {
+    choose("emoji: space launch")
+    compare(actions, ["🚀"])
+  }
+  function test_web() {
+    choose("web: C++ & 日本")
+    compare(actions, ["https://duckduckgo.com/?q=C%2B%2B%20%26%20%E6%97%A5%E6%9C%AC"])
+  }
+  function test_units() {
+    choose("unit: 32 F to C")
+    compare(actions, ["0 °C"])
+    compare(registry.rows[0].completion, "0 °C to ")
+  }
+  function test_zones() {
+    choose("tz: london")
+    compare(actions, ["12:00 UTC"])
+    compare(registry.rows[0].detail, "london")
+  }
+  function test_reminder() {
+    choose("rem: in 2h check build")
+    compare(actions, [["rem", 7200000, "check build"]])
+  }
+  function test_timer() {
+    choose("timer: 15m tea")
+    compare(actions, [["timer", 900000, "tea"]])
+  }
+  function test_cancel() {
+    choose("timer: cancel")
+    compare(registry.rows.length, 1)
+    compare(actions, [12])
+  }
+}

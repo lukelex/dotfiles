@@ -42,8 +42,12 @@ TestCase {
         }
         activate: () => {}
       }
+      AiPlugin { id: ai; research: false }
+      AiPlugin { id: researchPlugin; research: true }
     }
   }
+  SignalSpy { id: submitted; target: ai; signalName: "submit" }
+  SignalSpy { id: searched; target: researchPlugin; signalName: "submit" }
   SignalSpy { id: copied; target: calculator; signalName: "copyRequested" }
   SignalSpy { id: launched; target: picker; signalName: "launch" }
   SignalSpy { id: dismissed; target: picker; signalName: "dismiss" }
@@ -89,11 +93,45 @@ TestCase {
     dismissed.clear()
     copied.clear()
     lookup.cancellations = 0
+    submitted.clear()
+    searched.clear()
+  }
+
+  function test_aiDelivery() {
+    input.text = "ai:"
+    keyClick(Qt.Key_Return)
+    input.text = "question"
+    compare(submitted.count, 0)
+    keyClick(Qt.Key_Return)
+    compare(Array.from(submitted.signalArguments[0]), ["question", false, "inline"])
+    picker.start(catalog([]))
+    input.text = "ask: latest"
+    compare(searched.count, 0)
+    keyClick(Qt.Key_Return, Qt.ControlModifier)
+    keyClick(Qt.Key_Return, Qt.ShiftModifier)
+    compare(Array.from(searched.signalArguments[0]), ["latest", true, "tool"])
+    compare(Array.from(searched.signalArguments[1]), ["latest", true, "notify"])
+    compare(launched.count, 0)
+  }
+
+  function test_aiDetach() {
+    dark = false
+    picker.width = 300
+    input.text = "ai: question"
+    let detached = 0
+    picker.answer = { text: "partial", busy: true, detach: () => ++detached }
+    keyClick(Qt.Key_Return)
+    compare(submitted.count, 0)
+    keyClick(Qt.Key_A)
+    compare(detached, 1)
+    compare(picker.answer, null)
+    picker.prepare([])
+    compare(detached, 1)
   }
 
   function test_discoverAndCalculate() {
     input.text = ":"
-    compare(picker.choices.length, 2)
+    compare(picker.choices.length, 4)
     keyClick(Qt.Key_Down)
     compare(picker.current.completion, "find: ")
     input.text = ":cal"

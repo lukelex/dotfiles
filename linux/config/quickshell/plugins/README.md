@@ -7,6 +7,76 @@ modes. For example, `calc` still searches installed applications. When you
 type `calc:` or `=`, the calculator icon replaces the search icon and the
 prefix disappears. Press Backspace in the empty field to return to app search.
 
+| Input | Enter or click |
+| --- | --- |
+| `set: bluetooth` or `set: night light` | Open the page or reveal the control on the current screen |
+| `emoji: rocket` | Copy 🚀 |
+| `web: arch wiki` | Search DuckDuckGo in the default browser |
+| `unit: 180 cm to ft` | Copy the conversion with its unit; Tab starts another conversion |
+| `tz: Tokyo` | Copy the current date and time in Tokyo |
+| `tz: 3pm London` | Copy today's London time converted to local time |
+| `tz: 14:00 UTC to New York` | Copy the result in New York, including the date and zone |
+| `timer: 15m tea` | Start a countdown with an optional label |
+| `rem: in 2h check build` or `rem: tomorrow 9am call home` | Schedule a reminder |
+| `timer: cancel` or `rem: cancel` | Cancel the selected item; type after `cancel` to filter by label |
+| `ai: explain TCP` | Stream a general answer |
+| `ask: latest Firefox release` | Search the web and answer with numbered sources |
+
+Unit conversions cover length, mass, US volume, temperature, speed, duration
+and data sizes (`MB` is decimal and `MiB` is binary). Time zones use the
+system IANA database. An explicit time uses the current date in its source
+zone. Select a city or use its full zone name when several match.
+
+Durations accept `d`, `h`, `m`, `s` and combinations such as `1h30m`, up to
+365 days. `rem: at 17:30 call home` uses the next occurrence in local time.
+Timers and reminders use desktop notifications and respect notification
+preferences. Quickshell must be running for delivery. Overdue items are
+processed on startup, and a suspended machine checks again within a minute
+of waking.
+
+## AI answers
+
+Typing stays local. Choose how to submit either AI mode:
+
+- **Enter** streams the answer here. Escape or editing the question while it
+  runs sends the finished answer to a separate window. Use Ctrl+. to stop,
+  Ctrl+Shift+C to copy or the arrow keys to scroll.
+- **Ctrl+Enter** closes the picker and opens the session in OpenCode in kitty.
+  This keeps the session in OpenCode for follow-ups.
+- **Shift+Enter** closes the picker and sends a desktop notification when done.
+  Choose **View result** while the action is available (up to ten minutes).
+  Dismissing the notification discards the result.
+
+The [OpenCode v2 adapter](../scripts/picker-opencode.py) uses the local service,
+its configured model and sign-in, and the [picker agent](../../opencode/agents/picker.md).
+Configure web search in OpenCode for `ask:`. It sends the question to the
+search provider, then passes up to five excerpts to the model. Both modes deny
+agent tools. Temporary sessions are deleted on completion or cancellation;
+service failures or abrupt termination can leave a session behind. Provider
+retention policies apply. Quickshell keeps the result in memory only.
+
+To support another application, change the `backend` command in
+`ApplicationPicker.qml`. `AiRequest.qml` starts a fresh adapter on submission,
+writes one JSON line `{question, search, tool}` to stdin and reads one JSON
+object per stdout line: `{delta: string}`, `{source: httpsUrl}`, `{error: string}`
+or `{opened: true}` for a successful tool handoff. Exit after delivery. Handle
+SIGTERM by cancelling upstream work. Keep authentication inside the adapter.
+
+## Storage
+
+- Keep portable preferences in the versioned [system settings](../../system-settings/README.md)
+  schema. Use `StatePaths.local` with a fixed filename for small, machine-local
+  Qt settings. This uses the platform state directory and keeps existing picker
+  history in `$XDG_STATE_HOME/dotfiles/application-picker.conf` on Linux.
+- `PickerAlarms.qml` uses Qt Quick Local Storage (SQLite, schema 1.0) in
+  Quickshell's per-user application data directory. Deadlines are UTC epoch
+  milliseconds. Scheduling, cancellation and expiry are transactional. The
+  active list stays in memory. Do not sync this database across machines or
+  use reminder labels for secrets.
+- The picker saves no query history. The first emoji search loads the installed
+  GTK 4 English catalog into memory. Time-zone lookups use Python's `zoneinfo`.
+  Web search sends the text to the browser only when you activate a result.
+
 ## Calculator
 
 `calc:` and `=` accept decimals, parentheses, `+`, `-`, `*`, `/`, `^`,
@@ -20,24 +90,8 @@ significant digits for display and copying.
 
 Plugins are trusted QML running inside the shell. Put a `PickerPlugin` in this
 directory and add one instance to the `PickerRegistry` in
-[`ApplicationPicker.qml`](../ApplicationPicker.qml). For example, to implement
-`web:` you could create `WebSearch.qml` and register `WebSearch {}`:
-
-```qml
-import QtQml
-
-PickerPlugin {
-  name: "Web search"
-  keyword: "web"
-  description: "Search the web in your browser"
-  icon: "search"
-  query: (text, respond) => {
-    if (!text) return respond([], "Enter a search term")
-    respond([{ name: text, detail: "Open in browser", symbol: "search", value: text }])
-  }
-  activate: row => Qt.openUrlExternally("https://duckduckgo.com/?q=" + encodeURIComponent(row.value))
-}
-```
+[`ApplicationPicker.qml`](../ApplicationPicker.qml). See [WebSearch.qml](WebSearch.qml)
+for a synchronous example and [TimeZones.qml](TimeZones.qml) for a cancellable lookup.
 
 - Use a lowercase keyword starting with a letter, followed by letters, digits
   or hyphens. The picker adds `:` and matches without regard to case. Optional
@@ -55,4 +109,6 @@ PickerPlugin {
   timeout and debounce expensive lookups inside the plugin.
 - `activate(row)` receives the selected row after the picker releases focus.
   Capture everything needed in the row since the field has already reset.
+  An inline plugin sets `keepOpen` and receives `activate(row, delivery)`
+  while the picker is visible. It handles closing the picker itself.
   Plugin results never count toward the frequent applications shelf.

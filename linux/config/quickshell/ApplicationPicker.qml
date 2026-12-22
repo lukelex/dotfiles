@@ -5,6 +5,7 @@ import QtQuick
 import Quickshell
 import "plugins"
 import "ApplicationSearch.js" as Search
+import "StatePaths.js" as State
 import "DesignTokens.js" as Design
 
 ApplicationPickerView {
@@ -23,12 +24,54 @@ ApplicationPickerView {
 
   registry: PickerRegistry {
     Calculator { onCopyRequested: text => Quickshell.clipboardText = text }
+    SettingsPlugin {
+      controller: popup.controller
+      targetScreen: popup.panel?.screen ?? null
+    }
+    Emoji {
+      lookup: PickerLookup { mode: "emoji" }
+      onCopyRequested: text => Quickshell.clipboardText = text
+    }
+    WebSearch { onOpenRequested: url => Qt.openUrlExternally(url) }
+    Units { onCopyRequested: text => Quickshell.clipboardText = text }
+    TimeZones {
+      lookup: PickerLookup { mode: "tz" }
+      onCopyRequested: text => Quickshell.clipboardText = text
+    }
+    AlarmPlugin { reminder: false; store: alarms }
+    AlarmPlugin { reminder: true; store: alarms }
+    AiPlugin { research: false; onSubmit: (question, search, delivery) => popup.ask(question, search, delivery) }
+    AiPlugin { research: true; onSubmit: (question, search, delivery) => popup.ask(question, search, delivery) }
+  }
+
+  Component {
+    id: request
+    AiRequest {
+      controller: popup.controller
+      backend: ["python3", "-B", Quickshell.shellPath("scripts/picker-opencode.py")]
+    }
+  }
+  function ask(question, search, delivery) {
+    if (!host.visible || dismissAnimation.running || answer) return
+    const destination = panel?.screen ?? null
+    if (delivery !== "inline") requestClose()
+    const job = request.createObject(popup, {question, search, delivery, destination})
+    if (delivery === "inline") answer = job
+  }
+
+  PickerAlarms {
+    id: alarms
+    function notify(title, label) {
+      Quickshell.execDetached(["timeout", "5", "notify-send", "-a", "Application picker", "--",
+        label ? title + ": " + label : title])
+    }
+    onExpired: (kind, label) => notify(kind === "timer" ? "Timer finished" : "Reminder", label)
+    onFailure: message => notify(message, "")
   }
 
   Settings {
     id: store
-    location: "file://" + (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state")
-      + "/dotfiles/application-picker.conf"
+    location: State.local("application-picker.conf")
     property string history: "[]"
   }
 
@@ -74,6 +117,7 @@ ApplicationPickerView {
   }
 
   onDismiss: {
+    detachAnswer()
     registry.stop()
     dismissAnimation.start()
   }

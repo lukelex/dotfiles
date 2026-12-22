@@ -8,7 +8,8 @@ QtObject {
   property list<string> aliases
 
   // query(text, respond) may return a cancellation function. Only activate
-  // performs the selected action, after the picker releases keyboard focus.
+  // performs the selected action. Inline plugins own the handoff on submit.
+  property bool keepOpen: false
   required property var query
   required property var activate
   default property list<QtObject> children

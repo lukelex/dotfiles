@@ -11,6 +11,13 @@ hl.window_rule({
 })
 
 hl.window_rule({
+  match = { title = "^Quickshell AI Answer$" },
+  float = true,
+  center = true,
+  no_initial_focus = true,
+})
+
+hl.window_rule({
   match = {
     title = "^Quickshell System Settings$",
   },

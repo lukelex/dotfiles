@@ -13,6 +13,12 @@ FocusScope {
   required property PickerRegistry registry
   property var apps: []
   property string error: ""
+  property var answer: null
+  function detachAnswer() {
+    const job = answer
+    answer = null
+    if (job) job.detach()
+  }
   property int selected: 0
   // The default Enter target is not a request to show its name.
   property int shelfHintIndex: -1
@@ -28,7 +34,7 @@ FocusScope {
   readonly property int selectedHeight: 64
   readonly property int shelfHeight: 76
   readonly property bool hasShelf: !!apps[0]?.usage
-  readonly property real resultsHeight: selectedHeight + (error ? 0 : Math.min(5, Math.max(0, choices.length - 1))) * rowHeight
+  readonly property real resultsHeight: selectedHeight + (answer ? 5 : error ? 0 : Math.min(5, Math.max(0, choices.length - 1))) * rowHeight
   readonly property real shelfWidth: Math.min(width - 24, Math.max(128, Math.min(6, matches.length) * 64 + 32))
   signal launch(var choice)
   signal dismiss()
@@ -37,6 +43,7 @@ FocusScope {
   implicitHeight: header + selectedHeight + 5 * rowHeight + Design.panel.padding
 
   function prepare(catalog) {
+    detachAnswer()
     // Settle the shelf before exposing the first frame. In particular, a
     // previous search must not animate back to the shelf on the next open.
     opacity = 0
@@ -96,9 +103,10 @@ FocusScope {
     input.forceActiveFocus()
   }
 
-  function activate(choice) {
-    if (!choice || error || !choices.includes(choice)) return
+  function activate(choice, delivery = "inline") {
+    if (!choice || error || answer || !choices.includes(choice)) return
     if (registry.discovering) complete(choice)
+    else if (registry.plugin?.keepOpen) registry.plugin.activate(choice, delivery)
     else launch(choice)
   }
 
@@ -108,6 +116,15 @@ FocusScope {
     if (key === Qt.Key_Escape) {
       if (actionApp) back()
       else dismiss()
+    } else if (answer) {
+      if (ctrl && key === Qt.Key_Period) {
+        answer.stop()
+        detachAnswer()
+      } else if (ctrl && key === Qt.Key_C && (event.modifiers & Qt.ShiftModifier)) {
+        answer.copy()
+      } else if (key === Qt.Key_Up || key === Qt.Key_Down) {
+        (response.item as AiAnswer)?.scroll(key === Qt.Key_Up ? -40 : 40)
+      } else if (key !== Qt.Key_Return && key !== Qt.Key_Enter) return
     } else if (key === Qt.Key_Backspace && registry.plugin && !input.length && !input.inputMethodComposing) {
       registry.clear()
       reset()
@@ -120,7 +137,7 @@ FocusScope {
     } else if (key === Qt.Key_Tab && registry.prefix) {
       if (current?.completion !== undefined && !event.isAutoRepeat) complete(current)
     } else if (key === Qt.Key_Return || key === Qt.Key_Enter) {
-      if (!event.isAutoRepeat) activate(current)
+      if (!event.isAutoRepeat) activate(current, ctrl ? "tool" : (event.modifiers & Qt.ShiftModifier) ? "notify" : "inline")
     } else {
       return
     }
@@ -226,6 +243,7 @@ FocusScope {
       property bool consumingPrefix: false
       onTextChanged: {
         if (consumingPrefix) return
+        picker.detachAnswer()
         const query = picker.registry.update(text)
         if (query !== undefined) {
           // The registry already submitted this query, including pasted text.
@@ -267,13 +285,26 @@ FocusScope {
       }
     }
 
+    Loader {
+      id: response
+      x: list.x
+      y: list.y
+      width: list.width
+      height: list.height
+      active: !!picker.answer
+      sourceComponent: AiAnswer {
+        controller: picker.controller
+        job: picker.answer
+        onCloseRequested: picker.detachAnswer()
+      }
+    }
     ListView {
       id: list
       x: Design.panel.padding
       y: picker.header
       width: picker.width - 2 * x
       height: Math.max(0, Math.min(picker.resultsHeight, picker.height - y - Design.panel.padding))
-      visible: picker.expanded && !picker.error
+      visible: picker.expanded && !picker.error && !picker.answer
       model: visible ? picker.choices.length : 0
       boundsBehavior: Flickable.StopAtBounds
       clip: true
@@ -351,11 +382,11 @@ FocusScope {
       Text {
         anchors.centerIn: parent
         visible: !row.choice?.symbol && image.status !== Image.Ready
-        text: row.name.charAt(0).toUpperCase()
+        text: row.choice?.glyph || row.name.charAt(0).toUpperCase()
         textFormat: Text.PlainText
         color: picker.controller.controlPrimaryText
         font.family: picker.controller.fontFamily
-        font.pixelSize: Design.typography.heading
+        font.pixelSize: row.choice?.glyph ? Math.min(26, parent.height) : Design.typography.heading
         font.bold: true
       }
     }
