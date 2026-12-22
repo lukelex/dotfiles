@@ -61,6 +61,37 @@ test('wallpaper folder writes normalize shell-escaped spaces and home paths', t 
   assert.equal(JSON.parse(fs.readFileSync(f.file)).wallpaper.folder, '~/images with spaces');
 });
 
+test('SeaDrive login uses the last mirrored collection before the mount appears', t => {
+  const f = fixture(t);
+  f.env.XDG_DATA_HOME = path.join(f.root, 'data');
+  f.data.wallpaper = { startupMode: 'random', folder: '~/SeaDrive/My Library/images' };
+  f.save();
+  const source = path.join(f.root, 'SeaDrive/My Library/images/nested');
+  fs.mkdirSync(source, { recursive: true });
+  fs.writeFileSync(path.join(source, 'one.JPG'), 'offline image');
+  fs.writeFileSync(path.join(source, 'notes.txt'), 'ignore');
+  const mirror = action => spawnSync('python3', ['-B', path.join(directory, 'wallpaper-mirror.py'), action],
+    { env: f.env, encoding: 'utf8', timeout: 5000 });
+  assert.equal(mirror('refresh').status, 0);
+  const cached = mirror('path').stdout.trim();
+  assert.deepEqual(fs.readdirSync(path.join(cached, 'nested')), ['one.JPG']);
+  fs.unlinkSync(path.join(source, 'one.JPG'));
+  fs.writeFileSync(path.join(source, 'replacement.png'), 'updated image');
+  assert.equal(mirror('refresh').status, 0);
+  assert.deepEqual(fs.readdirSync(path.join(cached, 'nested')), ['replacement.png']);
+  fs.renameSync(path.join(f.root, 'SeaDrive'), path.join(f.root, 'unmounted'));
+  const result = spawnSync(path.resolve(directory, '../../scripts/wallpaper'), ['startup'],
+    { env: f.env, encoding: 'utf8', timeout: 5000 });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(fs.readFileSync(path.join(f.root, 'wallpaper.png'), 'utf8'), 'updated image');
+  for (const session of ['x11', 'wayland']) {
+    const second = spawnSync(path.resolve(directory, '../../scripts/wallpaper'), ['startup'],
+      { env: { ...f.env, XDG_SESSION_TYPE: session }, encoding: 'utf8', timeout: 5000 });
+    assert.equal(second.status, 0, second.stderr);
+    assert.match(f.actions(), session === 'x11' ? /xwallpaper/ : /awww/);
+  }
+});
+
 test('login retries until the synced wallpaper folder appears and stops on success', t => {
   for (const session of ['x11', 'wayland']) {
     const f = fixture(t);

@@ -15,11 +15,20 @@ case ${1:-random} in
   random)
     exec "$helper" run wallpaper random "${2:-}" ;;
   startup)
+    mirror="$(dirname "$helper")/../../system-settings/wallpaper-mirror.py"
+    cached=$(python3 -B "$mirror" path) || cached=
     # SeaDrive and awww start asynchronously alongside this login hook.
-    for delay in 1 2 4 8 15 30; do
-      "$helper" run wallpaper startup 2>/dev/null && exit 0
-      sleep "$delay"
+    status=1
+    for delay in 0 1 2 4 8 15 30; do
+      if (( delay )); then sleep "$delay"; fi
+      if { [[ -n $cached ]] && { "$helper" run wallpaper random "$cached" ||
+          "$helper" run wallpaper restore; }; } ||
+        timeout -k 2 20 "$helper" run wallpaper startup; then
+        status=0
+        break
+      fi
     done
-    exec "$helper" run wallpaper startup ;;
+    timeout -k 5 180 python3 -B "$mirror" refresh </dev/null >/dev/null 2>&1 &
+    exit "$status" ;;
   *) exit 2 ;;
 esac

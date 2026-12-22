@@ -150,6 +150,13 @@ reconnects. Device IDs remain runtime-only. Without Quickshell, run
   restore behavior at login. `wallpaper.py` and `u_wallpaper` share `~/wallpaper.png`
   and the existing xwallpaper/awww backends. `u_wallpaper` (or `u_wallpaper random`,
   `change`, or `update` without a path) picks from the folder configured here.
+  For random login wallpapers under `~/SeaDrive`, `u_wallpaper startup` keeps
+  a local copy of the images under `$XDG_DATA_HOME/wallpaper-mirror` (default
+  `~/.local/share/wallpaper-mirror`). After the first successful online login,
+  startup tries that copy first and refreshes it in the background. Run
+  `python3 -B ~/dotfiles/linux/config/system-settings/wallpaper-mirror.py refresh`
+  to populate it manually while mounted. Each source has its own copy;
+  removing the mirror directory clears all copies without changing SeaDrive.
   `u_wallpaper random FOLDER` overrides the folder for one selection; `change IMAGE`
   and `update IMAGE` apply a specific image. Random selection ignores non-image
   extensions, searches nested folders recursively, and prefers images at least
