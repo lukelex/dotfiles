@@ -280,8 +280,18 @@ FloatingWindow {
           ? "~" + path.slice(Quickshell.env("HOME").length) : path)
       }
     }
+    WallpaperLibrary {
+      id: library
+      folder: wallpaperAction.folder
+      browsing: window.visible && window.section === "wallpaper"
+      applying: wallpaperAction.busy
+      onRotate: folderUrl => { if (!wallpaperAction.preview) wallpaperAction.run("random", folderUrl) }
+    }
     QtObject {
       id: wallpaperAction
+      property bool browseSource: false
+      onFolderChanged: browseSource = false
+      readonly property bool offline: library.cached && !browseSource
       property string error: ""
       property string preview: ""
       property bool crop: false
@@ -358,6 +368,7 @@ FloatingWindow {
         if (busy) return
         error = ""
         chosen = action === "choose" ? path : ""
+        if (action === "random" && !path && offline) path = library.state.url
         const args = [action].concat(path ? [path] : [])
           .concat(action === "choose" && crop ? ["--crop", window.targetScreen.width + "x" + window.targetScreen.height,
             ["NorthWest", "Center", "SouthEast"][gravity]] : [])
@@ -1303,6 +1314,12 @@ FloatingWindow {
               text: "Cancel"
               onClicked: { wallpaperAction.preview = ""; wallpaperAction.error = "" }
             }
+            SoundButton {
+              visible: !!wallpaperAction.preview
+              enabled: !library.busy
+              text: library.favorites.includes(wallpaperAction.preview) ? "Remove favorite" : "Add favorite"
+              onClicked: library.run("favorite", wallpaperAction.preview)
+            }
             SoundButton { visible: !wallpaperAction.preview; text: "Restore saved wallpaper"; onClicked: wallpaperAction.run("restore") }
           }
           Label {
@@ -1313,20 +1330,104 @@ FloatingWindow {
           }
         }
         SettingsSubsection {
+          id: offlineSection
           Layout.fillWidth: true
           visible: window.section === "wallpaper" && !!wallpaperAction.folderUrl
-          title: "Browse wallpaper folder"
+          title: "Offline availability & rotation"
+          iconName: "monitor"
+          property bool confirming: false
+          onVisibleChanged: confirming = false
+          Connections {
+            target: wallpaperAction
+            function onFolderChanged() { offlineSection.confirming = false }
+          }
+          Label {
+            Layout.fillWidth: true
+            text: "For this folder on this computer · " + wallpaperAction.folder
+            color: window.controller.controlSecondaryText
+          }
+          Toggle {
+            Layout.fillWidth: true
+            text: "Keep wallpapers available offline"
+            checked: !!library.state.enabled
+            enabled: !library.busy
+            onClicked: library.run("enabled", library.state.enabled ? 0 : 1)
+          }
+          Label {
+            Layout.fillWidth: true
+            visible: !!library.state.enabled || !!library.state.url
+            text: library.state.url ? (library.state.images?.length ?? library.state.count ?? 0) + " images · "
+              + ((library.state.bytes ?? 0) / 1048576).toFixed(1) + " MiB"
+              + (library.state.updated ? " · Last sync " + new Date(library.state.updated * 1000).toLocaleString(Qt.locale(), Locale.ShortFormat) : "")
+              : "Sync now to create an offline copy."
+          }
+          Label { visible: !!library.state.enabled; text: "Maximum collection size" }
+          SettingsChoice {
+            Layout.fillWidth: true
+            controller: window.controller
+            visible: !!library.state.enabled
+            enabled: !library.busy
+            Accessible.name: "Maximum offline collection size"
+            model: ["Unlimited", "256 MiB", "1 GiB", "4 GiB", "16 GiB"]
+            readonly property var limits: [0, 256, 1024, 4096, 16384]
+            currentIndex: limits.indexOf(library.state.limit ?? 0)
+            onActivated: index => library.run("limit", limits[index])
+          }
+          Flow {
+            Layout.fillWidth: true
+            spacing: 8
+            enabled: !library.busy && !wallpaperAction.busy
+            SoundButton { visible: !!library.state.enabled; text: "Sync now"; onClicked: library.run("sync") }
+            SoundButton {
+              visible: library.cached
+              text: wallpaperAction.offline ? "Browse original folder" : "Browse offline copy"
+              onClicked: wallpaperAction.browseSource = !wallpaperAction.browseSource
+            }
+            SoundButton {
+              visible: !!library.state.url
+              text: offlineSection.confirming ? "Confirm clear" : "Clear cache"
+              onClicked: {
+                if (offlineSection.confirming) library.run("clear")
+                offlineSection.confirming = !offlineSection.confirming
+              }
+            }
+            SoundButton { visible: offlineSection.confirming; text: "Cancel"; onClicked: offlineSection.confirming = false }
+          }
+          Label {
+            Layout.fillWidth: true
+            visible: !!text
+            text: library.progress || library.error || library.state.error || ""
+            color: library.progress ? window.controller.controlSecondaryText : window.controller.controlWarningText
+          }
+          Label { text: "Shuffle automatically" }
+          SettingsChoice {
+            Layout.fillWidth: true
+            controller: window.controller
+            enabled: !library.busy
+            Accessible.name: "Shuffle automatically"
+            model: ["Off", "Every 5 minutes", "Every 15 minutes", "Every 30 minutes", "Hourly", "Every 3 hours", "Daily"]
+            readonly property var minutes: [0, 5, 15, 30, 60, 180, 1440]
+            currentIndex: minutes.indexOf(library.state.minutes ?? 0)
+            onActivated: index => library.run("minutes", minutes[index])
+          }
+        }
+        SettingsSubsection {
+          Layout.fillWidth: true
+          visible: window.section === "wallpaper" && !!wallpaperAction.folderUrl
+          title: wallpaperAction.offline ? "Browse offline wallpapers" : "Browse wallpaper folder"
           iconName: "gallery-horizontal-end"
           collapsible: true
           expanded: false
           onToggled: { preferenceScroll.preservePosition(); expanded = !expanded }
           Loader {
             Layout.fillWidth: true
-            active: window.visible && parent.visible && window.section === "wallpaper" && !!wallpaperAction.folderUrl
+            active: window.visible && parent.visible && window.section === "wallpaper" && !!wallpaperAction.folderUrl && library.state.enabled !== undefined
             sourceComponent: WallpaperGallery {
               controller: window.controller
               enabled: !wallpaperAction.busy
-              folderUrl: wallpaperAction.folderUrl
+              folderUrl: wallpaperAction.offline ? library.state.url : wallpaperAction.folderUrl
+              cachedImages: wallpaperAction.offline ? library.state.images ?? [] : null
+              favorites: library.favorites
               selected: wallpaperAction.preview
               recent: wallpaperAction.recent
               onPreview: url => {

@@ -10,13 +10,15 @@ ListView {
   required property var controller
   required property url folderUrl
   required property string selected
+  property var cachedImages: null
+  property var favorites: []
   required property var recent
   signal preview(string url)
   orientation: ListView.Horizontal
   boundsBehavior: Flickable.StopAtBounds
   clip: true
   spacing: Design.spacing.small
-  implicitHeight: count || recent.length ? 104 : 36
+  implicitHeight: count || favorites.length || recent.length ? 104 : 36
   Controls.ScrollBar.horizontal: Controls.ScrollBar {}
   FolderListModel {
     id: folder
@@ -27,13 +29,13 @@ ListView {
     nameFilters: ["*.png", "*.jpg", "*.jpeg", "*.webp", "*.bmp", "*.gif"]
     sortField: FolderListModel.Name
   }
-  model: folder
+  model: cachedImages ?? folder
   Text {
     anchors.centerIn: parent
     width: parent.width
     horizontalAlignment: Text.AlignHCenter
     wrapMode: Text.Wrap
-    visible: !gallery.count && !gallery.recent.length
+    visible: !gallery.count && !gallery.favorites.length && !gallery.recent.length
     text: folder.status === FolderListModel.Loading ? "Loading images…" : "No readable images in this folder."
     font.family: gallery.controller.fontFamily
     font.pixelSize: Design.typography.body
@@ -108,6 +110,21 @@ ListView {
     }
   }
   header: Row {
+    Text {
+      visible: gallery.favorites.length > 0
+      anchors.verticalCenter: parent.verticalCenter
+      text: "Favorites"
+      font.family: gallery.controller.fontFamily
+      font.pixelSize: Design.typography.body
+      color: gallery.controller.controlSecondaryText
+    }
+    Repeater {
+      model: gallery.favorites
+      delegate: Thumbnail {
+        required property string modelData
+        path: modelData
+      }
+    }
     spacing: Design.spacing.small
     Text {
       visible: gallery.recent.length > 0
@@ -134,7 +151,7 @@ ListView {
     }
   }
   delegate: Thumbnail {
-    required property url fileUrl
-    path: fileUrl.toString()
+    required property int index
+    path: gallery.cachedImages ? gallery.cachedImages[index] : folder.get(index, "fileUrl").toString()
   }
 }

@@ -378,3 +378,47 @@ test('failed wallpaper backend preserves the previously saved image', t => {
   assert.notEqual(f.run('wallpaper.py', 'choose', candidate).status, 0);
   assert.equal(fs.readFileSync(path.join(f.root, 'wallpaper.png'), 'utf8'), 'previous');
 });
+
+test('offline storage protects a complete collection and remembers local choices', t => {
+  const f = fixture(t);
+  f.env.XDG_DATA_HOME = path.join(f.root, 'data');
+  const folder = path.join(f.root, 'remote');
+  fs.mkdirSync(folder);
+  f.data.wallpaper.folder = folder;
+  f.save();
+  const mirror = (action, value = '', source = folder) => spawnSync('python3',
+    ['-B', path.join(directory, 'wallpaper-mirror.py'), action, source, String(value)],
+    { env: f.env, encoding: 'utf8', timeout: 5000 });
+  const read = (action, value) => {
+    const result = mirror(action, value);
+    assert.equal(result.status, 0, result.stderr);
+    return JSON.parse(result.stdout.trim().split('\n').at(-1));
+  };
+  assert.equal(read('status').enabled, false);
+  assert.equal(read('enabled', 1).enabled, true);
+  assert.equal(read('minutes', 15).minutes, 15);
+  assert.notEqual(mirror('minutes', -1).status, 0);
+  const file = path.join(folder, 'first.jpg');
+  fs.writeFileSync(file, 'saved');
+  const state = read('sync');
+  assert.equal(state.bytes, 5);
+  assert.equal(state.images.length, 1);
+  assert.deepEqual(read('favorite', state.images[0]).favorites, state.images);
+  assert.deepEqual(read('favorite', state.images[0]).favorites, []);
+  fs.writeFileSync(file, '');
+  fs.writeFileSync(path.join(folder, 'other.png'), 'another');
+  assert.notEqual(mirror('sync').status, 0);
+  assert.equal(fs.readFileSync(new URL(state.images[0]), 'utf8'), 'saved');
+  assert.equal(read('status').images.length, 1);
+  fs.writeFileSync(file, 'fresh');
+  fs.utimesSync(new URL(state.url), 1, 1);
+  assert.equal(read('sync').count, 2);
+  assert.equal(fs.readFileSync(new URL(state.images[0]), 'utf8'), 'fresh');
+  read('limit', 256);
+  fs.truncateSync(file, 257 * 1024 * 1024);
+  assert.match(mirror('sync').stderr, /storage limit/);
+  assert.notEqual(mirror('clear', '', '/different').status, 0);
+  assert.equal(read('status').count, 2);
+  assert.equal(read('clear').url, undefined);
+  assert.ok(fs.existsSync(file));
+});

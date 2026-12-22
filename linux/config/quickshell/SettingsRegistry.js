@@ -128,7 +128,7 @@ function prepare(sections, fields, battery, applications = []) {
     monitors: "resolution scale refresh rate orientation profiles",
     audio: "volume mixer microphone speakers",
     notifications: "do not disturb dnd",
-    wallpaper: "background desktop picture",
+    wallpaper: "background desktop picture offline cache sync favorites rotation shuffle position monitor",
     storage: "usb drives mounts disk",
     bluetooth: "pair device",
     input: "keyboard mouse trackpad"

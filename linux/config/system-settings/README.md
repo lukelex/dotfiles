@@ -157,6 +157,14 @@ reconnects. Device IDs remain runtime-only. Without Quickshell, run
   `python3 -B ~/dotfiles/linux/config/system-settings/wallpaper-mirror.py refresh`
   to populate it manually while mounted. Each source has its own copy;
   removing the mirror directory clears all copies without changing SeaDrive.
+  In Wallpaper → Offline availability & rotation, enable other mounted folders,
+  sync, or clear the current copy. Disabling storage stops use of the copy;
+  clearing it leaves the source alone. Size limits apply to the next complete
+  collection. Staging a refresh temporarily needs extra space. Every seven
+  days the next sync copies all files again. Offline browsing includes nested
+  folders. Favorites and automatic shuffle intervals are stored per folder on
+  this computer next to the mirror. Rotation runs while Quickshell is running;
+  it defaults to off. Recent picks last for the session.
   `u_wallpaper random FOLDER` overrides the folder for one selection; `change IMAGE`
   and `update IMAGE` apply a specific image. Random selection ignores non-image
   extensions, searches nested folders recursively, and prefers images at least
