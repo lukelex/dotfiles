@@ -4,6 +4,7 @@ import Quickshell.Io
 import QtCore
 import QtQml
 import "NotificationDefaults.js" as NotificationDefaults
+import "StatePaths.js" as State
 
 QtObject {
   id: service
@@ -230,7 +231,7 @@ QtObject {
 
   property Settings preferenceStore: Settings {
     id: settings
-    location: "file://" + Quickshell.env("HOME") + "/.local/state/dotfiles/notifications.conf"
+    location: State.existing("notifications.conf")
     property string historyJson: "[]"
     property string githubSeenJson: "[]"
     property string applicationsJson: "[]"

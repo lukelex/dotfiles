@@ -5,6 +5,7 @@ import Quickshell.Io
 import QtCore
 import QtQuick
 import "DesignTokens.js" as Design
+import "StatePaths.js" as State
 import QtQuick.Controls as Controls
 
 Scope {
@@ -750,7 +751,7 @@ Scope {
 
   property Settings keepAwakeStore: Settings {
     id: keepAwakeSettings
-    location: "file://" + Quickshell.env("HOME") + "/.local/state/dotfiles/keep-awake.conf"
+    location: State.existing("keep-awake.conf")
     property bool keepAwake: false
     onKeepAwakeChanged: root.applyKeepAwake(keepAwakeSettings.keepAwake)
   }

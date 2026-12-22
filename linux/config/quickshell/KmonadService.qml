@@ -5,6 +5,7 @@ import QtCore
 import Quickshell
 import Quickshell.Io
 import "Kmonad.js" as Kmonad
+import "StatePaths.js" as State
 
 QtObject {
   id: root
@@ -34,8 +35,7 @@ QtObject {
   property var failedMappings: null
   readonly property Settings local: Settings {
     id: store
-    location: "file://" + (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state")
-      + "/dotfiles/kmonad.conf"
+    location: State.local("kmonad.conf")
     property string namesJson: "{}"
   }
   readonly property var names: Kmonad.parse(store.namesJson) || ({})

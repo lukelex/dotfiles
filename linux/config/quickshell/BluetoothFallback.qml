@@ -2,18 +2,17 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtCore
-import Quickshell
 import Quickshell.Services.Mpris
 import Quickshell.Services.Pipewire
 import "BluetoothFallback.js" as Fallback
+import "StatePaths.js" as State
 
 QtObject {
   id: fallback
   required property var service
   readonly property Settings local: Settings {
     id: store
-    location: "file://" + (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state")
-      + "/dotfiles/bluetooth-audio.conf"
+    location: State.local("bluetooth-audio.conf")
     property string actions: "{}"
   }
   readonly property var policies: Fallback.policies(store.actions)

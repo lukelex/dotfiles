@@ -4,6 +4,7 @@ import QtCore
 import QtQml
 import Quickshell
 import Quickshell.Io
+import "StatePaths.js" as State
 
 QtObject {
   id: service
@@ -20,7 +21,7 @@ QtObject {
   // Machine-local history, not a portable clock preference.
   readonly property Settings history: Settings {
     id: historySettings
-    location: "file://" + Quickshell.env("HOME") + "/.local/state/dotfiles/timezone-suggestions.conf"
+    location: State.existing("timezone-suggestions.conf")
     property string declined: "{}"
   }
 

@@ -2,9 +2,9 @@ pragma ComponentBehavior: Bound
 
 import QtCore
 import QtQml
-import Quickshell
 import Quickshell.Services.Pipewire
 import "CaptureHistory.js" as History
+import "StatePaths.js" as State
 
 QtObject {
   id: service
@@ -13,7 +13,7 @@ QtObject {
   readonly property var camera: controller.webcamService
   readonly property Settings store: Settings {
     id: history
-    location: "file://" + Quickshell.env("HOME") + "/.local/state/dotfiles/capture-history.conf"
+    location: State.existing("capture-history.conf")
     property int days: 0
     property string records: "[]"
   }
