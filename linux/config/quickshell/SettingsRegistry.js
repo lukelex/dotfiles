@@ -121,6 +121,7 @@ function prepare(sections, fields, battery, applications = []) {
     defaults: "browser editor terminal email file manager pdf mime",
     startup: "autostart login user services",
     appearance: "theme font icons cursor accent dark light",
+    desktop: "application picker ai question history",
     dateTime: "timezone locale language regional formats NTP automatic time",
     privacy: "webcam camera microphone recording screen sharing",
     modified: "changed preferences reset defaults profiles import export",

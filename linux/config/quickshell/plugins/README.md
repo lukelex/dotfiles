@@ -40,12 +40,23 @@ Typing stays local. Choose how to submit either AI mode:
 
 - **Enter** streams the answer here. Escape or editing the question while it
   runs sends the finished answer to a separate window. Use Ctrl+. to stop,
-  Ctrl+Shift+C to copy or the arrow keys to scroll.
+  Ctrl+Shift+C to copy or Page Up / Page Down to scroll.
 - **Ctrl+Enter** closes the picker and opens the session in OpenCode in kitty.
   This keeps the session in OpenCode for follow-ups.
 - **Shift+Enter** closes the picker and sends a desktop notification when done.
   Choose **View result** while the action is available (up to ten minutes).
   Dismissing the notification discards the result.
+
+In `ai:` or `ask:`, use **↑ / ↓** to recall submitted questions. Type a prefix
+to filter case-insensitively. Each question restores its original mode; Down
+past the newest match restores the draft. Browsing never submits a question.
+Leaving an in-progress answer this way sends it to a window when ready.
+
+**Desktop & bar → AI question history** controls local SQLite storage. By
+default the picker keeps the 100 most recent distinct questions in plain text,
+using the latest mode for repeats. Lowering the limit trims older questions.
+Disabling history pauses saving and recall. Clear history removes saved questions
+from this picker, independently of sessions opened in the external tool.
 
 The [OpenCode v2 adapter](../scripts/picker-opencode.py) uses the local service,
 its configured model and sign-in, and the [picker agent](../../opencode/agents/picker.md).
@@ -53,7 +64,7 @@ Configure web search in OpenCode for `ask:`. It sends the question to the
 search provider, then passes up to five excerpts to the model. Both modes deny
 agent tools. Temporary sessions are deleted on completion or cancellation;
 service failures or abrupt termination can leave a session behind. Provider
-retention policies apply. Quickshell keeps the result in memory only.
+retention policies apply. Quickshell keeps answers in memory only.
 
 To support another application, change the `backend` command in
 `ApplicationPicker.qml`. `AiRequest.qml` starts a fresh adapter on submission,
@@ -73,7 +84,7 @@ SIGTERM by cancelling upstream work. Keep authentication inside the adapter.
   milliseconds. Scheduling, cancellation and expiry are transactional. The
   active list stays in memory. Do not sync this database across machines or
   use reminder labels for secrets.
-- The picker saves no query history. The first emoji search loads the installed
+- Only submitted AI questions enter question history. The first emoji search loads the installed
   GTK 4 English catalog into memory. Time-zone lookups use Python's `zoneinfo`.
   Web search sends the text to the browser only when you activate a result.
 

@@ -12,6 +12,8 @@ ApplicationPickerView {
   id: popup
   required property var host
   property var panel: null
+  readonly property AiHistory questionHistory: AiHistory {}
+  questions: questionHistory.remember ? questionHistory.entries : []
   readonly property int screenHeight: panel?.screen?.height ?? 768
   readonly property int preferredWidth: Math.max(1, Math.min(implicitWidth, (panel?.width ?? 544) - 2 * Design.panel.gap))
   readonly property int preferredHeight: Math.max(1, Math.min(implicitHeight, screenHeight - (panel?.height ?? 0) - 2 * Design.panel.gap))
@@ -53,6 +55,7 @@ ApplicationPickerView {
   }
   function ask(question, search, delivery) {
     if (!host.visible || dismissAnimation.running || answer) return
+    questionHistory.record(question, registry.prefix)
     const destination = panel?.screen ?? null
     if (delivery !== "inline") requestClose()
     const job = request.createObject(popup, {question, search, delivery, destination})

@@ -14,6 +14,34 @@ FocusScope {
   property var apps: []
   property string error: ""
   property var answer: null
+  property var questions: []
+  property var recall: null
+  onQuestionsChanged: recall = null
+
+  function recallQuestion(step) {
+    if (!recall) {
+      if (step < 0) return
+      // A displayed answer's input is the last submission, not a search filter.
+      const filter = answer ? "" : input.text.trim().toLowerCase()
+      const matches = questions.filter(item => item.question.toLowerCase().startsWith(filter)
+        && !(item.question === input.text && item.prefix === registry.prefix))
+      if (!matches.length) return
+      recall = { matches, index: -1, draft: { question: input.text, prefix: registry.prefix } }
+    }
+    const next = recall.index + step
+    if (next >= recall.matches.length) return
+    const item = next < 0 ? recall.draft : recall.matches[next]
+    recall.index = next
+    if (next < 0) recall = null
+    detachAnswer()
+    input.consumingPrefix = true
+    registry.clear()
+    registry.update(item.prefix + item.question)
+    input.text = item.question
+    input.cursorPosition = input.length
+    input.consumingPrefix = false
+    reset()
+  }
   function detachAnswer() {
     const job = answer
     answer = null
@@ -43,6 +71,7 @@ FocusScope {
   implicitHeight: header + selectedHeight + 5 * rowHeight + Design.panel.padding
 
   function prepare(catalog) {
+    recall = null
     detachAnswer()
     // Settle the shelf before exposing the first frame. In particular, a
     // previous search must not animate back to the shelf on the next open.
@@ -116,14 +145,17 @@ FocusScope {
     if (key === Qt.Key_Escape) {
       if (actionApp) back()
       else dismiss()
+    } else if ((key === Qt.Key_Up || key === Qt.Key_Down) && ["ai:", "ask:"].includes(registry.prefix)) {
+      if (input.inputMethodComposing) return
+      recallQuestion(key === Qt.Key_Up ? 1 : -1)
     } else if (answer) {
       if (ctrl && key === Qt.Key_Period) {
         answer.stop()
         detachAnswer()
       } else if (ctrl && key === Qt.Key_C && (event.modifiers & Qt.ShiftModifier)) {
         answer.copy()
-      } else if (key === Qt.Key_Up || key === Qt.Key_Down) {
-        (response.item as AiAnswer)?.scroll(key === Qt.Key_Up ? -40 : 40)
+      } else if (key === Qt.Key_PageUp || key === Qt.Key_PageDown) {
+        (response.item as AiAnswer)?.scroll((key === Qt.Key_PageUp ? -1 : 1) * Math.max(40, response.height - 64))
       } else if (key !== Qt.Key_Return && key !== Qt.Key_Enter) return
     } else if (key === Qt.Key_Backspace && registry.plugin && !input.length && !input.inputMethodComposing) {
       registry.clear()
@@ -243,6 +275,7 @@ FocusScope {
       property bool consumingPrefix: false
       onTextChanged: {
         if (consumingPrefix) return
+        picker.recall = null
         picker.detachAnswer()
         const query = picker.registry.update(text)
         if (query !== undefined) {

@@ -20,6 +20,8 @@ TestCase {
   readonly property var theme: Object.assign({}, Design.palette(dark), {
     controlBackground: background,
     preferences: prefs, audioService: audio, connectivity: connection,
+    applicationPicker: { questionHistory: { available: true, remember: !test.narrow,
+      limits: [10, 25, 50, 100, 250, 500], limit: 100, error: "", entries: [{question: "Example"}] } },
     captureService: { sharing: [], days: 0, events: [] },
     vpnService: { installed: true, connected: false, statusKnown: true, busy: false,
       statusText: "Disconnected", selectedLocation: "", locationOptions: [{ value: "", label: "Recommended" }] },
@@ -412,6 +414,10 @@ TestCase {
       }
       waitForRendering(app)
       verify(app.currentPage.viewport.width > 0, key)
+      if (key === "desktop" && narrow) {
+        app.viewport.contentY = app.viewport.originY + Math.max(0, app.viewport.contentHeight - app.viewport.height)
+        waitForRendering(app)
+      }
       checkLayout(app.viewport, app.viewport.contentItem, key)
       grabImage(app).save(data.tag + "-" + key + ".png")
     }

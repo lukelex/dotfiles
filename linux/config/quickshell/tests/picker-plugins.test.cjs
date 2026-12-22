@@ -70,6 +70,38 @@ test('GTK emoji data preserves joined sequences and neutral skin tones', () => {
 });
 
 const qml = '/usr/lib/qt6/bin/qml';
+test('AI history retains the latest mode, trims, pauses and clears across restarts', { skip: !fs.existsSync(qml) }, t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'picker-history-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'history.qml');
+  function run(action) {
+    fs.writeFileSync(file, `import QtQml
+import "file://${path.resolve(__dirname, '..')}"
+AiHistory {
+  id: store
+  Component.onCompleted: Qt.callLater(function() {
+    if (!store.available) return Qt.exit(2)
+    ${action}
+    Qt.exit(store.error ? 3 : 0)
+  })
+}`);
+    execFileSync(qml, [file], { timeout: 5000, env: { ...process.env, HOME: dir, XDG_DATA_HOME: dir,
+      QML_DISABLE_DISK_CACHE: '1', QT_QPA_PLATFORM: 'offscreen' } });
+  }
+  run(`if (!store.remember || store.limit !== 100) return Qt.exit(4)
+    for (let i = 0; i < 12; i++) store.record("it's ☕ " + i, "ai:")
+    store.record("it's ☕ 4", "ask:")
+    if (store.entries.length !== 12) return Qt.exit(5)
+    store.configure(false, 10)
+    store.record("private", "ai:")`);
+  run(`if (store.remember || store.limit !== 10 || store.entries.length !== 10
+        || store.entries[0].question !== "it's ☕ 4" || store.entries[0].prefix !== "ask:"
+        || store.entries[1].question !== "it's ☕ 11") return Qt.exit(6)
+    store.clear()
+    store.configure(true, 100)`);
+  run('if (!store.remember || store.entries.length) return Qt.exit(7)');
+});
+
 test('alarms persist across engines and fire once in isolated local storage', { skip: !fs.existsSync(qml) }, t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'picker-test-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

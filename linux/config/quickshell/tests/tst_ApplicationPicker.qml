@@ -86,6 +86,7 @@ TestCase {
   function init() {
     dark = true
     picker.reducedMotion = true
+    picker.questions = []
     picker.width = width
     picker.height = height
     picker.start(catalog(["Firefox", "Files"]))
@@ -112,6 +113,55 @@ TestCase {
     compare(Array.from(searched.signalArguments[0]), ["latest", true, "tool"])
     compare(Array.from(searched.signalArguments[1]), ["latest", true, "notify"])
     compare(launched.count, 0)
+  }
+
+  function test_aiHistory() {
+    picker.questions = [
+      { question: "How now?", prefix: "ask:" },
+      { question: "Other", prefix: "ai:" },
+      { question: "how then?", prefix: "ai:" }
+    ]
+    input.text = "ai: hOW"
+    keyClick(Qt.Key_Up)
+    compare(input.text, "How now?")
+    compare(picker.registry.prefix, "ask:")
+    compare(input.cursorPosition, input.length)
+    keyClick(Qt.Key_Up)
+    keyClick(Qt.Key_Up)
+    compare(input.text, "how then?")
+    compare(picker.registry.prefix, "ai:")
+    keyClick(Qt.Key_Down)
+    keyClick(Qt.Key_Down)
+    compare(input.text, "hOW")
+    compare(picker.registry.prefix, "ai:")
+    input.clear()
+    keyClick(Qt.Key_Up)
+    keyClick(Qt.Key_Up)
+    compare(input.text, "Other")
+    keyClick(Qt.Key_Down)
+    compare(submitted.count + searched.count, 0)
+    keyClick(Qt.Key_Return, Qt.ShiftModifier)
+    compare(Array.from(searched.signalArguments[0]), ["How now?", true, "notify"])
+    keyClick(Qt.Key_X)
+    keyClick(Qt.Key_Down)
+    compare(input.text, "How now?x")
+  }
+
+  function test_aiAnswerHistory() {
+    input.text = "ask: current"
+    picker.questions = [{ question: "current", prefix: "ask:" }, { question: "earlier", prefix: "ai:" }]
+    let detached = 0
+    picker.answer = { text: "long answer\n".repeat(80), busy: true, detach: () => ++detached }
+    keyClick(Qt.Key_PageDown)
+    keyClick(Qt.Key_PageUp)
+    compare(detached, 0)
+    keyClick(Qt.Key_Up)
+    compare(detached, 1)
+    compare(input.text, "earlier")
+    keyClick(Qt.Key_Down)
+    compare(input.text, "current")
+    compare(picker.registry.prefix, "ask:")
+    compare(submitted.count + searched.count, 0)
   }
 
   function test_aiDetach() {

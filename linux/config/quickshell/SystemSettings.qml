@@ -1695,6 +1695,60 @@ FloatingWindow {
             }
           }
         }
+        Loader {
+          Layout.fillWidth: true
+          active: window.visible && window.section === "desktop" && !!window.controller.applicationPicker?.questionHistory
+          visible: active
+          sourceComponent: SettingsSubsection {
+            id: archive
+            readonly property var store: window.controller.applicationPicker.questionHistory
+            property bool confirming: false
+            title: "AI question history"
+            iconName: "sparkles"
+            Toggle {
+              Layout.fillWidth: true
+              text: "Remember picker questions"
+              description: "Save submitted questions on this computer. Turning this off pauses saving and recall."
+              enabled: archive.store.available
+              checked: archive.store.remember
+              onClicked: archive.store.configure(!archive.store.remember, archive.store.limit)
+            }
+            SettingsGrid {
+              Layout.fillWidth: true
+              visible: archive.store.remember
+              Label {
+                Layout.fillWidth: true
+                text: "Maximum questions · Lowering the limit removes older questions."
+              }
+              SettingsChoice {
+                controller: window.controller
+                Accessible.name: "Maximum saved AI questions"
+                model: archive.store.limits
+                currentIndex: archive.store.limits.indexOf(archive.store.limit)
+                onActivated: index => archive.store.configure(true, archive.store.limits[index])
+              }
+            }
+            SettingsGrid {
+              Layout.fillWidth: true
+              Label {
+                Layout.fillWidth: true
+                text: archive.store.error || ("Saved on this computer: " + archive.store.entries.length)
+                color: archive.store.error ? window.controller.controlWarningText : window.controller.controlSecondaryText
+              }
+              RowLayout {
+                visible: archive.store.entries.length > 0
+                SoundButton {
+                  text: archive.confirming ? "Confirm clear" : "Clear question history"
+                  onClicked: {
+                    if (archive.confirming) archive.store.clear()
+                    archive.confirming = !archive.confirming
+                  }
+                }
+                SoundButton { visible: archive.confirming; text: "Cancel"; onClicked: archive.confirming = false }
+              }
+            }
+          }
+        }
         Flow {
           Layout.fillWidth: true
           visible: ["lockScreen", "idle"].includes(window.section)
