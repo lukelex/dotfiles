@@ -8,15 +8,17 @@ import subprocess
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("output", type=Path, help="New directory for the rendered PNG files")
 parser.add_argument("--compare", type=Path, help="Previously reviewed output directory")
+parser.add_argument("--bluetooth", action="store_true", help="Render Bluetooth popup states")
 args = parser.parse_args()
 args.output.mkdir(parents=True, exist_ok=False)
-fixture = Path(__file__).resolve().with_name("SettingsVisual.qml")
+fixture = Path(__file__).resolve().with_name("BluetoothVisual.qml" if args.bluetooth else "SettingsVisual.qml")
 subprocess.run([os.environ.get("QMLTESTRUNNER", "/usr/lib/qt6/bin/qmltestrunner"), "-input", str(fixture)],
   cwd=args.output, check=True, env={**os.environ, "QT_QPA_PLATFORM": "offscreen",
     "QT_QUICK_BACKEND": "software", "QT_SCALE_FACTOR": "1", "LC_ALL": "C"})
 images = sorted(args.output.glob("*.png"))
-if len(images) != 16:
-  raise SystemExit(f"Expected 16 images, got {len(images)}")
+expected = 28 if args.bluetooth else 16
+if len(images) != expected:
+  raise SystemExit(f"Expected {expected} images, got {len(images)}")
 if args.compare:
   changed = [p.name for p in images if not (args.compare / p.name).is_file()
     or not filecmp.cmp(p, args.compare / p.name, shallow=False)]
