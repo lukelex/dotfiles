@@ -1,3 +1,28 @@
+function observeLevels(previous, readings, now) {
+  const next = new Map()
+  for (const part of readings) {
+    const old = previous?.get(part.key)
+    next.set(part.key, old && old.level === part.level && old.charging === part.charging
+      ? old : { level: part.level, charging: part.charging, since: now })
+  }
+  return next
+}
+
+function withAge(readings, observations, now) {
+  return readings.map(part => {
+    const observed = observations?.get(part.key)
+    if (!observed) return part
+    const minutes = Math.max(0, Math.floor((now - observed.since) / 60000))
+    return Object.assign({}, part, { stale: minutes >= 60,
+      age: minutes < 1 ? "Just observed" : "Unchanged for " + (minutes < 60 ? minutes + " min" : Math.floor(minutes / 60) + " h") })
+  })
+}
+
+function batteryHistory(readings) {
+  return readings.filter(part => part.age).map(part => (part.label || "Battery") + " · " + part.age
+    + (part.stale ? " · May be outdated" : "")).join("\n")
+}
+
 function connectionFailure(error) {
   if (!error) return { message: "", repair: false }
   if (/authenticationfailed|authenticationrejected|authentication failed|pin or key missing|link[_ -]key|key-missing/i.test(error))

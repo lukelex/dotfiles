@@ -107,9 +107,23 @@ test('device names are passed as arguments with notification markup escaped', ()
 
 test('native watchers cover startup, connections, battery availability and charge updates', () => {
   assert.match(source, /_bluetoothBatteryWatchers: Instantiator \{\s+model: Bluetooth\.devices\s*\n/);
-  assert.match(source, /readings: service\.batteries\(modelData\)/);
-  assert.match(source, /onReadingsChanged: service\.checkBluetoothBattery\(modelData\)/);
-  assert.match(source, /Component\.onCompleted: service\.checkBluetoothBattery/);
+  assert.match(source, /readings: Device\.batteries\(modelData/);
+  assert.match(source, /onReadingsChanged: service\.observe\(modelData/);
+  assert.match(source, /Component\.onCompleted: service\.observe\(modelData/);
+});
+
+test('stale levels cannot alert; a change refreshes only the affected battery', () => {
+  const { check, service, commands, device } = setup();
+  const readings = [{ key: 'left', level: 0.1, low: true }, { key: 'right', level: 0.12, low: true }];
+  let seen = Device.observeLevels(null, readings, 0);
+  service.batteries = () => Device.withAge(readings, seen, 3600000);
+  check(device);
+  assert.equal(commands.length, 0);
+  readings[1].level = 0.11;
+  seen = Device.observeLevels(seen, readings, 3600000);
+  check(device);
+  assert.equal(commands.length, 1);
+  assert.match(commands[0].at(-1), /11%/);
 });
 
 test('components notify independently, skip charging, and rearm only after recovery or disconnect', () => {

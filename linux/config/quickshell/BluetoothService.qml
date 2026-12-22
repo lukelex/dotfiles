@@ -37,12 +37,32 @@ QtObject {
   }
   Component.onDestruction: previousAudio?.panelClosed()
 
+  property var observations: ({})
+  property double now: Date.now()
+  readonly property Timer observationClock: Timer {
+    running: service.connectedBluetoothDevices.length > 0 || service.settingsActive
+    interval: 60000
+    repeat: true
+    onTriggered: service.now = Date.now()
+  }
+  function observe(device, readings) {
+    if (!device) return
+    const path = device.dbusPath
+    const next = Object.assign({}, observations)
+    if (device.connected)
+      next[path] = Device.observeLevels(observations[path], readings, Date.now())
+    else
+      delete next[path]
+    observations = next
+    service.checkBluetoothBattery(device)
+  }
   function batteries(device) {
-    return Device.batteries(device, power, bluetoothBatteryThreshold)
+    return Device.withAge(Device.batteries(device, power, bluetoothBatteryThreshold),
+      observations[device?.dbusPath], now)
   }
 
   function lowBattery(device) {
-    return batteries(device).some(part => part.low)
+    return batteries(device).some(part => part.low && !part.stale)
   }
 
   function routes(device) {
@@ -75,13 +95,13 @@ QtObject {
       id: watcher
       required property var modelData
       // Observe membership, levels and charging changes even with the popup closed.
-      readonly property var readings: service.batteries(modelData)
-      onReadingsChanged: service.checkBluetoothBattery(modelData)
+      readonly property var readings: Device.batteries(modelData, service.power, service.bluetoothBatteryThreshold)
+      onReadingsChanged: service.observe(modelData, readings)
       readonly property Connections events: Connections {
         target: watcher.modelData
         function onConnectedChanged() { service.rememberConnection(watcher.modelData) }
       }
-      Component.onCompleted: service.checkBluetoothBattery(modelData)
+      Component.onCompleted: service.observe(modelData, readings)
     }
   }
 
@@ -113,6 +133,7 @@ QtObject {
       service._bluetoothBatteryWarnings[key] = entry
     }
     for (const part of readings) {
+      if (part.stale) continue
       if (!part.low) {
         entry.warned.delete(part.key)
         continue

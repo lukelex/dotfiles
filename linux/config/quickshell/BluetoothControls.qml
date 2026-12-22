@@ -133,12 +133,13 @@ Column {
       readonly property var routes: controls.service.routes(entry)
       readonly property var readings: controls.service.batteries(entry)
       readonly property var single: readings[0]?.key === "aggregate" ? readings[0] : null
-      readonly property bool low: readings.some(part => part.low)
+      readonly property bool low: readings.some(part => part.low && !part.stale)
       readonly property string status: transition === "disconnect" || (pending && controls.manager.pendingAction === "disconnect")
         ? "Disconnecting…" : transition === "connect" || pending ? "Connecting…"
         : !entry?.adapter?.enabled ? "Adapter off"
         : connected ? [routes.label || (routes.playback || routes.recording ? "" : "Connected"),
-            single?.charging ? "Charging" : "", low ? "Low battery" : ""].filter(Boolean).join(" · ")
+            single?.stale ? "Battery may be outdated" : single?.charging ? "Charging" : "",
+            low ? "Low battery" : ""].filter(Boolean).join(" · ")
         : controls.manager.pendingPath === entry?.dbusPath ? "Updating…" : ""
       width: list.rowWidth
       height: content.implicitHeight + 8
@@ -268,7 +269,7 @@ Column {
                 visible: !!deviceRow.single
                 width: 16
                 height: 16
-                source: controls.theme.icon(deviceRow.single?.charging ? "battery-charging"
+                source: controls.theme.icon(deviceRow.single?.stale ? "battery" : deviceRow.single?.charging ? "battery-charging"
                   : deviceRow.low ? "battery-low" : deviceRow.single?.level >= 0.8
                   ? "battery-full" : deviceRow.single?.level >= 0.5 ? "battery-high" : "battery-medium")
                 color: percent.color
@@ -321,6 +322,11 @@ Column {
               controls.audio.setDefaultSink(target)
             }
           }
+        }
+        Notice {
+          width: parent.width - 16
+          x: 8
+          text: deviceRow.open ? Device.batteryHistory(deviceRow.readings) : ""
         }
         Button {
           readonly property string route: deviceRow.routes.input || ""

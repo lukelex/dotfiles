@@ -244,10 +244,10 @@ ColumnLayout {
         }
         Label {
           visible: !!row.single
-          color: row.single?.low ? page.controller.controlWarningText : page.controller.controlSecondaryText
-          text: row.single ? "· " + Math.round(row.single.level * 100) + "% battery" : ""
+          color: row.single?.low && !row.single.stale ? page.controller.controlWarningText : page.controller.controlSecondaryText
+          text: row.single ? "· " + Math.round(row.single.level * 100) + "% battery" + (row.single.stale ? " (old)" : "") : ""
         }
-        Label { visible: !!row.single?.charging; text: "· Charging" }
+        Label { visible: !!row.single?.charging && !row.single.stale; text: "· Charging" }
         Label { visible: page.multipleAdapters; text: "· " + (row.target?.adapter?.name || "Adapter unavailable") }
       }
       BluetoothBatteries {
