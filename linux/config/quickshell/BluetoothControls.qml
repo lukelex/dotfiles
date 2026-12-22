@@ -101,8 +101,17 @@ Column {
     panelVisible: controls.popup.visible
     keyboardEnabled: controls.popup.pinned
     focusFallback: controls.closeButtonItem
+    rowSpacing: 0
+    Rectangle {
+      parent: list
+      anchors.fill: parent
+      z: -1
+      radius: 14
+      color: controls.theme.controlSurface
+    }
     delegate: FocusScope {
       id: deviceRow
+      required property int index
       required property var entry
       readonly property var modelData: entry
       readonly property string name: entry?.name || entry?.address || "Bluetooth device"
@@ -123,7 +132,8 @@ Column {
       readonly property string status: transition === "disconnect" || (pending && controls.manager.pendingAction === "disconnect")
         ? "Disconnecting…" : transition === "connect" || pending ? "Connecting…"
         : !entry?.adapter?.enabled ? "Adapter off"
-        : connected ? (routes.label || "Connected") + (low ? " · Low battery" : "")
+        : connected ? [routes.label || (routes.playback || routes.recording ? "" : "Connected"),
+            low ? "Low battery" : ""].filter(Boolean).join(" · ")
         : controls.manager.pendingPath === entry?.dbusPath ? "Updating…" : ""
       width: list.rowWidth
       height: content.implicitHeight + 8
@@ -138,9 +148,11 @@ Column {
       onHeightChanged: if (open) Qt.callLater(reveal)
 
       Rectangle {
-        anchors.fill: parent
-        radius: 14
-        color: controls.theme.controlSurface
+        visible: deviceRow.index > 0
+        x: 12
+        width: parent.width - 24
+        height: 1
+        color: controls.theme.controlSurfaceBorder
       }
       Column {
         id: content
@@ -170,7 +182,7 @@ Column {
             Accessible.expanded: deviceRow.open
             Accessible.description: detail
             readonly property string detail: [deviceRow.name, deviceRow.status, deviceRow.routes.playback,
-              deviceRow.routes.recording, percent.text, deviceRow.entry?.address].filter(Boolean).join("\n")
+              deviceRow.routes.recording, percent.text].filter(Boolean).join("\n")
             function activate() {
               controls.popup.requestOpen(true)
               if (deviceRow.connected) {
@@ -186,7 +198,8 @@ Column {
             ConnectivityHint {
               host: controls.popup
               visible: controls.popup.visible && (pointer.containsMouse || header.visualFocus)
-                && !deviceRow.open && !deviceRow.busy && !controls.queued && !controls.manager.pendingPath
+                && (nameLabel.truncated || playback.truncated || recording.truncated)
+                && !deviceRow.busy && !controls.queued && !controls.manager.pendingPath
               text: header.detail
             }
             LucideIcon {
@@ -204,6 +217,7 @@ Column {
               anchors.verticalCenter: parent.verticalCenter
               spacing: 2
               Label {
+                id: nameLabel
                 width: parent.width
                 text: deviceRow.name
                 font.pixelSize: 12
@@ -334,11 +348,12 @@ Column {
     font.pixelSize: 12
   }
   Devices { entries: controls.service.savedDevices }
-  Action {
+  Button {
     width: parent.width
     visible: controls.powered
-    title: "Add device in Settings…"
-    iconName: "search"
-    onActivated: controls.theme.openSystemSettings(controls.popup.panel.screen, "bluetooth")
+    text: "+ Add device"
+    description: "Add a device in Bluetooth settings"
+    quiet: true
+    onClicked: controls.theme.openSystemSettings(controls.popup.panel.screen, "bluetooth")
   }
 }

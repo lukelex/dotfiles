@@ -12,6 +12,7 @@ Flickable {
   required property bool keyboardEnabled
   required property var focusFallback
   property real maximumHeight: 180
+  property real rowSpacing: 6
   readonly property real rowWidth: width - (contentHeight > height ? 12 : 0)
   readonly property bool interacting: listHover.hovered || moving || focusedKey !== ""
   readonly property string focusedKey: {
@@ -49,7 +50,7 @@ Flickable {
   Column {
     id: rows
     width: view.rowWidth
-    spacing: 6
+    spacing: view.rowSpacing
     Repeater {
       id: items
       model: records
