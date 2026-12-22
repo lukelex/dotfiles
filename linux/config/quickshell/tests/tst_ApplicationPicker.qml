@@ -15,6 +15,7 @@ TestCase {
   height: 354
   property bool dark: true
   readonly property var input: findChild(picker, "pickerInput")
+  readonly property var modeIcon: findChild(picker, "pickerModeIcon")
 
   ApplicationPickerView {
     id: picker
@@ -30,10 +31,12 @@ TestCase {
         name: "Lookup"
         keyword: "find"
         description: "Search files"
-        icon: "search"
+        icon: "copy"
+        property string lastQuery
         property var reply
         property int cancellations: 0
         query: (text, respond) => {
+          lookup.lastQuery = text
           lookup.reply = respond
           return () => { ++lookup.cancellations }
         }
@@ -96,7 +99,10 @@ TestCase {
     input.text = ":cal"
     compare(picker.choices.length, 1)
     keyClick(Qt.Key_Return)
-    compare(input.text, "calc: ")
+    compare(input.text, "")
+    compare(input.placeholderText, "")
+    compare(modeIcon.source, picker.controller.icon("calculator"))
+    verify(picker.expanded)
     verify(input.activeFocus)
     compare(picker.current, null)
     keyClick(Qt.Key_2)
@@ -106,7 +112,7 @@ TestCase {
     keyClick(Qt.Key_3)
     compare(picker.current.name, "5")
     keyClick(Qt.Key_Tab)
-    compare(input.text, "calc: 5")
+    compare(input.text, "5")
     keyClick(Qt.Key_0)
     compare(picker.current.value, "50")
     keyClick(Qt.Key_Menu)
@@ -127,29 +133,64 @@ TestCase {
     input.text = "unknown: 1"
     compare(picker.registry.prefix, "")
     input.text = " CALC: sqrt(9)"
+    compare(input.text, "sqrt(9)")
     compare(picker.current.name, "3")
+    input.clear()
+    keyClick(Qt.Key_Backspace)
     input.text = "=1/0"
+    compare(input.text, "1/0")
     verify(picker.registry.failed)
     compare(picker.current, null)
     keyClick(Qt.Key_Return)
     compare(launched.count, 0)
-    input.text = "=0.1+0.2"
+    input.text = "0.1+0.2"
     compare(picker.current.name, "0.3")
     keyClick(Qt.Key_Tab)
-    compare(input.text, "=0.3")
+    compare(input.text, "0.3")
     waitForRendering(picker)
     mouseClick(picker, 100, 90)
     compare(launched.signalArguments[0][0].value, "0.3")
-    input.text = "="
+    input.clear()
     keyClick(Qt.Key_Backspace)
     verify(!picker.expanded)
     compare(picker.current.id, "Firefox")
   }
 
+  function test_pluginModeWhileTypingAndReopening() {
+    for (const key of [Qt.Key_C, Qt.Key_A, Qt.Key_L, Qt.Key_C, Qt.Key_Colon]) keyClick(key)
+    compare(input.text, "")
+    compare(modeIcon.source, picker.controller.icon("calculator"))
+    keyClick(Qt.Key_Space)
+    keyClick(Qt.Key_7)
+    compare(input.text, "7")
+    compare(picker.current.name, "7")
+    keyClick(Qt.Key_Backspace)
+    compare(input.text, "")
+    compare(picker.registry.plugin, calculator)
+    input.text = "3"
+    input.selectAll()
+    keyClick(Qt.Key_Space)
+    compare(input.text, "")
+    compare(picker.current, null)
+    keyClick(Qt.Key_Backspace)
+    compare(modeIcon.source, picker.controller.icon("search"))
+    compare(picker.current.id, "Firefox")
+    keyClick(Qt.Key_Equal)
+    compare(input.text, "")
+    compare(picker.registry.plugin, calculator)
+    picker.start(catalog(["Files"]))
+    compare(picker.registry.plugin, null)
+    compare(modeIcon.source, picker.controller.icon("search"))
+    compare(picker.current.id, "Files")
+  }
+
   function test_lateResults() {
     input.text = "find: a"
+    compare(input.text, "a")
+    compare(modeIcon.source, picker.controller.icon("copy"))
+    compare(lookup.cancellations, 0)
     const first = lookup.reply
-    input.text = "find: ab"
+    input.text = "ab"
     compare(lookup.cancellations, 1)
     compare(picker.registry.message, "Searching…")
     compare(picker.current, null)
@@ -160,16 +201,21 @@ TestCase {
     first([{ name: "obsolete" }])
     lookup.reply([{ name: "second reply" }])
     compare(picker.current.name, "abd")
-    input.text = "find: abc"
+    input.text = "calc: abc"
+    compare(lookup.lastQuery, "calc: abc")
     const late = lookup.reply
+    input.clear()
+    keyClick(Qt.Key_Backspace)
     input.text = "=42"
     late([], "Failed", true)
     compare(picker.current.name, "42")
     verify(!picker.registry.failed)
+    input.clear()
+    keyClick(Qt.Key_Backspace)
     input.text = "find: x"
     picker.prepare(catalog(["Files"]))
     lookup.reply([{ name: "late" }])
-    compare(lookup.cancellations, 3)
+    compare(lookup.cancellations, 4)
     compare(picker.current.id, "Files")
   }
 
@@ -179,6 +225,8 @@ TestCase {
     verify(picker.registry.failed)
     keyClick(Qt.Key_Return)
     compare(launched.count, 0)
+    input.clear()
+    keyClick(Qt.Key_Backspace)
     input.text = "firefox"
     verify(!picker.registry.failed)
     compare(picker.current.id, "Firefox")

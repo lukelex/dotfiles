@@ -17,7 +17,7 @@ FocusScope {
   // The default Enter target is not a request to show its name.
   property int shelfHintIndex: -1
   property int actionIndex: -1
-  readonly property bool searching: input.text.trim() !== ""
+  readonly property bool searching: !!registry.plugin || input.text.trim() !== ""
   readonly property var matches: registry.prefix ? registry.rows : Search.results(apps, input.text)
   readonly property var actionApp: registry.prefix ? null : matches[actionIndex] ?? null
   readonly property var choices: actionApp?.actions ?? matches
@@ -40,6 +40,7 @@ FocusScope {
     // Settle the shelf before exposing the first frame. In particular, a
     // previous search must not animate back to the shelf on the next open.
     opacity = 0
+    registry.clear()
     input.clear()
     apps = catalog
     reset()
@@ -90,8 +91,7 @@ FocusScope {
   }
 
   function complete(choice) {
-    const prefix = registry.discovering ? "" : registry.prefix + (registry.prefix.endsWith(":") ? " " : "")
-    input.text = prefix + choice.completion
+    input.text = choice.completion
     input.cursorPosition = input.length
     input.forceActiveFocus()
   }
@@ -108,6 +108,9 @@ FocusScope {
     if (key === Qt.Key_Escape) {
       if (actionApp) back()
       else dismiss()
+    } else if (key === Qt.Key_Backspace && registry.plugin && !input.length && !input.inputMethodComposing) {
+      registry.clear()
+      reset()
     } else if (key === Qt.Key_Menu || (key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier))) {
       showActions(selected)
     } else if (key === Qt.Key_Up || (ctrl && key === Qt.Key_K) || (!expanded && key === Qt.Key_Left)) {
@@ -184,6 +187,7 @@ FocusScope {
     }
 
     LucideIcon {
+      objectName: "pickerModeIcon"
       x: Design.panel.padding + 4
       y: (picker.header - height) / 2
       width: Design.icon.section
@@ -216,11 +220,20 @@ FocusScope {
       controller: picker.controller
       background: null
       font.pixelSize: Design.typography.heading
-      placeholderText: "Search applications…"
+      placeholderText: picker.registry.plugin ? "" : "Search applications…"
       Accessible.name: picker.registry.discovering ? "Search plugins" : picker.registry.plugin?.name ?? "Search applications"
       Accessible.description: picker.current?.name ?? picker.registry.message
+      property bool consumingPrefix: false
       onTextChanged: {
-        picker.registry.update(text)
+        if (consumingPrefix) return
+        const query = picker.registry.update(text)
+        if (query !== undefined) {
+          // The registry already submitted this query, including pasted text.
+          consumingPrefix = true
+          text = query
+          cursorPosition = length
+          consumingPrefix = false
+        }
         picker.reset()
       }
       Keys.onPressed: event => picker.handleKey(event)

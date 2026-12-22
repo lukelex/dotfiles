@@ -1,9 +1,11 @@
 # Picker plugins
 
 **Super+D** opens application search. Type `:` to list plugins, filter by
-name or prefix, then press Enter to insert a keyword. You can also type a
+name or prefix, then press Enter to select a plugin. You can also type a
 keyword directly. Only a registered prefix at the start of the input switches
-modes. For example, `calc` still searches installed applications.
+modes. For example, `calc` still searches installed applications. When you
+type `calc:` or `=`, the calculator icon replaces the search icon and the
+prefix disappears. Press Backspace in the empty field to return to app search.
 
 ## Calculator
 

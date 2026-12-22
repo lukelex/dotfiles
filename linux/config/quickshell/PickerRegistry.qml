@@ -39,20 +39,30 @@ QtObject {
     }
   }
 
+  function clear() {
+    if (!prefix) return
+    stop()
+    prefix = ""
+    message = ""
+    failed = false
+    rows = []
+  }
+
+  // Once selected, the plugin owns the entire field, even when it is empty.
+  // Return replacement text to consume the prefix and its separator.
   function update(input) {
     const text = input.replace(/^\s+/, "")
-    const key = text.match(/^[a-z][a-z0-9-]*:/i)?.[0].toLowerCase() ?? text.charAt(0)
-    const next = key === ":" || routes.has(key) ? key : ""
-    if (!next && !prefix) return
-    stop()
-    prefix = next
-    failed = false
-    if (!prefix) {
-      message = ""
-      rows = []
+    if (plugin) {
+      runQuery(text)
+      if (input && !text) return ""
       return
     }
-
+    const key = text.match(/^[a-z][a-z0-9-]*:/i)?.[0].toLowerCase() ?? text.charAt(0)
+    if (key !== ":" && !routes.has(key)) {
+      clear()
+      return
+    }
+    prefix = key
     const query = text.slice(prefix.length).replace(/^\s+/, "")
     if (discovering) {
       message = "No matching plugins"
@@ -65,7 +75,13 @@ QtObject {
         }))
       return
     }
+    runQuery(query)
+    return query
+  }
 
+  function runQuery(query) {
+    stop()
+    failed = false
     const request = revision
     let answered = false
     function respond(results, hint = "No results", error = false) {
