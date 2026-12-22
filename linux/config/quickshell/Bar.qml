@@ -68,7 +68,13 @@ Scope {
     })
   }
 
+  function cancelPendingPanels() {
+    for (const panel of Object.values(root.panelsByScreen))
+      panel?.cancelPending()
+  }
+
   function closeOtherCenters(destination = null) {
+    root.cancelPendingPanels()
     for (const center of [root.notificationCenterTarget, root.todayCenterTarget,
         root.connectivityTarget, root.bluetoothTarget, root.batteryTarget, root.audioOutputTarget]) {
       if (center && center !== destination)
@@ -976,11 +982,14 @@ Scope {
           hostPanel.showNotifications(true)
       }
 
-      function prepareOpen(destination) {
-        if (!destination) return false
+      function cancelPending() {
         controlLoader.pendingOpen = false
         todayLoader.pendingPin = null
         audioLoader.pendingPin = null
+      }
+
+      function prepareOpen(destination) {
+        if (!destination) return false
         hostPanel.cancelHoverClose()
         root.closeOtherCenters(destination)
         // Control Center has its own hover timer on each screen.
@@ -996,6 +1005,7 @@ Scope {
       }
 
       function openDateTime(pin = false) {
+        root.cancelPendingPanels()
         todayLoader.acquire()
         if (!todayCenter) {
           todayLoader.pendingPin = pin
@@ -1025,6 +1035,7 @@ Scope {
       }
 
       function openControlCenter() {
+        root.cancelPendingPanels()
         controlLoader.acquire()
         // The first hover can arrive while the component is still compiling.
         if (!controlCenter) {
@@ -1037,6 +1048,7 @@ Scope {
 
       function openAudioOutput(pin = false, source = null) {
         audioLoader.sourceWidget = source
+        root.cancelPendingPanels()
         audioLoader.acquire()
         if (!audioOutputCenter) {
           audioLoader.pendingPin = pin
@@ -1438,6 +1450,16 @@ Scope {
 
         Row {
           id: centerContent
+          HoverHandler {
+            onHoveredChanged: {
+              if (hovered) {
+                if (root.preferences.value("desktop.hoverPreviews", true)) hostPanel.openDateTime()
+              } else {
+                if (!todayLoader.pendingPin) todayLoader.pendingPin = null
+                hostPanel.todayCenter?.scheduleClose()
+              }
+            }
+          }
 
           anchors.centerIn: parent
           width: timeItem.width + (dateItem.visible ? dateItem.width + spacing : 0)
@@ -1482,12 +1504,6 @@ Scope {
               Accessible.name: "Open calendar and weather"
               Accessible.onPressAction: hostPanel.openDateTime(true)
               cursorShape: Qt.PointingHandCursor
-              hoverEnabled: true
-              onEntered: { if (root.preferences.value("desktop.hoverPreviews", true)) hostPanel.openDateTime() }
-              onExited: {
-                if (!todayLoader.pendingPin) todayLoader.pendingPin = null
-                hostPanel.todayCenter?.scheduleClose()
-              }
               onClicked: hostPanel.openDateTime(true)
               TapHandler { acceptedButtons: Qt.RightButton; onTapped: root.openSystemSettings(hostPanel.screen, "weather") }
             }
@@ -1533,12 +1549,6 @@ Scope {
               Accessible.name: "Open calendar and weather"
               Accessible.onPressAction: hostPanel.openDateTime(true)
               cursorShape: Qt.PointingHandCursor
-              hoverEnabled: true
-              onEntered: { if (root.preferences.value("desktop.hoverPreviews", true)) hostPanel.openDateTime() }
-              onExited: {
-                if (!todayLoader.pendingPin) todayLoader.pendingPin = null
-                hostPanel.todayCenter?.scheduleClose()
-              }
               onClicked: hostPanel.openDateTime(true)
               TapHandler { acceptedButtons: Qt.RightButton; onTapped: root.openSystemSettings(hostPanel.screen, "weather") }
             }
@@ -1711,7 +1721,8 @@ Scope {
           width: root.barFontSize
           visible: root.batteryAvailable || root.powerProfileAvailable
           onVisibleChanged: if (!visible) batteryCenter.requestClose(true)
-          color: root.batteryAvailable && root.batteryPercentage < 15 ? root.urgent : root.foreground
+          color: root.batteryAvailable && root.batteryPercentage < 15 ? root.urgent
+            : batteryCenter.visible ? root.controlPrimaryText : root.foreground
           source: root.icon(root.batteryAvailable ? root.batteryIcon() : "gauge")
 
           MouseArea {

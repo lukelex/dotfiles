@@ -33,10 +33,14 @@ function screen(root, calls, controlCenter) {
   const loader = { acquire() {} };
   const context = vm.createContext({ root, panel, hostPanel: panel, controlCenter, audioLoader: loader, todayLoader: loader, controlLoader: loader });
   function load(name) {
-    const indent = name === 'closeOtherCenters' ? '  ' : '      ';
+    const indent = ['closeOtherCenters', 'cancelPendingPanels'].includes(name) ? '  ' : '      ';
     const match = bar.match(new RegExp(`^${indent}function ${name}\\([^]*?\\n${indent}\\}`, 'm'));
     return vm.runInContext(`(${match[0]})`, context);
   }
+  root.panelsByScreen ??= {};
+  root.panelsByScreen[Object.keys(root.panelsByScreen).length] = panel;
+  panel.cancelPending = load('cancelPending');
+  root.cancelPendingPanels = load('cancelPendingPanels');
   root.closeOtherCenters = load('closeOtherCenters');
   panel.prepareOpen = load('prepareOpen');
   panel.openControlCenter = load('openControlCenter');
@@ -90,4 +94,16 @@ test('Bluetooth and Wi-Fi devices share the same right-action entry layout', () 
   assert.match(wifiSettings, /ConnectivityEntry \{[^]*?actionDelegate: Component/);
   assert.match(bluetoothSettings, /ConnectivityEntry \{[^]*?title: row\.deviceName[^]*?actionDelegate: Component/);
   assert.match(bluetoothSettings, /row\.connected \? "Disconnect" : row\.paired \? "Connect" : "Pair"/);
+});
+
+test('changing screens or opening settings cancels delayed panel loads', () => {
+  const root = {};
+  const first = screen(root, [], null);
+  screen(root, [], null);
+  first.todayLoader.pendingPin = true;
+  first.controlLoader.pendingOpen = true;
+  root.closeOtherCenters();
+  assert.equal(first.todayLoader.pendingPin, null);
+  assert.equal(first.audioLoader.pendingPin, null);
+  assert.equal(first.controlLoader.pendingOpen, false);
 });
