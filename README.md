@@ -20,13 +20,19 @@
 | --- | --- |
 | **Window managers** | [Hyprland](https://github.com/hyprwm/Hyprland) on Wayland · [i3](https://i3wm.org/) on X11 |
 | **Desktop shell** | [Quickshell](https://quickshell.outfoxxed.me/) bar, panels, notifications, and OSDs |
-| **Launchers** | [Fuzzel](https://codeberg.org/dnkl/fuzzel) on Hyprland · [rofi](https://github.com/davatorium/rofi) on i3 |
+| **Application picker** | Quickshell on both desktops · [Fuzzel](https://codeberg.org/dnkl/fuzzel) fallback on Hyprland · [rofi](https://github.com/davatorium/rofi) fallback on i3 |
 | **Compositor** | Hyprland effects · [Picom](https://github.com/yshui/picom) for i3 |
 | **Editor** | [Neovim](https://neovim.io/) with lazy.nvim |
 
 The configs favor a quiet status surface, quick keyboard workflows, and panels
 that reveal detail only when needed. Shared helpers keep the Hyprland and i3
 setups familiar across Wayland and X11.
+
+Press **Super+D** to search applications. The shelf fills with up to six apps
+as you launch them. Use **↑/↓** or **Ctrl+K/J** to select a match, **Enter** to
+open it, and **Shift+F10** or right-click for available desktop actions.
+**Escape** returns from actions or closes the picker. Launch counts stay in
+`$XDG_STATE_HOME/dotfiles/application-picker.conf` (default `~/.local/state/dotfiles/`).
 
 ## Screenshots
 

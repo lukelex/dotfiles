@@ -1,0 +1,406 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Controls.Basic as Controls
+import "ApplicationSearch.js" as Search
+import "DesignTokens.js" as Design
+
+FocusScope {
+  id: picker
+  required property var controller
+  required property var iconPath
+  required property bool reducedMotion
+  property var apps: []
+  property string error: ""
+  property int selected: 0
+  // The default Enter target is not a request to show its name.
+  property int shelfHintIndex: -1
+  property int actionIndex: -1
+  readonly property bool searching: input.text.trim() !== ""
+  readonly property var matches: Search.results(apps, input.text)
+  readonly property var actionApp: matches[actionIndex] ?? null
+  readonly property var choices: actionApp?.actions ?? matches
+  readonly property var current: choices[selected] ?? null
+  readonly property bool expanded: searching || !!actionApp || !!error
+  readonly property int header: Design.panel.headerHeight + 2 * Design.panel.padding
+  readonly property int rowHeight: 42
+  readonly property int selectedHeight: 64
+  readonly property int shelfHeight: 76
+  readonly property bool hasShelf: !!apps[0]?.usage
+  readonly property real resultsHeight: selectedHeight + (error ? 0 : Math.min(5, Math.max(0, choices.length - 1))) * rowHeight
+  readonly property real shelfWidth: Math.min(width - 24, Math.max(128, Math.min(6, matches.length) * 64 + 32))
+  signal launch(var choice)
+  signal dismiss()
+
+  implicitWidth: 520
+  implicitHeight: header + selectedHeight + 5 * rowHeight + Design.panel.padding
+
+  function prepare(catalog) {
+    // Settle the shelf before exposing the first frame. In particular, a
+    // previous search must not animate back to the shelf on the next open.
+    opacity = 0
+    input.clear()
+    apps = catalog
+    reset()
+  }
+
+  function start(catalog) {
+    prepare(catalog)
+    input.forceActiveFocus()
+    opacity = 1
+  }
+
+  function reset() {
+    shelfHintIndex = -1
+    error = ""
+    actionIndex = -1
+    select(0)
+  }
+
+  function navigate(step) {
+    select(selected + step)
+    if (!expanded) shelfHintIndex = selected
+  }
+
+  function select(index) {
+    error = ""
+    selected = Math.max(0, Math.min(index, choices.length - 1))
+    if (expanded && choices.length) {
+      list.forceLayout()
+      list.positionViewAtIndex(selected, ListView.Contain)
+    }
+  }
+
+  function showActions(index) {
+    if (actionApp || !matches[index]?.actions.length) return
+    shelfHintIndex = -1
+    error = ""
+    actionIndex = index
+    select(0)
+    input.forceActiveFocus()
+  }
+
+  function back() {
+    const index = actionIndex
+    actionIndex = -1
+    error = ""
+    select(index)
+    input.forceActiveFocus()
+  }
+
+  function handleKey(event) {
+    const key = event.key
+    const ctrl = event.modifiers & Qt.ControlModifier
+    if (key === Qt.Key_Escape) {
+      if (actionApp) back()
+      else dismiss()
+    } else if (key === Qt.Key_Menu || (key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier))) {
+      showActions(selected)
+    } else if (key === Qt.Key_Up || (ctrl && key === Qt.Key_K) || (!expanded && key === Qt.Key_Left)) {
+      navigate(-1)
+    } else if (key === Qt.Key_Down || (ctrl && key === Qt.Key_J) || (!expanded && key === Qt.Key_Right)) {
+      navigate(1)
+    } else if (key === Qt.Key_Return || key === Qt.Key_Enter) {
+      if (current && !error && !event.isAutoRepeat) launch(current)
+    } else {
+      return
+    }
+    event.accepted = true
+  }
+
+  // A fixed native window keeps the caret still and avoids allocating a
+  // backing buffer per frame. Clicks in its transparent margins dismiss it.
+  MouseArea {
+    anchors.fill: parent
+    acceptedButtons: Qt.AllButtons
+    onClicked: picker.dismiss()
+  }
+
+  Item {
+    id: surface
+    objectName: "pickerSurface"
+    width: picker.width
+    height: Math.min(picker.height, picker.header + (picker.expanded
+      ? picker.resultsHeight + Design.panel.padding : picker.hasShelf ? picker.shelfHeight : 0))
+    clip: true
+    readonly property bool animate: picker.visible && picker.opacity > 0 && !picker.reducedMotion
+    Behavior on height {
+      enabled: surface.animate
+      NumberAnimation { duration: Design.motion.morphEnter; easing.type: Easing.OutCubic }
+    }
+
+    PanelSurface {
+      anchors.fill: parent
+      visible: !picker.hasShelf
+      controller: picker.controller
+    }
+
+    // Reverse the bar silhouette: the search field is the wide body and
+    // the shelf is the capsule. Its shoulders straighten as results open.
+    MorphingSurface {
+      id: outline
+      visible: picker.hasShelf
+      anchors.fill: parent
+      transform: Scale { origin.y: outline.height / 2; yScale: -1 }
+      controller: picker.controller
+      reducedMotion: picker.reducedMotion
+      progress: 1
+      capRadius: Design.radius.panel
+      readonly property real depth: Math.max(1, height - picker.header)
+      property real inset: picker.expanded ? 0 : (width - picker.shelfWidth) / 2
+      Behavior on inset {
+        enabled: surface.animate
+        NumberAnimation { duration: Design.motion.morphEnter; easing.type: Easing.OutCubic }
+      }
+      trigger: Qt.rect(inset, 0, width - 2 * inset, Math.max(1, depth - 14))
+      body: Qt.rect(0, depth, width, picker.header)
+    }
+
+    MouseArea {
+      anchors.fill: parent
+      acceptedButtons: Qt.AllButtons
+      onClicked: mouse => {
+        if (mouse.y > picker.header && (mouse.x < outline.inset || mouse.x > width - outline.inset))
+          picker.dismiss()
+        else
+          input.forceActiveFocus()
+      }
+    }
+
+    LucideIcon {
+      x: Design.panel.padding + 4
+      y: (picker.header - height) / 2
+      width: Design.icon.section
+      height: width
+      visible: !picker.actionApp
+      source: picker.controller.icon("search")
+      color: picker.controller.controlActiveIcon
+    }
+    NotificationButton {
+      x: Design.panel.padding - 2
+      y: Design.panel.padding
+      visible: !!picker.actionApp
+      controller: picker.controller
+      iconName: "chevron-left"
+      description: "Back to applications"
+      quiet: true
+      keyboardEnabled: false
+      onClicked: picker.back()
+    }
+    SettingsTextField {
+      id: input
+      x: 54
+      y: Design.panel.padding
+      width: Math.max(1, closeButton.x - x - 8)
+      height: Design.panel.headerHeight
+      padding: 0
+      rightPadding: 0
+      focus: true
+      controller: picker.controller
+      background: null
+      font.pixelSize: Design.typography.heading
+      placeholderText: "Search applications…"
+      Accessible.name: "Search applications"
+      Accessible.description: picker.current?.name ?? ""
+      onTextChanged: picker.reset()
+      Keys.onPressed: event => picker.handleKey(event)
+    }
+    NotificationButton {
+      id: closeButton
+      x: picker.width - width - Design.panel.padding
+      y: Design.panel.padding
+      controller: picker.controller
+      iconName: "x"
+      iconSize: Design.icon.header
+      description: "Close application picker"
+      keyboardEnabled: false
+      onClicked: picker.dismiss()
+    }
+
+    Row {
+      id: shelf
+      visible: !picker.expanded
+      anchors.horizontalCenter: parent.horizontalCenter
+      y: picker.header + 8
+      Repeater {
+        model: shelf.visible ? picker.matches.length : 0
+        delegate: Choice {
+          required property int index
+          position: index
+          compact: true
+          width: Math.min(64, (picker.shelfWidth - 24) / Math.max(1, picker.matches.length))
+          height: 48
+        }
+      }
+    }
+
+    ListView {
+      id: list
+      x: Design.panel.padding
+      y: picker.header
+      width: picker.width - 2 * x
+      height: Math.max(0, Math.min(picker.resultsHeight, picker.height - y - Design.panel.padding))
+      visible: picker.expanded && !picker.error
+      model: visible ? picker.choices.length : 0
+      boundsBehavior: Flickable.StopAtBounds
+      clip: true
+      currentIndex: -1
+      keyNavigationEnabled: false
+      Controls.ScrollBar.vertical: Controls.ScrollBar {}
+      delegate: Choice {
+        required property int index
+        position: index
+        width: list.width
+        height: chosen ? picker.selectedHeight : picker.rowHeight
+      }
+    }
+    Text {
+      x: Design.panel.padding
+      y: picker.header
+      width: picker.width - 2 * x
+      height: picker.selectedHeight
+      visible: !!picker.error || (picker.searching && !picker.current)
+      text: picker.error || "No matching applications"
+      textFormat: Text.PlainText
+      horizontalAlignment: Text.AlignHCenter
+      verticalAlignment: Text.AlignVCenter
+      wrapMode: Text.Wrap
+      color: picker.error ? picker.controller.controlWarningText : picker.controller.controlSecondaryText
+      font.family: picker.controller.fontFamily
+      font.pixelSize: Design.typography.body
+    }
+  }
+
+  component Choice: Item {
+    id: row
+    required property int position
+    property bool compact: false
+    readonly property bool chosen: position === picker.selected
+    readonly property var choice: picker.choices[position]
+    readonly property string name: choice?.name ?? ""
+    readonly property string detail: choice?.detail ?? ""
+    Accessible.role: Accessible.ListItem
+    Accessible.name: name
+    Accessible.description: detail
+    Accessible.selected: chosen
+    Accessible.onPressAction: if (choice) picker.launch(choice)
+
+    Rectangle {
+      anchors.fill: parent
+      anchors.leftMargin: row.compact ? 3 : 0
+      anchors.rightMargin: anchors.leftMargin
+      radius: row.chosen && !row.compact ? Design.radius.card : Design.radius.menu
+      color: row.chosen ? picker.controller.controlActive
+        : area.containsMouse ? picker.controller.controlHover : "transparent"
+      border.width: row.compact && row.chosen ? Design.stroke.focus : 0
+      border.color: picker.controller.controlActiveIcon
+    }
+    Item {
+      x: row.compact ? (row.width - width) / 2 : (60 - width) / 2
+      anchors.verticalCenter: parent.verticalCenter
+      width: row.compact ? Math.min(32, row.width - 8) : row.chosen ? 36 : 24
+      height: width
+      Image {
+        id: image
+        anchors.fill: parent
+        sourceSize: Qt.size(width, height)
+        source: row.choice?.icon ? picker.iconPath(row.choice.icon) : ""
+        fillMode: Image.PreserveAspectFit
+      }
+      Text {
+        anchors.centerIn: parent
+        visible: image.status !== Image.Ready
+        text: row.name.charAt(0).toUpperCase()
+        textFormat: Text.PlainText
+        color: picker.controller.controlPrimaryText
+        font.family: picker.controller.fontFamily
+        font.pixelSize: Design.typography.heading
+        font.bold: true
+      }
+    }
+    Column {
+      visible: !row.compact
+      x: 60
+      anchors.verticalCenter: parent.verticalCenter
+      width: Math.max(1, row.width - x - (actionsButton.visible ? 84 : row.chosen ? 48 : 16))
+      spacing: Design.spacing.tight
+      Text {
+        id: title
+        width: parent.width
+        text: row.name
+        textFormat: Text.PlainText
+        elide: Text.ElideRight
+        font.family: picker.controller.fontFamily
+        font.pixelSize: row.chosen ? Design.typography.section : Design.typography.body
+        font.bold: row.chosen
+        color: picker.controller.controlPrimaryText
+      }
+      Text {
+        id: subtitle
+        visible: row.chosen && !!text
+        width: parent.width
+        text: row.detail
+        textFormat: Text.PlainText
+        elide: Text.ElideRight
+        font.family: picker.controller.fontFamily
+        font.pixelSize: Design.typography.caption
+        color: picker.controller.controlSecondaryText
+      }
+    }
+    Text {
+      anchors.right: parent.right
+      anchors.rightMargin: actionsButton.visible ? 52 : Design.spacing.section
+      anchors.verticalCenter: parent.verticalCenter
+      visible: row.chosen && !row.compact
+      text: "↵"
+      color: picker.controller.controlPrimaryText
+      font.family: picker.controller.fontFamily
+      font.pixelSize: Design.typography.heading
+    }
+    MouseArea {
+      id: area
+      anchors.fill: parent
+      anchors.rightMargin: actionsButton.visible ? row.width - actionsButton.x : 0
+      acceptedButtons: Qt.LeftButton | Qt.RightButton
+      cursorShape: Qt.PointingHandCursor
+      hoverEnabled: true
+      property var target
+      // Qt sends a position change on entry even if the window just
+      // appeared under a stationary pointer. Wait for actual movement.
+      property bool entering: false
+      onEntered: entering = true
+      onPositionChanged: {
+        if (row.compact && !entering && containsMouse)
+          picker.shelfHintIndex = row.position
+        entering = false
+      }
+      onExited: if (row.compact && picker.shelfHintIndex === row.position) picker.shelfHintIndex = -1
+      onPressed: target = row.choice
+      onClicked: mouse => {
+        if (!target || target !== row.choice) return
+        if (mouse.button === Qt.RightButton) picker.showActions(row.position)
+        else picker.launch(target)
+      }
+    }
+    NotificationButton {
+      id: actionsButton
+      visible: !row.compact && row.chosen && !!row.choice?.actions?.length
+      anchors.right: parent.right
+      anchors.rightMargin: Design.spacing.small
+      anchors.verticalCenter: parent.verticalCenter
+      controller: picker.controller
+      iconName: "ellipsis"
+      description: "Actions for " + row.name + " (Shift+F10)"
+      quiet: true
+      keyboardEnabled: false
+      onClicked: picker.showActions(row.position)
+    }
+    SettingsHint {
+      controller: picker.controller
+      below: row.compact
+      requested: row.compact ? picker.shelfHintIndex === row.position
+        : (area.containsMouse || row.chosen) && (title.truncated || (subtitle.visible && subtitle.truncated))
+      text: row.name + (subtitle.visible && subtitle.truncated ? "\n" + row.detail : "")
+    }
+  }
+}

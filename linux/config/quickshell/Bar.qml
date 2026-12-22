@@ -45,6 +45,12 @@ Scope {
   property var bluetoothTarget: null
   property var batteryTarget: null
   property var audioOutputTarget: null
+  readonly property var applicationPicker: pickerLoader.instance?.picker ?? null
+  OptionalModule {
+    id: pickerLoader
+    module: root.hyprlandSession ? "WaylandPickerWindow.qml" : "X11PickerWindow.qml"
+    initialProperties: () => ({ controller: root })
+  }
   readonly property var systemSettings: settingsLoader.item
   readonly property bool wifiSettingsOpen: root.systemSettings?.wifiDiscoveryActive ?? false
   property var panelsByScreen: ({})
@@ -76,7 +82,7 @@ Scope {
   function closeOtherCenters(destination = null) {
     root.cancelPendingPanels()
     for (const center of [root.notificationCenterTarget, root.todayCenterTarget,
-        root.connectivityTarget, root.bluetoothTarget, root.batteryTarget, root.audioOutputTarget]) {
+        root.connectivityTarget, root.bluetoothTarget, root.batteryTarget, root.audioOutputTarget, root.applicationPicker]) {
       if (center && center !== destination)
         center.requestClose()
     }
@@ -911,9 +917,38 @@ Scope {
     }
   }
 
+  function openApplications() {
+    const panel = root.focusedPanel()
+    if (!panel?.prepareOpen(root.applicationPicker)) return "unavailable"
+    return root.applicationPicker.open(panel) ? "ok" : "unavailable"
+  }
+
+  // A connection is a single open request. Keep the shortcut off the Qt
+  // command-line client's startup path, but share its focus and panel logic.
+  SocketServer {
+    id: pickerSocket
+    readonly property string runtime: Quickshell.env("XDG_RUNTIME_DIR") || ""
+    path: runtime ? runtime + "/quickshell-application-picker.sock" : ""
+    active: !!path
+    handler: Socket {
+      onConnectionStateChanged: {
+        if (connected) {
+          write(root.openApplications() + "\n")
+          flush()
+          connected = false
+        } else {
+          // Quickshell 0.3 retains disconnected handlers until the server stops.
+          pickerSocket.active = false
+          pickerSocket.active = true
+        }
+      }
+    }
+  }
+
   IpcHandler {
     target: "bar"
 
+    function openApplications(): string { return root.openApplications() }
     function openCalendar() { root.openCalendarFromKeyboard() }
     function openSettings() { root.openSystemSettings(null) }
     function openConnectivity() { root.openConnectivityFromKeyboard() }

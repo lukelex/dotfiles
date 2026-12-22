@@ -28,10 +28,10 @@ function shoulder(neck, edge, direction, rise, drop, reach) {
 
 // All coordinates are popup-local logical pixels. Keep the path on the
 // inside of its window, including the half stroke outside its centerline.
-function frame(trigger, body, progress, radius, reach, stroke) {
+function frame(trigger, body, progress, radius, reach, stroke, capRadius = 10) {
   const inset = stroke / 2
   const half = Math.min(trigger.width, trigger.height) / 2
-  const cap = Math.max(0, Math.min(10, half) - inset)
+  const cap = Math.max(0, Math.min(capRadius, half) - inset)
   const capTop = trigger.y + inset
   const capBottom = trigger.y + trigger.height - inset
   const nL = trigger.x + inset

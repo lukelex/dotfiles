@@ -14,6 +14,7 @@ FocusScope {
   required property bool reducedMotion
   property real shoulderWidth: 25
   property real bodyRadius: Design.radius.panel
+  property real capRadius: Design.radius.menu
   property real progress: 0
   readonly property bool opening: transition.running && transition.to === 1
   property int clipAbove: 0
@@ -24,7 +25,7 @@ FocusScope {
   readonly property rect currentBody: origin ? interpolate(origin.body, body) : body
   readonly property real currentRadius: origin ? origin.radius + (bodyRadius - origin.radius) * travel : bodyRadius
   function frameAt(value) {
-    return Geometry.frame(currentTrigger, currentBody, value, currentRadius, shoulderWidth, Design.stroke.outline)
+    return Geometry.frame(currentTrigger, currentBody, value, currentRadius, shoulderWidth, Design.stroke.outline, capRadius)
   }
   readonly property var frame: frameAt(progress)
   readonly property alias contentItem: layout

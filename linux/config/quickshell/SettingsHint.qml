@@ -10,6 +10,7 @@ Loader {
   required property var controller
   required property string text
   required property bool requested
+  property bool below: false
   readonly property bool pending: requested && !!parent?.visible && !!Window.window?.visible
 
   // Stay out of the host layout, including while the popup is open.
@@ -25,6 +26,10 @@ Loader {
 
   sourceComponent: Controls.ToolTip {
     parent: hint.parent
+    Binding on y {
+      when: hint.below
+      value: hint.parent.height + Design.spacing.tight
+    }
     delay: 0
     visible: true
     padding: Design.spacing.small

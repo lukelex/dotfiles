@@ -8,6 +8,11 @@ hl.layer_rule({
   no_anim = true,
 })
 
+hl.layer_rule({
+  match = { namespace = "^quickshell-application-picker$" },
+  no_anim = true,
+})
+
 hl.env("EDITOR", "nvim")
 hl.env("XDG_CURRENT_DESKTOP", "Hyprland")
 hl.env("XDG_SESSION_TYPE", "wayland")
