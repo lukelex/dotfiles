@@ -19,7 +19,9 @@ The table flip and shrug require an application that accepts `Ctrl+Shift+U`
 followed by a hexadecimal code point and Space. Neither macro presses Enter.
 
 Both profiles emit AltGr combinations for XKB `us(mac)`. i3 and Hyprland
-select that layout at login. Ordinary quotes and backticks stay literal.
+select that layout at login. Xorg also applies it when keyboards connect
+via `linux/devices/pointers.conf` (linked as `30-pointers.conf`).
+Ordinary quotes and backticks stay literal.
 
 On a new desktop or after updating the checkout, run `./linux/install/sync`
 from the repo root (add `--host NAME` if using a host overlay), then log
