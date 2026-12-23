@@ -204,8 +204,11 @@ FocusScope {
     event.accepted = true
   }
 
-  // A fixed native window keeps the caret still and avoids allocating a
-  // backing buffer per frame. Clicks in its transparent margins dismiss it.
+  // Keep the native window fixed so the caret stays still. X11 needs the
+  // animated outline separately to exclude transparent pixels from blur.
+  readonly property alias surfaceHeight: surface.height
+  readonly property var shelfFrame: hasShelf ? outline.frame : null
+
   MouseArea {
     anchors.fill: parent
     acceptedButtons: Qt.AllButtons

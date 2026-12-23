@@ -8,8 +8,17 @@ hl.layer_rule({
   no_anim = true,
 })
 
+-- Match Picom: blur the bar's popups, leaving the dock and transparent margins clear.
+hl.layer_rule({
+  match = { namespace = "^quickshell$" },
+  blur_popups = true,
+  ignore_alpha = 0.0,
+})
+
 hl.layer_rule({
   match = { namespace = "^quickshell-application-picker$" },
+  blur = true,
+  ignore_alpha = 0.0,
   no_anim = true,
 })
 
