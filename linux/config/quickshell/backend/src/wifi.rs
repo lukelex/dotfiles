@@ -44,19 +44,31 @@ fn addresses(bus: &Connection, adapter: &str) -> Result<Vec<String>, dbus::Error
       rows.push(format!("IPv{family} gateway: {gateway}"));
     }
     if family == 4 {
-      let dns: Vec<PropMap> = cfg.get(&interface, "NameserverData")?;
-      for addr in &dns {
-        if let Some(ip) = prop_cast::<String>(addr, "address") {
-          rows.push(format!("IPv4 DNS: {ip}"));
+      match cfg.get::<Vec<PropMap>>(&interface, "NameserverData") {
+        Ok(dns) => {
+          for addr in &dns {
+            let ip = prop_cast::<String>(addr, "address")
+              .ok_or_else(|| dbus::Error::new_failed("Missing DNS address"))?;
+            rows.push(format!("IPv4 DNS: {ip}"));
+          }
         }
+        // Older IP4Config exposes only network-order uint32 addresses.
+        Err(e) if e.name() == Some("org.freedesktop.DBus.Error.UnknownProperty") => {
+          let dns: Vec<u32> = cfg.get(&interface, "Nameservers")?;
+          for raw in dns {
+            let ip = std::net::Ipv4Addr::from(raw.to_ne_bytes());
+            rows.push(format!("IPv4 DNS: {ip}"));
+          }
+        }
+        Err(e) => return Err(e),
       }
     } else {
       // IP6Config exposes Nameservers as raw addresses, unlike IP4Config.
       let dns: Vec<Vec<u8>> = cfg.get(&interface, "Nameservers")?;
       for addr in dns {
-        if let Ok(bytes) = <[u8; 16]>::try_from(addr) {
-          rows.push(format!("IPv6 DNS: {}", std::net::Ipv6Addr::from(bytes)));
-        }
+        let bytes = <[u8; 16]>::try_from(addr)
+          .map_err(|_| dbus::Error::new_failed("Invalid IPv6 DNS address"))?;
+        rows.push(format!("IPv6 DNS: {}", std::net::Ipv6Addr::from(bytes)));
       }
     }
   }
@@ -250,6 +262,90 @@ fn append_rates(info: &[u8], rows: &mut Vec<String>) {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn legacy_dns_on_private_bus() {
+    use dbus::{arg::Variant, channel::Sender, message::MatchRule};
+    struct Daemon(std::process::Child);
+    impl Drop for Daemon {
+      fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+      }
+    }
+    let mut daemon = Daemon(
+      Command::new("dbus-daemon")
+        .args(["--session", "--nofork", "--print-address=1"])
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap(),
+    );
+    let address = BufReader::new(daemon.0.stdout.take().unwrap())
+      .lines()
+      .next()
+      .unwrap()
+      .unwrap();
+    let service = Connection::new_address(&address).unwrap();
+    service
+      .request_name("org.freedesktop.NetworkManager", false, false, true)
+      .unwrap();
+    let device = dbus::Path::new("/fixture/device").unwrap();
+    let config = dbus::Path::new("/fixture/ip4").unwrap();
+    let mut reads = 0;
+    service
+      .add_match(MatchRule::new_method_call(), move |(): (), bus, msg| {
+        let reply = match msg.member().unwrap().to_string().as_str() {
+          "GetDeviceByIpIface" => {
+            reads += 1;
+            assert_eq!(msg.read1::<String>().unwrap(), "fixture0");
+            msg.method_return().append1(device.clone())
+          }
+          "Get" => {
+            let (_, key) = msg.read2::<String, String>().unwrap();
+            match key.as_str() {
+              "Ip4Config" => msg.method_return().append1(Variant(config.clone())),
+              "Ip6Config" | "ActiveAccessPoint" => msg
+                .method_return()
+                .append1(Variant(dbus::Path::new("/").unwrap())),
+              "AddressData" => msg.method_return().append1(Variant(Vec::<PropMap>::new())),
+              "Gateway" => msg.method_return().append1(Variant("")),
+              "NameserverData" if reads == 2 => {
+                msg.method_return().append1(Variant(Vec::<PropMap>::new()))
+              }
+              "NameserverData" if reads == 3 => {
+                msg.method_return().append1(Variant(vec![PropMap::new()]))
+              }
+              "NameserverData" => msg.error(
+                &"org.freedesktop.DBus.Error.UnknownProperty".into(),
+                c"Unavailable",
+              ),
+              "Nameservers" if reads == 1 => msg.method_return().append1(Variant(vec![
+                u32::from_ne_bytes([192, 0, 2, 7]),
+                u32::from_ne_bytes([198, 51, 100, 3]),
+              ])),
+              _ => panic!("Unexpected property"),
+            }
+          }
+          _ => panic!("Unexpected method"),
+        };
+        bus.send(reply).unwrap();
+        true
+      })
+      .unwrap();
+    let client = std::thread::spawn(move || {
+      let bus = Connection::new_address(&address).unwrap();
+      assert_eq!(
+        addresses(&bus, "fixture0").unwrap(),
+        ["IPv4 DNS: 192.0.2.7", "IPv4 DNS: 198.51.100.3"]
+      );
+      assert!(addresses(&bus, "fixture0").unwrap().is_empty());
+      assert!(addresses(&bus, "fixture0").is_err());
+    });
+    while !client.is_finished() {
+      service.process(Duration::from_millis(10)).unwrap();
+    }
+    client.join().unwrap();
+  }
   #[test]
   fn station_rates_use_native_units_and_prefer_wide_values() {
     let mut info = vec![];
