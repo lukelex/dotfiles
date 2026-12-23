@@ -324,6 +324,64 @@ fn local_label(name: &str) -> Option<String> {
     .unwrap_or_else(|| "there".into());
   Some(format!("Good {greeting}, {user}"))
 }
+// Leave player selection to playerctl when multiple players are present.
+// Read both fields from one snapshot and never activate a stopped player.
+fn media_property(art: bool) -> Option<String> {
+  use dbus::{
+    arg::{prop_cast, PropMap},
+    blocking::{BlockingSender, Connection},
+  };
+  let bus = Connection::new_session().ok()?;
+  let timeout = Duration::from_millis(350);
+  let (names,): (Vec<String>,) = bus
+    .with_proxy("org.freedesktop.DBus", "/org/freedesktop/DBus", timeout)
+    .method_call("org.freedesktop.DBus", "ListNames", ())
+    .ok()?;
+  let mut players = names
+    .iter()
+    .filter(|name| name.starts_with("org.mpris.MediaPlayer2."));
+  let player = players.next()?;
+  if players.next().is_some() {
+    return None;
+  }
+  let mut request = dbus::Message::new_method_call(
+    player.as_str(),
+    "/org/mpris/MediaPlayer2",
+    "org.freedesktop.DBus.Properties",
+    "GetAll",
+  )
+  .ok()?
+  .append1("org.mpris.MediaPlayer2.Player");
+  request.set_auto_start(false);
+  let props: PropMap = bus
+    .send_with_reply_and_block(request, timeout)
+    .ok()?
+    .read1()
+    .ok()?;
+  if !*prop_cast::<bool>(&props, "CanPlay")? {
+    return None;
+  }
+  let metadata = prop_cast::<PropMap>(&props, "Metadata")?;
+  if art {
+    return Some(
+      prop_cast::<String>(metadata, "mpris:artUrl")?
+        .trim()
+        .to_owned(),
+    );
+  }
+  let status = prop_cast::<String>(&props, "PlaybackStatus")?;
+  let title = prop_cast::<String>(metadata, "xesam:title")?;
+  let artist = match metadata.get("xesam:artist") {
+    None => String::new(),
+    Some(_) => prop_cast::<Vec<String>>(metadata, "xesam:artist")?.join(", "),
+  };
+  Some(
+    format!("{status}\u{1f}{title}\u{1f}{artist}")
+      .trim()
+      .to_owned(),
+  )
+}
+
 fn status_text(name: &str) -> Option<String> {
   Some(match name {
     "greeting" | "quote" => return local_label(name),
@@ -416,12 +474,14 @@ fn status_text(name: &str) -> Option<String> {
       )
     }
     "media" => {
-      let raw = read(&[
-        "playerctl",
-        "metadata",
-        "--format",
-        "{{status}}\u{1f}{{title}}\u{1f}{{artist}}",
-      ])?;
+      let raw = media_property(false).or_else(|| {
+        read(&[
+          "playerctl",
+          "metadata",
+          "--format",
+          "{{status}}\u{1f}{{title}}\u{1f}{{artist}}",
+        ])
+      })?;
       let mut fields = raw.splitn(3, '\u{1f}');
       let icon = if fields.next()? == "Paused" {
         "󰏤"
@@ -538,7 +598,8 @@ fn art(dir: &Path) -> io::Result<PathBuf> {
   use std::os::unix::fs::MetadataExt;
   let path = dir.join("lock-media-art.png");
   let stamp = dir.join("lock-media-art.source");
-  let source = read(&["playerctl", "metadata", "mpris:artUrl"])
+  let source = media_property(true)
+    .or_else(|| read(&["playerctl", "metadata", "mpris:artUrl"]))
     .and_then(|s| crate::settings::local_file(&s).ok())
     .filter(|p| p.is_file());
   let mut cmd = Command::new("magick");

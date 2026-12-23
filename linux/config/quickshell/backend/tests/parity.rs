@@ -100,6 +100,22 @@ fn settings_fixtures() {
 }
 
 #[test]
+fn lock_media() {
+  assert!(Command::new("dbus-run-session")
+    .args([
+      "--",
+      "python3",
+      "-B",
+      "tests/lock_media.py",
+      env!("CARGO_BIN_EXE_qs-backend")
+    ])
+    .env("PYTHONPATH", env!("CARGO_MANIFEST_DIR"))
+    .status()
+    .unwrap()
+    .success());
+}
+
+#[test]
 fn lock_widgets() {
   assert!(Command::new("dbus-run-session")
     .args([
