@@ -1,4 +1,6 @@
 //! Standalone, independent of the graphical session and its restart policy.
+#[path = "../network/diagnostics.rs"]
+mod diagnostics;
 #[path = "../network/probes.rs"]
 mod probes;
 use chrono::{DateTime, NaiveDate, SecondsFormat, Utc};
@@ -79,8 +81,15 @@ impl Log {
 }
 
 fn command(args: &[&str]) -> Value {
-  let start = Instant::now();
-  match qs_backend::query::run(Command::new(args[0]).args(&args[1..]), 3, None) {
+  command_since(args, Instant::now())
+}
+
+fn command_since(args: &[&str], start: Instant) -> Value {
+  match qs_backend::query::run_until(
+    Command::new(args[0]).args(&args[1..]),
+    start + Duration::from_secs(3),
+    None,
+  ) {
     Ok(mut out) => {
       out.stdout.extend(out.stderr);
       let text: String = String::from_utf8_lossy(&out.stdout)
@@ -138,7 +147,18 @@ fn snapshot(interface: Option<&str>) -> Value {
   thread::scope(|s| {
     let workers: Vec<_> = jobs
       .into_iter()
-      .map(|(key, args)| (key, s.spawn(move || command(args))))
+      .map(|(key, args)| {
+        (
+          key,
+          s.spawn(move || {
+            let start = Instant::now();
+            match diagnostics::read(key, interface) {
+              Some(text) => probes::result(start, Ok(text.chars().take(24000).collect())),
+              None => command_since(args, start),
+            }
+          }),
+        )
+      })
       .collect();
     workers
       .into_iter()
