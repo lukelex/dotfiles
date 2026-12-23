@@ -202,7 +202,11 @@ QtObject {
     if (resident) return
     if (pageActive && !metadata.running && !capabilities.length) metadata.running = true
     if (!events.running) {
-      events.command = [binary, "events", "subscribe", "--after", String(cursor.event_id),
+      // The rollback path must also survive abrupt shell exits. Check for
+      // reparenting before setpriv armed the signal; exec keeps the same PID.
+      events.command = ["setpriv", "--pdeathsig", "KILL", "/bin/sh", "-c",
+        'test "$PPID" = "$0" && exec "$@"', String(Quickshell.processId),
+        binary, "events", "subscribe", "--after", String(cursor.event_id),
         "--server", cursor.server_id, "--json"]
       events.running = true
     }
@@ -317,6 +321,7 @@ QtObject {
     }
   }
   Component.onDestruction: {
+    if (events.running) events.signal(9)
     if (!resident && operationId)
       Quickshell.execDetached(["timeout", "3", binary, "identify", "cancel", operationId])
   }

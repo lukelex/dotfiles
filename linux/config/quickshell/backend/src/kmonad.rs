@@ -8,7 +8,7 @@ use std::{
   collections::HashSet,
   env,
   io::{self, Read},
-  os::unix::net::UnixStream,
+  os::unix::{net::UnixStream, process::CommandExt},
   path::{Path, PathBuf},
   process::{Child, Command, Stdio},
   time::{Duration, Instant},
@@ -98,6 +98,43 @@ fn allowed(data: &Value, request: &Value, args: &[&str], operation: Option<&str>
 }
 
 struct Events(Child);
+impl Events {
+  fn subscribe(binary: &Path, server: &str, event: u64) -> io::Result<Self> {
+    let mut cmd = Command::new(binary);
+    cmd
+      .args([
+        "events",
+        "subscribe",
+        "--after",
+        &event.to_string(),
+        "--server",
+        server,
+        "--json",
+      ])
+      .stdin(Stdio::null())
+      .stdout(Stdio::piped())
+      .stderr(Stdio::null());
+
+    // Drop handles normal shutdown. An idle subscriber may never write to
+    // the broken pipe after a crash. Tie it to the spawning worker as well.
+    let parent = std::process::id();
+    // SAFETY: only raw Linux calls and allocation-free errors after fork.
+    unsafe {
+      cmd.pre_exec(move || {
+        if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL, 0, 0, 0) != 0 {
+          return Err(io::Error::last_os_error());
+        }
+        // Parent death before prctl is not signalled retroactively.
+        if libc::getppid() as u32 != parent {
+          return Err(io::Error::from_raw_os_error(libc::ESRCH));
+        }
+        Ok(())
+      });
+    }
+    cmd.spawn().map(Self)
+  }
+}
+
 impl Drop for Events {
   fn drop(&mut self) {
     let _ = self.0.kill();
@@ -212,22 +249,7 @@ impl Manager {
     }
     if let Some((server, event)) = next {
       if self.events.is_none() {
-        self.events = Command::new(&self.binary)
-          .args([
-            "events",
-            "subscribe",
-            "--after",
-            &event.to_string(),
-            "--server",
-            server,
-            "--json",
-          ])
-          .stdin(Stdio::null())
-          .stdout(Stdio::piped())
-          .stderr(Stdio::null())
-          .spawn()
-          .ok()
-          .map(Events);
+        self.events = Events::subscribe(&self.binary, server, event).ok();
       }
       if self.active && self.capabilities.is_empty() {
         let info = self.read(&["manager", "get"]);

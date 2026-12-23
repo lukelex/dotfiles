@@ -122,7 +122,7 @@ function service() {
     Kmonad: api, binary: 'manager', unit: 'manager.service', available: false, healthy: false,
     entries: [], capabilities: [], serverId: '', operationId: '', generation: 0, busy: false,
     failedMappings: null, pageActive: true, resident: false, recovering: false, requesting: false,
-    pendingRecovery: false, missing: '', backend: null,
+    pendingRecovery: false, missing: '', backend: null, Quickshell: { processId: process.pid },
     retryDelay: 1500, request: {}, snapshot: {}, serviceJob: {}, unitState: {}, metadata: {}, events: {},
     refreshTimer: { stop() {}, restart() {} }, clearFeedback: { stop() {} }, expiry: { stop() {} },
     reconnect: { restart() { this.running = true; }, stop() { this.running = false; } }
@@ -170,7 +170,7 @@ test('background alerts ignore the baseline, retries and reconnects; a recovered
   const backend = service();
   backend.pageActive = false;
   const notifications = [];
-  backend.Quickshell = { execDetached: command => notifications.push(command) };
+  backend.Quickshell.execDetached = command => notifications.push(command);
   const state = snapshot();
   const mapping = state.configurations[1];
   mapping.name = 'A & <B>';
@@ -222,8 +222,22 @@ test('outage keeps stale rows, backs off without starting a service and resumes 
   backend.accept(state);
   assert.equal(backend.reconnect.running, false);
   assert.equal(backend.retryDelay, 1500);
-  assert.deepEqual([...backend.events.command],
+  assert.deepEqual([...backend.events.command].slice(7),
     ['manager', 'events', 'subscribe', '--after', '27', '--server', 'srv_new', '--json']);
+});
+
+test('fallback execs the subscriber only for the original shell parent', () => {
+  const { spawnSync } = require('node:child_process');
+  for (const parent of [process.pid, 0]) {
+    const backend = service();
+    backend.binary = '/bin/echo';
+    backend.Quickshell.processId = parent;
+    backend.accept(snapshot());
+    const [cmd, ...args] = backend.events.command;
+    const result = spawnSync(cmd, args, { encoding: 'utf8', timeout: 2000 });
+    assert.equal(result.status, parent ? 0 : 1);
+    assert.equal(result.stdout, parent ? 'events subscribe --after 0 --server srv_1 --json\n' : '');
+  }
 });
 
 test('recovery requires an explicit action and invalidates in-flight snapshots', () => {
