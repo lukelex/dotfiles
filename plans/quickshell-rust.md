@@ -8,9 +8,9 @@ remains the reference and fallback. Build in `linux/config/quickshell/backend`.
 
 From that directory, run `cargo test --locked` (requires Node, Python,
 python-gobject, dbus-daemon, jq, ImageMagick, pkg-config, and development files
-for libudev, libdbus, libpulse, GIO and TLS-enabled libcurl 7.68 or newer).
+for SQLite 3.35+, libudev, libdbus, libpulse, GIO and TLS-enabled libcurl 7.68 or newer).
 `cargo build --release --locked` builds `qs-backend`, `qs-audio`, `qs-desktop`,
-`qs-picker` and `network-monitor`. Keep `qs-picker` beside `qs-backend` for
+`qs-picker`, `qs-clipboard` and `network-monitor`. Keep `qs-picker` beside `qs-backend` for
 screen sharing. The picker isolates GTK; the shared backend still links GIO
 and PulseAudio for resident services. Run one command
 at a time, stopping with Ctrl+C:
@@ -618,6 +618,42 @@ process with bounded pipe reads, pidfd deadlines and cancellation on close.
 | Headset battery | 1.402 | 1.065 | 332 |
 | VPN status | 1.808 | 1.024 | 388 |
 | Firmware power profile | 1.743 | 0.065 | 104 |
+
+### Clipboard history (2026-12-22)
+
+The shell and shortcut fallback use `scripts/backend run clipboard` with
+`fallback` added for rofi/fuzzel. The Rust library owns the protocol, capture,
+storage and restore. A separate `qs-clipboard` process keeps SQLite and private
+clipboard bytes out of `serve` and can set a private umask without affecting
+other workers. The original Python worker remains available for rollback and
+missing builds. Both use `$XDG_STATE_HOME/dotfiles/clipboard/history.sqlite`,
+the same content keys, pinned order and thumbnail files. File type search
+terms for new entries come from `mime_guess` and can differ from Python's
+host MIME database. No import or history rewrite is needed.
+
+```sh
+cargo test --locked --release --test clipboard
+QS_CLIP_BENCH=1 cargo test --locked --release --test clipboard compare_workers -- --ignored --nocapture
+```
+
+Median of seven alternating rounds in temporary homes, Python → Rust:
+
+| Metric | X11 commands | Wayland commands |
+| --- | ---: | ---: |
+| Empty worker PSS (KiB) | 11,469 → 1,408 | 11,752 → 1,416 |
+| Empty anonymous memory (KiB) | 8,312 → 596 | 8,312 → 592 |
+| Populated worker PSS (KiB) | 11,099 → 1,575 | 11,851 → 1,529 |
+| Startup CPU (ms) | 41.00 → 2.51 | 41.81 → 2.30 |
+| Capture CPU (ms/entry) | 5.95 → 3.67 | 5.95 → 3.51 |
+| List CPU (µs/request) | 243 → 102 | 263 → 93 |
+
+The benchmark invokes both workers directly. Startup includes configure and
+shutdown. Capture includes child CPU for fixture commands and subtracts startup
+over 32 distinct ~1 KiB text copies. Listing measures both worker threads over
+100 requests for those 32 entries. Both command sets are simulated; these
+figures exclude actual compositor transfers, images and the shell launcher.
+A separate Xvfb check used real xclip and ImageMagick for byte-exact text
+restoration and PNG thumbnail generation. Wayland hardware was not exercised.
 
 ### Lock media, GTK and notification updates (2026-12-22)
 

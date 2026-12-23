@@ -57,7 +57,7 @@ with tempfile.TemporaryDirectory() as tmp:
   shutil.copytree(config/'quickshell', frozen, ignore=shutil.ignore_patterns('target', '__pycache__'))
   binaries = Path('backend/target/release')
   (frozen/binaries).mkdir(parents=True)
-  for name in ('qs-backend', 'qs-audio', 'qs-desktop'):
+  for name in ('qs-backend', 'qs-audio', 'qs-desktop', 'qs-clipboard'):
     shutil.copy(config/'quickshell'/binaries/name, frozen/binaries)
   # An optional pre-change binary runs with exactly the same QML, settings,
   # display and service fixtures as the current build.

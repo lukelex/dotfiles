@@ -4,4 +4,4 @@ if [[ $(timeout 1 qs -p "$HOME/dotfiles/linux/config/quickshell/shell.qml" ipc c
   exit 0
 fi
 
-exec python3 -B -S "$HOME/dotfiles/linux/config/quickshell/scripts/clipboard_service.py" fallback
+exec "$HOME/dotfiles/linux/config/quickshell/scripts/backend" run clipboard fallback

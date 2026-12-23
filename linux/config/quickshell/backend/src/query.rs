@@ -53,6 +53,16 @@ pub fn collect_output(
   stop: Option<&UnixStream>,
   stdin: Stdio,
 ) -> io::Result<Output> {
+  bounded_output(cmd, deadline, stop, stdin, 16 * 1024 * 1024)
+}
+
+pub fn bounded_output(
+  cmd: &mut Command,
+  deadline: Instant,
+  stop: Option<&UnixStream>,
+  stdin: Stdio,
+  limit: usize,
+) -> io::Result<Output> {
   if Instant::now() >= deadline {
     return Err(io::Error::new(io::ErrorKind::TimedOut, "Query timed out"));
   }
@@ -102,10 +112,10 @@ pub fn collect_output(
         .map(|fd| !fd.revents().is_empty());
       let read_out = stdout.is_some() && ready.next().unwrap();
       let read_err = stderr.is_some() && ready.next().unwrap();
-      if read_out && append(stdout.as_mut().unwrap(), &mut data[0], &mut buf)? == 0 {
+      if read_out && append(stdout.as_mut().unwrap(), &mut data[0], &mut buf, limit)? == 0 {
         stdout = None
       }
-      if read_err && append(stderr.as_mut().unwrap(), &mut data[1], &mut buf)? == 0 {
+      if read_err && append(stderr.as_mut().unwrap(), &mut data[1], &mut buf, limit)? == 0 {
         stderr = None
       }
     }
@@ -124,9 +134,14 @@ pub fn collect_output(
   }
 }
 
-fn append(pipe: &mut impl Read, data: &mut Vec<u8>, buf: &mut [u8]) -> io::Result<usize> {
+fn append(
+  pipe: &mut impl Read,
+  data: &mut Vec<u8>,
+  buf: &mut [u8],
+  limit: usize,
+) -> io::Result<usize> {
   let n = pipe.read(buf)?;
-  if data.len() + n > 16 * 1024 * 1024 {
+  if data.len() + n > limit {
     return Err(io::Error::other("Oversized command output"));
   }
   data.extend_from_slice(&buf[..n]);

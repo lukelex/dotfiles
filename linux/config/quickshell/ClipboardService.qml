@@ -72,7 +72,7 @@ Scope {
   }
   Process {
     id: worker
-    command: ["python3", "-B", "-S", Quickshell.shellPath("scripts/clipboard_service.py")]
+    command: [Quickshell.shellPath("scripts/backend"), "run", "clipboard"]
     running: true
     stdinEnabled: true
     onStarted: service.configure()

@@ -11,6 +11,7 @@ build() {
     --target-dir "$root/backend/target"
   test -x "$root/backend/target/release/qs-backend"
   test -x "$root/backend/target/release/qs-picker"
+  test -x "$root/backend/target/release/qs-clipboard"
   test -x "$root/backend/target/release/qs-audio"
   test -x "$root/backend/target/release/qs-desktop"
   test -x "$root/backend/target/release/network-monitor"
@@ -28,6 +29,14 @@ case "${1:-status}" in
     fi
     target="$root/backend/target/release"
     case "$1" in
+      clipboard)
+        native=("$target/qs-clipboard")
+        legacy=(-B -S "$root/scripts/clipboard_service.py")
+        if [[ ${QS_BACKEND:-} == python ]]; then
+          shift
+          exec /usr/bin/python3 "${legacy[@]}" "$@"
+        fi
+        ;;
       appearance|updates)
         native=("$target/qs-desktop" "$1")
         legacy=(-B "$root/../system-settings/$1.py")
