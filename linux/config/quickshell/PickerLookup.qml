@@ -37,9 +37,17 @@ QtObject {
 
   readonly property Timer debounce: Timer { interval: 65; onTriggered: lookup.start() }
   readonly property Process worker: Process {
-    command: lookup.mode === "catalog"
-      ? ["timeout", "--kill-after=1", "15", lookup.helper, lookup.mode]
-      : ["timeout", "--kill-after=1", ["define", "tr"].includes(lookup.mode) ? "7" : "4", "python3", "-B", lookup.helper, lookup.mode]
+    command: {
+      const mode = lookup.mode
+      const limit = ["timeout", "--kill-after=1"]
+      if (mode === "catalog") return [...limit, "15", lookup.helper, mode]
+      if (Quickshell.env("QS_BACKEND") === "rust"
+          && ["emoji", "unicode", "keywords", "zeal", "file", "base64", "tz"].includes(mode)) {
+        const binary = mode === "emoji" ? "qs-picker" : "qs-lookup"
+        return [...limit, "4", Quickshell.shellPath("backend/target/release/" + binary), mode]
+      }
+      return [...limit, ["define", "tr"].includes(mode) ? "7" : "4", "python3", "-B", lookup.helper, mode]
+    }
     stdinEnabled: ["tz", "unicode", "zeal", "file", "base64", "define", "tr"].includes(lookup.mode)
     onStarted: if (stdinEnabled) write(JSON.stringify(lookup.current?.text ?? "") + "\n")
     stdout: StdioCollector { id: output }

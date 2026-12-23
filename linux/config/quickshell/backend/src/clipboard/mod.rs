@@ -1,6 +1,7 @@
 //! Only previews and status cross the shell pipe. Keep SQLite reads independent
 //! of clipboard owners, thumbnail decoding and serialized history mutations.
 mod formats;
+pub(crate) use formats::uri;
 mod history;
 pub mod share;
 mod transfer;

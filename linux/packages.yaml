@@ -327,8 +327,10 @@ profiles:
         imagemagick:
         inetutils:
         libnotify:
+        libplist:
         libpulse:
         libsndfile:
+        libunistring:
         kitty:
           configs:
             - linux/config/kitty:$XDG_CONFIG_HOME/kitty
