@@ -38,7 +38,7 @@ QtObject {
     const line = JSON.stringify({ module, generation, op, data })
     // The server bounds frames at 64 KiB. Large settings payloads can
     // still use the CLI's stdin before dispatch.
-    if (module === "action" && line.length > 21845
+    if ((module === "action" || module === "notices") && line.length > 21845
         && encodeURIComponent(line).replace(/%[0-9A-F]{2}/g, "_").length > 65536) return false
     process.write(line + "\n")
     return true

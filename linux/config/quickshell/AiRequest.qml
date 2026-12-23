@@ -19,6 +19,8 @@ Scope {
   property bool busy: true
   property bool cancelled: false
   property bool opened: false
+  readonly property var notifier: controller.preferences?.backend ?? null
+  property int noticeId: 0
   property string buffer: ""
 
   function copy() {
@@ -31,6 +33,7 @@ Scope {
   function stop() {
     cancelled = true
     if (busy) worker.running = false
+    else if (noticeId || notice.running) destroy()
   }
   function flush() {
     text += buffer
@@ -70,10 +73,34 @@ Scope {
       }
       if (!job.error && (code || status || !job.text)) job.error = "AI request failed or timed out."
       if (job.delivery === "window") job.showResult()
-      else if (job.delivery !== "inline") notice.running = true
+      else if (job.delivery !== "inline") {
+        job.noticeId = job.notifier?.postNotice(job.error ? "error" : "answer", "", "") ?? 0
+        if (job.noticeId) deadline.start()
+        else notice.running = true
+      }
     }
   }
   Component.onCompleted: worker.running = true
+  Component.onDestruction: {
+    if (noticeId) notifier?.notices.request({id: noticeId, kind: "cancel", title: "", body: ""})
+  }
+  Timer { id: deadline; interval: 600000; onTriggered: job.stop() }
+  Connections {
+    target: job.noticeId ? job.notifier : null
+    function onNoticeFinished(id, action) {
+      if (!job.noticeId || id !== job.noticeId || job.cancelled) return
+      deadline.stop()
+      job.noticeId = 0
+      if (action === "open" || action === "failed") job.showResult()
+      else job.destroy()
+    }
+    function onNoticesInterrupted() {
+      if (!job.noticeId || job.cancelled) return
+      deadline.stop()
+      job.noticeId = 0
+      job.showResult()
+    }
+  }
 
   Process {
     id: notice
@@ -81,6 +108,7 @@ Scope {
       "--", job.error ? "AI request failed" : "AI answer ready"]
     stdout: StdioCollector { id: action }
     onExited: (code, status) => {
+      if (job.cancelled) return
       if (action.text.trim() === "open" || (code && code !== 124) || status) job.showResult()
       else job.destroy()
     }

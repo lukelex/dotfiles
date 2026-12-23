@@ -78,10 +78,12 @@ Scope {
     if (action !== "capture" && action !== "configure") busy = false
     if (reply.failed) {
       error = action === "copyFile" ? "Could not copy to clipboard." : "Could not update clipboard history."
-      if (action !== "capture" && action !== "configure")
-        Quickshell.execDetached(["timeout", "5", "notify-send", "-a", "Clipboard history",
-          action === "restore" ? "Could not restore clipboard entry" : error,
-          "Check that the entry or file still exists."])
+      if (action !== "capture" && action !== "configure") {
+        const title = action === "restore" ? "Could not restore clipboard entry" : error
+        const body = "Check that the entry or file still exists."
+        if (!preferences.backend?.postNotice("clipboard", title, body))
+          Quickshell.execDetached(["timeout", "5", "notify-send", "-a", "Clipboard history", title, body])
+      }
       return
     }
     if (action === "configure" && !ready) {
