@@ -25,8 +25,9 @@ pub fn result(start: Instant, response: io::Result<String>) -> Value {
 }
 fn timed_result(elapsed: Duration, response: io::Result<String>) -> Value {
   let ok = response.is_ok();
-  json!({"ok":ok,"exit_code":if ok {0}else{1},"ms":elapsed.as_millis(),
-    "output":response.unwrap_or_else(|e|e.to_string())})
+  let mut row = json!({"ok":ok,"exit_code":if ok {0}else{1},"ms":elapsed.as_millis()});
+  row["output"] = Value::String(response.unwrap_or_else(|e| e.to_string()));
+  row
 }
 
 // Ask the kernel for the selected route, including policy routing and VPNs.
@@ -171,15 +172,22 @@ impl Resolver {
 }
 
 fn lookup() -> io::Result<String> {
-  let ips: Vec<_> = ("example.com", 0)
-    .to_socket_addrs()?
-    .filter(|addr| addr.is_ipv4())
-    .map(|addr| addr.ip().to_string())
-    .collect();
+  addresses(("example.com", 0).to_socket_addrs()?)
+}
+
+fn addresses(addrs: impl Iterator<Item = std::net::SocketAddr>) -> io::Result<String> {
+  use std::fmt::Write;
+  let mut ips = String::new();
+  for addr in addrs.filter(|addr| addr.is_ipv4()) {
+    if !ips.is_empty() {
+      ips.push('\n');
+    }
+    write!(ips, "{}", addr.ip()).unwrap();
+  }
   if ips.is_empty() {
     return Err(io::Error::other("No IPv4 addresses"));
   }
-  Ok(ips.join("\n"))
+  Ok(ips)
 }
 
 struct Headers(String);
@@ -302,7 +310,9 @@ fn report(easy: &Easy2Handle<Headers>, ipv4: bool, response: Result<(), curl::Er
   if let Err(e) = &response {
     output.push_str(&format!(" {e}"))
   }
-  json!({"ok":response.is_ok(),"exit_code":response.err().map(|e|e.code()).unwrap_or_default(),"ms":(total*1000.) as u64,"output":output})
+  let mut row = json!({"ok":response.is_ok(),"exit_code":response.err().map(|e|e.code()).unwrap_or_default(),"ms":(total*1000.) as u64});
+  row["output"] = Value::String(output);
+  row
 }
 
 // Each lane handles one bounded probe at a time. No queues accumulate
@@ -355,7 +365,7 @@ pub fn sample(workers: &mut Workers, https: &mut Https) -> Value {
   let start = Instant::now();
   let (entry, route) = match route() {
     Ok(entry) => {
-      let status = result(start, Ok(json!([entry]).to_string()));
+      let status = result(start, Ok(serde_json::to_string(&[&entry]).unwrap()));
       (entry, status)
     }
     Err(_) => {
@@ -410,6 +420,17 @@ pub fn sample(workers: &mut Workers, https: &mut Https) -> Value {
 #[cfg(test)]
 mod tests {
   use super::*;
+  #[test]
+  fn lookup_preserves_ipv4_order_and_duplicates() {
+    let v6 = "[::1]:0".parse().unwrap();
+    let a = "127.0.0.2:0".parse().unwrap();
+    let b = "127.0.0.1:0".parse().unwrap();
+    assert!(addresses([v6].into_iter()).is_err());
+    assert_eq!(
+      addresses([a, v6, b, a].into_iter()).unwrap(),
+      "127.0.0.2\n127.0.0.1\n127.0.0.2"
+    );
+  }
   #[test]
   fn dns_deadline_uses_completion_and_isolates_replies() {
     let (send, jobs) = mpsc::sync_channel(1);

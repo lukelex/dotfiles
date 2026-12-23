@@ -265,10 +265,15 @@ fn main() -> io::Result<()> {
       next_targets = start + Duration::from_secs(30);
     }
     if snapshots.take(changed, start) {
-      log.record(
-        "snapshot",
-        json!({"diagnostics":snapshot(interface.as_deref())}),
-      )?;
+      let mut fields = json!({});
+      fields["diagnostics"] = snapshot(interface.as_deref());
+      log.record("snapshot", fields)?;
+      // Release free pages after the concurrent diagnostics and TLS handshake.
+      // SAFETY: glibc's malloc_trim is thread-safe and takes no pointers.
+      #[cfg(target_env = "gnu")]
+      unsafe {
+        libc::malloc_trim(0);
+      }
     }
     if once {
       return Ok(());
