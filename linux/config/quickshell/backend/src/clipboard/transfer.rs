@@ -34,7 +34,7 @@ fn output(args: &[&str], stdin: Stdio, limit: usize, seconds: u64) -> Result<Vec
   Ok(out.stdout)
 }
 
-fn choose(list: &str) -> Option<(&'static str, &'static str)> {
+pub(super) fn choose(list: &str) -> Option<(&'static str, &'static str)> {
   let sensitive = [
     "x-kde-passwordmanagerhint",
     "application/x-keepassxc",
@@ -64,6 +64,9 @@ fn choose(list: &str) -> Option<(&'static str, &'static str)> {
 }
 
 pub fn capture(wayland: bool, budget: usize) -> Result<(&'static str, Vec<u8>)> {
+  if let Some(payload) = super::native::capture(wayland, budget)? {
+    return Ok(payload);
+  }
   let read = |target: &str, limit| {
     if !wayland {
       output(
@@ -92,12 +95,19 @@ pub fn capture(wayland: bool, budget: usize) -> Result<(&'static str, Vec<u8>)> 
   };
   let listing = read("TARGETS", 16384)?;
   let (target, mime) = choose(std::str::from_utf8(&listing)?).ok_or("ignored")?;
-  let limit = if IMAGES.contains(&mime) {
+  let data = read(target, limit(mime).min(budget))?;
+  Ok((mime, decode(target, data)))
+}
+
+pub(super) fn limit(mime: &str) -> usize {
+  if IMAGES.contains(&mime) {
     32 * MIB
   } else {
     MIB
-  };
-  let mut data = read(target, limit.min(budget))?;
+  }
+}
+
+pub(super) fn decode(target: &str, mut data: Vec<u8>) -> Vec<u8> {
   if target == "STRING" {
     data = data
       .into_iter()
@@ -105,7 +115,7 @@ pub fn capture(wayland: bool, budget: usize) -> Result<(&'static str, Vec<u8>)> 
       .collect::<String>()
       .into_bytes();
   }
-  Ok((mime, data))
+  data
 }
 
 pub fn thumbnail(mime: &str, data: &[u8]) -> Result<Vec<u8>> {
@@ -147,6 +157,9 @@ pub fn thumbnail(mime: &str, data: &[u8]) -> Result<Vec<u8>> {
 pub fn restore(wayland: bool, (mime, data): (String, Vec<u8>)) -> Result<()> {
   if !matches!(mime.as_str(), TEXT | URI) && !IMAGES.contains(&mime.as_str()) {
     return Err("invalid format".into());
+  }
+  if super::native::restore(wayland, &mime, input(&data)?)? {
+    return Ok(());
   }
   let mut cmd = if wayland {
     Command::new("wl-copy")

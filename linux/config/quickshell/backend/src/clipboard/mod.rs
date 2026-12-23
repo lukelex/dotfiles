@@ -3,6 +3,7 @@
 mod formats;
 pub(crate) use formats::uri;
 mod history;
+mod native;
 pub mod share;
 mod transfer;
 
@@ -92,6 +93,9 @@ fn history_root() -> Result<PathBuf> {
 }
 
 pub fn run() -> Result<()> {
+  if let Some(mode @ ("receive" | "own" | "watch")) = env::args().nth(1).as_deref() {
+    return native::run(mode);
+  }
   let root = history_root()?;
   fs::create_dir_all(&root)?;
   let wayland = env::var("XDG_SESSION_TYPE").as_deref() == Ok("wayland");
@@ -112,6 +116,9 @@ pub fn run() -> Result<()> {
           Err(e) => Err(e),
         };
         let mut reply = response.unwrap_or_else(|_| json!({"failed":true}));
+        if req.action == "configure" && wayland {
+          reply["nativeWatch"] = json!(true);
+        }
         reply["action"] = Value::String(req.action);
         if send(reply).is_err() {
           break;

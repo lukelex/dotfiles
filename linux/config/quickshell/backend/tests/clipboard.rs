@@ -198,6 +198,27 @@ impl Worker {
 }
 
 #[test]
+fn disconnected_wayland_never_replays_a_restore() {
+  let tmp = fixture();
+  let root = tmp.path();
+  fs::write(root.join("example"), []).unwrap();
+  let mut child = command(root, "wayland", false)
+    .env("XDG_RUNTIME_DIR", root)
+    .env("WAYLAND_DISPLAY", "missing-private-socket")
+    .stdin(Stdio::piped())
+    .stdout(Stdio::piped())
+    .spawn()
+    .unwrap();
+  let stdout = child.stdout.take().unwrap();
+  let mut worker = Worker(child, BufReader::new(stdout));
+  let file = format!("file://{}/example", root.display());
+  let reply = worker.call(json!({"action":"copyFile","key":file}));
+  assert_eq!(reply["failed"], true);
+  worker.finish();
+  assert!(!root.join("target").exists());
+}
+
+#[test]
 fn shared_history_and_exact_restore() {
   for session in ["x11", "wayland"] {
     let tmp = fixture();
