@@ -51,6 +51,8 @@ Hyprland/Wayland; platform-specific behavior must be verified independently.
 
 ## State And Backend Contracts
 
+- Extend `backend/src/lib.rs` and its Rust modules for new backend behavior. Do not introduce Python workers or scripts. Reuse existing IPC and bounded command helpers, and benchmark changes against the previous implementation with isolated data.
+
 - `shell.qml` composes the shell; `DesignTokens.js` owns shared visual values; `Bar.qml` binds them to preferences and owns per-screen wiring. Presentation components consume shared services rather than duplicating backend state or polling.
 - Prefer native event-driven Quickshell services. Bound subprocesses with timeouts, validate payloads and object identity, and ignore stale responses. Coalesce slider edits against captured targets; never retarget queued work to replacement devices.
 - Run scans, metering and frequent sampling only while their relevant surface or explicit policy needs them. Use debouncing, cooldowns and expiry-based refreshes; unrelated panels must not activate each other's work.

@@ -25,6 +25,8 @@ Arch Linux dotfiles for a Hyprland + i3 desktop. This is a personal config repo;
 
 ## Conventions
 
+- For new desktop services, helpers and nontrivial Quickshell logic, extend the Rust library in `linux/config/quickshell/backend/src` (`qs_backend`). Do not add new Python implementations. Reuse existing Rust modules and event subscriptions; keep QML focused on presentation. Prefer a thin executable backed by the library when process isolation is necessary. Preserve existing Python code only for compatibility, rollback or reference tests. Add Rust tests and benchmark CPU and memory for recurring work.
+
 - Commit messages use an area prefix: `[nvim]`, `[quickshell]`, `zsh:`, `vim:`. Match the current style (bracketed `[area]` lowercase description; `zsh:`/`vim:` variants also seen). Group changes by area into separate commits.
 - `.editorconfig`: 2-space indent, LF, utf-8, final newline.
 - `.gitignore` excludes the downloaded dotpkg binary, generated Lucide PNGs, and OpenCode's app-managed credential file.
