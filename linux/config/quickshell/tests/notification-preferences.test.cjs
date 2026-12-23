@@ -191,6 +191,33 @@ test('retention removes only old inactive history without touching native lifecy
   assert.equal(service.history.length, 2);
 });
 
+test('notification ages wake at visible label boundaries and stop when hidden', () => {
+  let now = 1000000000;
+  const timer = { stop() { this.running = false; }, start() { this.running = true; } };
+  const { service } = preferences(['scheduleAges', 'timeAgo'], {
+    ageTimer: timer, popup: [{ time: now / 1000 }], history: [{ time: now / 1000 - 3599 }]
+  }, { Date: { now: () => now } });
+  service.scheduleAges();
+  assert.equal(timer.interval, 60000);
+  assert.equal(service.timeAgo(service.popup[0]), 'now');
+  service.historyBeingRead = true;
+  service.scheduleAges();
+  assert.equal(timer.interval, 1000);
+  now += 1000;
+  service.scheduleAges();
+  assert.equal(service.timeAgo(service.history[0]), '1h');
+  assert.equal(timer.interval, 59000);
+  now += timer.interval;
+  service.scheduleAges();
+  assert.equal(service.timeAgo(service.popup[0]), '1m');
+  service.popup = [];
+  service.scheduleAges();
+  assert.equal(timer.running, false);
+  service.historyBeingRead = false;
+  service.scheduleAges();
+  assert.equal(timer.running, false);
+});
+
 function schedule(initialDate) {
   let now = initialDate.getTime();
   const notices = [];
@@ -200,7 +227,7 @@ function schedule(initialDate) {
   }
   const fixture = preferences(['dndIntervals', 'nextDndBoundary', 'refreshDndSchedule',
     'setDndSchedule', 'setDoNotDisturb', 'applyDoNotDisturb', 'formatScheduleTime', 'isDndSuppressed', 'suppressDndRecords'], {
-    preferencesLoaded: true, doNotDisturb: false, history: [{ id: 1 }], pendingPopupRecords: [{ id: 1 }],
+    preferencesLoaded: true, doNotDisturb: false, popup: [], history: [{ id: 1 }], pendingPopupRecords: [{ id: 1 }],
     notificationSound: { running: true }, syncPopup() {}, saveHistory() {},
     expiryTimer: { running: false }, showOsd: (...args) => notices.push(args)
   }, { Date: Clock, Qt: { formatDateTime: date => date.toISOString() } });

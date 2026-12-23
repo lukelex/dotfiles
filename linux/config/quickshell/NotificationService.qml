@@ -225,6 +225,7 @@ QtObject {
   readonly property int historyRetentionDays: settings.historyRetentionDays
   property bool historyBeingRead: false
   onHistoryBeingReadChanged: {
+    Qt.callLater(service.scheduleAges)
     if (!historyBeingRead)
       service.pruneHistory()
   }
@@ -363,12 +364,36 @@ QtObject {
     }
   }
 
+  onPopupChanged: Qt.callLater(service.scheduleAges)
+  onHistoryChanged: if (service.historyBeingRead) Qt.callLater(service.scheduleAges)
+
+  function scheduleAges() {
+    service.ageTimer.stop()
+    if (!service.historyBeingRead && !service.popup.length)
+      return
+    const now = Date.now()
+    service.now = now
+    let next = Infinity
+    function consider(record) {
+      if (!Number.isFinite(record.time)) return
+      const start = record.time * 1000
+      const age = Math.max(0, now - start)
+      const unit = age < 3600000 ? 60000 : age < 86400000 ? 3600000
+        : age < 604800000 ? 86400000 : 604800000
+      next = Math.min(next, start + (Math.floor(age / unit) + 1) * unit)
+    }
+    for (const record of service.popup) consider(record)
+    if (service.historyBeingRead)
+      for (const record of service.history) consider(record)
+    // The minute clock handles longer delays, midnight and resume.
+    if (next <= now + 60000) {
+      service.ageTimer.interval = Math.max(1, Math.ceil(next - now))
+      service.ageTimer.start()
+    }
+  }
+
   property Timer ageTimer: Timer {
-    interval: 1000
-    repeat: true
-    triggeredOnStart: true
-    running: service.historyBeingRead || service.popup.length > 0
-    onTriggered: service.now = Date.now()
+    onTriggered: service.scheduleAges()
   }
 
   property Timer expiryTimer: Timer {
@@ -379,17 +404,14 @@ QtObject {
     }
   }
 
-  property Timer historyRetentionTimer: Timer {
-    interval: 60000
-    repeat: true
-    running: service.historyRetentionDays > 0
-    onTriggered: service.pruneHistory()
-  }
-
   property SystemClock scheduleClock: SystemClock {
     precision: SystemClock.Minutes
     onDateChanged: {
       service.refreshDndSchedule(true)
+      if (service.historyBeingRead || service.popup.length)
+        service.scheduleAges()
+      if (service.preferencesLoaded && service.history.length && service.historyRetentionDays > 0)
+        service.pruneHistory()
       // Reconcile wall-clock deadlines after suspend or a clock change.
       if (service.expiryTimer.running) service.scheduleExpiry()
     }
