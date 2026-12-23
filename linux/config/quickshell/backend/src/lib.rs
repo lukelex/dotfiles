@@ -1,6 +1,7 @@
 pub mod clipboard;
 pub mod desktop;
 pub mod hypr;
+pub mod i3;
 pub mod notify;
 pub mod opencode;
 pub mod picker;

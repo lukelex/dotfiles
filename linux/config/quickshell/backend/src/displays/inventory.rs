@@ -243,23 +243,28 @@ pub fn import(dir: &Path) -> Result<Vec<Profile>> {
   store.validate()?;
   Ok(store.profiles)
 }
-fn x11_modes() -> Result<HashMap<String, Vec<Mode>>> {
+fn native_modes(outputs: Vec<randr::Output>) -> HashMap<String, Vec<Mode>> {
   let mut all = HashMap::new();
-  if let Some(outputs) = randr::query(Read::Modes) {
-    for output in outputs {
-      let mut modes = Vec::new();
-      for (mode, rate) in output.modes {
-        if resolution(&mode) {
-          let item = Mode { mode, rate };
-          if !modes.contains(&item) {
-            modes.push(item);
-          }
+  for output in outputs {
+    let mut modes = Vec::new();
+    for (mode, rate) in output.modes {
+      if resolution(&mode) {
+        let item = Mode { mode, rate };
+        if !modes.contains(&item) {
+          modes.push(item);
         }
       }
-      all.insert(output.name, modes);
     }
-    return Ok(all);
+    all.insert(output.name, modes);
   }
+  all
+}
+
+fn x11_modes() -> Result<HashMap<String, Vec<Mode>>> {
+  if let Some(outputs) = randr::query(Read::Modes) {
+    return Ok(native_modes(outputs));
+  }
+  let mut all = HashMap::<String, Vec<Mode>>::new();
   let mut current = None;
   let raw = command(Command::new("xrandr").arg("--query"))?;
   for line in raw.lines() {
@@ -284,12 +289,61 @@ fn x11_modes() -> Result<HashMap<String, Vec<Mode>>> {
   }
   Ok(all)
 }
+fn simple_layout(screens: &[randr::Output]) -> Option<Vec<Output>> {
+  use std::fmt::Write;
+  let mut outputs = Vec::new();
+  for s in screens {
+    // autorandr may suppress an internal panel when the lid is closed.
+    if (screens.len() > 1 && (s.name.starts_with("eDP") || s.name.starts_with("LVDS")))
+      || !connector(&s.name)
+      || !s.edid.starts_with(&[0, 255, 255, 255, 255, 255, 255, 0])
+      || s.edid.len() != (usize::from(*s.edid.get(126)?) + 1) * 128
+      || s
+        .edid
+        .chunks_exact(128)
+        .any(|block| block.iter().copied().fold(0u8, u8::wrapping_add) != 0)
+    {
+      return None;
+    }
+    let mut output = Output::base(&s.name);
+    output.identity.push_str("edid:");
+    for byte in &s.edid {
+      write!(output.identity, "{byte:02x}").ok()?;
+    }
+    if let Some((_, _, x, y)) = s.geometry {
+      let current = s.current.as_ref()?;
+      if !resolution(&current.0) || current.1 <= 0. || !s.modes.contains(current) {
+        return None;
+      }
+      output.enabled = true;
+      output.primary = s.primary;
+      output.mode.clone_from(&current.0);
+      output.rate = current.1;
+      output.x = x.into();
+      output.y = y.into();
+    }
+    outputs.push(output);
+  }
+  if !outputs.iter().any(|o| o.enabled) {
+    return None;
+  }
+  // Match autorandr's stable configuration order, including disabled outputs.
+  outputs.sort_by_key(|o| if o.enabled { o.x + 10000 * o.y } else { -1 });
+  Some(outputs)
+}
+
 fn x11() -> Result<Vec<Display>> {
-  let outputs = parse(
-    &command(Command::new("autorandr").arg("--config"))?,
-    &command(Command::new("autorandr").arg("--fingerprint"))?,
-  )?;
-  let mut all = x11_modes()?;
+  let native = randr::query(Read::Inventory)
+    .and_then(|screens| Some((simple_layout(&screens)?, native_modes(screens))));
+  let (outputs, mut all) = if let Some(pair) = native {
+    pair
+  } else {
+    let outputs = parse(
+      &command(Command::new("autorandr").arg("--config"))?,
+      &command(Command::new("autorandr").arg("--fingerprint"))?,
+    )?;
+    (outputs, x11_modes()?)
+  };
   outputs
     .into_iter()
     .map(|mut o| {
@@ -322,6 +376,43 @@ fn x11() -> Result<Vec<Display>> {
       })
     })
     .collect()
+}
+
+#[test]
+fn native_layout_matches_autorandr_and_defers_ambiguous_outputs() {
+  let mut bytes = vec![0; 128];
+  bytes[1..7].fill(255);
+  bytes[127] = 6;
+  let mode = ("1920x1080".to_owned(), 59.94);
+  let mut screens = [
+    randr::Output {
+      name: "DP-1".into(),
+      primary: true,
+      geometry: Some((1920, 1080, 80, 10)),
+      current: Some(mode.clone()),
+      modes: vec![mode],
+      edid: bytes.clone(),
+      ..Default::default()
+    },
+    randr::Output {
+      name: "DP-2".into(),
+      edid: bytes,
+      ..Default::default()
+    },
+  ];
+  let hex = format!("00ffffffffffff{}06", "00".repeat(120));
+  let expected = parse(
+    "output DP-2\noff\noutput DP-1\nmode 1920x1080\npos 80x10\nprimary\nrate 59.94",
+    &format!("DP-1 {hex}\nDP-2 {hex}"),
+  )
+  .unwrap();
+  assert_eq!(json!(simple_layout(&screens).unwrap()), json!(expected));
+  screens[1].name = "eDP-1".into();
+  assert!(simple_layout(&screens).is_none());
+  screens[0].edid[127] = 0;
+  assert!(simple_layout(&screens[..1]).is_none());
+  screens[0].edid.clear();
+  assert!(simple_layout(&screens[..1]).is_none());
 }
 
 #[derive(Deserialize)]

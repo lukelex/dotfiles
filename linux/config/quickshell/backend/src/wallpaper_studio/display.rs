@@ -246,6 +246,14 @@ pub fn fullscreen() -> io::Result<bool> {
         .iter()
         .any(|k| node[*k].as_array().into_iter().flatten().any(active))
   }
+  if env::var_os("I3SOCK").is_some_and(|path| !path.is_empty()) {
+    if let Ok(tree) = crate::i3::i3_request(4, "").and_then(|mut s| crate::i3::i3_reply(&mut s, 4))
+    {
+      if tree["nodes"].is_array() {
+        return Ok(active(&tree));
+      }
+    }
+  }
   Ok(active(&serde_json::from_str(&checked(
     Command::new("i3-msg").args(["-t", "get_tree"]),
   )?)?))
