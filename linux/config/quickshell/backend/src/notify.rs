@@ -65,6 +65,14 @@ impl<'a> Notice<'a> {
 
   /// Zero allows an indefinite action wait after a bounded delivery.
   pub fn send(self, seconds: u64) -> io::Result<Option<String>> {
+    self.send_with_receipt(seconds, || Ok(()))
+  }
+
+  pub fn send_with_receipt(
+    self,
+    seconds: u64,
+    delivered: impl FnOnce() -> io::Result<()>,
+  ) -> io::Result<Option<String>> {
     let deadline = Instant::now() + Duration::from_secs(if seconds == 0 { 5 } else { seconds });
     let remaining = || {
       deadline
@@ -111,6 +119,7 @@ impl<'a> Notice<'a> {
     if id == 0 {
       return Err(io::Error::other("Invalid notification ID"));
     }
+    delivered()?;
     if actions.is_empty() {
       return Ok(None);
     }

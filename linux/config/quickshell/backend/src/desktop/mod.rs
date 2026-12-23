@@ -1,4 +1,5 @@
 mod environment;
+mod firmware;
 mod interface;
 mod network;
 mod updates;
@@ -278,6 +279,7 @@ fn dispatch(args: &[&str], payload: &Value) -> Result<String> {
     "startup_apps" => startup(action, payload)?,
     "user_environment" => environment::handle(action, payload)?,
     "updates" => updates::handle(action, payload)?,
+    "firmware" => firmware::handle(action, payload)?,
     "appearance" => interface::appearance(action, payload)?,
     "default_apps" => interface::defaults(action, payload)?,
     "network_settings" => network::handle(action, payload)?,

@@ -9,6 +9,7 @@ Rectangle {
   id: subsection
   required property var controller
   required property string title
+  property int titleSize: Design.typography.section
   required property string iconName
   property string description: title
   property string summary: ""
@@ -60,7 +61,7 @@ Rectangle {
             Layout.fillWidth: true
             text: subsection.title
             font.family: subsection.controller.fontFamily
-            font.pixelSize: Design.typography.section
+            font.pixelSize: subsection.titleSize
             font.bold: true
             color: subsection.controller.controlPrimaryText
             textFormat: Text.PlainText

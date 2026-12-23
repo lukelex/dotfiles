@@ -8,6 +8,7 @@ function pages(hasLockAppearance) {
     { key: "dateTime", label: "Date & time", icon: "calendar", group: "System", page: "DateTimeSettings" },
     { key: "users", label: "Users", icon: "user", group: "System", page: "UsersSettings" },
     { key: "updates", label: "Updates", icon: "refresh-cw", group: "System", page: "UpdatesSettings" },
+    { key: "firmware", label: "Firmware", icon: "microchip", group: "System", page: "FirmwareSettings" },
     { key: "connectivity", label: "Wi-Fi", icon: "wifi", group: "Connectivity" },
     { key: "network", label: "Network", icon: "network", group: "Connectivity", page: "NetworkSettings" },
     { key: "bluetooth", label: "Bluetooth", icon: "bluetooth", group: "Connectivity" },
@@ -122,6 +123,7 @@ function prepare(sections, fields, battery, applications = []) {
   const aliases = {
     network: "ethernet wired vpn dns proxy",
     updates: "pacman packages upgrade versions history yay aur daily schedule",
+    firmware: "fwupd bios uefi device updates weekly check daily reminders snooze",
     environment: "variables systemd environment.d",
     defaults: "browser editor terminal email file manager pdf mime",
     startup: "autostart login user services",
