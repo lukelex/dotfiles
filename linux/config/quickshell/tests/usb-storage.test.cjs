@@ -15,7 +15,7 @@ function inventory(t) {
   const data = JSON.parse(fs.readFileSync(path.join(config, 'preferences.json')));
   data.storage.usbAutomount = true;
   fs.writeFileSync(file, JSON.stringify(data));
-  const env = { ...process.env, PATH: `${dir}:/usr/bin:/bin`, XDG_RUNTIME_DIR: dir,
+  const env = { ...process.env, QS_STORAGE_UTIL_LINUX: '1', PATH: `${dir}:/usr/bin:/bin`, XDG_RUNTIME_DIR: dir,
     DOTFILES_PREFERENCES: file, FSTAB: '{"filesystems":[]}', MOUNTS: '{"filesystems":[]}' };
   fs.writeFileSync(path.join(dir, 'lsblk'), `#!/bin/sh
 echo '{"blockdevices":[{"type":"disk","disk-seq":9007199254740993,"name":"fixture","tran":"usb","path":"/dev/example","children":[{"type":"part","path":"/dev/example1"}]}]}'

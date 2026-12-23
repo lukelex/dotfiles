@@ -1,8 +1,9 @@
-//! USB inventory uses the same util-linux views as the existing settings page.
+//! USB inventory and identity-checked storage actions.
 use qs_backend::query;
 use serde_json::{json, Value};
 use std::{io, path::Path, process::Command};
 mod automount;
+mod inventory;
 mod watch;
 pub use watch::stream;
 
@@ -78,12 +79,21 @@ fn mounts(with_identity: bool) -> io::Result<Vec<Value>> {
       "filesystems",
     )
   };
+  if native_enabled() {
+    if let Some(rows) = inventory::mounts(with_identity) {
+      return Ok(rows);
+    }
+  }
   let mut entries = find("--fstab")?;
   entries.retain(eligible);
   if entries.is_empty() {
     return Ok(entries);
   }
   let live = find("--list")?;
+  Ok(select_mounts(entries, &live, with_identity))
+}
+
+fn select_mounts(entries: Vec<Value>, live: &[Value], with_identity: bool) -> Vec<Value> {
   let mut mounts = Vec::new();
   for entry in entries {
     let Some(active) = live
@@ -105,9 +115,18 @@ fn mounts(with_identity: bool) -> io::Result<Vec<Value>> {
     }
     mounts.push(mount);
   }
-  Ok(mounts)
+  mounts
 }
+fn native_enabled() -> bool {
+  std::env::var_os("QS_STORAGE_UTIL_LINUX").is_none()
+}
+
 fn devices(with_identity: bool) -> io::Result<Vec<Value>> {
+  if native_enabled() {
+    if let Some(disks) = inventory::disks() {
+      return Ok(select_devices(disks, with_identity));
+    }
+  }
   let disks = query(
     &[
       "lsblk",
@@ -122,6 +141,10 @@ fn devices(with_identity: bool) -> io::Result<Vec<Value>> {
     ],
     "blockdevices",
   )?;
+  Ok(select_devices(disks, with_identity))
+}
+
+fn select_devices(disks: Vec<Value>, with_identity: bool) -> Vec<Value> {
   let mut devices = Vec::new();
   for disk in disks
     .iter()
@@ -167,7 +190,7 @@ fn devices(with_identity: bool) -> io::Result<Vec<Value>> {
       "size": disk["size"].as_u64().unwrap_or_default(), "volumes": volumes
     }));
   }
-  Ok(devices)
+  devices
 }
 fn preference() -> io::Result<bool> {
   crate::settings::load()?["storage"]["usbAutomount"]

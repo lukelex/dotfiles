@@ -32,7 +32,7 @@ fn subscribe() -> io::Result<Channel> {
 }
 
 pub fn stream(control: &impl std::os::fd::AsFd, out: crate::server::Output) -> io::Result<()> {
-  // Subscribe before the first inventory so changes during lsblk aren't lost.
+  // Subscribe before the first inventory so changes during the scan aren't lost.
   let bus = subscribe()?;
   let mounts = File::open("/proc/self/mountinfo")?;
   let prefs = crate::settings::file()?;

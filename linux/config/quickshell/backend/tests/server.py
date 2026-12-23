@@ -182,7 +182,7 @@ try:
       (root / name).write_text('#!/bin/sh\n' + trace + body + '\n')
       (root / name).chmod(0o755)
     (root / 'prefs').write_bytes(Path('../../system-settings/preferences.json').read_bytes())
-    env = dict(os.environ, PATH=directory + ':/usr/bin:/bin',
+    env = dict(os.environ, QS_STORAGE_UTIL_LINUX="1", PATH=directory + ':/usr/bin:/bin',
                DBUS_SYSTEM_BUS_ADDRESS=address, XDG_SESSION_TYPE='wayland',
                DOTFILES_PREFERENCES=str(root / 'prefs'))
     with subprocess.Popen([sys.argv[1], 'serve'], cwd=root, env=env, bufsize=0,

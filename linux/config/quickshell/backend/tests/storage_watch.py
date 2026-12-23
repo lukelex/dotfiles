@@ -35,7 +35,7 @@ with tempfile.TemporaryDirectory() as tmp:
     (root / name).write_text('#!/bin/sh\n' + command + '\n')
     (root / name).chmod(0o755)
   (root / 'disks').write_text('{"blockdevices":[]}')
-  env = dict(os.environ, PATH=tmp + ':/usr/bin:/bin', DOTFILES_PREFERENCES=str(prefs),
+  env = dict(os.environ, QS_STORAGE_UTIL_LINUX="1", PATH=tmp + ':/usr/bin:/bin', DOTFILES_PREFERENCES=str(prefs),
              DBUS_SYSTEM_BUS_ADDRESS=os.environ['DBUS_SESSION_BUS_ADDRESS'])
   with subprocess.Popen([sys.argv[1], 'usb-storage', 'watch'], cwd=root, env=env,
                         stdout=subprocess.PIPE, bufsize=0) as process:

@@ -141,7 +141,7 @@ echo '{"sinks":[],"sources":[],"sink_inputs":[],"source_outputs":[],"cards":[]}'
              XAUTHORITY=os.environ.get('XAUTHORITY', str(Path.home()/'.Xauthority')),
              DOTFILES_PREFERENCES=str(settings/'preferences.json'), DBUS_SYSTEM_BUS_ADDRESS=address,
              PULSE_SERVER='unix:'+str(home/'absent'), QS_TEST_BINARY=str(Path(sys.argv[1]).resolve()),
-             PATH=tmp+':/usr/bin:/bin', QS_BACKEND=implementation, QT_QPA_PLATFORM=platform)
+             QS_STORAGE_UTIL_LINUX='1', PATH=tmp+':/usr/bin:/bin', QS_BACKEND=implementation, QT_QPA_PLATFORM=platform)
   if platform == 'wayland' and 'WAYLAND_DISPLAY' in env:
     env['WAYLAND_DISPLAY'] = str(Path(os.environ['XDG_RUNTIME_DIR'])/env['WAYLAND_DISPLAY'])
   command = ['quickshell', '--no-color', '--path', qs/'shell.qml']
