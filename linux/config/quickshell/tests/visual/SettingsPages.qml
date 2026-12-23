@@ -149,6 +149,61 @@ TestCase {
       device: test.microphone
     }
   }
+  function test_users() {
+    narrow = true
+    const app = createTemporaryObject(settings, test)
+    app.open(null)
+    app.navigate("users")
+    tryVerify(() => !!app.currentPage?.desktopPage?.snapshot)
+    const page = app.currentPage.desktopPage
+    verify(!button(page, "Remove account…"))
+    const header = findChild(page, "account:jordan")
+    header.click()
+    button(page, "Remove account…").click()
+    compare(page.confirmation, "remove")
+    verify(button(page, "Remove account").destructive)
+    button(page, "Cancel").click()
+    compare(page.confirmation, "")
+    page.submit("read")
+    tryVerify(() => !page.busy)
+    compare(findChild(page, "account:jordan"), header)
+    verify(!!button(page, "Add to wheel…"))
+    button(page, "Add user…").click()
+    const name = findChild(page, "newUsername")
+    const create = button(page, "Create account")
+    for (const value of ["", "-bad", "alice smith", "alex", "jordan"]) {
+      name.text = value
+      verify(!create.enabled)
+    }
+    name.text = "alice"
+    verify(create.enabled)
+    page.action = "create"
+    page.finish(1, "", "Authentication cancelled.")
+    compare(name.text, "alice")
+    const alice = Object.assign({}, page.users[1], {name: "alice", uid: 1002})
+    page.finish(0, JSON.stringify(Object.assign({}, page.snapshot, {users: page.users.concat([alice])})), "")
+    compare(page.expandedKey, "1002:alice")
+    verify(!page.adding)
+    tryVerify(() => button(page, "Set password…")?.activeFocus === true)
+    waitForRendering(app)
+    checkLayout(app.viewport, app.viewport.contentItem, "created account")
+    button(page, "Add to wheel…").click()
+    keyClick(Qt.Key_Escape)
+    compare(page.confirmation, "")
+    verify(findChild(page, "account:alice").activeFocus)
+    keyClick(Qt.Key_Escape)
+    compare(page.expandedKey, "")
+    button(page, "Add user…").click()
+    name.text = "draft"
+    keyClick(Qt.Key_Escape)
+    verify(!page.adding)
+    compare(name.text, "")
+    page.action = "read"
+    page.snapshot = {users: [], manage: false}
+    compare(page.others.count, 0)
+    verify(!button(page, "Add user…"))
+    verify(!button(page, "Change password…"))
+  }
   function test_networkDrafts() {
     narrow = true
     const app = createTemporaryObject(settings, test)

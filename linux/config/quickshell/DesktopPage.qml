@@ -12,6 +12,7 @@ ColumnLayout {
   readonly property var controller: settingsWindow.controller
   property string helper: ""
   property bool standaloneRust: false
+  property bool showStatusRow: true
   property var snapshot: null
   property string error: ""
   property string notice: ""
@@ -59,7 +60,7 @@ ColumnLayout {
   property RowLayout statusRow: RowLayout {
     parent: page
     Layout.fillWidth: true
-    visible: !!page.helper
+    visible: page.showStatusRow && !!page.helper
     PageText {
       controller: page.controller
       text: page.busy ? "Working…" : page.error || page.notice

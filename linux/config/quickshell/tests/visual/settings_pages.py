@@ -93,6 +93,16 @@ def prepare(base):
           running = false
           exited(0, 0)
         })
+      } else if (running && command[4] === "users") {
+        started()
+        Qt.callLater(() => {
+          stdout.text = JSON.stringify({manage: true, password: true, sudo: true, users: [
+            {name: "alex", fullName: "Alex Smith", current: true, supported: true, uid: 1000, home: "/home/alex", wheel: true},
+            {name: "jordan", fullName: "Jordan Lee", current: false, supported: true, uid: 1001, home: "/home/jordan", wheel: false}
+          ]})
+          running = false
+          exited(0, 0)
+        })
       } else if (running && command[4] === "-B") {
         started()
         Qt.callLater(finish)
