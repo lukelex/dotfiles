@@ -18,6 +18,11 @@ const TIMEOUT: Duration = Duration::from_secs(3);
 #[derive(Deserialize, Clone, Copy)]
 #[serde(rename_all = "lowercase")]
 enum Kind {
+  Alarm,
+  Clipboard,
+  Answer,
+  Error,
+  Cancel,
   Bluetooth,
   Keyboard,
   Suggestion,
@@ -41,18 +46,52 @@ struct Pending {
 }
 
 impl Pending {
-  fn finish(self, out: Output, action: &str) -> io::Result<()> {
-    let action = match (self.kind, action) {
-      (Kind::Suggestion, "switch" | "stay") | (Kind::Failure, "settings") => action,
+  fn action<'a>(&self, action: &'a str) -> &'a str {
+    match (self.kind, action) {
+      (Kind::Suggestion, "switch" | "stay")
+      | (Kind::Failure, "settings")
+      | (Kind::Answer | Kind::Error, "open") => action,
       _ => "",
-    };
+    }
+  }
+
+  fn finish(self, out: Output, action: &str) -> io::Result<()> {
+    let action = self.action(action);
     out.data(serde_json::json!({"id": self.id, "action": action}))
   }
 }
 
-fn deliver(bus: &Bus, owner: &str, notice: Notice) -> io::Result<u32> {
+#[test]
+fn only_open_can_reveal_an_ai_result() {
+  for kind in [Kind::Answer, Kind::Error] {
+    let pending = Pending {
+      id: 7,
+      kind,
+      expires: None,
+    };
+    assert_eq!(pending.action("open"), "open");
+    for action in ["failed", "switch", "settings", "default", ""] {
+      assert_eq!(pending.action(action), "");
+    }
+  }
+}
+
+fn deliver(bus: &Bus, owner: &str, mut notice: Notice) -> io::Result<u32> {
   let label;
   let (app, icon, expiry, actions) = match notice.kind {
+    Kind::Alarm => ("Application picker", "", -1, vec![]),
+    Kind::Clipboard => ("Clipboard history", "", -1, vec![]),
+    Kind::Answer | Kind::Error => {
+      notice.title = if matches!(notice.kind, Kind::Answer) {
+        "AI answer ready"
+      } else {
+        "AI request failed"
+      }
+      .into();
+      notice.body.clear();
+      ("Application picker", "", -1, vec!["open", "View result"])
+    }
+    Kind::Cancel => return Err(io::ErrorKind::InvalidInput.into()),
     Kind::Bluetooth => ("Bluetooth", "battery-low", -1, vec![]),
     Kind::Keyboard => ("KMonad", "", -1, vec![]),
     Kind::Suggestion => {
@@ -174,20 +213,27 @@ pub fn stream(input: UnixStream, out: Output) -> io::Result<()> {
     }
     let notice: Notice = serde_json::from_str(&line)?;
     let (id, kind) = (notice.id, notice.kind);
-    let result = deliver(&bus, &owner, notice);
-    if !matches!(kind, Kind::Suggestion | Kind::Failure) {
+    if matches!(kind, Kind::Cancel) {
+      waiting.retain(|_, pending| pending.id != id);
       continue;
     }
-    let request = Pending {
-      id,
-      kind,
-      expires: matches!(kind, Kind::Failure).then(|| Instant::now() + Duration::from_secs(60)),
+    let start = Instant::now();
+    let result = deliver(&bus, &owner, notice);
+    let expires = match kind {
+      Kind::Suggestion => None,
+      Kind::Failure => Some(start + Duration::from_secs(60)),
+      Kind::Answer | Kind::Error => Some(start + Duration::from_secs(600)),
+      _ => continue,
     };
+    let request = Pending { id, kind, expires };
     match result {
       Ok(key) if key != 0 => {
         if let Some(previous) = waiting.insert(key, request) {
           previous.finish(out, "")?
         }
+      }
+      _ if matches!(kind, Kind::Answer | Kind::Error) => {
+        out.data(serde_json::json!({"id": id, "action": "failed"}))?
       }
       _ => request.finish(out, "")?,
     }

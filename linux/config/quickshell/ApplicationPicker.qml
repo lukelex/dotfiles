@@ -153,8 +153,9 @@ ApplicationPickerView {
   PickerAlarms {
     id: alarms
     function notify(title, label) {
-      Quickshell.execDetached(["timeout", "5", "notify-send", "-a", "Application picker", "--",
-        label ? title + ": " + label : title])
+      const summary = label ? title + ": " + label : title
+      if (!popup.controller.preferences?.backend?.postNotice("alarm", summary, ""))
+        Quickshell.execDetached(["timeout", "5", "notify-send", "-a", "Application picker", "--", summary])
     }
     onExpired: (kind, label) => notify(kind === "timer" ? "Timer finished" : "Reminder", label)
     onFailure: message => notify(message, "")
