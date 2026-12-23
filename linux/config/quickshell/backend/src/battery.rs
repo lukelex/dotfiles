@@ -1,28 +1,10 @@
 //! The triggering UPower sample comes from Quickshell. Use the same discharge
 //! markers as scripts/battery so switching owners doesn't repeat warnings.
-use dbus::blocking::Connection;
-use qs_backend::query;
-use std::{
-  env, ffi::OsString, fs, io, os::unix::net::UnixStream, path::PathBuf, process::Command,
-  time::Duration,
-};
+use qs_backend::{power_profiles, query};
+use std::{env, ffi::OsString, fs, io, os::unix::net::UnixStream, path::PathBuf, process::Command};
 
 fn owner() -> bool {
-  qs_backend::system_read(profiles_owner).unwrap_or(false)
-}
-fn profiles_owner(bus: &Connection) -> bool {
-  let result: Result<(bool,), _> = bus
-    .with_proxy(
-      "org.freedesktop.DBus",
-      "/org/freedesktop/DBus",
-      Duration::from_secs(1),
-    )
-    .method_call(
-      "org.freedesktop.DBus",
-      "NameHasOwner",
-      ("org.freedesktop.UPower.PowerProfiles",),
-    );
-  matches!(result, Ok((true,)))
+  qs_backend::system_read(power_profiles::available).unwrap_or(false)
 }
 fn read(cmd: &str, arg: &str, stop: Option<&UnixStream>) -> Option<String> {
   let out = query::run(Command::new(cmd).arg(arg), 3, stop).ok()?;
@@ -32,11 +14,10 @@ fn read(cmd: &str, arg: &str, stop: Option<&UnixStream>) -> Option<String> {
     .then(|| String::from_utf8_lossy(&out.stdout).trim().to_owned())
 }
 fn can_lower(stop: Option<&UnixStream>) -> bool {
-  if owner() {
-    return matches!(
-      read("powerprofilesctl", "get", stop).as_deref(),
-      Some("performance" | "balanced")
-    );
+  match power_profiles::lower(false, stop) {
+    Ok(Some(can)) => return can,
+    Err(_) => return false,
+    Ok(None) => {}
   }
   let Some(current) = read("u_performance-profile", "get", stop) else {
     return false;
@@ -45,21 +26,15 @@ fn can_lower(stop: Option<&UnixStream>) -> bool {
     .is_some_and(|list| list.lines().skip_while(|v| *v != current).nth(1).is_some())
 }
 fn lower(stop: Option<&UnixStream>) -> io::Result<()> {
-  let mut cmd = if owner() {
-    let target = match read("powerprofilesctl", "get", stop).as_deref() {
-      Some("performance") => "balanced",
-      Some("balanced") => "power-saver",
-      _ => return Err(io::Error::other("No lower power profile available")),
-    };
-    let mut cmd = Command::new("powerprofilesctl");
-    cmd.args(["set", target]);
-    cmd
-  } else {
-    let mut cmd = Command::new("u_performance-profile");
-    cmd.arg("prev");
-    cmd
-  };
-  if !query::run(&mut cmd, 5, stop)?.status.success() {
+  match power_profiles::lower(true, stop)? {
+    Some(true) => return Ok(()),
+    Some(false) => return Err(io::Error::other("No lower power profile available")),
+    None => {}
+  }
+  if !query::run(Command::new("u_performance-profile").arg("prev"), 5, stop)?
+    .status
+    .success()
+  {
     return Err(io::Error::other("Could not lower power profile"));
   }
   Ok(())
