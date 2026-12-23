@@ -92,7 +92,7 @@ fn addresses(bus: &Connection, adapter: &str) -> Result<Vec<String>, dbus::Error
   Ok(rows)
 }
 
-pub fn details(adapter: &str) -> io::Result<Vec<String>> {
+fn validate(adapter: &str) -> io::Result<()> {
   if adapter.is_empty()
     || adapter.starts_with('-')
     || adapter.len() >= libc::IFNAMSIZ
@@ -101,6 +101,11 @@ pub fn details(adapter: &str) -> io::Result<Vec<String>> {
   {
     return Err(io::Error::other("Invalid adapter"));
   }
+  Ok(())
+}
+
+pub fn details(adapter: &str) -> io::Result<Vec<String>> {
+  validate(adapter)?;
   Ok(native(adapter).unwrap_or_else(|_| {
     let data = qs_backend::query::run(
       Command::new("nmcli").env("LC_ALL", "C").args([
@@ -175,6 +180,27 @@ fn attr(mut buf: &[u8], kind: u16) -> Option<&[u8]> {
   }
 }
 
+fn send(
+  socket: &std::os::fd::OwnedFd,
+  family: u16,
+  cmd: u8,
+  flags: u16,
+  attrs: &[(u16, &[u8])],
+) -> Option<()> {
+  let mut msg = vec![0; 16];
+  msg[4..6].copy_from_slice(&family.to_ne_bytes());
+  msg[6..8].copy_from_slice(&(flags | 1).to_ne_bytes()); // NLM_F_REQUEST
+  msg[8..12].copy_from_slice(&u32::from(cmd).to_ne_bytes());
+  msg.extend([cmd, 1, 0, 0]);
+  for &(kind, value) in attrs {
+    put(&mut msg, kind, value)
+  }
+  let len = msg.len() as u32;
+  msg[..4].copy_from_slice(&len.to_ne_bytes());
+  net::send(socket, &msg, net::SendFlags::empty()).ok()?;
+  Some(())
+}
+
 // Both CTRL_CMD_GETFAMILY and the targeted GET_STATION have one reply.
 fn request<'a>(
   socket: &std::os::fd::OwnedFd,
@@ -184,22 +210,12 @@ fn request<'a>(
   attrs: &[(u16, &[u8])],
   buf: &'a mut [u8],
 ) -> Option<&'a [u8]> {
-  let mut msg = vec![0; 16];
-  msg[4..6].copy_from_slice(&family.to_ne_bytes());
-  msg[6..8].copy_from_slice(&1u16.to_ne_bytes()); // NLM_F_REQUEST
-  msg[8] = cmd; // sequence unique on this private socket
-  msg.extend([cmd, 1, 0, 0]);
-  for &(kind, value) in attrs {
-    put(&mut msg, kind, value)
-  }
-  let len = msg.len() as u32;
-  msg[..4].copy_from_slice(&len.to_ne_bytes());
-  net::send(socket, &msg, net::SendFlags::empty()).ok()?;
+  send(socket, family, cmd, 0, attrs)?;
   let (_, n) = net::recv(socket, &mut *buf, net::RecvFlags::empty()).ok()?;
   let buf = buf.get(..n)?;
   let len = u32::from_ne_bytes(buf.get(..4)?.try_into().ok()?) as usize;
   if buf.get(4..6)? != family.to_ne_bytes()
-    || buf.get(8..12)? != &msg[8..12]
+    || buf.get(8..12)? != u32::from(cmd).to_ne_bytes()
     || *buf.get(16)? != reply
   {
     return None;
@@ -215,6 +231,20 @@ fn rates(adapter: &str, mac: &str, rows: &mut Vec<String>) -> Option<()> {
     .ok()?
     .try_into()
     .ok()?;
+  read_station(adapter, Some(mac), rows)
+}
+
+pub fn link(adapter: &str) -> io::Result<()> {
+  validate(adapter)?;
+  let mut rows = vec![];
+  read_station(adapter, None, &mut rows)
+    .filter(|_| rows.len() == 3)
+    .ok_or_else(|| io::Error::other("Incomplete Wi-Fi link"))?;
+  println!("{}", serde_json::json!(rows));
+  Ok(())
+}
+
+fn read_station(adapter: &str, mac: Option<[u8; 6]>, rows: &mut Vec<String>) -> Option<()> {
   let socket = net::socket_with(
     net::AddressFamily::NETLINK,
     net::SocketType::RAW,
@@ -235,12 +265,82 @@ fn rates(adapter: &str, mac: &str, rows: &mut Vec<String>) -> Option<()> {
   let mut buf = [0; 16384];
   let ctrl = request(&socket, 0x10, 3, 1, &[(2, b"nl80211\0")], &mut buf)?;
   let family = u16::from_ne_bytes(attr(ctrl, 1)?.try_into().ok()?);
+  let mac = match mac {
+    Some(mac) => mac,
+    None => {
+      // GET_SCAN dumps the cache without triggering a scan. Only accept a
+      // single associated BSS from a complete, uninterrupted dump.
+      send(&socket, family, 32, 0x300, &[(3, &index)])?;
+      let mut active = None;
+      loop {
+        let (_, n) = net::recv(&socket, &mut buf[..], net::RecvFlags::TRUNC).ok()?;
+        if scan_chunk(buf.get(..n)?, family, index, &mut active)? {
+          break;
+        }
+      }
+      let (mac, mhz) = active?;
+      rows.push(format!("Frequency: {mhz} MHz"));
+      mac
+    }
+  };
   let station = request(&socket, family, 17, 19, &[(3, &index), (6, &mac)], &mut buf)?;
+  append_rates(station_info(station, index, mac)?, rows);
+  Some(())
+}
+
+fn station_info(station: &[u8], index: [u8; 4], mac: [u8; 6]) -> Option<&[u8]> {
   if attr(station, 3)? != index || attr(station, 6)? != mac {
     return None;
   }
-  append_rates(attr(station, 21)?, rows);
-  Some(())
+  attr(station, 21)
+}
+
+fn scan_chunk(
+  mut data: &[u8],
+  family: u16,
+  index: [u8; 4],
+  active: &mut Option<([u8; 6], u32)>,
+) -> Option<bool> {
+  if data.is_empty() {
+    return None;
+  }
+  while !data.is_empty() {
+    let len = u32::from_ne_bytes(data.get(..4)?.try_into().ok()?) as usize;
+    let msg = data.get(..len)?;
+    let kind = u16::from_ne_bytes(msg.get(4..6)?.try_into().ok()?);
+    let flags = u16::from_ne_bytes(msg.get(6..8)?.try_into().ok()?);
+    if flags & 0x10 != 0 || msg.get(8..12)? != 32u32.to_ne_bytes() {
+      return None;
+    }
+    data = data.get(len.next_multiple_of(4)..)?;
+    if kind == 3 {
+      // NLMSG_DONE
+      return (data.is_empty() && msg.get(16..20)? == [0; 4]).then_some(true);
+    }
+    if kind != family || *msg.get(16)? != 34 {
+      // NEW_SCAN_RESULTS
+      return None;
+    }
+    let attrs = msg.get(20..)?;
+    if attr(attrs, 3)? != index {
+      return None;
+    }
+    let bss = attr(attrs, 47)?;
+    if attr(bss, 9) == Some(&1u32.to_ne_bytes()) {
+      // BSS_STATUS_ASSOCIATED
+      let mhz = u32::from_ne_bytes(attr(bss, 2)?.try_into().ok()?);
+      // Multi-link and sub-MHz frequencies need iw's richer formatting.
+      if active.is_some()
+        || mhz == 0
+        || attr(bss, 21).is_some()
+        || attr(bss, 20).is_some_and(|offset| offset != [0; 4])
+      {
+        return None;
+      }
+      *active = Some((attr(bss, 1)?.try_into().ok()?, mhz));
+    }
+  }
+  Some(false)
 }
 
 fn append_rates(info: &[u8], rows: &mut Vec<String>) {
@@ -262,6 +362,88 @@ fn append_rates(info: &[u8], rows: &mut Vec<String>) {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  const INDEX: [u8; 4] = 7u32.to_ne_bytes();
+  const MAC: [u8; 6] = [2, 1, 2, 3, 4, 5];
+
+  fn message(kind: u16, attrs: &[u8]) -> Vec<u8> {
+    let mut msg = vec![0; 20];
+    msg[..4].copy_from_slice(&(20 + attrs.len() as u32).to_ne_bytes());
+    msg[4..6].copy_from_slice(&kind.to_ne_bytes());
+    msg[8..12].copy_from_slice(&32u32.to_ne_bytes());
+    if kind != 3 {
+      msg[16] = 34;
+    }
+    msg.extend(attrs);
+    msg
+  }
+
+  fn scan(status: u32) -> Vec<u8> {
+    let mut bss = vec![];
+    put(&mut bss, 1, &MAC);
+    put(&mut bss, 2, &5180u32.to_ne_bytes());
+    put(&mut bss, 9, &status.to_ne_bytes());
+    let mut attrs = vec![];
+    put(&mut attrs, 3, &INDEX);
+    put(&mut attrs, 47, &bss);
+    message(42, &attrs)
+  }
+
+  #[test]
+  fn associated_bss_requires_complete_dump_and_matching_station() {
+    let mut active = None;
+    let chunk = [scan(0), scan(1)].concat();
+    assert_eq!(scan_chunk(&chunk, 42, INDEX, &mut active), Some(false));
+    assert_eq!(active, Some((MAC, 5180)));
+    assert_eq!(
+      scan_chunk(&message(3, &[]), 42, INDEX, &mut active),
+      Some(true)
+    );
+    let mut station = vec![];
+    put(&mut station, 3, &INDEX);
+    put(&mut station, 6, &MAC);
+    put(&mut station, 21, &[1]);
+    assert_eq!(station_info(&station, INDEX, MAC), Some(&[1][..]));
+    assert!(station_info(&station, INDEX, [0; 6]).is_none());
+    assert!(station_info(&station, [0; 4], MAC).is_none());
+  }
+
+  #[test]
+  fn reject_ambiguous_interrupted_or_truncated_dumps() {
+    let chunk = scan(1);
+    for len in 0..chunk.len() {
+      assert!(scan_chunk(&chunk[..len], 42, INDEX, &mut None).is_none());
+    }
+    assert!(scan_chunk(&chunk, 42, [0; 4], &mut None).is_none());
+    assert!(scan_chunk(&chunk, 43, INDEX, &mut None).is_none());
+    assert!(scan_chunk(&chunk, 42, INDEX, &mut Some((MAC, 5180))).is_none());
+    let mut done = message(3, &[]);
+    done[6..8].copy_from_slice(&0x10u16.to_ne_bytes());
+    assert!(scan_chunk(&done, 42, INDEX, &mut None).is_none());
+    done[6..8].fill(0);
+    done[16] = 1;
+    assert!(scan_chunk(&done, 42, INDEX, &mut None).is_none());
+  }
+
+  #[test]
+  #[ignore = "isolated decoder benchmark"]
+  fn bench_link() {
+    let mut dump = scan(0).repeat(32);
+    dump.extend(scan(1));
+    dump.extend(message(3, &[]));
+    let mut rate = vec![];
+    put(&mut rate, 1, &8667u16.to_ne_bytes());
+    let mut info = vec![];
+    put(&mut info, 8, &rate);
+    put(&mut info, 14, &rate);
+    for _ in 0..200_000 {
+      let mut active = None;
+      assert!(scan_chunk(std::hint::black_box(&dump), 42, INDEX, &mut active).unwrap());
+      let mut rows = vec![format!("Frequency: {} MHz", active.unwrap().1)];
+      append_rates(&info, &mut rows);
+      std::hint::black_box(serde_json::to_string(&rows).unwrap());
+    }
+  }
 
   #[test]
   fn legacy_dns_on_private_bus() {

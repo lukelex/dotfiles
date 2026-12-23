@@ -104,15 +104,39 @@ ColumnLayout {
   Process {
     id: link
     property string targetAdapter
+    property bool legacy: false
+    property double startedAt
+    property string remaining
     function readLink() {
       targetAdapter = details.adapter
+      legacy = false
+      startedAt = Date.now()
       running = true
     }
-    command: ["timeout", "4", "iw", "dev", targetAdapter, "link"]
+    command: legacy
+      ? ["timeout", remaining, "iw", "dev", targetAdapter, "link"]
+      : ["timeout", "2", Quickshell.shellPath("backend/target/release/qs-backend"), "helper", "wifi-link", targetAdapter]
     stdout: StdioCollector { id: linkOutput }
     onExited: (code, status) => {
       if (link.targetAdapter !== details.adapter) {
         link.readLink()
+        return
+      }
+      if (!link.legacy) {
+        if (!code && !status) {
+          try {
+            const nativeRows = JSON.parse(linkOutput.text)
+            if (details.validRows(nativeRows) && nativeRows.length === 3) {
+              details.radio = nativeRows
+              return
+            }
+          } catch (_) {}
+        }
+        const ms = Math.min(4000, 4000 - (Date.now() - link.startedAt))
+        if (ms <= 0) return
+        link.remaining = String(ms / 1000)
+        link.legacy = true
+        link.running = true
         return
       }
       if (code || status) return
