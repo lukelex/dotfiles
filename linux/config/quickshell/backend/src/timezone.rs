@@ -1,7 +1,10 @@
 //! Only an explicit check/apply may look up location. The subscribed safety
 //! probe is strictly local; any uncertainty invalidates the suggestion.
 use dbus::blocking::{stdintf::org_freedesktop_dbus::Properties, Connection};
-use qs_backend::query;
+use qs_backend::{
+  query,
+  timedated::{self, Change},
+};
 use serde_json::{json, Value};
 use std::{
   env,
@@ -154,13 +157,15 @@ fn suggest(args: &[&str], clear: impl Fn() -> bool, stop: Option<&UnixStream>) -
     return None;
   }
   let current = || {
-    command(
-      &["timedatectl", "show", "--property=Timezone", "--value"],
-      8,
-      stop,
-    )
-    .map(|s| s.trim().to_string())
-    .filter(|s| !s.is_empty())
+    timedated::current(stop, || {
+      command(
+        &["timedatectl", "show", "--property=Timezone", "--value"],
+        8,
+        stop,
+      )
+      .map(|s| s.trim().to_string())
+      .filter(|s| !s.is_empty())
+    })
   };
   let before = current()?;
   if args[0] == "check" {
@@ -174,7 +179,12 @@ fn suggest(args: &[&str], clear: impl Fn() -> bool, stop: Option<&UnixStream>) -
   if !clear() {
     return None;
   }
-  if command(&["timedatectl", "set-timezone", &zone], 45, stop).is_some()
+  if timedated::set(Change::Zone(&zone), 45, stop, || {
+    command(&["timedatectl", "set-timezone", &zone], 45, stop)
+      .map(drop)
+      .ok_or_else(|| io::Error::other("Timezone change failed"))
+  })
+  .is_ok()
     && current().as_ref() == Some(&zone)
   {
     Some(json!({"safe":true,"applied":zone}))

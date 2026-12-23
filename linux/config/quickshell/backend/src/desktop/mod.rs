@@ -7,6 +7,7 @@ mod users;
 use crate::{
   query,
   systemd::{unit_files, Manager},
+  timedated::{self, Change, PATH, TIME},
 };
 use dbus::{
   arg::{prop_cast, PropMap},
@@ -70,15 +71,11 @@ fn boolean(args: &Value, key: &str) -> Result<bool> {
     .ok_or_else(|| format!("Expected boolean for {key}").into())
 }
 
-const TIME: &str = "org.freedesktop.timedate1";
 const LOCALE: &str = "org.freedesktop.locale1";
 const TIMEOUT: Duration = Duration::from_secs(2);
 
 fn clock_status(bus: &Connection) -> Option<Value> {
-  let props: PropMap = bus
-    .with_proxy(TIME, "/org/freedesktop/timedate1", TIMEOUT)
-    .get_all(TIME)
-    .ok()?;
+  let props: PropMap = bus.with_proxy(TIME, PATH, TIMEOUT).get_all(TIME).ok()?;
   let locale: Vec<String> = bus
     .with_proxy(LOCALE, "/org/freedesktop/locale1", TIMEOUT)
     .get(LOCALE, "Locale")
@@ -95,7 +92,7 @@ fn clock_status(bus: &Connection) -> Option<Value> {
 fn date_time(action: &str, args: &Value) -> Result<Value> {
   let zones = match crate::system_read(|bus| {
     let (zones,): (Vec<String>,) = bus
-      .with_proxy(TIME, "/org/freedesktop/timedate1", TIMEOUT)
+      .with_proxy(TIME, PATH, TIMEOUT)
       .method_call(TIME, "ListTimezones", ())
       .ok()?;
     Some(zones)
@@ -113,7 +110,9 @@ fn date_time(action: &str, args: &Value) -> Result<Value> {
   let value = args["value"].as_str().unwrap_or_default();
   match action {
     "zone" if zones.iter().any(|s| s == value) => {
-      run(&["timedatectl", "set-timezone", value], 50, &[0])?;
+      timedated::set(Change::Zone(value), 50, None, || {
+        run(&["timedatectl", "set-timezone", value], 50, &[0]).map(drop)
+      })?;
     }
     "locale" if locales.lines().any(|s| s == value) => {
       run(
@@ -123,11 +122,10 @@ fn date_time(action: &str, args: &Value) -> Result<Value> {
       )?;
     }
     "ntp" if args["value"].is_boolean() => {
-      run(
-        &["timedatectl", "set-ntp", &args["value"].to_string()],
-        50,
-        &[0],
-      )?;
+      let enabled = boolean(args, "value")?;
+      timedated::set(Change::Ntp(enabled), 50, None, || {
+        run(&["timedatectl", "set-ntp", &enabled.to_string()], 50, &[0]).map(drop)
+      })?;
     }
     "read" => {}
     _ => return Err("Choose an available system value.".into()),
