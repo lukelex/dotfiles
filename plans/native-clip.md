@@ -52,7 +52,7 @@ Separately, 64 sequential Wayland changes with the watcher running alone
 used 60 ms CPU for `wl-paste --watch` plus its shell children and under one
 10 ms tick for the native watcher in the final run. Standalone PSS was
 212 → 10,809 KiB. Shared pages mean these standalone figures cannot simply
-be added to the worker measurements. Release memory remains unmeasured.
+be added to the worker measurements. Release measurements follow below.
 
 Both sessions passed repeated external pastes after worker exit, a 900,000-byte
 text round trip with clipboard tools excluded from the worker's PATH, rejection
@@ -66,3 +66,31 @@ From `linux/config/quickshell/backend`: `cargo build --locked --bin qs-clipboard
 `cargo test --locked --lib clipboard`, `cargo test --locked --test clipboard`.
 Also run `python3 -B linux/config/quickshell/tests/lint_qml.py` and
 `git diff --check` from the repository root.
+
+## Release comparison
+
+Rust 1.81, `e2b2f348` → `a9cab48f`, medians of five alternating paired
+runs in private Xvfb and headless Sway sessions. Capture CPU includes startup
+and children amortized over 32 captures. The watcher excludes the producer.
+
+| Workload | CPU ms before → after | PSS KiB before → after |
+| --- | ---: | ---: |
+| X11 per capture | 4.618 → 0.924 | 1,853 → 2,515 |
+| Wayland per capture | 2.839 → 0.929 | 1,781 → 2,549 |
+| Wayland watcher, 64 changes | 69.754 → 2.558 | 212 → 1,464 |
+
+## Watcher investigation
+
+After the first Wayland capture, history, watch and receive can all be
+resident. `ClipboardService.qml` debounces the watcher's events for 25 ms.
+`native/mod.rs` reuses a receiver process, but `native/wayland.rs` opens a
+new connection and enumerates globals for each request. The offer used for
+capture can therefore differ from the one that triggered the event.
+
+Evaluate sharing the watcher's connection and current offer with the receiver.
+Keep the history worker's deadline and independent paste ownership. A blocked
+producer must not prevent the watcher observing replacement or clear events.
+Invalidate pending reads on pause, skip the initial offer on each subscription,
+and preserve fallback on unsupported seats. Compare total simultaneous PSS
+across all three processes before and after; standalone PSS overstates the
+recoverable memory when executable pages are shared.
