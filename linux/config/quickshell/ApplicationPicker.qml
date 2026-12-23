@@ -43,7 +43,13 @@ ApplicationPickerView {
     }
     PickerTool { keyword: "file"; name: "File search"; icon: "hard-drive"; description: "Search home by name · Ctrl+Enter opens the containing folder" }
     PickerTool { keyword: "define"; name: "English dictionary"; icon: "layout-list"; description: "Enter an English word"; providerName: "dictionaryapi.dev" }
-    PickerTool { keyword: "base64"; name: "Base64"; icon: "copy"; description: "Encode text or decode Base64 · Try decode SGVsbG8=" }
+    PickerTool {
+      keyword: "base64"
+      name: "Base64"
+      icon: "copy"
+      description: "Encode text or decode Base64 · Try decode SGVsbG8="
+      localJob: BackendAction { backend: popup.controller.preferences?.backend }
+    }
     PickerTool { keyword: "tr"; name: "Translation"; icon: "globe"; description: "Source, target and text · Try en pt hello"; providerName: "MyMemory" }
     Calculator { onCopyRequested: text => Quickshell.clipboardText = text }
     PickerPlugin {
@@ -110,7 +116,10 @@ ApplicationPickerView {
       onCopyRequested: text => Quickshell.clipboardText = text
     }
     TimeZones {
-      lookup: PickerLookup { mode: "tz" }
+      lookup: PickerLookup {
+        mode: "tz"
+        localJob: BackendAction { backend: popup.controller.preferences?.backend }
+      }
       onCopyRequested: text => Quickshell.clipboardText = text
     }
     AlarmPlugin { reminder: false; store: alarms }

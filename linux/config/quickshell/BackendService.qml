@@ -9,6 +9,7 @@ QtObject {
   readonly property bool enabled: Quickshell.env("QS_BACKEND") === "rust"
   property bool ready: false
   property bool actions: false
+  property bool localLookups: false
   property int serial: 0
   signal frame(var message)
   signal noticeFinished(int id, string action)
@@ -51,6 +52,7 @@ QtObject {
     if (message.event === "ready" && message.version === 1) {
       startup.stop()
       actions = message.actions === true
+      localLookups = message.localLookups === true
       ready = true
     } else if (ready && typeof message.module === "string" && Number.isInteger(message.generation)) {
       frame(message)

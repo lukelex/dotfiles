@@ -144,6 +144,7 @@ fn snapshot(interface: Option<&str>) -> Value {
     link = ["ip", "-s", "link", "show", "dev", dev];
     jobs.extend([("device", &device[..]), ("link", &link[..])]);
   }
+  let links = &diagnostics::Links::default();
   thread::scope(|s| {
     let workers: Vec<_> = jobs
       .into_iter()
@@ -152,7 +153,7 @@ fn snapshot(interface: Option<&str>) -> Value {
           key,
           s.spawn(move || {
             let start = Instant::now();
-            match diagnostics::read(key, interface) {
+            match diagnostics::read(key, interface, links) {
               Some(text) => probes::result(start, Ok(text.chars().take(24000).collect())),
               None => command_since(args, start),
             }

@@ -11,6 +11,7 @@ QtObject {
   property var pending: null
   property var current: null
   property var cache: null
+  property BackendAction localJob: null
 
   function request(text, reply) {
     if (cache) return reply(cache)
@@ -21,6 +22,11 @@ QtObject {
       debounce.stop()
       pending = null
       if (current) {
+        if (localJob?.running) {
+          localJob.cancel()
+          current = null
+          return
+        }
         // Keep ownership until onExited drains this process's output.
         current.reply = null
         if (mode !== "emoji" && worker.running) worker.running = false
@@ -32,7 +38,31 @@ QtObject {
     if (!pending || current || worker.running) return
     current = pending
     pending = null
+    if (localJob?.backend?.localLookups && localJob.run(["lookup", mode], 4, current.text ?? "")) return
     worker.running = true
+  }
+
+  readonly property Connections localResult: Connections {
+    target: lookup.localJob
+    function onFinished(code, text, error) {
+      lookup.finish(code === 0, text)
+    }
+  }
+
+  function finish(success, text) {
+    let result = null
+    if (success) {
+      try { result = JSON.parse(text) } catch (_) {}
+    }
+    const job = current
+    current = null
+    if (mode === "emoji" && Array.isArray(result)) {
+      cache = result
+      pending?.reply(result)
+      pending = null
+    }
+    if (job?.reply) job.reply(result)
+    if (pending && !debounce.running) Qt.callLater(lookup.start)
   }
 
   readonly property Timer debounce: Timer { interval: 65; onTriggered: lookup.start() }
@@ -52,20 +82,6 @@ QtObject {
     stdinEnabled: ["tz", "unicode", "zeal", "file", "base64", "define", "tr"].includes(lookup.mode)
     onStarted: if (stdinEnabled) write(JSON.stringify(lookup.current?.text ?? "") + "\n")
     stdout: StdioCollector { id: output }
-    onExited: (code, status) => {
-      let result = null
-      if (!code && !status) {
-        try { result = JSON.parse(output.text) } catch (_) {}
-      }
-      const job = lookup.current
-      lookup.current = null
-      if (lookup.mode === "emoji" && Array.isArray(result)) {
-        lookup.cache = result
-        lookup.pending?.reply(result)
-        lookup.pending = null
-      }
-      if (job?.reply) job.reply(result)
-      if (lookup.pending && !lookup.debounce.running) Qt.callLater(lookup.start)
-    }
+    onExited: (code, status) => lookup.finish(!code && !status, output.text)
   }
 }

@@ -175,7 +175,11 @@ pub fn file() -> io::Result<PathBuf> {
   })
 }
 pub fn load() -> io::Result<Value> {
-  let data = serde_json::from_slice(&fs::read(file()?)?)?;
+  parse(&fs::read(file()?)?)
+}
+
+fn parse(bytes: &[u8]) -> io::Result<Value> {
+  let data = serde_json::from_slice(bytes)?;
   validate(&data)?;
   Ok(data)
 }
@@ -236,7 +240,36 @@ pub fn update(changes: Value, expected: Option<Value>) -> io::Result<Value> {
 }
 
 pub fn describe() -> io::Result<String> {
+  Ok(description(load()?))
+}
+
+fn description(data: Value) -> String {
   // The build already serialized the labels and reset values.
   const FIELDS: &str = include_str!(concat!(env!("OUT_DIR"), "/fields.json"));
-  Ok(format!("{{\"data\":{},\"fields\":{FIELDS}}}", load()?))
+  format!("{{\"data\":{data},\"fields\":{FIELDS}}}")
+}
+
+/// Only a client acknowledging this subscription's last successful read can
+/// reuse its fields or data. Always read the file, including after errors.
+#[derive(Default)]
+pub struct Descriptions(Option<(u64, [u8; 32])>);
+
+impl Descriptions {
+  pub fn read(&mut self, id: u64, previous: Option<u64>) -> io::Result<String> {
+    use sha2::{Digest, Sha256};
+    let bytes = fs::read(file()?)?;
+    let digest: [u8; 32] = Sha256::digest(&bytes).into();
+    let text = match self.0 {
+      Some((last, old)) if Some(last) == previous => {
+        if old == digest {
+          String::new()
+        } else {
+          format!("{{\"data\":{},\"reuseFields\":true}}", parse(&bytes)?)
+        }
+      }
+      _ => description(parse(&bytes)?),
+    };
+    self.0 = Some((id, digest));
+    Ok(text)
+  }
 }

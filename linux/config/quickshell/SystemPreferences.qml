@@ -27,6 +27,7 @@ QtObject {
   property bool watchingInput: false
   property var current: []
   property int requestId: 0
+  property int acceptedDescription: 0
   signal profileFinished(int id, string text, string diagnostics)
   property int profileId: 0
   function profile(action, url, keys) {
@@ -41,6 +42,7 @@ QtObject {
     module: "preferences"
     active: true
     onStarted: {
+      preferences.acceptedDescription = 0
       preferences.reloadPending = true
       preferences.runNext()
     }
@@ -49,7 +51,8 @@ QtObject {
       if (typeof payload.text !== "string" || typeof payload.error !== "string")
         preferences.complete("", "Invalid preferences response.")
       else
-        preferences.complete(payload.text, payload.error)
+        preferences.complete(payload.unchanged === true && preferences.acceptedDescription
+          ? preferences.lastDescription : payload.text, payload.error)
     }
     onInterrupted: {
       // A lost acknowledgement can follow a committed edit. Re-read, never replay it.
@@ -203,6 +206,8 @@ QtObject {
     }
     if (backend.enabled) {
       const request = { id: ++requestId, command: current }
+      if (action === "describe" && acceptedDescription)
+        request.previous = acceptedDescription
       // Oversized frames are discarded before the server can route a reply.
       const bytes = encodeURIComponent(JSON.stringify(request)).replace(/%../g, "x").length
       if (bytes > 65536 - 128)
@@ -225,7 +230,8 @@ QtObject {
       profileFinished(profileId, text, diagnostics)
       profileId = 0
     } else if (action === "describe") {
-      acceptSnapshot(text, !!diagnostics, diagnostics)
+      if (acceptSnapshot(text, !!diagnostics, diagnostics) && backend.enabled)
+        acceptedDescription = requestId
     } else if (action === "describe-input") {
       if (!watchingInput) {
         inputProbe.reconnected = false
@@ -274,6 +280,8 @@ QtObject {
     if (!failed && !duplicate) {
       try {
         result = JSON.parse(text)
+        if (!initial && result?.reuseFields === true && preferences.acceptedDescription)
+          result.fields = preferences.fields
       } catch (_) {
         result = null
       }
@@ -290,7 +298,7 @@ QtObject {
     if (!preferences.errorKeys.length)
       preferences.error = ""
     if (duplicate)
-      return
+      return true
 
     const previous = preferences.data
     preferences.fields = result.fields
@@ -304,6 +312,7 @@ QtObject {
     if (preferences.x11 && preferences.x11Input.keys.length > 0
         && (initial || JSON.stringify(previous.input) !== JSON.stringify(result.data.input)))
       preferences.queue.push(["apply-x11-input"])
+    return true
   }
 
   property Process reader: Process {

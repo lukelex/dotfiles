@@ -101,6 +101,22 @@ test('failed descriptions preserve applied settings and recovery clears only loa
   assert.deepEqual(preferences.queue.map(command => command.join(' ')), ['apply input', 'apply-x11-input']);
 });
 
+test('data-only reads reuse fields only after a validated description', () => {
+  const preferences = { ready: false, data: {}, errorKeys: [], queue: [], x11: false,
+    needsApply: load('needsApply'), acceptedDescription: 0 };
+  const accept = load('acceptSnapshot', { preferences });
+  const data = { version: 1, display: {}, idle: {}, input: {} };
+  const update = JSON.stringify({ data, reuseFields: true });
+  assert.ok(!accept(update, false, ''));
+  assert.ok(accept(JSON.stringify({ data, fields: [{ key: 'input.repeatRate' }] }), false, ''));
+  const fields = preferences.fields;
+  assert.ok(!accept(update, false, ''));
+  preferences.acceptedDescription = 3;
+  assert.ok(accept(update, false, ''));
+  assert.equal(preferences.fields, fields);
+  assert.equal(preferences.error, '');
+});
+
 test('only night light changes reconfigure Gammastep', () => {
   const needsApply = load('needsApply');
   for (const key of ['brightnessStep', 'lockBrightness', 'osdDurationMs', 'linkBrightness'])

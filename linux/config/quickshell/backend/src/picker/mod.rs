@@ -24,11 +24,19 @@ pub fn lookup(mode: &str, input: &str) -> io::Result<Value> {
   Ok(match mode {
     "define" | "tr" => providers::words(mode, &text),
     "unicode" => unicode::search(&text),
-    "tz" => time::zones(&text, glib::real_time() / 1_000_000),
-    "base64" => convert(&text),
+    "tz" | "base64" => local(mode, &text)?,
     "file" => files(&text).unwrap_or_else(|_| json!({"error":"Lookup unavailable. Try again."})),
     _ => return Err(io::Error::other("Unknown picker mode")),
   })
+}
+
+/// Bounded local operations safe to run in the existing action worker.
+pub fn local(mode: &str, text: &str) -> io::Result<Value> {
+  match mode {
+    "tz" => Ok(time::zones(text, glib::real_time() / 1_000_000)),
+    "base64" => Ok(convert(text)),
+    _ => Err(io::Error::other("Unsupported local lookup")),
+  }
 }
 
 pub fn emoji() -> io::Result<Vec<[String; 3]>> {

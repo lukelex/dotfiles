@@ -9,7 +9,7 @@ const source = fs.readFileSync(path.join(__dirname, '../SystemPreferences.qml'),
 function fixture() {
   const sent = [];
   const prefs = vm.createContext({
-    backend: { enabled: true }, current: [], queue: [], requestId: 0,
+    backend: { enabled: true }, current: [], queue: [], requestId: 0, acceptedDescription: 0,
     reloadPending: false, reloadTimer: { stop() {} }, errorKeys: [], busy: false,
     settingsChannel: { generation: 1, request(data) { sent.push(data.command); return true; } },
     acceptSnapshot() {}, sent,

@@ -6,6 +6,73 @@ use std::{
 };
 
 #[test]
+fn only_acknowledged_descriptions_reuse_fields_and_unchanged_data() {
+  use std::io::{BufRead, BufReader};
+  let root = tempfile::tempdir().unwrap();
+  let file = root.path().join("preferences.json");
+  let original = fs::read("../../system-settings/preferences.json").unwrap();
+  fs::write(&file, &original).unwrap();
+  let mut child = Command::new(env!("CARGO_BIN_EXE_qs-backend"))
+    .arg("serve")
+    .env_clear()
+    .env("HOME", root.path())
+    .env("DOTFILES_PREFERENCES", &file)
+    .stdin(Stdio::piped())
+    .stdout(Stdio::piped())
+    .spawn()
+    .unwrap();
+  let mut output = BufReader::new(child.stdout.take().unwrap()).lines();
+  let mut next = || serde_json::from_str::<Value>(&output.next().unwrap().unwrap()).unwrap();
+  assert_eq!(next()["event"], "ready");
+  let mut input = child.stdin.take().unwrap();
+  for generation in [1, 2] {
+    fs::write(&file, &original).unwrap();
+    let mut send = |op, id, previous| {
+      let msg = json!({"module":"preferences","generation":generation,"op":op,
+        "data":{"command":["describe"],"id":id,"previous":previous}});
+      writeln!(input, "{msg}").unwrap();
+    };
+    send("start", 0, 0);
+    send("request", 1, 6);
+    let data = next();
+    assert!(data["data"]["text"]
+      .as_str()
+      .unwrap()
+      .contains("\"fields\""));
+    send("request", 2, 1);
+    assert_eq!(next()["data"]["unchanged"], true);
+    fs::write(&file, b"{}").unwrap();
+    send("request", 3, 2);
+    assert_ne!(next()["data"]["error"], "");
+    fs::write(&file, &original).unwrap();
+    send("request", 4, 2);
+    assert_eq!(next()["data"]["unchanged"], true);
+    let mut edited: Value = serde_json::from_slice(&original).unwrap();
+    edited["input"]["repeatRate"] = json!(if edited["input"]["repeatRate"] == 23 {
+      24
+    } else {
+      23
+    });
+    fs::write(&file, edited.to_string()).unwrap();
+    send("request", 5, 4);
+    let reply = next();
+    let patch: Value = serde_json::from_str(reply["data"]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(patch["data"], edited);
+    assert_eq!(patch["reuseFields"], true);
+    assert!(patch.get("fields").is_none());
+    send("request", 6, 3);
+    assert!(next()["data"]["text"]
+      .as_str()
+      .unwrap()
+      .contains("\"fields\""));
+    send("stop", 0, 0);
+    assert_eq!(next()["event"], "stopped");
+  }
+  drop(input);
+  assert!(child.wait().unwrap().success());
+}
+
+#[test]
 fn resident_edits_are_guarded_atomic_and_recover_after_errors() {
   let root = tempfile::tempdir().unwrap();
   let file = root.path().join("preferences.json");

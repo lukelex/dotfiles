@@ -4,7 +4,9 @@ import "plugins"
 
 PickerPlugin {
   id: tool
+  property BackendAction localJob: null
   readonly property PickerLookup lookup: PickerLookup {
+    localJob: tool.localJob
     mode: tool.keyword
     helper: Quickshell.shellPath("scripts/picker-tools.py")
   }
