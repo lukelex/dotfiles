@@ -36,6 +36,7 @@ use std::{env, io, path::Path};
 fn main() -> io::Result<()> {
   let args: Vec<_> = env::args_os().skip(1).collect();
   match args.as_slice() {
+    [command, rest @ ..] if command == "x11-screen" => qs_backend::x11_screen::worker(rest),
     [command] if command == "serve" => server::serve(),
     [command, rest @ ..] if command == "helper" => helpers::run(rest),
     [command, rest @ ..] if command == "wallpaper" => wallpaper::run(rest),

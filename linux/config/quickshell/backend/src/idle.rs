@@ -216,12 +216,7 @@ pub fn run() -> io::Result<()> {
     .join("dotfiles/linux");
   let mut children = Children(Vec::new());
   if desktop == "x11" {
-    if !query::run(Command::new("xset").args(["s", "off"]), 2, None)?
-      .status
-      .success()
-    {
-      return Err(io::Error::other("Cannot disable X screensaver"));
-    }
+    qs_backend::x11_screen::apply(&["s", "off"], 2, None)?;
     // The user service runs outside session-*.scope, so logind cannot
     // infer the graphical session from xss-lock's PID.
     children.0.push(
