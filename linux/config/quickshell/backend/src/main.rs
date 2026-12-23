@@ -36,6 +36,9 @@ use std::{env, io, path::Path};
 fn main() -> io::Result<()> {
   let args: Vec<_> = env::args_os().skip(1).collect();
   match args.as_slice() {
+    [command, op] if command == "shell-unit" => {
+      qs_backend::systemd::shell_unit(op.to_str().unwrap_or_default())
+    }
     [command] if command == "serve" => server::serve(),
     [command, rest @ ..] if command == "helper" => helpers::run(rest),
     [command, rest @ ..] if command == "wallpaper" => wallpaper::run(rest),

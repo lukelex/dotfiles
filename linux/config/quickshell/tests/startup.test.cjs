@@ -64,7 +64,10 @@ done
   assert.equal(owner('network-monitor', '--once'), 'network-monitor --once');
   assert.equal(owner('updates', 'scheduled'), 'qs-desktop updates scheduled');
   assert.equal(fs.existsSync(path.join(root, 'calls')), false);
-  assert.equal(run('rust').status, 0);
+  const activation = run('rust');
+  assert.equal(activation.status, 0);
+  assert.equal(activation.stdout.trim(), 'qs-backend shell-unit rust');
+  assert.equal(run('rebuild').stdout.trim(), 'qs-backend shell-unit rebuild');
   assert.equal(run('status').stdout.trim(), 'rust');
   assert.equal(owner('network-monitor', '--once'), 'network-monitor --once');
   assert.equal(owner('session-idle'), 'qs-backend session-idle');
@@ -104,8 +107,24 @@ done
   assert.equal(owner('wallpaper', 'startup'), 'qs-wallpaper startup');
   assert.equal(owner('displays', 'defer'), 'monitors.py watch defer');
   assert.deepEqual(fs.readFileSync(path.join(root, 'calls'), 'utf8').trim().split('\n'),
-    ['--user daemon-reload', '--user try-restart quickshell.service',
-      '--user daemon-reload', '--user try-restart quickshell.service']);
+    ['--user daemon-reload', '--user try-restart quickshell.service']);
+});
+
+test('session startup only falls back before unit dispatch', async t => {
+  const { run, home } = await fixture(t);
+  const binary = path.join(home, 'dotfiles/linux/config/quickshell/backend/target/release/qs-backend');
+  fs.mkdirSync(path.dirname(binary), { recursive: true });
+  fs.writeFileSync(binary, `#!/bin/sh
+[ "$1" = shell-unit ] || exit 2
+[ "$2" = probe ] && exit 0
+[ "$2" = i3 ] || exit 3
+exit "$RESULT"
+`, { mode: 0o755 });
+  for (const status of [0, 1, 77]) {
+    const result = run(['--session-start'], { RESULT: String(status) });
+    assert.equal(result.status, status === 77 ? 0 : status);
+    assert.equal(result.calls.length, status === 77 ? 4 : 0);
+  }
 });
 
 test('desktop shortcuts select Rust once, preserve arguments and fall back before execution', t => {
