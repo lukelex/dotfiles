@@ -41,12 +41,13 @@ QtObject {
       const mode = lookup.mode
       const limit = ["timeout", "--kill-after=1"]
       if (mode === "catalog") return [...limit, "15", lookup.helper, mode]
+      const seconds = ["define", "tr"].includes(mode) ? "7" : "4"
       if (Quickshell.env("QS_BACKEND") === "rust"
-          && ["emoji", "unicode", "keywords", "zeal", "file", "base64", "tz"].includes(mode)) {
+          && ["emoji", "unicode", "keywords", "zeal", "file", "base64", "tz", "define", "tr", "fx"].includes(mode)) {
         const binary = mode === "emoji" ? "qs-picker" : "qs-lookup"
-        return [...limit, "4", Quickshell.shellPath("backend/target/release/" + binary), mode]
+        return [...limit, seconds, Quickshell.shellPath("backend/target/release/" + binary), mode]
       }
-      return [...limit, ["define", "tr"].includes(mode) ? "7" : "4", "python3", "-B", lookup.helper, mode]
+      return [...limit, seconds, "python3", "-B", lookup.helper, mode]
     }
     stdinEnabled: ["tz", "unicode", "zeal", "file", "base64", "define", "tr"].includes(lookup.mode)
     onStarted: if (stdinEnabled) write(JSON.stringify(lookup.current?.text ?? "") + "\n")

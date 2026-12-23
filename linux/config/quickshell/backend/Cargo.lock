@@ -168,6 +168,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "entities"
+version = "1.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b5320ae4c3782150d900b79807611a59a99fc9a1d61d686faafc24b93fc8d7ca"
+
+[[package]]
 name = "equivalent"
 version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -849,6 +855,7 @@ dependencies = [
  "chrono",
  "curl",
  "dbus",
+ "entities",
  "fastrand",
  "gdk-pixbuf",
  "gio",
