@@ -116,6 +116,7 @@ def network(addr, run, folder):
     invocation.return_value(GLib.Variant('(a{sa{sv}})',(values,)))
   def properties(conn,sender,path,interface,name):
     return {'ActiveConnections':GLib.Variant('ao',[active]),'Uuid':GLib.Variant('s','wired'),
+      'Connection':GLib.Variant('o',settings+'/1'),
       'Ip6Config':GLib.Variant('o',root+'/IP6Config/1'),'State':GLib.Variant('u',2),
       'Nameservers':GLib.Variant('aay',[bytes.fromhex('20010db8000000000000000000000001')])}[name]
   try:
@@ -123,7 +124,7 @@ def network(addr, run, folder):
       'RequestName',GLib.Variant('(su)',(nm,0)),None,0,3000,None)
     for path,iface,props,method in [
       (root,nm,{'ActiveConnections':'ao'},None),
-      (active,nm+'.Connection.Active',{'Uuid':'s','State':'u','Ip6Config':'o'},None),
+      (active,nm+'.Connection.Active',{'Uuid':'s','State':'u','Ip6Config':'o','Connection':'o'},None),
       (root+'/IP6Config/1',nm+'.IP6Config',{'Nameservers':'aay'},None),
       (settings,nm+'.Settings',{},('ListConnections','ao')),
       *[(settings+'/'+i,nm+'.Settings.Connection',{},('GetSettings','a{sa{sv}}')) for i in ['1','2']]]:
@@ -256,6 +257,9 @@ def exercise(base, args):
       assert run('appearance')['mode']=='light'
       scheme.write_text('invalid\n')
       assert run('appearance')['mode']=='dark'
+      # This fixture asserts exact nmcli rollback commands. Native mutations
+      # have separate private-bus tests in desktop/network.rs.
+      env['QS_NETWORK_NMCLI']='1'
       network(addr,run,folder)
       env['DBUS_SESSION_BUS_ADDRESS']=addr
       system_services(addr,run)
