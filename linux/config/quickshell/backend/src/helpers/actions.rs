@@ -119,7 +119,7 @@ pub fn keep_awake(
   stop: Option<&std::os::unix::net::UnixStream>,
 ) -> io::Result<()> {
   let enabled = op == "on";
-  if !matches!(op, "on" | "off") || seconds.parse::<u32>().is_err() {
+  if !matches!(op, "on" | "off") || seconds.parse::<u16>().is_err() {
     return Err(invalid());
   }
   let _ = super::checked_until_closed(
@@ -128,14 +128,10 @@ pub fn keep_awake(
     stop,
   );
   if enabled {
-    super::checked_until_closed(Command::new("xset").args(["s", "off", "-dpms"]), 1, stop)?;
+    qs_backend::x11_screen::apply(&["s", "off", "-dpms"], 1, stop)?;
   } else {
-    let _ = super::checked_until_closed(Command::new("xset").args(["s", "on", "+dpms"]), 1, stop);
-    super::checked_until_closed(
-      Command::new("xset").args(["dpms", seconds, "0", "0"]),
-      1,
-      stop,
-    )?;
+    let _ = qs_backend::x11_screen::apply(&["s", "on", "+dpms"], 1, stop);
+    qs_backend::x11_screen::apply(&["dpms", seconds, "0", "0"], 1, stop)?;
   }
   Ok(())
 }

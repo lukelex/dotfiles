@@ -39,6 +39,7 @@ fn main() -> io::Result<()> {
     [command, op] if command == "shell-unit" => {
       qs_backend::systemd::shell_unit(op.to_str().unwrap_or_default())
     }
+    [command, rest @ ..] if command == "x11-screen" => qs_backend::x11_screen::worker(rest),
     [command] if command == "serve" => server::serve(),
     [command, rest @ ..] if command == "helper" => helpers::run(rest),
     [command, rest @ ..] if command == "wallpaper" => wallpaper::run(rest),

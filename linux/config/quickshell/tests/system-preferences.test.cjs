@@ -125,7 +125,7 @@ function fixture(t, session = 'x11') {
   for (const command of ['xset', 'hyprctl', 'systemctl', 'gammastep', 'hypridle', 'xautolock', 'u_autolocking']) {
     fs.writeFileSync(path.join(bin, command), `#!/bin/sh\nprintf '%s\\n' '${command}' "$@" >> "$HOME/commands"\nif [ "$2" = show-environment ]; then echo XDG_SESSION_ID=test; fi\n`, { mode: 0o755 });
   }
-  const env = { ...process.env, HOME: root, XDG_CACHE_HOME: path.join(root, 'cache'),
+  const env = { ...process.env, DISPLAY: '', HOME: root, XDG_CACHE_HOME: path.join(root, 'cache'),
     DBUS_SESSION_BUS_ADDRESS: `unix:path=${root}/absent`,
     XDG_RUNTIME_DIR: root, XDG_SESSION_ID: 'test', XDG_SESSION_TYPE: session, DOTFILES_PREFERENCES: file, PATH: `${bin}:/usr/bin:/bin` };
   const run = (...args) => spawnSync(command[0], [command[1], ...args], { env, encoding: 'utf8' });
@@ -261,6 +261,43 @@ test('X11 applies repeat preferences and launches its existing idle backend with
   assert.match(commands, /xset\nr\nrate\n500\n25/);
   assert.match(commands, /dpms\n900\n0\n0/);
   assert.match(commands, /xautolock\n-time\n7/);
+});
+
+test('Keep Awake preserves X11 saver flags and restores server defaults', { skip: !binary, timeout: 10000 }, async t => {
+  if (spawnSync('xset', ['-version'], { env: { ...process.env, DISPLAY: '' } }).error?.code === 'ENOENT')
+    return t.skip('xset unavailable');
+  const f = fixture(t);
+  const server = spawn('Xvfb', ['-displayfd', '1', '-noreset', '-nolisten', 'tcp', '-screen', '0', '640x480x24']);
+  t.after(() => server.kill());
+  try {
+    await require('node:events').once(server, 'spawn');
+  } catch (error) {
+    if (error.code === 'ENOENT') return t.skip('Xvfb unavailable');
+    throw error;
+  }
+  const lines = require('node:readline').createInterface({ input: server.stdout });
+  const { value } = await lines[Symbol.asyncIterator]().next();
+  assert.match(value, /^\d+$/);
+  const env = { ...f.env, DISPLAY: `:${value}`, QS_USE_XSET: '0', LC_ALL: 'C' };
+  const run = (program, ...args) => {
+    const childEnv = program === 'xset' ? { ...env, PATH: process.env.PATH } : env;
+    const result = spawnSync(program, args, { env: childEnv, encoding: 'utf8', timeout: 3000 });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout;
+  };
+  const saver = () => run('xset', 'q').match(/Screen Saver:\n[^\n]+\n[^\n]+/)[0];
+  const defaults = saver();
+  run('xset', 's', '123', '45', 's', 'noblank', 's', 'noexpose');
+  const expected = saver().replace('123', '0');
+  run(binary, 'helper', 'keep-awake', 'on', '1200');
+  assert.equal(saver(), expected);
+  run(binary, 'helper', 'keep-awake', 'off', '1200');
+  assert.equal(saver(), defaults);
+  assert.equal(fs.readFileSync(path.join(f.root, 'commands'), 'utf8'), 'xautolock\n-disable\nxautolock\n-enable\n');
+  env.QS_USE_XSET = '1';
+  run(binary, 'helper', 'keep-awake', 'on', '1200');
+  assert.equal(saver(), defaults);
+  assert.match(fs.readFileSync(path.join(f.root, 'commands'), 'utf8'), /xset\ns\noff\n-dpms\n$/);
 });
 
 test('Hyprland input and generated idle config use saved values, with disabled timers omitted', t => {

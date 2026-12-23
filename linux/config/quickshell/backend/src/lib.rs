@@ -13,6 +13,7 @@ pub mod settings;
 pub mod systemd;
 pub mod timedated;
 pub mod wallpaper_studio;
+pub mod x11_screen;
 
 /// Keep one idle system connection for short, read-only requests. Take it
 /// out of the slot before doing I/O: unrelated requests never wait on it.

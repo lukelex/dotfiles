@@ -83,14 +83,8 @@ fn run(args: &[&str]) -> io::Result<String> {
   Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 fn dpms(data: &Value) -> io::Result<()> {
-  run(&[
-    "xset",
-    "dpms",
-    &data["idle"]["x11ScreenOffSeconds"].to_string(),
-    "0",
-    "0",
-  ])?;
-  Ok(())
+  let seconds = data["idle"]["x11ScreenOffSeconds"].to_string();
+  qs_backend::x11_screen::apply(&["dpms", &seconds, "0", "0"], 15, None)
 }
 pub(super) fn idle_command(data: &Value) -> io::Result<Command> {
   match env::var("XDG_SESSION_TYPE").as_deref() {
