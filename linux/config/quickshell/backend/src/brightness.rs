@@ -51,7 +51,13 @@ pub(crate) fn ddc_value(text: &str) -> Option<u32> {
     .trim_start()
     .strip_prefix("value")?
     .split_once('=')?;
-  number.split(',').next()?.trim().parse().ok()
+  number
+    .split(',')
+    .next()?
+    .trim()
+    .parse()
+    .ok()
+    .filter(|v| *v <= 100)
 }
 mod native;
 mod worker;
@@ -206,6 +212,9 @@ impl Calls<'_> {
     self.access(device, None).map(Level::percentage)
   }
   pub fn set(&self, device: &Device, value: u32) -> io::Result<()> {
+    if value > 100 {
+      return Err(io::ErrorKind::InvalidInput.into());
+    }
     self.access(device, Some(Level::percent(value))).map(drop)
   }
 }
@@ -304,7 +313,12 @@ fn transaction(
   session: Option<&worker::Session>,
 ) -> io::Result<(String, Vec<Device>)> {
   let end = Instant::now() + Duration::from_secs(if value.is_some() { 10 } else { 4 });
-  let calls = Calls { end, stop, session };
+  let local = Session::default();
+  let calls = Calls {
+    end,
+    stop,
+    session: Some(session.unwrap_or(&local)),
+  };
   let mut devices = calls.monitors()?;
   let panel = devices.is_empty();
   if panel {
@@ -393,12 +407,14 @@ pub fn dim() -> io::Result<()> {
       .and_then(|v| v.parse().ok())
       .filter(|v| *v <= 100)
       .unwrap_or(5);
+  let session = Session::default();
   let mut restore = Vec::new();
   let mut lower = |device: Device| {
     if ended() {
       return false;
     }
-    if let Some(level) = Calls::seconds(1)
+    if let Some(level) = session
+      .seconds(1)
       .access(&device, None)
       .ok()
       .filter(|v| v.percentage() > limit)
@@ -407,12 +423,12 @@ pub fn dim() -> io::Result<()> {
         return false;
       }
       restore.push((device.clone(), level));
-      let _ = Calls::seconds(1).set(&device, limit);
+      let _ = session.seconds(1).set(&device, limit);
     }
     !ended()
   };
-  if Calls::seconds(1).panel().map_or(true, &mut lower) {
-    if let Ok(devices) = Calls::seconds(1).monitors() {
+  if session.seconds(1).panel().map_or(true, &mut lower) {
+    if let Ok(devices) = session.seconds(1).monitors() {
       for device in devices {
         if !lower(device) {
           break;
@@ -420,17 +436,15 @@ pub fn dim() -> io::Result<()> {
       }
     }
   }
+  // Release driver state before waiting; restore must rediscover after sleep.
+  drop(session);
   if !ended() {
     let _ = poll(&mut fds, None);
   }
   for (device, level) in restore {
-    // EOF can start restoration just before systemd sends TERM to the
-    // entire unit, including the first light/ddcutil process.
+    // Even a worker killed by TERM may have completed the write.
     if !restore_level(&device, level) {
-      std::thread::sleep(Duration::from_millis(200));
-      if !restore_level(&device, level) {
-        eprintln!("Failed to restore display brightness after unlock");
-      }
+      eprintln!("Failed to restore display brightness after unlock");
     }
   }
   Ok(())
@@ -447,4 +461,5 @@ fn ignore_invalid_displays_and_maximum_values() {
     Some(37)
   );
   assert_eq!(ddc_value("max value = 100"), None);
+  assert_eq!(ddc_value("current value = 101"), None);
 }
