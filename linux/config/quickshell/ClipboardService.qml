@@ -11,6 +11,7 @@ Scope {
   readonly property int limit: preferences.value("desktop.clipboardLimit", 100)
   readonly property int mib: preferences.value("desktop.clipboardMiB", 128)
   property bool ready: false
+  property bool nativeWatch: false
   property int count: 0
   property int size: 0
   property bool busy: false
@@ -64,6 +65,7 @@ Scope {
           "Check that the entry or file still exists."])
       return
     }
+    if (action === "configure") nativeWatch = reply.nativeWatch === true
     ready = true
     count = reply.count
     size = reply.size
@@ -96,8 +98,7 @@ Scope {
     interval: 25
     onTriggered: if (service.enabled && service.ready) service.send({action: "capture"})
   }
-  // wl-paste's default selection can be plain text even for file-manager
-  // copies. Use its events, then explicitly request the preferred target.
+  // Subscribe only to selection changes. The worker requests the preferred target.
   Process {
     id: watcher
     // Data control reports the current selection on subscription, even if
@@ -105,7 +106,8 @@ Scope {
     property bool initial: true
     onStarted: initial = true
     running: service.wayland && service.enabled && service.ready && !watchRetry.running
-    command: ["wl-paste", "--watch", "sh", "-c", "printf '%s\\n' \"$CLIPBOARD_STATE\""]
+    command: service.nativeWatch ? [Quickshell.shellPath("scripts/backend"), "run", "clipboard", "watch"]
+      : ["wl-paste", "--watch", "sh", "-c", "printf '%s\\n' \"$CLIPBOARD_STATE\""]
     stdout: SplitParser {
       onRead: state => {
         if (watcher.initial) {
