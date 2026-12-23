@@ -1,23 +1,18 @@
 //! Portable preferences. The file format and lock name must interoperate
 //! with settings.py, including concurrent edits by older desktop helpers.
-use qs_backend::atomic;
+use crate::atomic;
 use rustix::fs::{flock, FlockOperation};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{
   collections::{HashMap, HashSet},
-  env,
-  ffi::OsString,
-  fs, io,
-  os::unix::process::CommandExt,
+  env, fs, io,
   path::PathBuf,
-  process::Command,
   sync::OnceLock,
 };
 
-mod apply;
-pub(crate) mod profiles;
-pub(crate) use profiles::local_file;
+pub mod profiles;
+pub use profiles::local_file;
 
 // Long-lived owners validate preferences too. Avoid retaining a separate
 // JSON object and key strings for every field in each process.
@@ -168,12 +163,12 @@ fn validate(data: &Value) -> io::Result<()> {
   notifications(&data["notifications"])
 }
 
-pub(crate) fn home() -> io::Result<PathBuf> {
+pub fn home() -> io::Result<PathBuf> {
   env::var_os("HOME")
     .map(PathBuf::from)
     .ok_or_else(|| io::Error::other("Missing HOME"))
 }
-pub(crate) fn file() -> io::Result<PathBuf> {
+pub fn file() -> io::Result<PathBuf> {
   Ok(match env::var_os("DOTFILES_PREFERENCES") {
     Some(path) => path.into(),
     None => home()?.join("dotfiles/linux/config/system-settings/preferences.json"),
@@ -184,7 +179,7 @@ pub fn load() -> io::Result<Value> {
   validate(&data)?;
   Ok(data)
 }
-pub(crate) fn update(changes: Value, expected: Option<Value>) -> io::Result<Value> {
+pub fn update(changes: Value, expected: Option<Value>) -> io::Result<Value> {
   let changes = object(&changes)?;
   let lock =
     PathBuf::from(env::var_os("XDG_RUNTIME_DIR").unwrap_or_else(|| "/tmp".into())).join(format!(
@@ -240,74 +235,8 @@ pub(crate) fn update(changes: Value, expected: Option<Value>) -> io::Result<Valu
   Ok(data)
 }
 
-pub(crate) fn describe() -> io::Result<String> {
+pub fn describe() -> io::Result<String> {
   // The build already serialized the labels and reset values.
   const FIELDS: &str = include_str!(concat!(env!("OUT_DIR"), "/fields.json"));
   Ok(format!("{{\"data\":{},\"fields\":{FIELDS}}}", load()?))
-}
-
-pub(crate) fn apply_section(section: &str) -> io::Result<()> {
-  apply::section(&load()?, section)
-}
-
-pub(crate) fn apply_x11_input() -> io::Result<()> {
-  crate::x11::apply(&load()?["input"]).map_err(|e| io::Error::other(e.to_string()))
-}
-
-pub fn run(args: &[OsString]) -> io::Result<()> {
-  let args = args
-    .iter()
-    .map(|s| {
-      s.to_str()
-        .ok_or_else(|| io::Error::other("Invalid settings argument"))
-    })
-    .collect::<io::Result<Vec<_>>>()?;
-  let data = match args.as_slice() {
-    ["profiles", action, url, keys] => {
-      let result = profiles::run(action, url, keys)?;
-      if !result.is_empty() {
-        println!("{result}");
-      }
-      return Ok(());
-    }
-    ["set", key, raw] => update(json!({(*key):serde_json::from_str::<Value>(raw)?}), None)?,
-    ["patch", raw] => update(serde_json::from_str(raw)?, None)?,
-    ["patch", raw, expected] => update(
-      serde_json::from_str(raw)?,
-      Some(serde_json::from_str(expected)?),
-    )?,
-    ["describe"] => {
-      println!("{}", describe()?);
-      return Ok(());
-    }
-    ["validate"] => return load().map(drop),
-    ["get"] => load()?,
-    ["get", key] => {
-      let data = load()?;
-      let value = key
-        .split('.')
-        .try_fold(&data, |v, k| v.get(k))
-        .ok_or_else(|| io::Error::other("Unknown preference"))?;
-      println!("{value}");
-      return Ok(());
-    }
-    ["run-idle"] => return Err(idle_command()?.exec()),
-    ["run-night-light"] => {
-      return Err(
-        Command::new("gammastep")
-          .arg("-c")
-          .arg(apply::night(&load()?)?)
-          .exec(),
-      )
-    }
-    ["apply"] => return apply_section("all"),
-    ["apply", section] => return apply_section(section),
-    ["apply-x11-input"] => return apply_x11_input(),
-    _ => return Err(io::Error::other("Invalid settings command")),
-  };
-  println!("{data}");
-  Ok(())
-}
-pub fn idle_command() -> io::Result<Command> {
-  apply::idle_command(&load()?)
 }

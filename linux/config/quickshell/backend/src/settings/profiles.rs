@@ -3,13 +3,17 @@ use serde_json::{json, Value};
 use std::{
   fs,
   io::{self, Read, Write},
+  os::unix::fs::OpenOptionsExt,
   path::PathBuf,
 };
 
-pub(crate) fn local_file(url: &str) -> io::Result<PathBuf> {
+pub fn local_file(url: &str) -> io::Result<PathBuf> {
   let raw = url
     .strip_prefix("file:")
     .ok_or_else(|| io::Error::other("Choose a local file."))?;
+  if raw.starts_with("//") && !raw.starts_with("///") && !raw.starts_with("//localhost/") {
+    return Err(io::Error::other("Choose a local file."));
+  }
   let path = raw
     .strip_prefix("//localhost/")
     .map(|s| format!("/{s}"))
@@ -51,24 +55,29 @@ pub fn run(action: &str, url: &str, keys: &str) -> io::Result<String> {
   {
     return Err(io::Error::other("Choose a local JSON file."));
   }
-  let mut data = load()?;
   match action {
     "preview" => {
-      if !path.is_file() {
-        return Err(io::Error::other("Choose a settings profile."));
+      // Check the opened descriptor so a FIFO swap cannot stall the settings queue.
+      let file = fs::File::options()
+        .read(true)
+        .custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY)
+        .open(path)?;
+      let meta = file.metadata()?;
+      let too_large = || io::Error::other("Choose a settings profile smaller than 64 KiB.");
+      if !meta.is_file() || meta.len() > 65536 {
+        return Err(too_large());
       }
       let mut bytes = Vec::new();
-      fs::File::open(path)?.take(65537).read_to_end(&mut bytes)?;
+      file.take(65537).read_to_end(&mut bytes)?;
       if bytes.len() > 65536 {
-        return Err(io::Error::other(
-          "Choose a settings profile smaller than 64 KiB.",
-        ));
+        return Err(too_large());
       }
       let profile: Value = serde_json::from_slice(&bytes)?;
       let values = object(&profile["values"])?;
       if profile["format"] != "dotfiles-settings-v1" || values.is_empty() {
         return Err(io::Error::other("Unsupported settings profile."));
       }
+      let mut data = load()?;
       for (key, value) in values {
         let (section, name) = field(key)?;
         data[section][name] = value.clone();
@@ -81,6 +90,7 @@ pub fn run(action: &str, url: &str, keys: &str) -> io::Result<String> {
       if keys.is_empty() {
         return Err(io::Error::other("Choose supported preferences."));
       }
+      let data = load()?;
       let mut values = json!({});
       for key in keys {
         let (section, name) = field(&key)?;
@@ -92,7 +102,14 @@ pub fn run(action: &str, url: &str, keys: &str) -> io::Result<String> {
         "{}",
         serde_json::to_string_pretty(&json!({"format":"dotfiles-settings-v1","values":values}))?
       )?;
-      temp.persist_noclobber(path).map_err(|e| e.error)?;
+      temp.as_file().sync_all()?;
+      temp.persist_noclobber(path).map_err(|e| {
+        if e.error.kind() == io::ErrorKind::AlreadyExists {
+          io::Error::other("That name is already in use. Choose a new profile name.")
+        } else {
+          e.error
+        }
+      })?;
     }
     _ => return Err(io::Error::other("Unknown profile action.")),
   }

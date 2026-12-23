@@ -16,6 +16,7 @@ mod preferences;
 mod probes;
 use qs_backend::randr;
 mod server;
+#[path = "settings/command.rs"]
 mod settings;
 mod sounds;
 mod speaker;

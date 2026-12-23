@@ -3,8 +3,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Dialogs
-import Quickshell
-import Quickshell.Io
 import "DesignTokens.js" as Design
 
 SettingsSection {
@@ -19,7 +17,7 @@ SettingsSection {
   property string filename: ""
   property int pending: 0
   property string operation: ""
-  readonly property bool working: pending !== 0 || helper.running
+  readonly property bool working: pending !== 0
   title: "Preference profiles"
   iconName: "layout-list"
   collapsible: true
@@ -36,14 +34,8 @@ SettingsSection {
     filename = decodeURIComponent(url.split("/").pop())
     operation = action
     const keys = JSON.stringify(portable.map(field => field.key))
-    if (prefs.backend.enabled) {
-      pending = prefs.profile(action, url, keys)
-      if (!pending) finish("", "Preferences service unavailable. Try again.")
-      return
-    }
-    helper.command = ["python3", "-B",
-      Quickshell.env("HOME") + "/dotfiles/linux/config/system-settings/profiles.py", action, url, keys]
-    helper.running = true
+    pending = prefs.profile(action, url, keys)
+    if (!pending) finish("", "Preferences service unavailable. Try again.")
   }
   function finish(text, diagnostics) {
     pending = 0
@@ -57,7 +49,7 @@ SettingsSection {
     }
   }
   Connections {
-    target: profiles.prefs?.backend?.enabled ? profiles.prefs : null
+    target: profiles.prefs
     function onProfileFinished(id, text, diagnostics) {
       if (profiles.pending === id) profiles.finish(text, diagnostics)
     }
@@ -81,14 +73,6 @@ SettingsSection {
     message = filename + (skipped ? " · " + skipped + " unsupported in this session" : "")
     if (!rows.length) message += " · No changes"
     else preview = { rows, previous, changes }
-  }
-  Process {
-    id: helper
-    stdout: StdioCollector { id: output }
-    stderr: StdioCollector { id: errors }
-    onExited: (code, status) => {
-      profiles.finish(output.text, code || status ? errors.text.trim() || "Unable to read or write the profile." : "")
-    }
   }
   FileDialog {
     id: save
