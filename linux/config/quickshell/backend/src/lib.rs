@@ -10,6 +10,7 @@ pub mod query;
 pub mod randr;
 pub mod settings;
 pub mod systemd;
+pub mod timedated;
 pub mod wallpaper_studio;
 
 /// Keep one idle system connection for short, read-only requests. Take it
