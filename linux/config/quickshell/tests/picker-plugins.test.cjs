@@ -39,6 +39,37 @@ test('relative alarms use elapsed seconds and absolute alarms use local calendar
 });
 
 const helper = path.resolve(__dirname, '../scripts/picker-data.py');
+test('Zeal discovers local keywords and searches only the selected docset', t => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'picker-zeal-'));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const env = { ...process.env, XDG_CONFIG_HOME: home, XDG_DATA_HOME: home };
+  execFileSync('python3', ['-B', '-c', `
+import pathlib, plistlib, sqlite3
+for key, names in [('Ruby', ['Array.at', 'Array', 'Array', 'to_array', 'Array.%']),
+                   ('JS', ['ArrayBuffer', 'Array.prototype.flatMap', 'Array.prototype.map']),
+                   ('Test', ['Array.map!', 'Array.empty?', 'Array.map', 'ActiveRecord::FinderMethods.find_by'])]:
+  root = pathlib.Path('Zeal/Zeal/docsets', key + '.docset', 'Contents')
+  (root / 'Resources').mkdir(parents=True)
+  (root / 'Info.plist').write_bytes(plistlib.dumps({'DocSetPlatformFamily': key}))
+  db = sqlite3.connect(root / 'Resources/docSet.dsidx')
+  db.execute('CREATE TABLE searchIndex(name TEXT)')
+  db.executemany('INSERT INTO searchIndex VALUES (?)', [(n,) for n in names])
+  db.commit()
+  db.close()
+`], { cwd: home });
+  const run = (mode, query) => JSON.parse(execFileSync('python3',
+    ['-B', path.join(path.dirname(helper), 'picker-zeal.py'), mode], { env, input: JSON.stringify(query) }));
+  assert.deepEqual(run('keywords'), ['js', 'ruby', 'test']);
+  assert.deepEqual(run('zeal', ['ruby', 'array']), ['Array', 'Array.%', 'Array.at', 'to_array']);
+  assert.deepEqual(run('zeal', ['ruby', '%']), ['Array.%']);
+  assert.deepEqual(run('zeal', ['ruby', '_']), ['to_array']);
+  for (const term of ['arr mp', 'arrmp', 'ARR.map', 'Array#map', 'Array::map'])
+    assert.equal(run('zeal', ['test', term])[0], 'Array.map');
+  assert.deepEqual(run('zeal', ['test', 'arr mp!']), ['Array.map!']);
+  assert.equal(run('zeal', ['js', 'arr map'])[0], 'Array.prototype.map');
+  assert.equal(run('zeal', ['test', 'ar find_by'])[0], 'ActiveRecord::FinderMethods.find_by');
+});
+
 test('Unicode names, hexadecimal codepoints and invalid scalars', () => {
   const search = text => JSON.parse(execFileSync('python3', ['-B', helper, 'unicode'], { input: JSON.stringify(text) }));
   for (const [query, glyph] of [['right arrow', '→'], ['not equal', '≠'], ['em dash', '—'],

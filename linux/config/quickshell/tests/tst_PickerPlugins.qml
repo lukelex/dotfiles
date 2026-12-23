@@ -53,6 +53,16 @@ TestCase {
       onCopyRequested: value => test.record(value)
     }
     WebSearch { onOpenRequested: url => test.record(url) }
+    Documentation {
+      id: docs
+      property var finish
+      property var requestArgs
+      lookup: ({request: (args, reply) => {
+        docs.requestArgs = args
+        docs.finish = reply
+      }})
+      onSearchRequested: argument => test.record(argument)
+    }
     Units { onCopyRequested: value => test.record(value) }
     TimeZones {
       lookup: ({request: (text, reply) => reply({ rows: [{name: "12:00 UTC", detail: text}] })})
@@ -91,6 +101,41 @@ TestCase {
   function test_web() {
     choose("web: C++ & 日本")
     compare(actions, ["https://duckduckgo.com/?q=C%2B%2B%20%26%20%E6%97%A5%E6%9C%AC"])
+  }
+  function test_docsets() {
+    verify(!registry.routes.has("ruby:"))
+    docs.docsets = ["ruby", "web"]
+    compare(registry.routes.get("web:").name, "Web search")
+    registry.update(":rub")
+    compare(registry.rows[0].completion, "ruby: ")
+    compare(registry.update("Ruby: Array"), "Array")
+    compare(docs.requestArgs, ["ruby", "Array"])
+    compare(registry.rows.length, 1)
+    compare(registry.rows[0].search, "ruby:Array")
+    docs.finish(["Array", "Array.[]="])
+    compare(registry.rows.length, 2)
+    const choice = registry.rows[1]
+    registry.clear()
+    compare(actions.length, 0)
+    docs.activate(choice)
+    compare(actions, ["ruby%3AArray.%5B%5D%3D"])
+    docs.docsets = []
+  }
+  function test_javascriptAlias() {
+    verify(!registry.routes.has("js:"))
+    docs.docsets = ["javascript"]
+    compare(registry.routes.get("js:"), registry.routes.get("javascript:"))
+    registry.update("js: arr map")
+    compare(docs.requestArgs, ["javascript", "arr map"])
+    compare(registry.rows[0].search, "javascript:arr map")
+    docs.finish(["Array.prototype.map"])
+    docs.activate(registry.rows[1])
+    compare(actions, ["javascript%3AArray.prototype.map"])
+    docs.docsets = []
+  }
+  function test_zeal() {
+    choose("zeal: 100% & #")
+    compare(actions, ["100%25%20%26%20%23"])
   }
   function test_units() {
     choose("unit: 32 F to C")

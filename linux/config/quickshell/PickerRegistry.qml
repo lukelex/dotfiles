@@ -26,6 +26,13 @@ QtObject {
       }
       for (const key of keys) index.set(key, item)
     }
+    // Optional keywords (such as installed docsets) never shadow commands.
+    for (const item of new Set(index.values())) {
+      for (const word of item.keywords) {
+        if (/^[a-z][a-z0-9-]*$/.test(word) && !index.has(word + ":"))
+          index.set(word + ":", item)
+      }
+    }
     return index
   }
 
@@ -66,12 +73,12 @@ QtObject {
     const query = text.slice(prefix.length).replace(/^\s+/, "")
     if (discovering) {
       message = "No matching plugins"
-      rows = Array.from(new Set(routes.values()))
-        .filter(item => [item.name, item.keyword, ...item.aliases]
+      rows = Array.from(routes.entries())
+        .filter(([key, item]) => key.endsWith(":") && [item.name, key, ...item.aliases]
           .some(word => word.toLowerCase().includes(query.trim().toLowerCase())))
-        .map(item => ({
-          name: item.name + "   " + [item.keyword + ":", ...item.aliases].join("  ·  "),
-          detail: item.description, symbol: item.icon, completion: item.keyword + ": "
+        .map(([key, item]) => ({
+          name: item.name + "   " + [key, ...item.aliases].join("  ·  "),
+          detail: item.description, symbol: item.icon, completion: key + " "
         }))
       return
     }
@@ -94,13 +101,16 @@ QtObject {
       registry.rows = valid ? results : []
     }
     try {
-      const abort = plugin.query(query, respond)
+      let initial = []
+      const abort = plugin.query(query, respond, prefix, row => {
+        if (typeof row?.name === "string") initial = [row]
+      })
       // Synchronous plugins replace rows in place, without tearing down
       // delegates or showing a pending state on every keystroke.
       if (!answered && request === revision) {
         cancel = typeof abort === "function" ? abort : null
         message = "Searching…"
-        rows = []
+        rows = initial
       }
     } catch (_) {
       respond([], "Could not run " + plugin.name, true)

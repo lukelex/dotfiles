@@ -55,6 +55,19 @@ ApplicationPickerView {
       onCopyRequested: text => Quickshell.clipboardText = text
     }
     WebSearch { onOpenRequested: url => Qt.openUrlExternally(url) }
+    Documentation {
+      id: docs
+      lookup: PickerLookup { mode: "zeal"; helper: Quickshell.shellPath("scripts/picker-zeal.py") }
+      PickerLookup {
+        id: docsetLookup
+        mode: "keywords"
+        helper: Quickshell.shellPath("scripts/picker-zeal.py")
+      }
+      Component.onCompleted: docsetLookup.request("", keys => {
+        if (Array.isArray(keys)) docs.docsets = keys
+      })
+      onSearchRequested: argument => Quickshell.execDetached(["zeal", "--", argument])
+    }
     Units { onCopyRequested: text => Quickshell.clipboardText = text }
     TimeZones {
       lookup: PickerLookup { mode: "tz" }

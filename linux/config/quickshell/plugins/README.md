@@ -16,6 +16,8 @@ prefix disappears. Press Backspace in the empty field to return to app search.
 | `unicode: right arrow`, `unicode: U+2192` or `unicode: 2192` | Copy → |
 | `emoji: rocket` | Copy 🚀 |
 | `web: arch wiki` | Search DuckDuckGo in the default browser |
+| `ruby: Array` or `rails: ActiveRecord` | Search a local Zeal docset, with symbol suggestions |
+| `zeal: Array` | Search across all installed Zeal docsets |
 | `unit: 180 cm to ft` | Copy the conversion with its unit; Tab starts another conversion |
 | `tz: Tokyo` | Copy the current date and time in Tokyo |
 | `tz: 3pm London` | Copy today's London time converted to local time |
@@ -44,6 +46,21 @@ Timers and reminders use desktop notifications and respect notification
 preferences. Quickshell must be running for delivery. Overdue items are
 processed on startup, and a suspended machine checks again within a minute
 of waking.
+
+## Zeal documentation
+
+Press **Super+D**, type `ruby: Array`, then press Enter. The first row
+searches for exactly what you typed. Use ↓ to select a suggested symbol
+instead. Zeal resolves the search and displays the documentation.
+
+Type class and method letters in order. `ruby: arr mp`, `ruby: arrmp`
+and `ruby: Array#map` all suggest `Array.map`. `js: arr map` and
+`javascript: arr map` match `Array.prototype.map`. Press ↓ then Enter
+to open the best match.
+
+Install docsets in Zeal and reload Quickshell to refresh their keywords.
+Type `:zeal` to list available prefixes. Existing picker commands take
+priority. You can always pass a scoped search through `zeal: ruby:Array`.
 
 ## Clipboard history
 
@@ -152,13 +169,14 @@ for a synchronous example and [TimeZones.qml](TimeZones.qml) for a cancellable l
   or hyphens. The picker adds `:` and matches without regard to case. Optional
   `aliases` are single punctuation characters, like `["="]`. `:` is reserved.
   The first registration wins; a conflicting plugin is skipped in full.
-- `query(text, respond)` receives the text after the prefix with leading
+- `query(text, respond, prefix, preview)` receives the text after the prefix with leading
   whitespace removed. Keep previews free of side effects. Return one response
   per query: `respond(rows)`, `respond([], "Hint")`, or
   `respond([], "Lookup failed", true)`. Use fresh rows with a string `name`,
   optional `detail`, a Lucide `symbol`, and any data needed for activation.
   Set `completion` to let Tab replace the text after the prefix.
 - For asynchronous lookups, return a function that cancels the pending work.
+  Call `preview(row)` synchronously to offer an immediate action while waiting.
   The picker shows a pending message, calls the cancellation function on input
   changes and dismissal, and ignores late replies. Bound external work with a
   timeout and debounce expensive lookups inside the plugin.
