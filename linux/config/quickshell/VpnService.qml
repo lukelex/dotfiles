@@ -93,6 +93,8 @@ QtObject {
     .map(value => ({ value, label: value ? value.replace(/_/g, " ") : "Recommended" }))
   property int generation: 0
   readonly property bool connected: state === "connected"
+  readonly property bool refreshing: channel.enabled ? needsStatus || needsLocations
+    : _probe.running || status.running || countries.running
   readonly property bool busy: pending || action.running || state === "connecting" || state === "disconnecting"
   readonly property bool statusKnown: state !== "unknown"
   readonly property string statusText: !installed ? "Not installed"

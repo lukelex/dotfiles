@@ -8,13 +8,21 @@ PickerPlugin {
     mode: tool.keyword
     helper: Quickshell.shellPath("scripts/picker-tools.py")
   }
-  query: (text, respond) => {
+  property string providerName: ""
+  query: (text, respond, prefix, preview, submitted) => {
     if (!text.trim()) return respond([], tool.description)
-    if (text.length > 1024) return respond([], "Input too long", true)
+    if (text.length > (tool.keyword === "base64" ? 16384 : tool.keyword === "define" ? 100 : 1024))
+      return respond([], "Input too long", true)
+    if (tool.providerName && !submitted)
+      return respond([{name: text, detail: "Enter to send to " + tool.providerName,
+        symbol: tool.icon, submitQuery: text}])
     return tool.lookup.request(text, result => {
       if (!result?.rows) respond([], result?.error || "Lookup unavailable", true)
       else respond(result.rows, "No matches found")
     })
   }
-  activate: row => Qt.openUrlExternally(row.url)
+  activate: row => {
+    if (row.url) Qt.openUrlExternally(row.url)
+    else Quickshell.clipboardText = row.name
+  }
 }

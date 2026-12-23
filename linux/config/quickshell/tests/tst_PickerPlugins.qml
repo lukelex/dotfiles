@@ -23,8 +23,40 @@ TestCase {
     function cancel(id) { test.record(id) }
     function schedule(kind, spec) { test.record([kind, spec.delay, spec.label]) }
   }
+  QtObject {
+    id: desktop
+    property var systemSettings: desktop
+    property var monitors: desktop
+    property var vpnService: desktop
+    property bool reading: false
+    property bool refreshing: false
+    property bool busy: false
+    property bool dirty: false
+    property bool pending: false
+    property string error: ""
+    property bool installed: true
+    property bool statusKnown: true
+    property bool connected: true
+    property string statusText: "Connected"
+    property string country: "Canada"
+    property string statusError: ""
+    property string locationsError: ""
+    property var locationOptions: [{value:"",label:"Recommended"},{value:"United_Kingdom",label:"United Kingdom"}]
+    property var snapshot: ({session:"x11", profiles:[
+      {name:"Office",session:"x11",available:true,outputs:[]},
+      {name:"Other",session:"wayland",available:true,outputs:[]}]})
+    function prepareMonitors() {}
+    function refresh() {}
+    function refreshLocations() {}
+    function activateProfile(name) { test.record(name) }
+    function openSystemSettings(screen, section) { test.record(section) }
+    function connectLocation(location) { test.record(location) }
+    function startRequest(connect, location) { test.record(connect) }
+  }
   PickerRegistry {
     id: registry
+    DevicePlugin { displays: true; active: registry.prefix === "display:"; controller: desktop; targetScreen: null }
+    DevicePlugin { displays: false; active: registry.prefix === "vpn:"; controller: desktop; targetScreen: null }
     Wallpapers {
       active: registry.prefix === "wall:"
       lookup: ({ request: (_, reply) => reply([
@@ -86,6 +118,34 @@ TestCase {
     compare(actions.length, 0)
     verify(registry.rows.length > 0, registry.message)
     registry.plugin.activate(registry.rows[0])
+  }
+  function test_displays() {
+    desktop.reading = true
+    registry.update("display:")
+    wait(5)
+    compare(registry.rows.length, 0)
+    desktop.reading = false
+    tryVerify(() => registry.rows.length === 2)
+    compare(actions.length, 0)
+    registry.plugin.activate(registry.rows[0])
+    compare(actions, ["monitors", "Office"])
+    desktop.dirty = true
+    registry.update("off")
+    tryVerify(() => registry.rows.length === 1)
+    registry.plugin.activate(registry.rows[0])
+    compare(actions, ["monitors", "Office", "monitors"])
+    desktop.dirty = false
+  }
+  function test_vpn() {
+    registry.update("vpn: united")
+    tryVerify(() => registry.rows.length === 1)
+    compare(actions.length, 0)
+    registry.plugin.activate(registry.rows[0])
+    compare(actions, ["network", "United_Kingdom"])
+    registry.update("disconnect")
+    tryVerify(() => registry.rows.length === 1)
+    registry.plugin.activate(registry.rows[0])
+    compare(actions, ["network", "United_Kingdom", "network", false])
   }
   function test_wallpapers() {
     registry.update("wall: lake")

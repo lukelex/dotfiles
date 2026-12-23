@@ -266,7 +266,8 @@ TestCase {
     keyClick(Qt.Key_0)
     compare(picker.current.value, "50")
     keyClick(Qt.Key_Menu)
-    verify(!picker.actionApp)
+    compare(picker.current.operation, "complete")
+    keyClick(Qt.Key_Escape)
     compare(launched.count, 0)
     compare(copied.count, 0)
     keyClick(Qt.Key_Return)
@@ -418,11 +419,31 @@ TestCase {
     compare(launched.signalArguments[0][0].id, "Figma")
   }
 
+  function test_pluginActions() {
+    input.text = "ai: test question"
+    keyClick(Qt.Key_O, Qt.ControlModifier)
+    compare(picker.current.value, "tool")
+    keyClick(Qt.Key_Down)
+    keyClick(Qt.Key_Return)
+    compare(Array.from(submitted.signalArguments[0]), ["test question", false, "notify"])
+    verify(!picker.actionApp)
+    picker.start(catalog())
+    input.text = "clip:"
+    clips.listed(clips.serial, [{key:"stable", name:"Note", kind:"text"}])
+    keyClick(Qt.Key_O, Qt.ControlModifier)
+    compare(input.placeholderText, "Secondary Options")
+    keyClick(Qt.Key_Down)
+    keyClick(Qt.Key_Return)
+    compare(clips.action, "delete")
+    compare(clips.key, "stable")
+  }
+
   function test_shelfAndKeyboardActions() {
     keyClick(Qt.Key_Right)
     compare(picker.current.id, "Files")
     keyClick(Qt.Key_Menu)
-    verify(!picker.actionApp)
+    compare(picker.current.value, "Files")
+    keyClick(Qt.Key_Escape)
     keyClick(Qt.Key_Left)
     keyClick(Qt.Key_F10, Qt.ShiftModifier)
     compare(picker.current.action, "private")
@@ -500,6 +521,10 @@ TestCase {
     keyClick(Qt.Key_F)
     compare(picker.current.id, "Firefox")
     keyClick(Qt.Key_J, Qt.ControlModifier)
+    compare(picker.current.id, "Files")
+    keyClick(Qt.Key_O, Qt.ControlModifier)
+    compare(picker.current.operation, "copy")
+    keyClick(Qt.Key_Escape)
     compare(picker.current.id, "Files")
     keyClick(Qt.Key_K, Qt.ControlModifier)
     compare(picker.current.id, "Firefox")

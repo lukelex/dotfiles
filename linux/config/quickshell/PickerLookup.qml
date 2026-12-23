@@ -37,8 +37,8 @@ QtObject {
 
   readonly property Timer debounce: Timer { interval: 65; onTriggered: lookup.start() }
   readonly property Process worker: Process {
-    command: ["timeout", "--kill-after=1", lookup.mode === "catalog" ? "15" : "4", "python3", "-B", lookup.helper, lookup.mode]
-    stdinEnabled: lookup.mode === "tz" || lookup.mode === "unicode" || lookup.mode === "zeal" || lookup.mode === "file"
+    command: ["timeout", "--kill-after=1", lookup.mode === "catalog" ? "15" : ["define", "tr"].includes(lookup.mode) ? "7" : "4", "python3", "-B", lookup.helper, lookup.mode]
+    stdinEnabled: ["tz", "unicode", "zeal", "file", "base64", "define", "tr"].includes(lookup.mode)
     onStarted: if (stdinEnabled) write(JSON.stringify(lookup.current?.text ?? "") + "\n")
     stdout: StdioCollector { id: output }
     onExited: (code, status) => {

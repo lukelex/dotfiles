@@ -26,7 +26,22 @@ ApplicationPickerView {
   iconPath: icon => icon.startsWith("/") ? "file://" + icon : Quickshell.iconPath(icon, true)
 
   registry: PickerRegistry {
+    DevicePlugin {
+      displays: true
+      active: popup.registry.prefix === "display:"
+      controller: popup.controller
+      targetScreen: popup.panel?.screen ?? null
+    }
+    DevicePlugin {
+      displays: false
+      active: popup.registry.prefix === "vpn:"
+      controller: popup.controller
+      targetScreen: popup.panel?.screen ?? null
+    }
     PickerTool { keyword: "file"; name: "File search"; icon: "hard-drive"; description: "Search home by name · Ctrl+Enter opens the containing folder" }
+    PickerTool { keyword: "define"; name: "English dictionary"; icon: "layout-list"; description: "Enter an English word"; providerName: "dictionaryapi.dev" }
+    PickerTool { keyword: "base64"; name: "Base64"; icon: "copy"; description: "Encode text or decode Base64 · Try decode SGVsbG8=" }
+    PickerTool { keyword: "tr"; name: "Translation"; icon: "globe"; description: "Source, target and text · Try en pt hello"; providerName: "MyMemory" }
     Calculator { onCopyRequested: text => Quickshell.clipboardText = text }
     ClipboardPlugin {
       active: popup.registry.prefix === "clip:"
@@ -186,11 +201,13 @@ ApplicationPickerView {
       }
       clipboard.change(operation, value)
     }
+    const screen = panel?.screen ?? null
     requestClose()
     if (operation === "copy") Quickshell.clipboardText = value
     else if (operation === "open") Qt.openUrlExternally(value)
     else if (operation === "terminal") Quickshell.execDetached(["kitty", "--directory", value])
     else if (operation === "edit") Quickshell.execDetached(["kitty", "-e", "nvim", "--", value])
+    else if (operation === "settings") controller.openSystemSettings(screen, value)
   }
   onLaunch: choice => {
     if (!host.visible || dismissAnimation.running) return

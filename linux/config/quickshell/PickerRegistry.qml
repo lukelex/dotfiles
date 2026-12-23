@@ -9,6 +9,8 @@ QtObject {
   readonly property bool discovering: prefix === ":"
   readonly property var plugin: routes.get(prefix) ?? null
   property var rows: []
+  property var globalRows: []
+  property bool pendingGlobal: false
   property string message: ""
   property bool failed: false
   property int revision: 0
@@ -41,14 +43,15 @@ QtObject {
     ++revision
     const pending = cancel
     cancel = null
+    pendingGlobal = false
     if (pending) {
       try { pending() } catch (_) { console.warn("Picker query cancellation failed") }
     }
   }
 
   function clear() {
-    if (!prefix) return
     stop()
+    globalRows = []
     prefix = ""
     message = ""
     failed = false
@@ -67,8 +70,10 @@ QtObject {
     const key = text.match(/^[a-z][a-z0-9-]*:/i)?.[0].toLowerCase() ?? text.charAt(0)
     if (key !== ":" && !routes.has(key)) {
       clear()
+      if (text) searchGlobal(text.trim())
       return
     }
+    clear()
     prefix = key
     const query = text.slice(prefix.length).replace(/^\s+/, "")
     if (discovering) {
@@ -86,7 +91,45 @@ QtObject {
     return query
   }
 
-  function runQuery(query) {
+  function searchGlobal(text) {
+    const request = revision
+    const jobs = []
+    let starting = true
+    function publish() {
+      registry.globalRows = [].concat(...jobs.map(job => job.rows))
+      registry.pendingGlobal = jobs.some(job => !job.done)
+    }
+    cancel = () => {
+      for (const job of jobs) {
+        if (!job.done && typeof job.abort === "function") {
+          try { job.abort() } catch (_) { console.warn("Picker query cancellation failed") }
+        }
+      }
+    }
+    // Aliases and dynamic keywords share one request per registered plugin.
+    for (const item of new Set(routes.values())) {
+      if (!item.globalSearch) continue
+      const job = { rows: [], done: false }
+      function respond(results, hint, error) {
+        if (job.done || request !== registry.revision) return
+        job.done = true
+        if (!error && Array.isArray(results) && results.every(row => typeof row?.name === "string"))
+          job.rows = results.slice(0, 3).map(row => Object.assign({}, row, { provider: item }))
+        if (!starting) publish()
+      }
+      try {
+        if (!item.matchesGlobal(text)) continue
+        jobs.push(job)
+        job.abort = item.query(text, respond, "", () => {})
+      } catch (_) {
+        respond([])
+      }
+    }
+    starting = false
+    publish()
+  }
+
+  function runQuery(query, submitted = false) {
     stop()
     failed = false
     const request = revision
@@ -104,7 +147,7 @@ QtObject {
       let initial = []
       const abort = plugin.query(query, respond, prefix, row => {
         if (typeof row?.name === "string") initial = [row]
-      })
+      }, submitted)
       // Synchronous plugins replace rows in place, without tearing down
       // delegates or showing a pending state on every keystroke.
       if (!answered && request === revision) {

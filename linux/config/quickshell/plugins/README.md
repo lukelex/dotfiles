@@ -9,7 +9,13 @@ prefix disappears. Press Backspace in the empty field to return to app search.
 
 | Input | Enter or click |
 | --- | --- |
+| `display: office` | Try a saved display profile, then Keep or Revert in Displays |
+| `vpn: united` | Connect or switch NordVPN countries. `vpn: disconnect` disconnects. |
 | `clip:` or Super+Ctrl+C | Search clipboard history and put the selection back on the clipboard |
+| `file: invoice` | Open a file or folder. Ctrl+Enter opens its containing folder. |
+| `define: ephemeral` | Look up English definitions on dictionaryapi.dev, then select one to copy. |
+| `base64: hello` or `base64: decode SGVsbG8=` | Copy encoded or decoded UTF-8 text. Use `encode ` to force encoding. |
+| `tr: en pt hello` | Translate English to Portuguese with MyMemory, then press Enter to copy. |
 | `set: bluetooth` or `set: night light` | Open the page or reveal the control on the current screen |
 | `session:` | Lock, suspend, reboot, shut down or log out. Select reboot, shutdown or logout twice to confirm. |
 | `wall: mountains sunset` | Apply a wallpaper matching the directory and filename |
@@ -67,6 +73,37 @@ to open the best match.
 Install docsets in Zeal and reload Quickshell to refresh their keywords.
 Type `:zeal` to list available prefixes. Existing picker commands take
 priority. You can always pass a scoped search through `zeal: ruby:Array`.
+
+## Secondary Options
+
+Press **Ctrl+O**, Menu or Shift+F10 on a result, right-click it, or select
+the ellipsis. Use ↑/↓ or Ctrl+K/Ctrl+J to move up/down and Enter to choose
+an option. Escape, Backspace or Ctrl+O returns to the original result. Enter on the original
+result still performs its default action.
+
+Applications offer desktop actions and copying the desktop ID. Files offer
+their path, filename, containing folder, Kitty and Neovim. Clipboard entries
+can be pinned or deleted. AI questions can run in the background or open in
+OpenCode. Other menus include character code points, search URLs, calculations
+with the input, active alarms and shortcuts to related settings.
+
+`display:` shows profiles for the current session. Use Ctrl+O to review a
+layout as a draft. Unavailable displays, existing edits and pending trials
+open Displays without replacing the layout. Trials revert automatically
+unless kept. `vpn:` uses the current NordVPN status and country list. The
+Network page opens to show progress and errors. Searching changes neither
+the layout nor the VPN connection.
+
+## Search and text tools
+
+`file:` uses `fd` to search names under your home directory. Include `/` to
+match paths. It skips hidden and ignored files and `node_modules`, ranking up
+to 100 matches. File search and Base64 processing run locally.
+
+`define:` and `tr:` send the query only when you press Enter or select the
+submission row. Use two language codes followed by up to 500 UTF-8 bytes
+for translation. Avoid sending confidential text to these public services.
+Enter on a result copies the full text, including any part cut off in the preview.
 
 ## Clipboard history
 

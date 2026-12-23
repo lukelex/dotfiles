@@ -18,6 +18,9 @@ FloatingWindow {
   required property var connectivity
   required property var bluetooth
   readonly property var monitors: monitorLoader.page?.monitorService ?? null
+  function prepareMonitors() {
+    if (!visited.includes("monitors")) visited = visited.concat(["monitors"])
+  }
   property string section: "system"
   // Keep visited stateful pages alive for drafts, device actions and display rollback.
   property var visited: []

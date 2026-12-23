@@ -139,11 +139,20 @@ FocusScope {
   function activate(choice, delivery = "inline") {
     if (!choice || error || answer || !choices.includes(choice)) return
     if (actionApp && choice.operation) {
+      const target = actionApp.target
       back()
-      secondary(choice.operation, choice.value)
+      switch (choice.operation) {
+        case "clipboard": controller.clipboardService.change(choice.value, target.key); break
+        case "complete": complete(target); break
+        case "query": input.text = choice.value; break
+        case "delivery": registry.plugin.activate(target, choice.value); break
+        case "review": launch(Object.assign({}, target, {review: true})); break
+        default: secondary(choice.operation, choice.value)
+      }
       return
     }
     if (registry.discovering) complete(choice)
+    else if (choice.submitQuery !== undefined) registry.runQuery(choice.submitQuery, true)
     else if (delivery === "tool" && choice.parentUrl) launch(Object.assign({}, choice, {url: choice.parentUrl}))
     else if (registry.plugin && choice.confirm === true) {
       registry.rows = [Object.assign({}, choice, {confirm: false, name: "Confirm " + choice.name.toLowerCase(),
@@ -187,10 +196,10 @@ FocusScope {
       }
     } else if (actionApp && key === Qt.Key_Backspace) {
       back()
-    } else if (registry.prefix === "clip:" && ctrl && (key === Qt.Key_P || key === Qt.Key_Delete)) {
+    } else if (!actionApp && registry.prefix === "clip:" && ctrl && (key === Qt.Key_P || key === Qt.Key_Delete)) {
       if (current && !event.isAutoRepeat)
         controller.clipboardService.change(key === Qt.Key_Delete ? "delete" : current.pinned ? "unpin" : "pin", current.key)
-    } else if ((key === Qt.Key_Up || key === Qt.Key_Down) && ["ai:", "ask:"].includes(registry.prefix)) {
+    } else if (!actionApp && (key === Qt.Key_Up || key === Qt.Key_Down) && ["ai:", "ask:"].includes(registry.prefix)) {
       if (input.inputMethodComposing) return
       recallQuestion(key === Qt.Key_Up ? 1 : -1)
     } else if (answer) {
@@ -317,8 +326,9 @@ FocusScope {
       controller: picker.controller
       background: null
       font.pixelSize: Design.typography.heading
-      placeholderText: picker.registry.plugin ? "" : "Search applications…"
-      Accessible.name: picker.registry.discovering ? "Search plugins" : picker.registry.plugin?.name ?? "Search applications"
+      placeholderText: picker.actionApp ? "Secondary Options" : picker.registry.plugin ? "" : "Search applications…"
+      Accessible.name: picker.actionApp ? "Secondary Options"
+        : picker.registry.discovering ? "Search plugins" : picker.registry.plugin?.name ?? "Search applications"
       Accessible.description: picker.current?.name ?? picker.registry.message
       property bool consumingPrefix: false
       onTextChanged: {
@@ -423,7 +433,7 @@ FocusScope {
     readonly property bool chosen: position === picker.selected
     readonly property var choice: picker.choices[position]
     readonly property string name: choice?.name ?? ""
-    readonly property string detail: picker.registry.prefix === "clip:" && chosen && choice
+    readonly property string detail: !picker.actionApp && picker.registry.prefix === "clip:" && chosen && choice
       ? "Ctrl+P " + (choice.pinned ? "unpin" : "pin") + " · Ctrl+Del delete · " + choice.detail
       : choice?.detail ?? ""
     Accessible.role: Accessible.ListItem
@@ -508,6 +518,8 @@ FocusScope {
         width: parent.width
         text: row.name
         textFormat: Text.PlainText
+        maximumLineCount: row.chosen && ["define:", "tr:"].includes(picker.registry.prefix) ? 2 : 1
+        wrapMode: maximumLineCount > 1 ? Text.Wrap : Text.NoWrap
         elide: Text.ElideRight
         font.family: picker.controller.fontFamily
         font.pixelSize: row.chosen ? Design.typography.section : Design.typography.body
@@ -563,7 +575,7 @@ FocusScope {
     }
     NotificationButton {
       id: actionsButton
-      visible: !picker.actionApp && !row.compact && row.chosen && (picker.registry.prefix === "file:" || !!row.choice?.actions?.length)
+      visible: !picker.actionApp && !picker.registry.discovering && !row.compact && row.chosen && !!row.choice
       anchors.right: parent.right
       anchors.rightMargin: Design.spacing.small
       anchors.verticalCenter: parent.verticalCenter
