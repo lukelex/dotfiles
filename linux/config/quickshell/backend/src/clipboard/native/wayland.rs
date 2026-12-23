@@ -21,6 +21,7 @@ use wayland_protocols_wlr::data_control::v1::client::{
 
 #[derive(Default)]
 struct State {
+  changes: u64,
   watch: bool,
   finished: bool,
   pending: String,
@@ -78,6 +79,7 @@ impl Dispatch<Device, ()> for State {
   ) {
     match e {
       device::Event::Selection { id } => {
+        s.changes += 1;
         if let Some(old) = s.selection.take() {
           old.destroy();
         }
@@ -156,10 +158,25 @@ impl Dispatch<Source, ()> for State {
 }
 
 pub(super) fn run(mode: &str, request: &mut super::Request) -> Result<()> {
+  session(mode, request, None)
+}
+
+fn session(mode: &str, request: &mut super::Request, listener: Option<Listener>) -> Result<()> {
+  if listener.is_some() && std::env::var_os("WAYLAND_SOCKET").is_some() {
+    return Err("inherited display socket cannot be reopened".into());
+  }
   let conn = Connection::connect_to_env()?;
+  if let Some(listener) = &listener {
+    let stop = listener.stop.upgrade().ok_or("paused")?;
+    let socket = UnixStream::from(conn.as_fd().try_clone_to_owned()?);
+    stop.0.set(socket).map_err(|_| "already connected")?;
+  }
   let (globals, mut queue) = registry_queue_init::<State>(&conn)?;
   let q = queue.handle();
   let Ok(manager) = globals.bind::<Manager, _, _>(&q, 1..=1, ()) else {
+    if listener.is_some() {
+      return Err("unsupported".into());
+    }
     return super::unavailable(mode);
   };
   let seats = globals.contents().with_list(|list| {
@@ -170,6 +187,9 @@ pub(super) fn run(mode: &str, request: &mut super::Request) -> Result<()> {
       .collect::<Vec<_>>()
   });
   let [name] = seats.as_slice() else {
+    if listener.is_some() {
+      return Err("ambiguous seat".into());
+    }
     return super::unavailable(mode);
   };
   let seat = globals.registry().bind::<WlSeat, _, _>(*name, 1, &q, ());
@@ -181,6 +201,9 @@ pub(super) fn run(mode: &str, request: &mut super::Request) -> Result<()> {
   queue.roundtrip(&mut s)?;
   if s.finished {
     return Err("device closed".into());
+  }
+  if let Some(listener) = listener {
+    return listener.listen(&conn, &mut queue, &mut s);
   }
   if mode == "receive" {
     let offer = s.selection.ok_or("empty")?;
@@ -219,4 +242,220 @@ pub(super) fn run(mode: &str, request: &mut super::Request) -> Result<()> {
     queue.blocking_dispatch(&mut s)?;
   }
   Ok(())
+}
+
+use super::super::{send as reply, transfer};
+use rustix::event::{poll, PollFd, PollFlags};
+use std::{os::unix::net::UnixStream, sync::Mutex};
+
+// The history thread receives a read descriptor, never a second connection.
+// Closing the cancellation socket interrupts even a stalled clipboard owner.
+pub(in crate::clipboard) struct Incoming {
+  pipe: File,
+  cancel: UnixStream,
+  target: &'static str,
+  mime: &'static str,
+}
+
+impl Incoming {
+  pub(in crate::clipboard) fn read(mut self, budget: usize) -> Result<(&'static str, Vec<u8>)> {
+    let deadline = Instant::now() + Duration::from_secs(3);
+    let limit = transfer::limit(self.mime).min(budget);
+    let mut bytes = Vec::new();
+    let mut buf = [0; 16384];
+    loop {
+      let mut fds = [
+        PollFd::new(&self.pipe, PollFlags::IN),
+        PollFd::new(&self.cancel, PollFlags::IN),
+      ];
+      let left = deadline.saturating_duration_since(Instant::now());
+      if left.is_zero()
+        || poll(&mut fds, Some(&left.try_into()?))? == 0
+        || !fds[1].revents().is_empty()
+      {
+        return Err("cancelled".into());
+      }
+      let n = self.pipe.read(&mut buf)?;
+      if n == 0 {
+        return Ok((self.mime, transfer::decode(self.target, bytes)));
+      }
+      if bytes.len() + n > limit {
+        return Err("oversized".into());
+      }
+      bytes.extend_from_slice(&buf[..n]);
+    }
+  }
+}
+
+struct Selection {
+  serial: u64,
+  offer: Offer,
+  conn: Connection,
+  types: String,
+  cancel: Option<UnixStream>,
+}
+
+impl Drop for Selection {
+  fn drop(&mut self) {
+    self.offer.destroy();
+  }
+}
+
+type Shared = Arc<Mutex<Option<Selection>>>;
+
+// Interrupt both startup roundtrips and idle dispatch when history is paused.
+struct Stop(std::sync::OnceLock<UnixStream>);
+
+impl Drop for Stop {
+  fn drop(&mut self) {
+    if let Some(socket) = self.0.get() {
+      let _ = socket.shutdown(std::net::Shutdown::Both);
+    }
+  }
+}
+
+struct Listener {
+  stop: std::sync::Weak<Stop>,
+  selection: Shared,
+  subscription: u64,
+}
+
+pub(in crate::clipboard) struct Watch {
+  _stop: Arc<Stop>,
+  selection: Shared,
+}
+
+impl Watch {
+  pub(in crate::clipboard) fn start(subscription: u64) -> io::Result<Self> {
+    let stop = Arc::new(Stop(std::sync::OnceLock::new()));
+    let selection = Shared::default();
+    let listener = Listener {
+      stop: Arc::downgrade(&stop),
+      subscription,
+      selection: selection.clone(),
+    };
+    std::thread::Builder::new()
+      .name("clipboard-watch".into())
+      .spawn(move || {
+        let active = listener.stop.clone();
+        if session("listen", &mut super::Request::default(), Some(listener)).is_err()
+          && active.upgrade().is_some()
+        {
+          let _ = reply(serde_json::json!({"action":"watch","id":subscription,"fallback":true}));
+        }
+      })?;
+    Ok(Self {
+      _stop: stop,
+      selection,
+    })
+  }
+
+  pub(in crate::clipboard) fn capture(&self, serial: u64) -> Result<Incoming> {
+    let mut slot = self.selection.lock().unwrap();
+    let s = slot
+      .as_mut()
+      .filter(|s| s.serial == serial)
+      .ok_or("expired")?;
+    let (target, mime) = transfer::choose(&s.types).ok_or("ignored")?;
+    let (r, w) = rustix::pipe::pipe_with(rustix::pipe::PipeFlags::CLOEXEC)?;
+    let (cancel, peer) = UnixStream::pair()?;
+    s.cancel = Some(peer);
+    s.offer.receive(target.into(), w.as_fd());
+    s.conn.flush()?;
+    Ok(Incoming {
+      pipe: r.into(),
+      cancel,
+      target,
+      mime,
+    })
+  }
+}
+
+impl Listener {
+  fn listen(
+    self,
+    conn: &Connection,
+    queue: &mut wayland_client::EventQueue<State>,
+    state: &mut State,
+  ) -> Result<()> {
+    // The initial roundtrip establishes a baseline, including after resume.
+    let mut seen = state.changes;
+    loop {
+      queue.blocking_dispatch(state)?;
+      if state.finished {
+        return Err("device closed".into());
+      }
+      if seen != state.changes {
+        seen = state.changes;
+        let selection = if transfer::choose(&state.types).is_some() {
+          state.selection.take().map(|offer| Selection {
+            serial: seen,
+            offer,
+            conn: conn.clone(),
+            types: std::mem::take(&mut state.types),
+            cancel: None,
+          })
+        } else {
+          None
+        };
+        let data = selection.is_some();
+        *self.selection.lock().unwrap() = selection;
+        reply(
+          serde_json::json!({"action":"watch","id":self.subscription,"offer":seen,"data":data}),
+        )?;
+      }
+      queue.flush()?;
+    }
+  }
+}
+
+impl Drop for Listener {
+  fn drop(&mut self) {
+    self.selection.lock().unwrap().take();
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  fn incoming() -> (Incoming, File, UnixStream) {
+    let (r, w) = rustix::pipe::pipe().unwrap();
+    let (cancel, peer) = UnixStream::pair().unwrap();
+    (
+      Incoming {
+        pipe: r.into(),
+        cancel,
+        target: "UTF8_STRING",
+        mime: TEXT,
+      },
+      w.into(),
+      peer,
+    )
+  }
+
+  #[test]
+  fn replacement_cancels_stalled_owner() {
+    let (input, mut writer, peer) = incoming();
+    writer.write_all(b"partial").unwrap();
+    drop(peer);
+    let start = Instant::now();
+    assert!(input.read(100).is_err());
+    assert!(start.elapsed() < Duration::from_secs(1));
+  }
+
+  #[test]
+  fn shared_offer_limit_and_exact_bytes() {
+    for limit in [3, 4] {
+      let (input, mut writer, _peer) = incoming();
+      writer.write_all(b"ab\n\n").unwrap();
+      drop(writer);
+      let result = input.read(limit);
+      if limit == 3 {
+        assert!(result.is_err());
+      } else {
+        assert_eq!(result.unwrap().1, b"ab\n\n");
+      }
+    }
+  }
 }

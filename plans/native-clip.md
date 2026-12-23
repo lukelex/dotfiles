@@ -79,18 +79,23 @@ and children amortized over 32 captures. The watcher excludes the producer.
 | Wayland per capture | 2.839 → 0.929 | 1,781 → 2,549 |
 | Wayland watcher, 64 changes | 69.754 → 2.558 | 212 → 1,464 |
 
-## Watcher investigation
+## Shared Wayland watcher
 
-After the first Wayland capture, history, watch and receive can all be
-resident. `ClipboardService.qml` debounces the watcher's events for 25 ms.
-`native/mod.rs` reuses a receiver process, but `native/wayland.rs` opens a
-new connection and enumerates globals for each request. The offer used for
-capture can therefore differ from the one that triggered the event.
+Previously, history, watch and receive stayed resident after the first
+capture, with the receiver opening a new connection for each request.
+The history worker now listens on one connection. `ClipboardService.qml`
+debounces changes for 25 ms and returns the offer number. The watcher
+rejects stale offers and closes a cancellation socket on replacement so
+a stalled producer cannot block dispatch. Pausing closes the display
+connection, including during setup. Resume skips the initial selection.
+Independent paste ownership, standalone captures and legacy fallback remain.
 
-Evaluate sharing the watcher's connection and current offer with the receiver.
-Keep the history worker's deadline and independent paste ownership. A blocked
-producer must not prevent the watcher observing replacement or clear events.
-Invalidate pending reads on pause, skip the initial offer on each subscription,
-and preserve fallback on unsupported seats. Compare total simultaneous PSS
-across all three processes before and after; standalone PSS overstates the
-recoverable memory when executable pages are shared.
+Five alternating pairs of release workers against `ae01ae7c` in private
+headless Sway, with 32 distinct `wl-copy` text changes and a fresh history
+per run. A protocol driver skipped the initial offer and requested each
+capture immediately, checking counts and pause/resume. Median summed
+`smaps_rollup` PSS after capture fell from 8,626 to 4,606 KiB (three
+processes to one). Median summed thread `schedstat` CPU across those
+processes fell from 26.64 to 15.04 ms. These totals exclude the driver,
+producer, compositor and QML. They use the combined branch and include
+the watcher, so compare within this pair only.

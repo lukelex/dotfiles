@@ -36,6 +36,9 @@ const IMAGES: &[&str] = &[
 #[derive(Deserialize, Default)]
 #[serde(default)]
 struct Request {
+  offer: u64,
+  #[serde(skip)]
+  incoming: Option<native::wayland::Incoming>,
   action: String,
   key: String,
   id: u64,
@@ -52,7 +55,7 @@ fn send(reply: Value) -> io::Result<()> {
 fn mutate(
   store: &mut History,
   wayland: bool,
-  request: &Request,
+  request: &mut Request,
   current: impl Fn() -> bool,
 ) -> Result<bool> {
   let key = &request.key;
@@ -61,7 +64,11 @@ fn mutate(
       if !current() {
         return Ok(false);
       }
-      let Ok((mime, data)) = transfer::capture(wayland, store.budget) else {
+      let result = match request.incoming.take() {
+        Some(input) => input.read(store.budget),
+        None => transfer::capture(wayland, store.budget),
+      };
+      let Ok((mime, data)) = result else {
         return Ok(false);
       };
       if !current() {
@@ -109,8 +116,10 @@ pub fn run() -> Result<()> {
   thread::scope(|scope| -> Result<()> {
     let epoch = &generation;
     scope.spawn(move || {
-      for (req, serial) in rx {
-        let response = match mutate(&mut store, wayland, &req, || epoch.load(SeqCst) == serial) {
+      for (mut req, serial) in rx {
+        let response = match mutate(&mut store, wayland, &mut req, || {
+          epoch.load(SeqCst) == serial
+        }) {
           Ok(false) => continue,
           Ok(true) => store.status(),
           Err(e) => Err(e),
@@ -118,6 +127,7 @@ pub fn run() -> Result<()> {
         let mut reply = response.unwrap_or_else(|_| json!({"failed":true}));
         if req.action == "configure" && wayland {
           reply["nativeWatch"] = json!(true);
+          reply["sharedWatch"] = json!(true);
         }
         reply["action"] = Value::String(req.action);
         if send(reply).is_err() {
@@ -129,6 +139,7 @@ pub fn run() -> Result<()> {
     let mut line = Vec::new();
     // Move the sender into the read loop so every exit closes the worker.
     let sender = tx;
+    let mut watch = None;
     loop {
       line.clear();
       if input.by_ref().take(65537).read_until(b'\n', &mut line)? == 0 {
@@ -137,7 +148,23 @@ pub fn run() -> Result<()> {
       if line.len() > 65536 {
         return Err("request too long".into());
       }
-      let req: Request = serde_json::from_slice(&line)?;
+      let mut req: Request = serde_json::from_slice(&line)?;
+      if wayland && req.action == "watch" {
+        watch = native::wayland::Watch::start(req.id).ok();
+        if watch.is_none() {
+          send(json!({"action":"watch","id":req.id,"fallback":true}))?;
+        }
+        continue;
+      }
+      if req.action == "pause" {
+        watch = None;
+      }
+      if req.action == "capture" && req.offer != 0 {
+        let Some(input) = watch.as_ref().and_then(|w| w.capture(req.offer).ok()) else {
+          continue;
+        };
+        req.incoming = Some(input);
+      }
       if req.action == "list" {
         let mut reply = json!({"action":"list","id":req.id});
         match reader.rows() {
@@ -147,10 +174,13 @@ pub fn run() -> Result<()> {
         send(reply)?;
         continue;
       }
-      if matches!(req.action.as_str(), "pause" | "capture" | "clear") {
+      if matches!(
+        req.action.as_str(),
+        "pause" | "capture" | "clear" | "invalidate"
+      ) {
         generation.fetch_add(1, SeqCst);
       }
-      if req.action != "pause" {
+      if !matches!(req.action.as_str(), "pause" | "invalidate") {
         sender
           .send((req, generation.load(SeqCst)))
           .map_err(|_| "worker stopped")?;

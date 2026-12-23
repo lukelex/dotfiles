@@ -62,6 +62,48 @@ fn command(root: &Path, session: &str, legacy: bool) -> Command {
 
 struct Worker(Child, BufReader<ChildStdout>);
 
+#[test]
+fn pause_interrupts_wayland_setup_and_stale_offers_never_fall_back() {
+  use std::io::Read;
+  use std::os::unix::net::UnixListener;
+  let tmp = fixture();
+  let socket = tmp.path().join("display");
+  let listener = UnixListener::bind(&socket).unwrap();
+  let mut child = command(tmp.path(), "wayland", false)
+    .env("WAYLAND_DISPLAY", &socket)
+    .stdin(Stdio::piped())
+    .stdout(Stdio::piped())
+    .spawn()
+    .unwrap();
+  let output = child.stdout.take().unwrap();
+  let mut worker = Worker(child, BufReader::new(output));
+  assert_eq!(
+    worker.call(json!({"action":"configure","count":10,"mib":1}))["sharedWatch"],
+    true
+  );
+  worker.send(&json!({"action":"watch","id":1}));
+  use rustix::event::{poll, PollFd, PollFlags};
+  let timeout = Duration::from_secs(2).try_into().unwrap();
+  assert_eq!(
+    poll(&mut [PollFd::new(&listener, PollFlags::IN)], Some(&timeout)).unwrap(),
+    1
+  );
+  let (mut peer, _) = listener.accept().unwrap();
+  peer.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+  let mut header = [0; 8];
+  peer.read_exact(&mut header).unwrap();
+  worker.send(&json!({"action":"pause"}));
+  peer.read_to_end(&mut Vec::new()).unwrap();
+  worker.send(&json!({"action":"capture","offer":2}));
+  assert!(worker.list().is_empty());
+  drop(listener);
+  let fallback = worker.call(json!({"action":"watch","id":2}));
+  assert_eq!(fallback["id"], 2);
+  assert_eq!(fallback["fallback"], true);
+  assert!(!tmp.path().join("reads").exists());
+  worker.finish();
+}
+
 // Run alone: RUSAGE_CHILDREN includes the reaped worker and its clipboard tools.
 // QS_CLIP_BENCH=1 cargo test --release --locked --test clipboard compare_workers -- --ignored --nocapture
 #[test]

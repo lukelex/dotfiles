@@ -12,6 +12,9 @@ Scope {
   readonly property int mib: preferences.value("desktop.clipboardMiB", 128)
   property bool ready: false
   property bool nativeWatch: false
+  property bool sharedWatch: false
+  property int subscription: 0
+  property int offer: 0
   property int count: 0
   property int size: 0
   property bool busy: false
@@ -40,9 +43,12 @@ Scope {
   }
   onLimitChanged: Qt.callLater(configure)
   onMibChanged: Qt.callLater(configure)
-  onEnabledChanged: if (!enabled && ready) {
-    capture.stop()
-    send({action: "pause"})
+  onEnabledChanged: if (ready) {
+    if (!enabled) {
+      ++subscription
+      capture.stop()
+      send({action: "pause"})
+    } else if (sharedWatch) send({action: "watch", id: ++subscription})
   }
   Connections {
     target: service.preferences
@@ -52,6 +58,19 @@ Scope {
     let reply
     try { reply = JSON.parse(line) } catch (_) { return }
     const action = reply.action
+    if (action === "watch") {
+      if (!enabled || reply.id !== subscription) return
+      capture.stop()
+      send({action: "invalidate"})
+      if (reply.fallback) {
+        sharedWatch = false
+        nativeWatch = false
+      } else if (reply.data) {
+        offer = reply.offer
+        capture.restart()
+      }
+      return
+    }
     if (action === "list") {
       listed(reply.id, reply.rows ?? null)
       return
@@ -65,7 +84,11 @@ Scope {
           "Check that the entry or file still exists."])
       return
     }
-    if (action === "configure") nativeWatch = reply.nativeWatch === true
+    if (action === "configure" && !ready) {
+      nativeWatch = reply.nativeWatch === true
+      sharedWatch = reply.sharedWatch === true
+      if (enabled && sharedWatch) send({action: "watch", id: ++subscription})
+    }
     ready = true
     count = reply.count
     size = reply.size
@@ -80,6 +103,7 @@ Scope {
     onStarted: service.configure()
     stdout: SplitParser { onRead: line => service.receive(line) }
     onExited: {
+      capture.stop()
       service.ready = false
       service.busy = false
       service.error = "Clipboard history unavailable."
@@ -96,7 +120,8 @@ Scope {
   Timer {
     id: capture
     interval: 25
-    onTriggered: if (service.enabled && service.ready) service.send({action: "capture"})
+    onTriggered: if (service.enabled && service.ready)
+      service.send({action: "capture", offer: service.sharedWatch ? service.offer : 0})
   }
   // Subscribe only to selection changes. The worker requests the preferred target.
   Process {
@@ -105,7 +130,7 @@ Scope {
     // nothing changed. Don't re-save a deleted entry or a copy made on pause.
     property bool initial: true
     onStarted: initial = true
-    running: service.wayland && service.enabled && service.ready && !watchRetry.running
+    running: service.wayland && service.enabled && service.ready && !service.sharedWatch && !watchRetry.running
     command: service.nativeWatch ? [Quickshell.shellPath("scripts/backend"), "run", "clipboard", "watch"]
       : ["wl-paste", "--watch", "sh", "-c", "printf '%s\\n' \"$CLIPBOARD_STATE\""]
     stdout: SplitParser {

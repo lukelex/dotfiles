@@ -1,6 +1,6 @@
 //! Isolate blocking server round trips. Only explicit pre-dispatch
 //! unavailability permits the caller to use a different transport.
-mod wayland;
+pub(super) mod wayland;
 mod x11;
 
 use super::{transfer, Result, IMAGES, MIB, TEXT, URI};

@@ -80,9 +80,9 @@ fn valid_link(s: &str) -> bool {
       .is_ok_and(|u| u.host().is_some_and(|h| !h.is_empty()) && u.userinfo().is_none())
 }
 
-fn command(cmd: &mut Command, stop: &UnixStream) -> Result<Vec<u8>> {
+fn command(cmd: &mut Command, mut stop: &UnixStream) -> Result<Vec<u8>> {
   stop.set_nonblocking(true)?;
-  match (&*stop).read(&mut [0]) {
+  match stop.read(&mut [0]) {
     Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => (),
     _ => return Err("cancelled".into()),
   }
