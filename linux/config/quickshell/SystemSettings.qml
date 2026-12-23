@@ -2006,6 +2006,11 @@ FloatingWindow {
                 readonly property var service: window.controller.clipboardService
                 property bool confirming: false
                 onVisibleChanged: if (!visible) confirming = false
+                SoundButton {
+                  text: "Sharing destinations…"
+                  Accessible.name: "Edit sharing destinations and Quick Share default"
+                  onClicked: Quickshell.execDetached([Quickshell.shellPath("backend/target/release/qs-share"), "configure"])
+                }
                 Label {
                   Layout.fillWidth: true
                   text: clips.confirming ? "Delete all entries, including pins?" : clips.service.problem

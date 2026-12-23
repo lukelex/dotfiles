@@ -24,6 +24,9 @@ ApplicationPickerView {
   opacity: 0
   y: -3 * (1 - opacity)
   iconPath: icon => icon.startsWith("/") ? "file://" + icon : Quickshell.iconPath(icon, true)
+  function share(mode, source) {
+    Quickshell.execDetached([Quickshell.shellPath("backend/target/release/qs-share"), mode, source])
+  }
 
   registry: PickerRegistry {
     DevicePlugin {
@@ -43,6 +46,23 @@ ApplicationPickerView {
     PickerTool { keyword: "base64"; name: "Base64"; icon: "copy"; description: "Encode text or decode Base64 · Try decode SGVsbG8=" }
     PickerTool { keyword: "tr"; name: "Translation"; icon: "globe"; description: "Source, target and text · Try en pt hello"; providerName: "MyMemory" }
     Calculator { onCopyRequested: text => Quickshell.clipboardText = text }
+    PickerPlugin {
+      keyword: "share"
+      name: "Share"
+      description: "Upload clipboard items or files and copy a link"
+      icon: "send"
+      globalSearch: true
+      matchesGlobal: text => /^share(\s|$)/i.test(text)
+      query: (text, respond) => {
+        const filter = text.replace(/^share\b/i, "").trim().toLowerCase()
+        respond([
+          {name: "Share clipboard", key: "current", detail: "Current text, image or copied files", symbol: "copy"},
+          {name: "Share files", key: "files", detail: "Choose one or more files", symbol: "hard-drive"},
+          {name: "Share from history", key: "history", detail: "Choose a saved clipboard item", symbol: "copy"}
+        ].filter(row => row.name.toLowerCase().includes(filter)), "No matching share options")
+      }
+      activate: row => popup.share("share", row.key)
+    }
     ClipboardPlugin {
       active: popup.registry.prefix === "clip:"
       service: popup.controller.clipboardService
@@ -204,6 +224,7 @@ ApplicationPickerView {
     const screen = panel?.screen ?? null
     requestClose()
     if (operation === "copy") Quickshell.clipboardText = value
+    else if (operation === "quickShare") share("quick", value)
     else if (operation === "open") Qt.openUrlExternally(value)
     else if (operation === "terminal") Quickshell.execDetached(["kitty", "--directory", value])
     else if (operation === "edit") Quickshell.execDetached(["kitty", "-e", "nvim", "--", value])

@@ -2,6 +2,7 @@
 //! of clipboard owners, thumbnail decoding and serialized history mutations.
 mod formats;
 mod history;
+pub mod share;
 mod transfer;
 
 use history::History;
@@ -80,13 +81,17 @@ fn mutate(
   Ok(true)
 }
 
-pub fn run() -> Result<()> {
+fn history_root() -> Result<PathBuf> {
   let state = env::var_os("XDG_STATE_HOME")
     .filter(|v| !v.is_empty())
     .map(PathBuf::from)
     .or_else(|| env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/state")))
     .ok_or("missing state directory")?;
-  let root = state.join("dotfiles/clipboard");
+  Ok(state.join("dotfiles/clipboard"))
+}
+
+pub fn run() -> Result<()> {
+  let root = history_root()?;
   fs::create_dir_all(&root)?;
   let wayland = env::var("XDG_SESSION_TYPE").as_deref() == Ok("wayland");
   let reader = History::open(&root)?;

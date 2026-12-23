@@ -461,8 +461,12 @@ TestCase {
     const copy = actions.find(item => item.name === "Copy file")
     compare(copy.operation, "copyFile")
     compare(copy.value, row.url)
+    compare(actions.find(item => item.operation === "quickShare").value, row.url)
+    const clip = Actions.menu({key: "saved"}, {keyword: "clip"}, "")
+    compare(clip.find(item => item.name === "Quick Share").value, "saved")
     compare(actions.find(item => item.name === "Copy absolute path").value, "/tmp/file #1")
     row.directory = true
+    verify(!Actions.menu(row, {keyword: "file"}, "").some(item => item.operation === "quickShare"))
     verify(Actions.menu(row, {keyword: "file"}, "").some(item => item.name === "Copy folder"))
   }
 

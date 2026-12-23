@@ -35,6 +35,7 @@ function menu(row, plugin, query) {
     case "clip":
       add(row.pinned ? "Unpin" : "Pin", "clipboard", row.pinned ? "unpin" : "pin")
       add("Delete from history", "clipboard", "delete", "x")
+      add("Quick Share", "quickShare", row.key, "send")
       settings("Clipboard settings", "desktop")
       break
     case "file":
@@ -43,6 +44,7 @@ function menu(row, plugin, query) {
       if (url?.startsWith("file://")) {
         add("Open containing folder", "open", row.parentUrl || url.slice(0, url.lastIndexOf("/") + 1), "hard-drive")
         if (key === "file") add(row.directory ? "Copy folder" : "Copy file", "copyFile", url)
+        if (!row.directory) add("Quick Share", "quickShare", url, "send")
         copy("Copy absolute path", decodeURIComponent(url.slice(7)))
         copy("Copy filename", row.name)
         if (key === "file") {

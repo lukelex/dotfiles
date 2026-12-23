@@ -138,6 +138,46 @@ offering `text/uri-list` or GNOME copied files. Audio, pictures, documents and
 multi-file selections are restored as references to local originals, which
 must still exist. Restoring a cut selection always copies it.
 
+## Sharing
+
+Type `share` or `share:` to send the current clipboard, a history item or
+files selected in a dialog. On a clipboard entry, file or wallpaper, use
+**Ctrl+O → Quick Share** to use the first destination with a one-hour link.
+Both flows require confirmation. Only a successful HTTPS response replaces
+the clipboard. The link can then appear in clipboard history.
+
+On first use, or in **System Settings → Desktop & bar → Clipboard history →
+Sharing destinations**, add an example, replace its target and save. The
+editor writes a JSON array in `$XDG_CONFIG_HOME/dotfiles/sharing.json`
+(default `~/.config/dotfiles/sharing.json`). Order matters. Quick Share
+stops if the first destination cannot expire links. No default service
+receives data. Run `scripts/backend build` from the Quickshell directory
+after updating to install the `qs-share` helper.
+
+- `s3`: use `s3://your-private-bucket/prefix` with a configured AWS CLI.
+  For R2 use an AWS CLI profile with the account's S3 endpoint and region
+  configured. Block public access and set a storage lifecycle rule.
+  Presigned links expire; the objects remain until deleted.
+- `rclone`: configure a remote with `rclone config`, then use `name:folder`.
+  Requires `rclone link` support. Links can be permanent.
+- `http`: an HTTPS endpoint accepting a multipart POST with field `file`
+  and returning a single HTTPS URL as plain text. No expiry guarantee.
+- `script`: absolute path to a trusted executable. It receives the staged
+  file path and expiry in seconds (`0` when unspecified). Upload the file,
+  create the public link and print only that HTTPS URL on success. Exit
+  nonzero on failure. For example, a UniFi Drive adapter must create a
+  public link through the installation's sharing API. Only set
+  `"expiring": true` if the adapter enforces the requested lifetime and
+  fails closed. The picker cannot verify a custom service's retention.
+  Resolve credentials inside the adapter with e.g. `op run`; keep secrets
+  out of settings, command arguments, URLs and logs.
+
+Timed destinations offer 15 minutes, one hour or 24 hours. Files are
+renamed, multiple files are zipped with generic names, and embedded metadata
+is preserved. Select up to 256 regular files totaling 256 MiB. Symlinks and
+folders are excluded. Cancellation or a failed link request can leave an
+upload on the remote. Each provider command times out after five minutes.
+
 ## AI answers
 
 Typing stays local. Choose how to submit either AI mode:
