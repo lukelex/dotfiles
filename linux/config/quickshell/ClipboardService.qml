@@ -57,7 +57,7 @@ Scope {
     }
     if (action !== "capture" && action !== "configure") busy = false
     if (reply.failed) {
-      error = "Could not update clipboard history."
+      error = action === "copyFile" ? "Could not copy to clipboard." : "Could not update clipboard history."
       if (action !== "capture" && action !== "configure")
         Quickshell.execDetached(["timeout", "5", "notify-send", "-a", "Clipboard history",
           action === "restore" ? "Could not restore clipboard entry" : error,

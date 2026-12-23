@@ -26,6 +26,7 @@ ApplicationPickerView {
   iconPath: icon => icon.startsWith("/") ? "file://" + icon : Quickshell.iconPath(icon, true)
 
   registry: PickerRegistry {
+    PickerTool { keyword: "file"; name: "File search"; icon: "hard-drive"; description: "Search home by name · Ctrl+Enter opens the containing folder" }
     Calculator { onCopyRequested: text => Quickshell.clipboardText = text }
     ClipboardPlugin {
       active: popup.registry.prefix === "clip:"
@@ -174,6 +175,22 @@ ApplicationPickerView {
     detachAnswer()
     registry.stop()
     dismissAnimation.start()
+  }
+  onSecondary: (operation, value) => {
+    if (!host.visible || dismissAnimation.running) return
+    if (operation === "copyFile") {
+      const clipboard = controller.clipboardService
+      if (!clipboard.ready || clipboard.busy) {
+        error = "Clipboard unavailable. Try again."
+        return
+      }
+      clipboard.change(operation, value)
+    }
+    requestClose()
+    if (operation === "copy") Quickshell.clipboardText = value
+    else if (operation === "open") Qt.openUrlExternally(value)
+    else if (operation === "terminal") Quickshell.execDetached(["kitty", "--directory", value])
+    else if (operation === "edit") Quickshell.execDetached(["kitty", "-e", "nvim", "--", value])
   }
   onLaunch: choice => {
     if (!host.visible || dismissAnimation.running) return

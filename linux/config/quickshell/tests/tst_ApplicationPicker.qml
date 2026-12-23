@@ -6,6 +6,8 @@ import "../plugins"
 import "../DesignTokens.js" as Design
 import "../ApplicationSearch.js" as Search
 
+import "../PickerActions.js" as Actions
+
 TestCase {
   id: test
   name: "ApplicationPicker"
@@ -430,6 +432,35 @@ TestCase {
     keyClick(Qt.Key_Menu)
     keyClick(Qt.Key_Return)
     compare(launched.signalArguments[0][0].action, "private")
+  }
+
+  function test_fileCopyActions() {
+    const row = {name: "file #1", url: "file:///tmp/file%20%231", parentUrl: "file:///tmp"}
+    const actions = Actions.menu(row, {keyword: "file"}, "")
+    const copy = actions.find(item => item.name === "Copy file")
+    compare(copy.operation, "copyFile")
+    compare(copy.value, row.url)
+    compare(actions.find(item => item.name === "Copy absolute path").value, "/tmp/file #1")
+    row.directory = true
+    verify(Actions.menu(row, {keyword: "file"}, "").some(item => item.name === "Copy folder"))
+  }
+
+  Component {
+    id: documentComponent
+    PickerDocumentIcon { width: 24; height: 24; filename: "" }
+  }
+
+  function test_documentIcons() {
+    const icon = createTemporaryObject(documentComponent, test)
+    for (const [filename, label] of [
+      ["report.v2.DocX", "DOC"], ["budget.xlsx", "XLS"], ["slides.pptx", "PPT"],
+      ["notes.odt", "ODT"], ["data.csv", "CSV"], ["README.markdown", "MD"],
+      ["draft.txt", "TXT"], ["photo.jpg", ""], ["DOC", ""], ["", ""]
+    ]) {
+      icon.filename = filename
+      compare(icon.label, label)
+      compare(icon.visible, !!label)
+    }
   }
 
   function visibleHints() {

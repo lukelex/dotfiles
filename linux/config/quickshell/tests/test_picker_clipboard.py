@@ -78,6 +78,19 @@ class Clipboard(unittest.TestCase):
       self.assertEqual(read.call_args.args[0][-1], URI)
 
   @patch("subprocess.run")
+  def test_copy_file_from_picker(self, write):
+    path = self.home / "report #1 你好.pdf"
+    path.touch()
+    for wayland in (False, True):
+      service.copy_file(wayland, path.as_uri())
+      self.assertEqual(write.call_args.args[0][-1], URI)
+      self.assertEqual(write.call_args.kwargs["input"], (path.as_uri() + "\r\n").encode())
+    path.unlink()
+    with self.assertRaises(ValueError):
+      service.copy_file(False, path.as_uri())
+    self.assertEqual(write.call_count, 2)
+
+  @patch("subprocess.run")
   def test_multifile_cut_restores_as_copy(self, write):
     paths = [self.home / name for name in ("song #1.mp3", "photo 你好.png")]
     for path in paths:

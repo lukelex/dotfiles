@@ -7,7 +7,7 @@ import subprocess as sp
 import sys
 import threading
 
-from clipboard_history import History, IMAGES, MIB, TEXT, URI
+from clipboard_history import History, IMAGES, MIB, TEXT, URI, files
 
 
 SENSITIVE = {"x-kde-passwordmanagerhint", "application/x-keepassxc",
@@ -50,6 +50,13 @@ def restore(wayland, payload):
   else:
     command = ["xclip", "-selection", "clipboard", "-in", "-target", "UTF8_STRING" if mime == TEXT else mime]
   sp.run(command, input=data, stdout=sp.DEVNULL, stderr=sp.DEVNULL, timeout=4, check=True)
+
+
+def copy_file(wayland, url):
+  path, = files(url.encode())
+  if not path.exists():
+    raise ValueError
+  restore(wayland, (URI, (path.as_uri() + "\r\n").encode()))
 
 
 def fallback(history, wayland):
@@ -97,6 +104,8 @@ def serve(history, wayland):
           store.configure(request["count"], request["mib"])
         elif action == "restore":
           restore(wayland, store.payload(request["key"]))
+        elif action == "copyFile":
+          copy_file(wayland, request["key"])
         else:
           store.change(action, request.get("key"))
         send(action=action, **store.status())

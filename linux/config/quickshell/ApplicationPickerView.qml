@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic as Controls
 import "ApplicationSearch.js" as Search
+import "PickerActions.js" as Actions
 import "DesignTokens.js" as Design
 
 FocusScope {
@@ -50,10 +51,9 @@ FocusScope {
   property int selected: 0
   // The default Enter target is not a request to show its name.
   property int shelfHintIndex: -1
-  property int actionIndex: -1
+  property var actionApp: null
   readonly property bool searching: !!registry.plugin || input.text.trim() !== ""
   readonly property var matches: registry.prefix ? registry.rows : Search.results(apps, input.text)
-  readonly property var actionApp: registry.prefix ? null : matches[actionIndex] ?? null
   readonly property var choices: actionApp?.actions ?? matches
   readonly property var current: choices[selected] ?? null
   readonly property bool expanded: searching || !!actionApp || !!error
@@ -65,6 +65,7 @@ FocusScope {
   readonly property real resultsHeight: selectedHeight + (answer ? 5 : error ? 0 : Math.min(5, Math.max(0, choices.length - 1))) * rowHeight
   readonly property real shelfWidth: Math.min(width - 24, Math.max(128, Math.min(6, matches.length) * 64 + 32))
   signal launch(var choice)
+  signal secondary(string operation, string value)
   signal dismiss()
 
   implicitWidth: 520
@@ -91,7 +92,7 @@ FocusScope {
   function reset() {
     shelfHintIndex = -1
     error = ""
-    actionIndex = -1
+    actionApp = null
     select(0)
   }
 
@@ -110,17 +111,20 @@ FocusScope {
   }
 
   function showActions(index) {
-    if (registry.prefix || actionApp || !matches[index]?.actions.length) return
+    const target = matches[index]
+    if (!target || answer || registry.discovering || actionApp) return
+    const actions = Actions.menu(target, registry.plugin, input.text)
+    if (!actions.length) return
     shelfHintIndex = -1
     error = ""
-    actionIndex = index
+    actionApp = {target, actions}
     select(0)
     input.forceActiveFocus()
   }
 
   function back() {
-    const index = actionIndex
-    actionIndex = -1
+    const index = matches.indexOf(actionApp.target)
+    actionApp = null
     error = ""
     select(index)
     input.forceActiveFocus()
@@ -134,7 +138,13 @@ FocusScope {
 
   function activate(choice, delivery = "inline") {
     if (!choice || error || answer || !choices.includes(choice)) return
+    if (actionApp && choice.operation) {
+      back()
+      secondary(choice.operation, choice.value)
+      return
+    }
     if (registry.discovering) complete(choice)
+    else if (delivery === "tool" && choice.parentUrl) launch(Object.assign({}, choice, {url: choice.parentUrl}))
     else if (registry.plugin && choice.confirm === true) {
       registry.rows = [Object.assign({}, choice, {confirm: false, name: "Confirm " + choice.name.toLowerCase(),
         detail: "Unsaved work may be lost. Press Escape to cancel."})]
@@ -170,6 +180,13 @@ FocusScope {
     if (key === Qt.Key_Escape) {
       if (actionApp) back()
       else dismiss()
+    } else if (ctrl && key === Qt.Key_O) {
+      if (!event.isAutoRepeat) {
+        if (actionApp) back()
+        else showActions(selected)
+      }
+    } else if (actionApp && key === Qt.Key_Backspace) {
+      back()
     } else if (registry.prefix === "clip:" && ctrl && (key === Qt.Key_P || key === Qt.Key_Delete)) {
       if (current && !event.isAutoRepeat)
         controller.clipboardService.change(key === Qt.Key_Delete ? "delete" : current.pinned ? "unpin" : "pin", current.key)
@@ -282,7 +299,7 @@ FocusScope {
       visible: !!picker.actionApp
       controller: picker.controller
       iconName: "chevron-left"
-      description: "Back to applications"
+      description: "Back to results"
       quiet: true
       keyboardEnabled: false
       onClicked: picker.back()
@@ -430,26 +447,48 @@ FocusScope {
       anchors.verticalCenter: parent.verticalCenter
       width: row.compact ? Math.min(32, row.width - 8) : row.chosen ? 36 : 24
       height: width
+      PickerDocumentIcon {
+        id: documentIcon
+        anchors.fill: parent
+        filename: picker.registry.prefix === "file:" && row.choice?.directory === false ? row.name : ""
+      }
       Image {
         id: image
         anchors.fill: parent
         sourceSize: Qt.size(width, height)
-        source: row.choice?.thumbnail || (row.choice?.icon ? picker.iconPath(row.choice.icon) : "")
+        source: {
+          if (documentIcon.label || resultSymbol.mediaSymbol) return ""
+          if (row.choice?.thumbnail) return row.choice.thumbnail
+          if (picker.registry.prefix === "file:" && row.choice?.icon === "application-pdf")
+            return Qt.resolvedUrl("pdf.svg")
+          const icon = row.choice?.icon ? picker.iconPath(row.choice.icon) : ""
+          if (resultSymbol.videoFile) return icon
+          return icon || (row.choice?.fallbackIcon ? picker.iconPath(row.choice.fallbackIcon) : "")
+        }
         asynchronous: !!row.choice?.thumbnail
         cache: !row.choice?.thumbnail
         fillMode: Image.PreserveAspectFit
       }
       LucideIcon {
+        id: resultSymbol
+        readonly property string fileIcon: picker.registry.prefix === "file:" ? (row.choice?.icon ?? "") : ""
+        readonly property bool videoFile: fileIcon.startsWith("video-")
+        readonly property string mediaSymbol: fileIcon.startsWith("image-") ? "file-image"
+          : fileIcon.startsWith("audio-") ? "music" : ""
+        readonly property string symbolName: {
+          if (videoFile && image.status !== Image.Ready) return "film"
+          return mediaSymbol || row.choice?.symbol || ""
+        }
         anchors.centerIn: parent
         width: Math.min(parent.width, Design.icon.section)
         height: width
-        visible: !!row.choice?.symbol
-        source: visible ? picker.controller.icon(row.choice.symbol) : ""
+        visible: !!symbolName
+        source: symbolName ? picker.controller.icon(symbolName) : ""
         color: picker.controller.controlActiveIcon
       }
       Text {
         anchors.centerIn: parent
-        visible: !row.choice?.symbol && image.status !== Image.Ready
+        visible: !documentIcon.label && !resultSymbol.symbolName && image.status !== Image.Ready
         text: row.choice?.glyph || row.name.charAt(0).toUpperCase()
         textFormat: Text.PlainText
         color: picker.controller.controlPrimaryText
@@ -524,13 +563,13 @@ FocusScope {
     }
     NotificationButton {
       id: actionsButton
-      visible: !picker.registry.prefix && !row.compact && row.chosen && !!row.choice?.actions?.length
+      visible: !picker.actionApp && !row.compact && row.chosen && (picker.registry.prefix === "file:" || !!row.choice?.actions?.length)
       anchors.right: parent.right
       anchors.rightMargin: Design.spacing.small
       anchors.verticalCenter: parent.verticalCenter
       controller: picker.controller
       iconName: "ellipsis"
-      description: "Actions for " + row.name + " (Shift+F10)"
+      description: "Secondary Options for " + row.name + " (Ctrl+O)"
       quiet: true
       keyboardEnabled: false
       onClicked: picker.showActions(row.position)
@@ -539,7 +578,8 @@ FocusScope {
       controller: picker.controller
       below: row.compact
       requested: row.compact ? picker.shelfHintIndex === row.position
-        : (area.containsMouse || row.chosen) && (title.truncated || (subtitle.visible && subtitle.truncated))
+        : picker.registry.prefix !== "file:" && (area.containsMouse || row.chosen)
+          && (title.truncated || (subtitle.visible && subtitle.truncated))
       text: row.name + (subtitle.visible && subtitle.truncated ? "\n" + row.detail : "")
     }
   }
