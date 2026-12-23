@@ -9,9 +9,10 @@ remains the reference and fallback. Build in `linux/config/quickshell/backend`.
 From that directory, run `cargo test --locked` (requires Node, Python,
 python-gobject, dbus-daemon, jq, ImageMagick, pkg-config, and development files
 for libudev, libdbus, libpulse, GIO and TLS-enabled libcurl 7.68 or newer).
-`cargo build --release --locked` builds `qs-backend`, `qs-audio`, `qs-desktop`
-and `network-monitor`. The latter three isolate libpulse, GIO and libcurl from
-the always-on shell helper. Run one command
+`cargo build --release --locked` builds `qs-backend`, `qs-audio`, `qs-desktop`,
+`qs-picker` and `network-monitor`. Keep `qs-picker` beside `qs-backend` for
+screen sharing. The picker isolates GTK; the shared backend still links GIO
+and PulseAudio for resident services. Run one command
 at a time, stopping with Ctrl+C:
 
 ```sh
@@ -617,6 +618,44 @@ process with bounded pipe reads, pidfd deadlines and cancellation on close.
 | Headset battery | 1.402 | 1.065 | 332 |
 | VPN status | 1.808 | 1.024 | 388 |
 | Firmware power profile | 1.743 | 0.065 | 104 |
+
+### Lock media, GTK and notification updates (2026-12-22)
+
+`qs-backend` supervises the chooser, validates XDPH handles and handles
+cancellation. GTK now loads only for the companion chooser or its dependency
+check. The portal entry point falls back to Python if either binary is missing.
+Use release builds from before and after the split:
+
+```sh
+dbus-run-session -- python3 -B tests/worker_benchmark.py OLD NEW
+PYTHONPATH=. dbus-run-session -- python3 -B tests/lock_media.py OLD NEW
+```
+
+Across two runs with reversed order, median anonymous memory for the
+nine-worker fixture fell from 3,644–3,648 to 1,036–1,040 KiB. PSS fell from
+9,651–10,330 to 2,368–2,642 KiB. Steady-state request CPU was similar.
+Single-player lock media reads took 26.45 → 4.15 and 29.62 → 3.60 ms CPU
+including children (seven batches of ten). With GTK still linked, the direct
+MPRIS read alone took 24.81 and 23.28 ms. The fixture uses a private player
+and real playerctl for the original build. Multiple players and incomplete
+metadata continue through playerctl. Artwork remains local-file only.
+Seven alternating batches of eight isolated lock reads also showed lower
+startup CPU for DND (21.53 → 3.26 ms), audio (24.78 → 5.00 ms) and failed
+unlock counts (23.50 → 5.11 ms). Audio and security used shell stand-ins
+for wpctl and faillock; their actual tool costs are additional.
+
+An isolated offscreen Quickshell history view with one 56-second-old entry
+updated its clock 11 → 2 times over 10.5 seconds. Both displayed `1m` at
+the end. The shared minute clock reconciles longer intervals, retention,
+midnight and resume. This measures binding updates, not whole-desktop CPU.
+
+`python3 -B tests/desktop.py 12 2 OLD` compared the same updated QML with
+both Rust builds on isolated dual-screen Xvfb/i3. Across three short runs
+per build, median PSS fell 139,497 → 133,960 KiB and private memory fell
+114,260 → 111,520 KiB. CPU was 0.1771% → 0.0887% of one core, but thread
+CPU was 0.0494% → 0.0542%. The sample is too short to establish a steady
+CPU improvement. An earlier 60-second-per-run Python/Rust comparison used
+the pre-split binary and cannot establish the impact of this change.
 
 ### Storage, Bluetooth and i3 events (2026-12-20)
 
