@@ -1,9 +1,9 @@
+use super::super::udisks::{objects, Objects, FILESYSTEM};
 use crate::bus::Bus;
 use dbus::{
-  arg::{prop_cast, PropMap, Variant},
-  blocking::BlockingSender,
+  arg::{prop_cast, Variant},
   channel::BusType,
-  Message, Path,
+  Path,
 };
 use rustix::{
   event::{poll, PollFd, PollFlags},
@@ -15,11 +15,6 @@ use std::{
   io::{self, Read, Write},
   time::Duration,
 };
-
-const SERVICE: &str = "org.freedesktop.UDisks2";
-const ROOT: &str = "/org/freedesktop/UDisks2";
-const FILESYSTEM: &str = "org.freedesktop.UDisks2.Filesystem";
-type Objects = HashMap<Path<'static>, HashMap<String, PropMap>>;
 
 #[derive(PartialEq, Eq, Debug)]
 struct Volume {
@@ -58,22 +53,7 @@ fn volume(objects: &Objects, path: &Path<'static>) -> Option<(Volume, bool)> {
 }
 
 fn inventory(bus: &Bus) -> io::Result<(String, Inventory)> {
-  let request = Message::new_method_call(
-    SERVICE,
-    ROOT,
-    "org.freedesktop.DBus.ObjectManager",
-    "GetManagedObjects",
-  )
-  .unwrap();
-  let reply = bus
-    .0
-    .send_with_reply_and_block(request, Duration::from_secs(4))
-    .map_err(io::Error::other)?;
-  let owner = reply
-    .sender()
-    .ok_or_else(|| io::Error::other("Missing UDisks owner"))?
-    .to_string();
-  let objects: Objects = reply.read1().map_err(io::Error::other)?;
+  let (owner, objects) = objects(bus)?;
   let volumes = objects
     .keys()
     .filter_map(|path| Some((path.to_string(), volume(&objects, path)?)))

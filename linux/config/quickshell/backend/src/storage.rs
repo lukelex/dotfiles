@@ -4,6 +4,7 @@ use serde_json::{json, Value};
 use std::{io, path::Path, process::Command};
 mod automount;
 mod inventory;
+mod udisks;
 mod watch;
 pub use watch::stream;
 
@@ -225,6 +226,7 @@ fn action(args: &[&str]) -> io::Result<String> {
       Ok(String::new())
     }
     [action @ ("mount" | "unmount"), path, identity @ ..] if identity.len() <= 1 => {
+      let target = udisks::lookup(path)?;
       let present = devices(!identity.is_empty())?.iter().any(|disk| {
         disk["volumes"].as_array().unwrap().iter().any(|p| {
           p["path"] == *path
@@ -235,6 +237,9 @@ fn action(args: &[&str]) -> io::Result<String> {
       });
       if path.is_empty() || !present {
         return Err(io::Error::other("USB volume is no longer available."));
+      }
+      if let Some(target) = target {
+        return target.apply(action, path);
       }
       Ok(
         run(&["udisksctl", action, "--block-device", path], 45)?

@@ -27,6 +27,8 @@ struct State {
   system: bool,
   mounts: usize,
   reads: usize,
+  manual: Vec<String>,
+  deny: bool,
 }
 
 fn objects(state: &State) -> Objects {
@@ -42,6 +44,7 @@ fn objects(state: &State) -> Objects {
     HashMap::from([(format!("{SERVICE}.Drive"), drive)]),
   );
   let mut block = PropMap::new();
+  block.insert("Device".into(), Variant(Box::new(b"/dev/mock1\0".to_vec())));
   block.insert("Drive".into(), Variant(Box::new(Path::new(DRIVE).unwrap())));
   block.insert("HintIgnore".into(), Variant(Box::new(false)));
   block.insert("HintSystem".into(), Variant(Box::new(state.system)));
@@ -143,15 +146,29 @@ fn private_udisks() {
           msg.method_return().append1(objects(&s))
         }
         Some("Get") => msg.method_return().append1(Variant("2.10.1")),
-        Some("Mount") => {
+        Some(op @ ("Mount" | "Unmount")) => {
           assert_eq!(&*msg.path().unwrap(), DEVICE);
+          assert_eq!(&*msg.destination().unwrap(), &*conn.unique_name());
           let options: PropMap = msg.read1().unwrap();
-          assert_eq!(
-            dbus::arg::prop_cast::<bool>(&options, "auth.no_user_interaction"),
-            Some(&true)
-          );
-          s.mounts += 1;
-          msg.method_return().append1("/fixture")
+          if options.is_empty() {
+            s.manual.push(op.into());
+          } else {
+            assert_eq!(
+              dbus::arg::prop_cast::<bool>(&options, "auth.no_user_interaction"),
+              Some(&true)
+            );
+            s.mounts += 1;
+          }
+          if s.deny {
+            msg.error(
+              &"org.freedesktop.UDisks2.Error.NotAuthorized".into(),
+              c"Denied",
+            )
+          } else if op == "Unmount" {
+            msg.method_return()
+          } else {
+            msg.method_return().append1("/fixture")
+          }
         }
         _ => msg.method_return(),
       };
@@ -202,6 +219,79 @@ fn private_udisks() {
     return;
   }
   state.lock().unwrap().present = true;
+  {
+    use std::os::unix::fs::PermissionsExt;
+    for (name, body) in [
+      (
+        "lsblk",
+        r#"echo '{"blockdevices":[{"type":"disk","tran":"usb","disk-seq":9007199254740993,"children":[{"type":"part","path":"/dev/mock1"}]}]}'"#,
+      ),
+      ("udisksctl", r#"echo "$@" >> "$HOME/fallback""#),
+    ] {
+      let file = root.join(name);
+      fs::write(&file, format!("#!/bin/sh\n{body}\n")).unwrap();
+      fs::set_permissions(file, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let manual = |op: &str, path: &str, seq: &str| {
+      command(env!("CARGO_BIN_EXE_qs-backend"))
+        .env("PATH", root)
+        .env("QS_STORAGE_UTIL_LINUX", "1")
+        .args(["usb-storage", op, path, seq])
+        .output()
+        .unwrap()
+    };
+    let seq = "9007199254740993";
+    if let Ok(binary) = std::env::var("QS_MEASURE_USB") {
+      for _ in 0..50 {
+        assert!(command(&binary)
+          .env("PATH", root)
+          .env("QS_STORAGE_UTIL_LINUX", "1")
+          .args(["usb-storage", "mount", "/dev/mock1", seq])
+          .output()
+          .unwrap()
+          .status
+          .success());
+      }
+      let mut usage = std::mem::MaybeUninit::uninit();
+      // SAFETY: getrusage initializes the output on success.
+      let usage = unsafe {
+        assert_eq!(
+          libc::getrusage(libc::RUSAGE_CHILDREN, usage.as_mut_ptr()),
+          0
+        );
+        usage.assume_init()
+      };
+      let micros = |t: libc::timeval| t.tv_sec * 1_000_000 + t.tv_usec;
+      eprintln!(
+        "50 mounts: {} us CPU, {} KiB max RSS, {} native calls",
+        micros(usage.ru_utime) + micros(usage.ru_stime),
+        usage.ru_maxrss,
+        state.lock().unwrap().manual.len()
+      );
+      return;
+    }
+    assert!(!manual("mount", "/dev/mock1", "9007199254740992")
+      .status
+      .success());
+    assert!(!manual("mount", "/dev/other", seq).status.success());
+    assert_eq!(
+      manual("mount", "/dev/mock1", seq).stdout,
+      b"Mounted /dev/mock1 at /fixture\n"
+    );
+    assert_eq!(
+      manual("unmount", "/dev/mock1", seq).stdout,
+      b"Unmounted /dev/mock1\n"
+    );
+    state.lock().unwrap().deny = true;
+    let denied = manual("mount", "/dev/mock1", seq);
+    assert!(!denied.status.success());
+    assert!(String::from_utf8_lossy(&denied.stderr).contains("Denied"));
+    assert!(!root.join("fallback").exists());
+    let mut s = state.lock().unwrap();
+    assert_eq!(s.manual, ["Mount", "Unmount", "Mount"]);
+    s.deny = false;
+    s.reads = 0;
+  }
   thread::scope(|scope| {
     scope.spawn(|| run(&["startup"]));
     run(&["startup"]);
