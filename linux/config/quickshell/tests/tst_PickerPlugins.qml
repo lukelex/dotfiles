@@ -64,6 +64,15 @@ TestCase {
       onSearchRequested: argument => test.record(argument)
     }
     Units { onCopyRequested: value => test.record(value) }
+    Currency {
+      id: fx
+      property int requests: 0
+      lookup: ({request: (_, reply) => {
+        fx.requests++
+        reply({date: "2026-01-12", rates: {EUR: 1, USD: 1.25, DKK: 7.5}})
+      }})
+      onCopyRequested: value => test.record(value)
+    }
     TimeZones {
       lookup: ({request: (text, reply) => reply({ rows: [{name: "12:00 UTC", detail: text}] })})
       onCopyRequested: value => test.record(value)
@@ -141,6 +150,25 @@ TestCase {
     choose("unit: 32 F to C")
     compare(actions, ["0 °C"])
     compare(registry.rows[0].completion, "0 °C to ")
+  }
+  function test_currency() {
+    registry.update("10 USD to")
+    compare(fx.requests, 0)
+    registry.update("10 USD to DKK")
+    const result = registry.globalRows.find(row => row.provider === fx)
+    verify(result)
+    compare(result.name, "60 DKK")
+    compare(fx.requests, 1)
+    registry.update("fx: 10 USD to")
+    choose("10.5 usd to DKK")
+    compare(actions, ["63 DKK"])
+    verify(registry.rows[0].detail.includes("2026-01-12"))
+    compare(registry.rows[0].completion, "63 DKK to ")
+    registry.update("USD in EUR")
+    compare(registry.rows[0].name, "0.8 EUR")
+    registry.update("USD to ZZZ")
+    verify(registry.failed)
+    compare(fx.requests, 1)
   }
   function test_zones() {
     choose("tz: london")

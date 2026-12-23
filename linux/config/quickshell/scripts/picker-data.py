@@ -1,4 +1,4 @@
-"""Read local emoji, Unicode and IANA zone data for the application picker."""
+"""Look up emoji, Unicode, exchange rates and time zones for the picker."""
 import datetime as dt
 import json
 import re
@@ -134,7 +134,19 @@ def time_zones(text, now):
 
 
 if __name__ == "__main__":
-  if sys.argv[1] == "emoji":
+  if sys.argv[1] == "fx":
+    from urllib.request import urlopen
+
+    with urlopen("https://api.frankfurter.dev/v1/latest", timeout=3) as response:
+      table = json.loads(response.read(65536))
+    if table["base"] != "EUR" or table["amount"] != 1:
+      raise ValueError("Unexpected exchange rate base")
+    date = dt.date.fromisoformat(table["date"])
+    rates = {code: rate for code, rate in table["rates"].items()
+             if re.fullmatch("[A-Z]{3}", code) and type(rate) in (int, float) and 0 < rate < float("inf")}
+    if rates:
+      print(json.dumps({"date": date.isoformat(), "rates": {**rates, "EUR": 1}}))
+  elif sys.argv[1] == "emoji":
     print(json.dumps(emoji_catalog(), ensure_ascii=False))
   elif sys.argv[1] == "unicode":
     print(json.dumps(unicode_rows(json.loads(sys.stdin.readline()))))

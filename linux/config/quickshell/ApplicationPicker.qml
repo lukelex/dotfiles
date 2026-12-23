@@ -69,6 +69,10 @@ ApplicationPickerView {
       onSearchRequested: argument => Quickshell.execDetached(["zeal", "--", argument])
     }
     Units { onCopyRequested: text => Quickshell.clipboardText = text }
+    Currency {
+      lookup: PickerLookup { mode: "fx" }
+      onCopyRequested: text => Quickshell.clipboardText = text
+    }
     TimeZones {
       lookup: PickerLookup { mode: "tz" }
       onCopyRequested: text => Quickshell.clipboardText = text

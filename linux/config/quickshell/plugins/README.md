@@ -19,6 +19,7 @@ prefix disappears. Press Backspace in the empty field to return to app search.
 | `ruby: Array` or `rails: ActiveRecord` | Search a local Zeal docset, with symbol suggestions |
 | `zeal: Array` | Search across all installed Zeal docsets |
 | `unit: 180 cm to ft` | Copy the conversion with its unit; Tab starts another conversion |
+| `fx: 100 USD to EUR` or `fx: GBP to DKK` | Copy the converted amount and currency code; Tab continues from the result |
 | `tz: Tokyo` | Copy the current date and time in Tokyo |
 | `tz: 3pm London` | Copy today's London time converted to local time |
 | `tz: 14:00 UTC to New York` | Copy the result in New York, including the date and zone |
@@ -34,6 +35,11 @@ the shared wallpaper and preserves per-display overrides.
 
 `unicode:` starts with common symbols. Search by words in the Unicode name
 (`not equal`, `em dash`) or hexadecimal codepoint (`0x2260`, `U+2014`).
+
+Both ordinary search and `fx:` download [Frankfurter’s daily rates](https://frankfurter.dev/)
+for a complete conversion and cache them in memory for one hour. The amount
+and currency codes stay local. The amount defaults to 1. Check the rate date
+below the result, especially on weekends and holidays.
 
 Unit conversions cover length, mass, US volume, temperature, speed, duration
 and data sizes (`MB` is decimal and `MiB` is binary). Time zones use the
