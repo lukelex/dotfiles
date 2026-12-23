@@ -1,5 +1,6 @@
 //! One PID file shared with the Python owner, including across backend changes.
-use qs_backend::{atomic, query};
+mod native;
+use qs_backend::atomic;
 use rustix::{
   event::{poll, PollFd, PollFlags},
   fs::{flock, FlockOperation},
@@ -7,12 +8,15 @@ use rustix::{
 };
 use serde_json::json;
 use std::{
-  env, fs, io,
+  env, fs,
+  io::{self, Read, Write},
   os::{fd::OwnedFd, unix::process::CommandExt},
   path::{Path, PathBuf},
   process::{Command, Stdio},
   time::Duration,
 };
+
+const WORKER: &str = "qs-backend-usb-automount";
 
 fn managed(file: &Path) -> io::Result<Option<OwnedFd>> {
   let raw = match fs::read_to_string(file) {
@@ -36,11 +40,12 @@ fn managed(file: &Path) -> io::Result<Option<OwnedFd>> {
   // Python interpreter in argv[0], so check the final command and flag.
   let args = fs::read(format!("/proc/{}/cmdline", pid.as_raw_pid())).unwrap_or_default();
   let mut argv = args.split(|b| *b == 0).rev().filter(|s| !s.is_empty());
-  let ours = argv.next() == Some(b"-a")
-    && argv
-      .next()
-      .and_then(|arg| arg.rsplit(|b| *b == b'/').next())
-      == Some(b"udiskie");
+  let ours = args == format!("{WORKER}\0usb-storage\0startup\0").as_bytes()
+    || argv.next() == Some(b"-a")
+      && argv
+        .next()
+        .and_then(|arg| arg.rsplit(|b| *b == b'/').next())
+        == Some(b"udiskie");
   Ok(ours.then_some(fd))
 }
 
@@ -49,11 +54,12 @@ fn start(file: &Path) -> io::Result<()> {
     Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
     _ => {}
   }
-  let mut cmd = Command::new("udiskie");
+  let mut cmd = Command::new("/proc/self/exe");
   cmd
-    .arg("-a")
-    .stdin(Stdio::null())
-    .stdout(Stdio::null())
+    .arg0(WORKER)
+    .args(["usb-storage", "startup"])
+    .stdin(Stdio::piped())
+    .stdout(Stdio::piped())
     .stderr(Stdio::null());
   // SAFETY: setsid is async-signal-safe and no locks or heap operations
   // are needed between fork and exec.
@@ -67,21 +73,28 @@ fn start(file: &Path) -> io::Result<()> {
     });
   }
   let mut child = cmd.spawn()?;
-  let register = || -> io::Result<()> {
-    let pid = Pid::from_raw(child.id() as i32).unwrap();
-    let fd = pidfd_open(pid, PidfdFlags::empty())?;
+  let mut register = || -> io::Result<()> {
+    atomic(file, &child.id().to_string())?;
+    child.stdin.take().unwrap().write_all(b"G")?;
+    let mut ready = child.stdout.take().unwrap();
+    let mut byte = [0];
     if poll(
-      &mut [PollFd::new(&fd, PollFlags::IN)],
-      Some(&Duration::from_millis(50).try_into().unwrap()),
-    )? > 0
+      &mut [PollFd::new(&ready, PollFlags::IN)],
+      Some(&Duration::from_secs(10).try_into().unwrap()),
+    )? == 0
+      || ready.read(&mut byte)? != 1
+      || byte != [b'R']
     {
-      return Err(io::Error::other("udiskie exited during startup"));
+      return Err(io::Error::other(
+        "USB automount could not subscribe to UDisks2",
+      ));
     }
-    atomic(file, &child.id().to_string())
+    Ok(())
   };
   if let Err(e) = register() {
     let _ = child.kill();
     let _ = child.wait();
+    let _ = fs::remove_file(file);
     return Err(e);
   }
   Ok(())
@@ -101,13 +114,16 @@ fn stop(fd: &OwnedFd) -> io::Result<()> {
       return Ok(());
     }
   }
-  Err(io::Error::other("udiskie did not stop"))
+  Err(io::Error::other("USB automounter did not stop"))
 }
 
 pub(super) fn apply(change: Option<bool>) -> io::Result<()> {
   let dir = PathBuf::from(env::var_os("XDG_RUNTIME_DIR").unwrap_or_else(|| "/tmp".into()));
   fs::create_dir_all(&dir)?;
   let file = dir.join(format!("dotfiles-usb-storage-{}.pid", getuid().as_raw()));
+  if env::args_os().next().as_deref() == Some(WORKER.as_ref()) {
+    return native::watch(&file);
+  }
   let lock = fs::OpenOptions::new()
     .create(true)
     .append(true)
@@ -131,31 +147,9 @@ pub(super) fn apply(change: Option<bool>) -> io::Result<()> {
   if current.is_none() {
     start(&file)?;
   }
-  // Only explicit enable mounts already attached partitions. udiskie may
-  // win the race for any one of them; keep attempting the others.
+  // Login establishes a baseline. Only explicit enable processes it.
   if change.is_some() {
-    for disk in super::query(
-      &["lsblk", "--json", "--tree", "--output", "PATH,TYPE,TRAN"],
-      "blockdevices",
-    )? {
-      if disk["type"] != "disk" || disk["tran"] != "usb" {
-        continue;
-      }
-      for part in disk["children"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|p| p["type"] == "part")
-      {
-        let path =
-          super::text(part, "path").ok_or_else(|| io::Error::other("Missing partition path"))?;
-        query::run(
-          Command::new("udisksctl").args(["mount", "--block-device", path]),
-          30,
-          None,
-        )?;
-      }
-    }
+    native::attached()?;
   }
   Ok(())
 }

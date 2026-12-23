@@ -16,6 +16,7 @@ function inventory(t) {
   data.storage.usbAutomount = true;
   fs.writeFileSync(file, JSON.stringify(data));
   const env = { ...process.env, QS_STORAGE_UTIL_LINUX: '1', PATH: `${dir}:/usr/bin:/bin`, XDG_RUNTIME_DIR: dir,
+    DBUS_SYSTEM_BUS_ADDRESS: `unix:path=${dir}/absent`,
     DOTFILES_PREFERENCES: file, FSTAB: '{"filesystems":[]}', MOUNTS: '{"filesystems":[]}' };
   fs.writeFileSync(path.join(dir, 'lsblk'), `#!/bin/sh
 echo '{"blockdevices":[{"type":"disk","disk-seq":9007199254740993,"name":"fixture","tran":"usb","path":"/dev/example","children":[{"type":"part","path":"/dev/example1"}]}]}'
@@ -43,7 +44,8 @@ if [ -n "$ACTION_FAIL" ]; then exit 1; fi
   return { run, file, data, env, queried: () => fs.existsSync(path.join(dir, 'queried')) };
 }
 
-test('startup respects automount preference and reuses the managed process', t => {
+// The native equivalent runs against a private UDisks service in backend/tests/automount.rs.
+test('startup respects automount preference and reuses the managed process', {skip: !!process.env.QS_TEST_RUST_BACKEND}, t => {
   const { run, env, file, data } = inventory(t);
   const pidfile = path.join(env.XDG_RUNTIME_DIR, `dotfiles-usb-storage-${process.getuid()}.pid`);
   fs.writeFileSync(path.join(env.XDG_RUNTIME_DIR, 'udiskie'), '#!/usr/bin/python3\nimport time\ntime.sleep(5)\n', { mode: 0o755 });
@@ -75,7 +77,7 @@ test('stale PID is ignored and a failed automounter is never registered', t => {
   assert.equal(fs.existsSync(pidfile), false);
 });
 
-test('mixed concurrent startup requests share one udiskie', {skip: !process.env.QS_TEST_RUST_BACKEND}, async t => {
+test('mixed concurrent startup requests reuse an existing legacy owner', {skip: !process.env.QS_TEST_RUST_BACKEND}, async t => {
   const { run, env } = inventory(t);
   const dir = env.XDG_RUNTIME_DIR;
   fs.writeFileSync(path.join(dir, 'udiskie'), `#!/usr/bin/python3
@@ -84,6 +86,7 @@ with open(os.environ['XDG_RUNTIME_DIR']+'/starts', 'a') as log:
   print(os.getpid(), file=log)
 time.sleep(5)
 `, { mode: 0o755 });
+  await execute('python3', ['-B', path.resolve(__dirname, '../../system-settings/usb-storage.py'), 'startup'], {env, timeout: 3000});
   await Promise.all([
     execute(process.env.QS_TEST_RUST_BACKEND, ['usb-storage', 'startup'], {env, timeout: 3000}),
     execute('python3', ['-B', path.resolve(__dirname, '../../system-settings/usb-storage.py'), 'startup'], {env, timeout: 3000}),
