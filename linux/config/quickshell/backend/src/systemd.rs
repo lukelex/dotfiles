@@ -212,6 +212,61 @@ impl Manager {
   }
 }
 
+// Exit 77 is reserved for pre-dispatch fallback in the launcher scripts.
+pub fn shell_unit(op: &str) -> io::Result<()> {
+  let (unset, import): (&[&str], &[&str]) = match op {
+    "probe" => return Ok(()),
+    "hyprland" => (
+      &["DISPLAY", "I3SOCK", "XAUTHORITY"],
+      &[
+        "HYPRLAND_INSTANCE_SIGNATURE",
+        "WAYLAND_DISPLAY",
+        "XDG_RUNTIME_DIR",
+        "XDG_SESSION_TYPE",
+      ],
+    ),
+    "i3" => (
+      &[
+        "HYPRLAND_INSTANCE_SIGNATURE",
+        "WAYLAND_DISPLAY",
+        "XAUTHORITY",
+      ],
+      &["DISPLAY", "I3SOCK", "XDG_SESSION_TYPE", "XAUTHORITY"],
+    ),
+    "rebuild" | "rust" => (&[], &[]),
+    _ => return Err(io::Error::other("Unknown shell unit operation")),
+  };
+  let mut values = Vec::new();
+  for key in import {
+    match std::env::var(key) {
+      Ok(value) if *key == "XAUTHORITY" && value.is_empty() => (),
+      Ok(value) => values.push(format!("{key}={value}")),
+      Err(std::env::VarError::NotPresent) => (),
+      Err(_) => std::process::exit(77),
+    }
+  }
+  let Ok(manager) = Manager::connect().and_then(Manager::subscribe) else {
+    std::process::exit(77);
+  };
+  let action = if import.is_empty() {
+    if op == "rust" {
+      manager.reload().map_err(io::Error::other)?;
+    }
+    "try-restart"
+  } else {
+    manager
+      .replace_environment(unset, &values)
+      .map_err(io::Error::other)?;
+    "restart"
+  };
+  manager.job(
+    action,
+    "quickshell.service",
+    Instant::now() + Duration::from_secs(120),
+    None,
+  )
+}
+
 fn remaining(deadline: Instant) -> io::Result<Duration> {
   deadline
     .checked_duration_since(Instant::now())
@@ -381,6 +436,10 @@ mod tests {
         .arg(env::current_exe().unwrap())
         .args(["--exact", "systemd::tests::private_jobs", "--nocapture"])
         .env("QS_JOB_FIXTURE", &calls)
+        .env("DISPLAY", ":7")
+        .env("I3SOCK", "/fixture")
+        .env("XDG_SESSION_TYPE", "x11")
+        .env_remove("XAUTHORITY")
         .status()
         .unwrap();
       assert!(status.success());
@@ -402,13 +461,25 @@ mod tests {
     let bench = env::var("QS_JOB_BENCH").ok();
     let outcomes = match bench.as_deref() {
       Some("cli") => vec![],
-      Some("native") => vec!["done"; 100],
-      None => vec!["done", "failed", "timeout"],
+      Some("native") => vec!["rebuild"; 100],
+      None => vec!["i3", "rust", "done", "failed", "timeout"],
       _ => panic!("Expected cli or native"),
     };
     let server = thread::spawn(move || {
       for outcome in outcomes {
-        for method in ["Subscribe", "RestartUnit"] {
+        let (methods, unit): (&[&str], _) = match outcome {
+          "i3" => (
+            &["Subscribe", "UnsetAndSetEnvironment", "RestartUnit"],
+            "quickshell.service",
+          ),
+          "rust" => (
+            &["Subscribe", "Reload", "TryRestartUnit"],
+            "quickshell.service",
+          ),
+          "rebuild" => (&["Subscribe", "TryRestartUnit"], "quickshell.service"),
+          _ => (&["Subscribe", "RestartUnit"], "test.service"),
+        };
+        for &method in methods {
           let call = loop {
             let msg = bus
               .channel()
@@ -420,23 +491,40 @@ mod tests {
             }
           };
           assert_eq!(call.member().as_deref(), Some(method));
-          if method == "Subscribe" {
+          if method == "UnsetAndSetEnvironment" {
+            let (unset, values) = call.read2::<Vec<String>, Vec<String>>().unwrap();
+            assert_eq!(
+              unset,
+              [
+                "HYPRLAND_INSTANCE_SIGNATURE",
+                "WAYLAND_DISPLAY",
+                "XAUTHORITY"
+              ]
+            );
+            assert_eq!(
+              values,
+              ["DISPLAY=:7", "I3SOCK=/fixture", "XDG_SESSION_TYPE=x11"]
+            );
+          }
+          if !method.ends_with("Unit") {
             bus.send(call.method_return()).unwrap();
             continue;
           }
-          assert_eq!(
-            call.read2::<&str, &str>().unwrap(),
-            ("test.service", "replace")
-          );
+          assert_eq!(call.read2::<&str, &str>().unwrap(), (unit, "replace"));
           // Complete an unrelated job, then this job before its method reply.
-          for (id, result) in [(1u32, "done"), (2, outcome)] {
+          let result = if unit == "test.service" {
+            outcome
+          } else {
+            "done"
+          };
+          for (id, result) in [(1u32, "done"), (2, result)] {
             if result != "timeout" {
               bus
                 .send(
                   Message::new_signal(ROOT, MANAGER, "JobRemoved")
                     .unwrap()
                     .append2(id, Path::new(format!("{ROOT}/job/{id}")).unwrap())
-                    .append2("test.service", result),
+                    .append2(unit, result),
                 )
                 .unwrap();
             }
@@ -456,7 +544,7 @@ mod tests {
       for _ in 0..100 {
         if mode == "cli" {
           assert!(crate::query::run(
-            Command::new("systemctl").args(["--user", "restart", "test.service"]),
+            Command::new("systemctl").args(["--user", "try-restart", "quickshell.service"]),
             2,
             None,
           )
@@ -464,7 +552,7 @@ mod tests {
           .status
           .success());
         } else {
-          service("restart", "test.service", 2, None).unwrap();
+          shell_unit("rebuild").unwrap();
         }
       }
       server.join().unwrap();
@@ -485,6 +573,8 @@ mod tests {
       }
       return;
     }
+    shell_unit("i3").unwrap();
+    shell_unit("rust").unwrap();
     service("restart", "test.service", 2, None).unwrap();
     assert!(service("restart", "test.service", 2, None)
       .unwrap_err()

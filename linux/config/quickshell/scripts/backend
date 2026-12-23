@@ -18,6 +18,16 @@ build() {
   test -x "$root/backend/target/release/network-monitor"
 }
 
+restart_shell() {
+  local status=0
+  if [[ $1 != python ]]; then
+    "$root/backend/target/release/qs-backend" shell-unit "$1" || status=$?
+    if (( status != 77 )); then return "$status"; fi
+  fi
+  if [[ $1 != rebuild ]]; then systemctl --user daemon-reload; fi
+  systemctl --user try-restart quickshell.service
+}
+
 case "${1:-status}" in
   run)
     # Independent owners read the selection on start. Switching the shell
@@ -86,7 +96,7 @@ case "${1:-status}" in
   build) build ;;
   rebuild)
     build
-    systemctl --user try-restart quickshell.service
+    restart_shell rebuild
     ;;
   python|rust)
     if [[ "$1" == rust ]]; then build; fi
@@ -95,8 +105,7 @@ case "${1:-status}" in
     trap 'rm -f "$temporary"' EXIT
     printf '[Service]\nEnvironment=QS_BACKEND=%s\n' "$1" > "$temporary"
     mv -f "$temporary" "$selection"
-    systemctl --user daemon-reload
-    systemctl --user try-restart quickshell.service
+    restart_shell "$1"
     ;;
   status)
     if [[ -f "$selection" ]]; then

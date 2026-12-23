@@ -34,7 +34,17 @@ else
   backend="i3"
 fi
 
+release="$HOME/dotfiles/linux/config/quickshell/backend/target/release"
 if [[ "${1:-}" == --session-start ]]; then
+  selection="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/quickshell.service.d/60-dotfiles-backend.conf"
+  if [[ ${QS_BACKEND:-rust} == rust && -x $release/qs-backend ]] &&
+    { [[ ! -f $selection ]] || grep -qx 'Environment=QS_BACKEND=rust' "$selection"; } &&
+    "$release/qs-backend" shell-unit probe 2>/dev/null; then
+    status=0
+    "$release/qs-backend" shell-unit "$backend" || status=$?
+    # Only an unavailable transport before dispatch permits CLI fallback.
+    if (( status != 77 )); then exit "$status"; fi
+  fi
   if [[ "$backend" == hyprland ]]; then
     systemctl --user unset-environment DISPLAY I3SOCK XAUTHORITY
     session_variables=(HYPRLAND_INSTANCE_SIGNATURE WAYLAND_DISPLAY XDG_RUNTIME_DIR XDG_SESSION_TYPE)
@@ -53,7 +63,6 @@ if [[ "${1:-}" == --session-start ]]; then
   exec systemctl --user restart quickshell.service
 fi
 
-release="$HOME/dotfiles/linux/config/quickshell/backend/target/release"
 export QS_BACKEND="${QS_BACKEND:-rust}"
 if [[ "$QS_BACKEND" == rust && ( ! -x "$release/qs-backend" || ! -x "$release/qs-audio" || ! -x "$release/qs-desktop" ) ]]; then
   echo 'quickshell: Rust backend missing; using Python. Run scripts/backend rebuild.' >&2
