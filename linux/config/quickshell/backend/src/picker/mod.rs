@@ -1,4 +1,5 @@
 //! One-shot application picker queries. Keep GTK initialization in the emoji caller.
+mod providers;
 mod time;
 mod unicode;
 mod zeal;
@@ -9,6 +10,9 @@ use serde_json::{json, Value};
 use std::{env, io, path::Path, process::Command};
 
 pub fn lookup(mode: &str, input: &str) -> io::Result<Value> {
+  if mode == "fx" {
+    return Ok(providers::rates());
+  }
   if mode == "keywords" {
     return Ok(zeal::keywords());
   }
@@ -18,6 +22,7 @@ pub fn lookup(mode: &str, input: &str) -> io::Result<Value> {
   }
   let text: String = serde_json::from_str(input)?;
   Ok(match mode {
+    "define" | "tr" => providers::words(mode, &text),
     "unicode" => unicode::search(&text),
     "tz" => time::zones(&text, glib::real_time() / 1_000_000),
     "base64" => convert(&text),

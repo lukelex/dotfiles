@@ -8,7 +8,7 @@ fn main() -> io::Result<()> {
     .nth(1)
     .ok_or_else(|| io::Error::other("Missing mode"))?;
   let mut input = String::new();
-  if mode != "keywords" {
+  if !matches!(mode.as_str(), "keywords" | "fx") {
     io::stdin().lock().take(128 * 1024).read_line(&mut input)?;
   }
   let result = qs_backend::picker::lookup(&mode, &input)?;

@@ -35,3 +35,4 @@ x11rb = { version = "0.13", features = ["xinput", "randr", "xkb"] }
 udev = { version = "0.9", default-features = false }
 
 tempfile = { version = "3", default-features = false }
+entities = "1.0.1"
