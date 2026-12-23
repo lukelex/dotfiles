@@ -21,6 +21,9 @@ pub fn session(op: &str) -> io::Result<()> {
             .ok()
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| "self".into());
+          if let Some(result) = qs_backend::systemd::terminate_session(&id) {
+            return result;
+          }
           Command::new("loginctl")
             .args(["terminate-session", &id])
             .exec()

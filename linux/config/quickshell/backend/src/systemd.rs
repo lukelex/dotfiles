@@ -1,4 +1,4 @@
-//! User manager only. Choose the transport before sending any mutation:
+//! Choose the transport before sending any mutation:
 //! a lost reply can mean the requested change has already taken effect.
 use dbus::{
   blocking::{stdintf::org_freedesktop_dbus::Properties, Connection, Proxy},
@@ -21,6 +21,46 @@ const UNIT: &str = "org.freedesktop.systemd1.Unit";
 const BUS: &str = "org.freedesktop.DBus";
 const TIMEOUT: Duration = Duration::from_secs(2);
 type Changes = Vec<(String, String, String)>;
+
+// Only explicit session IDs. Leave loginctl's special selectors and terminal
+// authentication agent to the CLI. None means no request was sent.
+pub fn terminate_session(id: &str) -> Option<io::Result<()>> {
+  use gio::glib::variant::ToVariant;
+  use std::io::IsTerminal;
+  if id.is_empty()
+    || matches!(id, "self" | "auto")
+    || !id.bytes().all(|c| c.is_ascii_alphanumeric())
+    || io::stdin().is_terminal()
+  {
+    return None;
+  }
+  let (send, recv) = mpsc::sync_channel(1);
+  thread::Builder::new()
+    .spawn(move || {
+      let _ = send.send(gio::bus_get_sync(
+        gio::BusType::System,
+        gio::Cancellable::NONE,
+      ));
+    })
+    .ok()?;
+  let bus = recv.recv_timeout(TIMEOUT).ok()?.ok()?;
+  Some(
+    bus
+      .call_sync(
+        Some("org.freedesktop.login1"),
+        "/org/freedesktop/login1",
+        "org.freedesktop.login1.Manager",
+        "TerminateSession",
+        Some(&(id,).to_variant()),
+        Some(gio::glib::VariantTy::UNIT),
+        gio::DBusCallFlags::ALLOW_INTERACTIVE_AUTHORIZATION,
+        120_000,
+        gio::Cancellable::NONE,
+      )
+      .map(drop)
+      .map_err(io::Error::other),
+  )
+}
 
 pub struct Manager {
   bus: Connection,
@@ -52,6 +92,12 @@ impl Manager {
 
   pub fn environment(&self) -> Result<Vec<String>, dbus::Error> {
     self.proxy().get(MANAGER, "Environment")
+  }
+
+  pub fn replace_environment(&self, names: &[&str], values: &[String]) -> Result<(), dbus::Error> {
+    self
+      .proxy()
+      .method_call(MANAGER, "UnsetAndSetEnvironment", (names, values))
   }
 
   fn unit(&self, name: &str) -> Result<Proxy<'_, &Connection>, dbus::Error> {
@@ -241,6 +287,87 @@ mod tests {
   use std::{env, fs, os::unix::fs::PermissionsExt, thread};
 
   #[test]
+  fn private_session() {
+    if env::var_os("QS_SESSION_FIXTURE").is_none() {
+      assert!(Command::new("dbus-run-session")
+        .args([
+          "--",
+          "/bin/sh",
+          "-c",
+          "export DBUS_SYSTEM_BUS_ADDRESS=\"$DBUS_SESSION_BUS_ADDRESS\"; exec \"$@\"",
+          "fixture"
+        ])
+        .arg(env::current_exe().unwrap())
+        .args(["--exact", "systemd::tests::private_session"])
+        .env("QS_SESSION_FIXTURE", "1")
+        .stdin(std::process::Stdio::null())
+        .status()
+        .unwrap()
+        .success());
+      return;
+    }
+    assert_eq!(
+      env::var("DBUS_SYSTEM_BUS_ADDRESS").unwrap(),
+      env::var("DBUS_SESSION_BUS_ADDRESS").unwrap()
+    );
+    let bus = Connection::new_session().unwrap();
+    let login = "org.freedesktop.login1";
+    for name in [NAME, login] {
+      assert_eq!(
+        bus.request_name(name, false, false, true).unwrap(),
+        RequestNameReply::PrimaryOwner
+      );
+    }
+    let server = thread::spawn(move || {
+      for method in [
+        "UnsetAndSetEnvironment",
+        "TerminateSession",
+        "TerminateSession",
+      ] {
+        let call = loop {
+          let msg = bus
+            .channel()
+            .blocking_pop_message(Duration::from_secs(4))
+            .unwrap()
+            .unwrap();
+          if msg.msg_type() == MessageType::MethodCall {
+            break msg;
+          }
+        };
+        assert_eq!(call.member().as_deref(), Some(method));
+        let mut reply = call.method_return();
+        if method == "TerminateSession" {
+          assert_eq!(
+            call.interface().as_deref(),
+            Some("org.freedesktop.login1.Manager")
+          );
+          if call.read1::<&str>().unwrap() == "c2" {
+            reply = call.error(&"org.freedesktop.DBus.Error.AccessDenied".into(), c"denied");
+          }
+        } else {
+          let (names, values) = call.read2::<Vec<String>, Vec<String>>().unwrap();
+          assert_eq!(names, ["DISPLAY", "WAYLAND_DISPLAY"]);
+          assert_eq!(values, ["DISPLAY=:1"]);
+        }
+        bus.send(reply).unwrap();
+        bus.channel().flush();
+      }
+    });
+    Manager::connect()
+      .unwrap()
+      .replace_environment(&["DISPLAY", "WAYLAND_DISPLAY"], &["DISPLAY=:1".into()])
+      .unwrap();
+    assert!(terminate_session("self").is_none());
+    terminate_session("c1").unwrap().unwrap();
+    assert!(terminate_session("c2")
+      .unwrap()
+      .unwrap_err()
+      .to_string()
+      .contains("denied"));
+    server.join().unwrap();
+  }
+
+  #[test]
   fn private_jobs() {
     if env::var_os("QS_JOB_FIXTURE").is_none() {
       let dir = tempfile::tempdir().unwrap();
@@ -252,11 +379,14 @@ mod tests {
         .args(["--", "/usr/bin/env"])
         .arg(format!("PATH={}", dir.path().display()))
         .arg(env::current_exe().unwrap())
-        .args(["--exact", "systemd::tests::private_jobs"])
+        .args(["--exact", "systemd::tests::private_jobs", "--nocapture"])
         .env("QS_JOB_FIXTURE", &calls)
         .status()
         .unwrap();
       assert!(status.success());
+      if env::var_os("QS_JOB_BENCH").is_some() {
+        return;
+      }
       assert_eq!(
         fs::read_to_string(calls).unwrap(),
         "--user start fallback.service\n"
@@ -269,8 +399,15 @@ mod tests {
       bus.request_name(NAME, false, false, true).unwrap(),
       RequestNameReply::PrimaryOwner
     );
+    let bench = env::var("QS_JOB_BENCH").ok();
+    let outcomes = match bench.as_deref() {
+      Some("cli") => vec![],
+      Some("native") => vec!["done"; 100],
+      None => vec!["done", "failed", "timeout"],
+      _ => panic!("Expected cli or native"),
+    };
     let server = thread::spawn(move || {
-      for outcome in ["done", "failed", "timeout"] {
+      for outcome in outcomes {
         for method in ["Subscribe", "RestartUnit"] {
           let call = loop {
             let msg = bus
@@ -315,6 +452,39 @@ mod tests {
       }
       bus.channel().flush();
     });
+    if let Some(mode) = bench {
+      for _ in 0..100 {
+        if mode == "cli" {
+          assert!(crate::query::run(
+            Command::new("systemctl").args(["--user", "restart", "test.service"]),
+            2,
+            None,
+          )
+          .unwrap()
+          .status
+          .success());
+        } else {
+          service("restart", "test.service", 2, None).unwrap();
+        }
+      }
+      server.join().unwrap();
+      for who in [libc::RUSAGE_SELF, libc::RUSAGE_CHILDREN] {
+        let mut usage = std::mem::MaybeUninit::uninit();
+        // SAFETY: successful getrusage initializes the supplied output buffer.
+        let u = unsafe {
+          assert_eq!(libc::getrusage(who, usage.as_mut_ptr()), 0);
+          usage.assume_init()
+        };
+        eprintln!(
+          "{mode}: peak {} KiB, cpu {} us",
+          u.ru_maxrss,
+          (u.ru_utime.tv_sec + u.ru_stime.tv_sec) * 1000000
+            + u.ru_utime.tv_usec
+            + u.ru_stime.tv_usec
+        );
+      }
+      return;
+    }
     service("restart", "test.service", 2, None).unwrap();
     assert!(service("restart", "test.service", 2, None)
       .unwrap_err()

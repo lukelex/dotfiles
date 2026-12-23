@@ -1,7 +1,7 @@
 //! Independent logind session owner. A child loss must restart the entire unit.
 use crate::bus::Bus;
 use dbus::{blocking::stdintf::org_freedesktop_dbus::Properties, channel::BusType, Path};
-use qs_backend::query;
+use qs_backend::{query, systemd::Manager};
 use rustix::{
   event::{poll, PollFd, PollFlags},
   process::{pidfd_open, Pid, PidfdFlags},
@@ -10,7 +10,7 @@ use std::{
   env, fs, io,
   path::PathBuf,
   process::{Child, Command},
-  time::Duration,
+  time::{Duration, Instant},
 };
 
 const LOGIN: &str = "org.freedesktop.login1";
@@ -95,9 +95,25 @@ pub fn initialize(start: bool) -> io::Result<()> {
   if !start {
     return Ok(());
   }
-  let vars = systemctl(&["show-environment"])?;
+  let (manager, vars) = match Manager::connect()
+    .and_then(Manager::subscribe)
+    .and_then(|m| m.environment().map(|vars| (m, vars)))
+  {
+    Ok((m, vars)) => (Some(m), vars),
+    Err(_) => (
+      None,
+      systemctl(&["show-environment"])?
+        .lines()
+        .map(str::to_owned)
+        .collect(),
+    ),
+  };
+  let job = |action: &str, unit: &str| match &manager {
+    Some(m) => m.job(action, unit, Instant::now() + Duration::from_secs(15), None),
+    None => systemctl(&[action, unit]).map(drop),
+  };
   if let Some(previous) = vars
-    .lines()
+    .iter()
     .find_map(|line| line.strip_prefix("XDG_SESSION_ID="))
     .filter(|s| !s.is_empty() && *s != id)
   {
@@ -110,17 +126,23 @@ pub fn initialize(start: bool) -> io::Result<()> {
       Err(e) if e.name() == Some("org.freedesktop.login1.NoSuchSession") => {}
       Err(e) => return Err(io::Error::other(e)),
     }
-    systemctl(&["stop", "dotfiles-lock.service"])?;
+    job("stop", "dotfiles-lock.service")?;
   }
-  systemctl(&["stop", "dotfiles-idle.service"])?;
-  let retired = systemctl(&[
-    "show",
-    "xautolock.service",
-    "-p",
-    "LoadState",
-    "-p",
-    "ActiveState",
-  ])?;
+  job("stop", "dotfiles-idle.service")?;
+  let retired = match manager
+    .as_ref()
+    .and_then(|m| m.state("xautolock.service", false).ok())
+  {
+    Some(state) => state,
+    None => systemctl(&[
+      "show",
+      "xautolock.service",
+      "-p",
+      "LoadState",
+      "-p",
+      "ActiveState",
+    ])?,
+  };
   let field = |key: &str| {
     retired
       .lines()
@@ -130,7 +152,7 @@ pub fn initialize(start: bool) -> io::Result<()> {
   match (field("LoadState="), field("ActiveState=")) {
     (Some("not-found"), Some("inactive")) => {}
     (Some(_), Some(_)) => {
-      systemctl(&["stop", "xautolock.service"])?;
+      job("stop", "xautolock.service")?;
     }
     _ => {
       return Err(io::Error::other(
@@ -138,19 +160,35 @@ pub fn initialize(start: bool) -> io::Result<()> {
       ))
     }
   }
-  let mut args = vec!["unset-environment"];
-  args.extend(VARS);
-  systemctl(&args)?;
-  let mut args = vec!["import-environment"];
-  args.extend(
-    VARS
-      .into_iter()
-      .filter(|k| env::var_os(k).is_some_and(|v| !v.is_empty())),
-  );
-  systemctl(&args)?;
-  systemctl(&["daemon-reload"])?;
-  systemctl(&["start", "dotfiles-idle.service"])?;
-  Ok(())
+  if let Some(m) = &manager {
+    let values = VARS
+      .iter()
+      .filter_map(|key| {
+        env::var_os(key).filter(|v| !v.is_empty()).map(|value| {
+          value
+            .into_string()
+            .map(|v| format!("{key}={v}"))
+            .map_err(|_| io::Error::other("Invalid session environment"))
+        })
+      })
+      .collect::<io::Result<Vec<_>>>()?;
+    m.replace_environment(&VARS, &values)
+      .map_err(io::Error::other)?;
+    m.reload().map_err(io::Error::other)?;
+  } else {
+    let mut args = vec!["unset-environment"];
+    args.extend(VARS);
+    systemctl(&args)?;
+    let mut args = vec!["import-environment"];
+    args.extend(
+      VARS
+        .into_iter()
+        .filter(|k| env::var_os(k).is_some_and(|v| !v.is_empty())),
+    );
+    systemctl(&args)?;
+    systemctl(&["daemon-reload"])?;
+  }
+  job("start", "dotfiles-idle.service")
 }
 
 pub fn run() -> io::Result<()> {
