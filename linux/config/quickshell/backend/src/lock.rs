@@ -66,16 +66,7 @@ fn client() -> io::Result<OwnedFd> {
   }
   drop(vars);
   // Wait for systemd's complete start job, including any concurrent request.
-  if !query::run(
-    Command::new("systemctl").args(["--user", "start", UNIT]),
-    18,
-    None,
-  )?
-  .status
-  .success()
-  {
-    return Err(io::Error::other("Lock service failed to start"));
-  }
+  qs_backend::systemd::service("start", UNIT, 18, None)?;
   let (path,): (Path<'static>,) = manager
     .method_call("org.freedesktop.systemd1.Manager", "GetUnit", (UNIT,))
     .map_err(io::Error::other)?;
