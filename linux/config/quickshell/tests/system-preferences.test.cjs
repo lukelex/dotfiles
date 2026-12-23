@@ -12,6 +12,25 @@ function load(name, context = {}) {
   return vm.runInNewContext(`(${match[0]})`, context);
 }
 
+test('profile requests serialize with edits and reject duplicates in both backends', () => {
+  for (const enabled of [true, false]) {
+    const state = {
+      backend: { enabled, serial: 7 }, settingsChannel: { generation: 0 }, profileId: 0,
+      queue: [['patch', '{}']], Qt: { callLater() {} }, preferences: {},
+    };
+    const profile = load('profile', state);
+    if (enabled) {
+      assert.equal(profile('preview', 'file:///test.json', '[]'), 0);
+      state.settingsChannel.generation = 1;
+    }
+    assert.equal(profile('preview', 'file:///test.json', '[]'), 8);
+    assert.equal(profile('export', 'file:///other.json', '[]'), 0);
+    assert.deepEqual(JSON.parse(JSON.stringify(state.queue)), [
+      ['patch', '{}'], ['profiles', 'preview', 'file:///test.json', '[]'],
+    ]);
+  }
+});
+
 test('queued patches keep the latest values without crossing sections or explicit actions', () => {
   const queue = [];
   const setMany = load('setMany', { ready: true, queue, Qt: { callLater() {} }, preferences: {} });

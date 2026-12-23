@@ -30,7 +30,7 @@ QtObject {
   signal profileFinished(int id, string text, string diagnostics)
   property int profileId: 0
   function profile(action, url, keys) {
-    if (!settingsChannel.generation || profileId) return 0
+    if ((backend.enabled && !settingsChannel.generation) || profileId) return 0
     profileId = ++backend.serial
     queue.push(["profiles", action, url, keys])
     Qt.callLater(preferences.runNext)
@@ -212,7 +212,9 @@ QtObject {
     } else if (action === "describe") {
       reader.running = true
     } else {
-      writer.command = ["python3", helper].concat(current)
+      writer.command = action === "profiles"
+        ? ["python3", "-B", Quickshell.env("HOME") + "/dotfiles/linux/config/system-settings/profiles.py"].concat(current.slice(1))
+        : ["python3", helper].concat(current)
       writer.running = true
     }
   }
@@ -314,9 +316,10 @@ QtObject {
     }
   }
   property Process writer: Process {
+    stdout: StdioCollector { id: writeOutput }
     stderr: StdioCollector { id: writeErrors }
     onExited: (code, status) => {
-      preferences.complete("", code !== 0 || status !== 0
+      preferences.complete(preferences.current[0] === "profiles" ? writeOutput.text : "", code !== 0 || status !== 0
         ? writeErrors.text.trim() || "Could not update preferences." : "")
     }
   }

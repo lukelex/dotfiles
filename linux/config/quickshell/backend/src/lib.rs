@@ -6,6 +6,7 @@ pub mod picker;
 pub mod portal;
 pub mod query;
 pub mod randr;
+pub mod settings;
 pub mod systemd;
 pub mod wallpaper_studio;
 
