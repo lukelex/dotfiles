@@ -10,6 +10,7 @@ build() {
   cargo build --locked --release --manifest-path "$root/backend/Cargo.toml" \
     --target-dir "$root/backend/target"
   test -x "$root/backend/target/release/qs-backend"
+  test -x "$root/backend/target/release/qs-picker"
   test -x "$root/backend/target/release/qs-audio"
   test -x "$root/backend/target/release/qs-desktop"
   test -x "$root/backend/target/release/network-monitor"

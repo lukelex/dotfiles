@@ -176,7 +176,8 @@ pub fn check() -> io::Result<()> {
 }
 
 fn dependencies() -> io::Result<()> {
-  let home = super::super::home()?;
+  let home =
+    std::path::PathBuf::from(env::var_os("HOME").ok_or_else(|| io::Error::other("Missing HOME"))?);
   let installed = glib::find_program_in_path("u_hypr-share-picker.py")
     .ok_or_else(|| io::Error::other("Missing picker"))?;
   if installed.canonicalize()?

@@ -68,7 +68,7 @@ jobs:
         run: |
           cargo test --locked
           cargo test --locked x11_virtual_devices -- --ignored
-          cargo test --locked --bin qs-backend dialog_interactions -- --ignored
+          cargo test --locked --bin qs-picker dialog_interactions -- --ignored
 
   shellcheck:
     runs-on: ubuntu-latest

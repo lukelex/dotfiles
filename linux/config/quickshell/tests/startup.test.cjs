@@ -41,7 +41,7 @@ set -eu
 [ "$1 $2 $3" = 'build --locked --release' ]
 [ -z "$FAIL" ] || exit 1
 mkdir -p "$HOME/quickshell/backend/target/release"
-for binary in qs-backend qs-audio qs-desktop network-monitor; do
+for binary in qs-backend qs-audio qs-desktop qs-picker network-monitor; do
   printf '%s\\n' '#!/bin/sh' 'echo "$(basename "$0") $*"' > "$HOME/quickshell/backend/target/release/$binary"
   chmod +x "$HOME/quickshell/backend/target/release/$binary"
 done

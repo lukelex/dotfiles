@@ -877,11 +877,7 @@ fn dialog_interactions() {
       .args(["-a", "env"])
       .arg(format!("PATH={}", dir.path().display()))
       .arg(env::current_exe().unwrap())
-      .args([
-        "--ignored",
-        "--exact",
-        "helpers::picker::ui::dialog_interactions",
-      ])
+      .args(["--ignored", "--exact", "ui::dialog_interactions"])
       .env_clear()
       .env("PATH", env::var_os("PATH").unwrap())
       .env("HOME", dir.path())

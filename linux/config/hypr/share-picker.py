@@ -17,7 +17,8 @@ if __name__ == "__main__" and "--picker" not in sys.argv:
         native = True
     except (OSError, UnicodeError):
         native = False
-    if native and os.access(binary, os.X_OK):
+    chooser = os.path.join(os.path.dirname(binary), "qs-picker")
+    if native and os.access(binary, os.X_OK) and os.access(chooser, os.X_OK):
         os.execv(binary, [binary, "helper", "share-picker"] + (["--check"] if "--check" in sys.argv else []))
 
 import json
