@@ -118,6 +118,7 @@ pub fn run(args: &[OsString]) -> io::Result<()> {
     ["vpn", args @ ..] => actions::vpn(args),
     ["open-effects", state @ ("--on" | "--off")] => actions::effects(*state == "--on"),
     ["wifi", adapter] => actions::wifi(adapter),
+    ["wifi-link", adapter] => crate::wifi::link(adapter),
     ["icon", name] => actions::icon(name),
     ["keep-awake", op, seconds] => actions::keep_awake(op, seconds, None),
     ["kmonad"] => actions::kmonad(),
