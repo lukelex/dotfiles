@@ -2,6 +2,7 @@ mod environment;
 mod interface;
 mod network;
 mod updates;
+mod users;
 use crate::{
   query,
   systemd::{unit_files, Manager},
@@ -273,6 +274,7 @@ fn dispatch(args: &[&str], payload: &Value) -> Result<String> {
   }
   let result = match page {
     "date_time" => date_time(action, payload)?,
+    "users" => users::handle(action, payload)?,
     "startup_apps" => startup(action, payload)?,
     "user_environment" => environment::handle(action, payload)?,
     "updates" => updates::handle(action, payload)?,

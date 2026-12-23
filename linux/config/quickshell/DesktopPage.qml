@@ -11,6 +11,7 @@ ColumnLayout {
   required property var settingsWindow
   readonly property var controller: settingsWindow.controller
   property string helper: ""
+  property bool standaloneRust: false
   property var snapshot: null
   property string error: ""
   property string notice: ""
@@ -23,9 +24,9 @@ ColumnLayout {
     if (!helper || busy) return
     error = ""
     notice = ""
-    if (resident.run(["desktop", helper, action], timeoutSeconds, args)) return
+    if (!standaloneRust && resident.run(["desktop", helper, action], timeoutSeconds, args)) return
     payload = JSON.stringify(args)
-    const program = Quickshell.env("QS_BACKEND") === "rust"
+    const program = standaloneRust || Quickshell.env("QS_BACKEND") === "rust"
       ? [Quickshell.shellPath("backend/target/release/qs-desktop"), helper]
       : ["python3", "-B", Quickshell.env("HOME") + "/dotfiles/linux/config/system-settings/" + helper + ".py"]
     request.command = ["timeout", "--kill-after=2", String(timeoutSeconds), ...program, action]
