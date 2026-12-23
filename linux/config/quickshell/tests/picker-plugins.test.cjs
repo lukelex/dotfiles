@@ -90,11 +90,12 @@ test('wallpaper catalog and selection preserve nested paths on X11 and Wayland',
   fs.mkdirSync(album, { recursive: true });
   fs.writeFileSync(path.join(album, '山 #1.JPG'), 'image');
   fs.writeFileSync(path.join(album, 'notes.txt'), 'ignored');
-  const rows = JSON.parse(execFileSync('python3', ['-B', path.join(settings, 'wallpaper-mirror.py'), 'catalog'], { env }));
+  const studio = process.env.QS_TEST_WALLPAPER || path.resolve(__dirname, '../backend/target/release/qs-wallpaper');
+  const rows = JSON.parse(execFileSync(studio, ['catalog'], { env }));
   assert.deepEqual(rows.map(row => [row.name, row.detail]), [['山 #1.JPG', 'Day trips']]);
   for (const [session, tool] of [['x11', 'xwallpaper'], ['wayland', 'awww']]) {
     fs.writeFileSync(path.join(home, tool), '#!/bin/sh\necho "$0" > "$HOME/called"\n', { mode: 0o700 });
-    execFileSync('/usr/bin/python3', ['-B', path.join(settings, 'wallpaper.py'), 'choose', rows[0].thumbnail],
+    execFileSync(studio, ['choose', rows[0].thumbnail],
       { env: { ...env, PATH: home, XDG_SESSION_TYPE: session } });
     assert.equal(fs.readFileSync(path.join(home, 'called'), 'utf8').trim(), path.join(home, tool));
     assert.equal(fs.readFileSync(path.join(home, 'wallpaper.png'), 'utf8'), 'image');

@@ -41,7 +41,7 @@ set -eu
 [ "$1 $2 $3" = 'build --locked --release' ]
 [ -z "$FAIL" ] || exit 1
 mkdir -p "$HOME/quickshell/backend/target/release"
-for binary in qs-backend qs-audio qs-desktop qs-picker qs-clipboard network-monitor; do
+for binary in qs-backend qs-audio qs-desktop qs-picker qs-clipboard qs-wallpaper network-monitor; do
   printf '%s\\n' '#!/bin/sh' 'echo "$(basename "$0") $*"' > "$HOME/quickshell/backend/target/release/$binary"
   chmod +x "$HOME/quickshell/backend/target/release/$binary"
 done
@@ -78,10 +78,10 @@ done
   assert.equal(owner('night-light'), 'qs-backend settings run-night-light');
   assert.equal(owner('updates', 'scheduled'), 'qs-desktop updates scheduled');
   assert.equal(owner('appearance', 'restore', 'dark'), 'qs-desktop appearance restore dark');
-  assert.equal(owner('wallpaper', 'startup'), 'qs-backend wallpaper startup');
+  assert.equal(owner('wallpaper', 'startup'), 'qs-wallpaper startup');
   assert.equal(owner('displays', 'defer'), 'qs-backend displays defer');
   for (const file of ['network-monitor/monitor.py', ...['monitors', 'session-idle', 'session-lock',
-    'settings', 'appearance', 'updates', 'wallpaper', 'usb-storage'].map(name => `system-settings/${name}.py`)]) {
+    'settings', 'appearance', 'updates', 'usb-storage'].map(name => `system-settings/${name}.py`)]) {
     fs.mkdirSync(path.join(root, path.dirname(file)), { recursive: true });
     fs.writeFileSync(path.join(root, file), 'import sys\nprint(sys.argv[0].split("/")[-1], *sys.argv[1:])\n');
   }
@@ -101,7 +101,7 @@ done
   assert.equal(owner('night-light'), 'settings.py run-night-light');
   assert.equal(owner('updates', 'scheduled'), 'updates.py scheduled');
   assert.equal(owner('appearance', 'restore', 'light'), 'appearance.py restore light');
-  assert.equal(owner('wallpaper', 'startup'), 'wallpaper.py startup');
+  assert.equal(owner('wallpaper', 'startup'), 'qs-wallpaper startup');
   assert.equal(owner('displays', 'defer'), 'monitors.py watch defer');
   assert.deepEqual(fs.readFileSync(path.join(root, 'calls'), 'utf8').trim().split('\n'),
     ['--user daemon-reload', '--user try-restart quickshell.service',

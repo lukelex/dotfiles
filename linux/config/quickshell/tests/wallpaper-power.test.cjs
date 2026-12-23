@@ -36,12 +36,17 @@ fi
   fs.writeFileSync(path.join(root, 'bin/busctl'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   const env = { ...process.env, HOME: root, XDG_CACHE_HOME: path.join(root, 'cache'),
     XDG_RUNTIME_DIR: root, DOTFILES_PREFERENCES: file, XDG_SESSION_TYPE: 'x11', PATH: `${root}/bin:/usr/bin:/bin` };
+  env.XDG_DATA_HOME = path.join(root, 'data');
+  env.QS_TEST_WALLPAPER = studio;
+  delete env.DISPLAY;
+  delete env.HYPRLAND_INSTANCE_SIGNATURE;
   const save = () => fs.writeFileSync(file, JSON.stringify(data));
   const binary = process.env.QS_TEST_RUST_BACKEND;
+  const wallpaper = (...args) => spawnSync(binary || studio, binary ? ['wallpaper', ...args] : args, {env, encoding: 'utf8'});
   const run = (script, ...args) => spawnSync(binary || 'python3',
     [binary ? script.slice(0, -3) : path.join(directory, script), ...args], { env, encoding: 'utf8' });
   const actions = () => fs.existsSync(path.join(root, 'actions')) ? fs.readFileSync(path.join(root, 'actions'), 'utf8') : '';
-  return { root, file, data, save, env, run, actions };
+  return { root, file, data, save, env, run, wallpaper, actions };
 }
 
 test('wallpaper folder writes normalize shell-escaped spaces and home paths', t => {
@@ -70,7 +75,7 @@ test('SeaDrive login uses the last mirrored collection before the mount appears'
   fs.mkdirSync(source, { recursive: true });
   fs.writeFileSync(path.join(source, 'one.JPG'), 'offline image');
   fs.writeFileSync(path.join(source, 'notes.txt'), 'ignore');
-  const mirror = action => spawnSync('python3', ['-B', path.join(directory, 'wallpaper-mirror.py'), action],
+  const mirror = action => spawnSync(studio, [action],
     { env: f.env, encoding: 'utf8', timeout: 5000 });
   assert.equal(mirror('refresh').status, 0);
   const cached = mirror('path').stdout.trim();
@@ -119,14 +124,14 @@ test('wallpaper folder choices ignore non-images and startup restore uses the sa
   fs.writeFileSync(path.join(nested, 'notes.txt'), 'not an image');
   f.data.wallpaper.folder = '~/images with spaces';
   f.save();
-  assert.equal(f.run('wallpaper.py', 'startup').status, 0);
+  assert.equal(f.wallpaper('startup').status, 0);
   assert.equal(fs.readFileSync(path.join(f.root, 'wallpaper.png'), 'utf8'), 'image bytes');
   assert.match(f.actions(), /xwallpaper\n--zoom/);
   f.data.wallpaper.startupMode = 'restore';
   f.data.wallpaper.folder = '/does/not/exist';
   f.save();
-  assert.equal(f.run('wallpaper.py', 'startup').status, 0);
-  assert.notEqual(f.run('wallpaper.py', 'random').status, 0);
+  assert.equal(f.wallpaper('startup').status, 0);
+  assert.notEqual(f.wallpaper('random').status, 0);
 });
 
 test('wallpaper file picker URLs decode safely and Wayland uses the existing native backend', t => {
@@ -134,11 +139,11 @@ test('wallpaper file picker URLs decode safely and Wayland uses the existing nat
   const image = path.join(f.root, 'my photo.png');
   fs.writeFileSync(image, 'photo');
   f.env.XDG_SESSION_TYPE = 'wayland';
-  const chosen = f.run('wallpaper.py', 'choose', `file://${image.replace(/ /g, '%20')}`);
+  const chosen = f.wallpaper('choose', `file://${image.replace(/ /g, '%20')}`);
   assert.equal(chosen.status, 0);
   assert.equal(chosen.stdout.trim(), image);
   assert.match(f.actions(), /awww\nimg/);
-  assert.notEqual(f.run('wallpaper.py', 'choose', 'file://remote/photo.png').status, 0);
+  assert.notEqual(f.wallpaper('choose', 'file://remote/photo.png').status, 0);
 });
 
 test('random wallpaper prefers images large enough and close to the active display aspect ratio', t => {
@@ -176,17 +181,16 @@ exit "$status"
   const binary = process.env.QS_TEST_RUST_BACKEND;
   const selected = binary ? spawnSync('python3', ['-B', path.join(__dirname, '../backend/tests/hypr_socket.py'),
     binary, 'wallpaper', 'random', folder], { env: { ...f.env, FIXTURE_MONITORS: monitors }, encoding: 'utf8' })
-    : f.run('wallpaper.py', 'random', folder);
+    : f.wallpaper('random', folder);
   assert.equal(selected.status, 0);
   assert.equal(selected.stdout.trim(), path.join(nested, 'wide.jpg'));
   assert.deepEqual(fs.readFileSync(path.join(f.root, 'wallpaper.png')), jpeg(3840, 1600));
   const calls = path.join(f.root, 'identify-calls');
-  if (process.env.QS_TEST_RUST_BACKEND) assert.equal(fs.existsSync(calls), false);
-  else assert.equal(fs.readFileSync(calls, 'utf8'), 'call\n', 'one identify process for the pool');
+  assert.equal(fs.existsSync(calls), false);
   fs.unlinkSync(path.join(nested, 'wide.jpg'));
   fs.unlinkSync(path.join(folder, 'small.jpg'));
   fs.unlinkSync(path.join(folder, 'bad.jpg'));
-  assert.equal(f.run('wallpaper.py', 'random', folder).status, 0);
+  assert.equal(f.wallpaper('random', folder).status, 0);
   assert.deepEqual(fs.readFileSync(path.join(f.root, 'wallpaper.png')), jpeg(3840, 2160), 'falls back to all images');
 });
 
@@ -210,13 +214,13 @@ for image do
   esac
 done
 `, { mode: 0o755 });
-  assert.equal(f.run('wallpaper.py', 'random', folder).status, 0);
+  assert.equal(f.wallpaper('random', folder).status, 0);
   assert.deepEqual(fs.readFileSync(path.join(f.root, 'wallpaper.png')), jpeg(2560, 1440));
   fs.unlinkSync(path.join(f.root, 'bin/xrandr'));
-  assert.equal(f.run('wallpaper.py', 'random', folder).status, 0);
+  assert.equal(f.wallpaper('random', folder).status, 0);
   assert.deepEqual(fs.readFileSync(path.join(f.root, 'wallpaper.png')), jpeg(3840, 1600), 'tries remaining images if the matching one is current');
   fs.unlinkSync(path.join(folder, 'wide.jpg'));
-  assert.equal(f.run('wallpaper.py', 'random', folder).status, 0);
+  assert.equal(f.wallpaper('random', folder).status, 0);
   assert.deepEqual(fs.readFileSync(path.join(f.root, 'wallpaper.png')), jpeg(2560, 1440));
 });
 
@@ -227,67 +231,20 @@ test('random wallpaper never reapplies the current image, even from a duplicate 
   fs.writeFileSync(path.join(folder, 'original.jpg'), 'current image');
   fs.writeFileSync(path.join(folder, 'nested', 'duplicate.jpg'), 'current image');
   fs.writeFileSync(path.join(folder, 'different.jpg'), 'new image');
-  assert.equal(f.run('wallpaper.py', 'choose', path.join(folder, 'original.jpg')).status, 0);
-  assert.equal(f.run('wallpaper.py', 'random', folder).status, 0);
+  assert.equal(f.wallpaper('choose', path.join(folder, 'original.jpg')).status, 0);
+  assert.equal(f.wallpaper('random', folder).status, 0);
   assert.equal(fs.readFileSync(path.join(f.root, 'wallpaper.png'), 'utf8'), 'new image');
   fs.unlinkSync(path.join(folder, 'different.jpg'));
   const actions = f.actions();
-  const result = f.run('wallpaper.py', 'random', folder);
+  const result = f.wallpaper('random', folder);
   assert.equal(result.status, 0, result.stderr);
   assert.equal(fs.readFileSync(path.join(f.root, 'wallpaper.png'), 'utf8'), 'current image');
   assert.notEqual(f.actions(), actions);
   const applied = f.actions();
-  const noAlternative = f.run('wallpaper.py', 'random', folder);
+  const noAlternative = f.wallpaper('random', folder);
   assert.notEqual(noAlternative.status, 0);
   assert.match(noAlternative.stderr, /No different wallpaper/);
   assert.equal(f.actions(), applied, 'no wallpaper backend call for identical images');
-});
-
-test('random wallpaper skips intermittent source read failures without hiding explicit or local errors', t => {
-  const f = fixture(t);
-  const folder = path.join(f.root, 'images');
-  fs.mkdirSync(folder);
-  fs.writeFileSync(path.join(folder, 'a-broken.jpg'), 'unavailable');
-  fs.writeFileSync(path.join(folder, 'b-good.jpg'), 'good');
-  const result = spawnSync('python3', ['-c', `
-import errno
-from pathlib import Path
-import shutil
-import wallpaper
-
-folder = Path.home() / 'images'
-wallpaper.screen_size = lambda: None
-wallpaper.random.shuffle = lambda candidates: candidates.sort()
-copyfile = shutil.copyfile
-
-def fail_source(source, destination):
-  if str(source).endswith('a-broken.jpg'):
-    raise OSError(errno.EIO, 'SeaDrive read failed', str(source), str(destination))
-  return copyfile(source, destination)
-
-shutil.copyfile = fail_source
-wallpaper.random_wallpaper(str(folder))
-assert (Path.home() / 'wallpaper.png').read_text() == 'good'
-try:
-  wallpaper.choose(folder / 'a-broken.jpg')
-except OSError as error:
-  assert error.errno == errno.EIO
-else:
-  raise AssertionError('explicit choice must report source failure')
-
-def fail_destination(source, destination):
-  raise OSError(errno.EIO, 'local write failed', str(destination))
-
-shutil.copyfile = fail_destination
-try:
-  wallpaper.random_wallpaper(str(folder))
-except OSError as error:
-  assert error.filename != str(folder / 'a-broken.jpg')
-else:
-  raise AssertionError('local write failure must not be skipped')
-assert (Path.home() / 'wallpaper.png').read_text() == 'good'
-`], { env: { ...f.env, PYTHONPATH: directory }, encoding: 'utf8' });
-  assert.equal(result.status, 0, result.stderr);
 });
 
 function battery(f, ...args) {
@@ -375,7 +332,7 @@ test('failed wallpaper backend preserves the previously saved image', t => {
   const candidate = path.join(f.root, 'candidate.jpg');
   fs.writeFileSync(candidate, 'candidate');
   fs.writeFileSync(path.join(f.root, 'bin/xwallpaper'), '#!/bin/sh\necho "Image rejected" >&2\nexit 1\n', { mode: 0o755 });
-  assert.notEqual(f.run('wallpaper.py', 'choose', candidate).status, 0);
+  assert.notEqual(f.wallpaper('choose', candidate).status, 0);
   assert.equal(fs.readFileSync(path.join(f.root, 'wallpaper.png'), 'utf8'), 'previous');
 });
 
@@ -386,8 +343,8 @@ test('offline storage protects a complete collection and remembers local choices
   fs.mkdirSync(folder);
   f.data.wallpaper.folder = folder;
   f.save();
-  const mirror = (action, value = '', source = folder) => spawnSync('python3',
-    ['-B', path.join(directory, 'wallpaper-mirror.py'), action, source, String(value)],
+  const mirror = (action, value = '', source = folder) => spawnSync(studio,
+    [action, source, String(value)],
     { env: f.env, encoding: 'utf8', timeout: 5000 });
   const read = (action, value) => {
     const result = mirror(action, value);
@@ -423,6 +380,202 @@ test('offline storage protects a complete collection and remembers local choices
   assert.ok(fs.existsSync(file));
 });
 
+function collectionFixture(t) {
+  const f = fixture(t);
+  if (!fs.existsSync('/usr/bin/magick') && fs.existsSync('/usr/bin/convert')) {
+    fs.writeFileSync(path.join(f.root, 'bin/magick'), '#!/bin/sh\nif [ "$1" = identify ]; then shift; exec identify "$@"; fi\nexec convert "$@"\n', {mode: 0o755});
+  }
+  f.env.XDG_DATA_HOME = path.join(f.root, 'data');
+  const folder = path.join(f.root, 'photos');
+  fs.mkdirSync(path.join(folder, 'nested'), { recursive: true });
+  f.data.wallpaper.folder = folder;
+  f.save();
+  const call = (...args) => spawnSync(studio, args,
+    { env: f.env, encoding: 'utf8', timeout: 10000 });
+  const mirror = (command, ...args) => {
+    const result = call(command, folder, ...args);
+    assert.equal(result.status, 0, result.stderr);
+    return JSON.parse(result.stdout.trim().split('\n').at(-1));
+  };
+  const shuffle = (...args) => call('random', '--remember', '--collection', folder, ...args);
+  return { ...f, folder, call, mirror, shuffle };
+}
+
+test('nested collection, thumbnail reuse and invalidation, offline identity and exclusions', t => {
+  const f = collectionFixture(t);
+  const image = path.join(f.folder, 'nested', 'a #1.png');
+  function paint(color) {
+    const made = spawnSync('magick', ['-size', '640x400', 'xc:' + color, image], {env: f.env});
+    assert.equal(made.status, 0, made.stderr?.toString());
+  }
+  paint('blue');
+  const [record] = f.mirror('browse', 'source').rows;
+  assert.match(record.url, /nested\/a%20%231.png$/);
+  const thumb = f.mirror('thumbnails', record.url);
+  assert.equal(thumb.size, '640 × 400');
+  assert.ok(fs.existsSync(new URL(thumb.url)));
+  assert.deepEqual(f.mirror('thumbnails', record.url), thumb);
+  paint('red');
+  assert.notEqual(f.mirror('thumbnails', record.url).url, thumb.url);
+  f.mirror('favorite', record.url);
+  f.mirror('enabled', 1);
+  const copy = f.mirror('sync');
+  assert.deepEqual(copy.favorites, copy.images);
+  f.mirror('exclude', copy.images[0]);
+  assert.deepEqual(f.mirror('enabled', 0).excluded, [record.url]);
+  assert.equal(f.shuffle().status, 1);
+  assert.deepEqual(f.mirror('exclude', record.url).excluded, []);
+  assert.deepEqual(f.mirror('favorite', copy.images[0]).favorites, []);
+  fs.rmSync(f.folder, { recursive: true });
+  assert.notEqual(f.call('browse', f.folder, 'source').status, 0);
+});
+
+test('rotation cycles through eligible favorites, persists pause and defers fullscreen', t => {
+  const f = collectionFixture(t);
+  for (const name of ['a', 'b', 'c', 'd', 'e']) {
+    const image = path.join(f.folder, name + '.png');
+    fs.writeFileSync(image, name);
+    if (name !== 'e') f.mirror('favorite', image);
+    if (name === 'd') f.mirror('exclude', image);
+  }
+  f.mirror('favoritesOnly', '1');
+  const read = () => {
+    const result = f.shuffle();
+    assert.equal(result.status, 0, result.stderr);
+    return fs.readFileSync(path.join(f.root, 'wallpaper.png'), 'utf8');
+  };
+  const first = [read(), read(), read()];
+  assert.deepEqual([...first].sort(), ['a', 'b', 'c']);
+  const second = [read(), read(), read()];
+  assert.notEqual(first.at(-1), second[0]);
+  assert.deepEqual([...second].sort(), ['a', 'b', 'c']);
+  assert.equal(f.mirror('pause', 'indefinite').pausedUntil, -1);
+  assert.ok(f.mirror('pause', 'hour').pausedUntil > Date.now() / 1000);
+  assert.equal(f.mirror('pause', 'resume').pausedUntil, 0);
+  assert.equal(f.mirror('interval', '["DP-1",30]').intervals['DP-1'], 30);
+  assert.deepEqual(f.mirror('interval', '["DP-1",0]').intervals, {});
+  const before = f.actions();
+  for (const [session, tool, result] of [
+    ['x11', 'i3-msg', '{"nodes":[{"focused":true,"fullscreen_mode":1}]}'],
+    ['wayland', 'hyprctl', '[{"focusHistoryID":0,"fullscreen":2}]']
+  ]) {
+    f.env.XDG_SESSION_TYPE = session;
+    fs.writeFileSync(path.join(f.root, 'bin', tool), `#!/bin/sh\necho '${result}'\n`, {mode: 0o755});
+    assert.equal(f.shuffle('--skip-fullscreen').status, 3);
+    assert.equal(f.actions(), before);
+  }
+});
+
+const studio = process.env.QS_TEST_WALLPAPER || path.join(process.env.QS_TEST_RUST_BACKEND
+  ? path.dirname(process.env.QS_TEST_RUST_BACKEND)
+  : path.resolve(__dirname, '../backend/target/release'), 'qs-wallpaper');
+test('additional sources, collection membership and schedule choices stay local', t => {
+  const f = collectionFixture(t);
+  const extra = path.join(f.root, 'other');
+  fs.mkdirSync(extra);
+  const image = path.join(extra, 'flowers.png');
+  const first = path.join(f.folder, 'lake.jpg');
+  fs.writeFileSync(first, 'lake');
+  fs.writeFileSync(image, 'flowers');
+  const preferences = fs.readFileSync(f.file, 'utf8');
+  f.mirror('addFolder', extra);
+  assert.equal(f.mirror('browse', 'source').rows.length, 2);
+  assert.notEqual(f.call('addFolder', f.folder, f.folder).status, 0);
+  const edit = (action, key, value = '') => f.mirror(action, JSON.stringify([key, value]));
+  edit('createAlbum', 'Nature');
+  assert.equal(edit('membership', 'Nature', image).albums.Nature.length, 1);
+  edit('shuffleAlbum', 'Nature');
+  assert.equal(f.shuffle().status, 0);
+  assert.equal(fs.readFileSync(path.join(f.root, 'wallpaper.png'), 'utf8'), 'flowers');
+  assert.notEqual(f.call('removeAlbum', f.folder, '["Nature",""]').status, 0);
+  edit('shuffleAlbum', '');
+  edit('removeAlbum', 'Nature');
+  assert.equal(fs.readFileSync(image, 'utf8'), 'flowers');
+  f.mirror('removeFolder', extra);
+  assert.equal(f.mirror('browse', 'source').rows.length, 1);
+  assert.equal(f.mirror('density', 2).density, 2);
+  assert.notEqual(f.call('mode', f.folder, 'appearance').status, 0);
+  edit('rule', 'light', image);
+  edit('rule', 'dark', first);
+  assert.equal(f.mirror('mode', 'appearance').mode, 'appearance');
+  assert.notEqual(f.call('rule', f.folder, JSON.stringify(['25:99', image])).status, 0);
+  edit('rule', '07:15', first);
+  assert.equal(f.mirror('mode', 'time').mode, 'time');
+  assert.equal(fs.readFileSync(f.file, 'utf8'), preferences);
+});
+
+function renderFixture(t) {
+  const f = collectionFixture(t);
+  const image = path.join(f.folder, 'two colors.png');
+  const magick = (...args) => {
+    const result = spawnSync('magick', args, { env: f.env, encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  };
+  magick('-size', '80x80', 'xc:red', 'xc:blue', '+append', image);
+  const frame = {mode: 'crop', width: 80, height: 80, x: 1, y: 0.5, zoom: 1.5};
+  const choose = (options, ...args) => f.call('choose', image, '--remember',
+    '--position', 'fill', '--frame', JSON.stringify(options), ...args);
+  const color = file => magick(file, '-format', '%w %h %[fx:p{40,40}.r] %[fx:p{40,40}.b]', 'info:');
+  return { ...f, image, frame, choose, color };
+}
+
+test('framing is non-destructive and remembers zoom; both fit backgrounds render', t => {
+  const f = renderFixture(t);
+  const shared = path.join(f.root, 'wallpaper.png');
+  const original = fs.readFileSync(f.image);
+  const [row] = f.mirror('browse', 'source').rows;
+  const sizes = spawnSync(studio, ['dimensions', row.url], {env: f.env, encoding: 'utf8'});
+  assert.deepEqual(JSON.parse(sizes.stdout)[row.url], [160, 80]);
+  assert.equal(f.choose(f.frame).status, 0);
+  assert.equal(f.color(shared), '80 80 0 1');
+  assert.deepEqual(f.mirror('status').frames[row.url][''], f.frame);
+  assert.notEqual(f.choose({...f.frame, zoom: 9}).status, 0);
+  assert.equal(f.color(shared), '80 80 0 1');
+  assert.equal(f.choose({...f.frame, x: 0}).status, 0);
+  assert.equal(f.color(shared), '80 80 1 0');
+  for (const mode of ['blur', 'color']) {
+    const frame = {...f.frame, mode};
+    const preview = spawnSync(studio, ['padding', row.url, JSON.stringify(frame)], {env: f.env, encoding: 'utf8'});
+    assert.equal(preview.status, 0, preview.stderr);
+    const previewFile = new URL(preview.stdout.trim());
+    assert.ok(fs.existsSync(previewFile));
+    assert.equal(f.choose(frame).status, 0);
+    assert.deepEqual(fs.readFileSync(shared), fs.readFileSync(previewFile));
+  }
+  assert.deepEqual(fs.readFileSync(f.image), original);
+});
+
+for (const session of ['x11', 'wayland']) {
+  test(`panorama honors negative offsets and undo restores the previous layout (${session})`, t => {
+    const f = renderFixture(t);
+    f.env.XDG_SESSION_TYPE = session;
+    const screens = [{name: 'DP-2', x: 0, y: 0, width: 80, height: 80},
+      {name: 'DP-1', x: -80, y: 0, width: 80, height: 80}];
+    const tool = session === 'x11' ? 'xrandr' : 'hyprctl';
+    const answer = session === 'x11' ? 'DP-1 connected 80x80+0+0\nDP-2 connected 80x80+80+0' : JSON.stringify(screens);
+    fs.writeFileSync(path.join(f.root, 'bin', tool), `#!/bin/sh\necho '${answer}'\n`, {mode: 0o755});
+    assert.equal(f.choose(f.frame).status, 0);
+    const span = {...f.frame, width: 160, zoom: 1};
+    assert.notEqual(f.choose(span, '--span', JSON.stringify(screens.slice(1))).status, 0);
+    const applied = f.choose(span, '--span', JSON.stringify(screens));
+    assert.equal(applied.status, 0, applied.stderr);
+    const saved = f.mirror('status');
+    const inspect = key => f.color(decodeURIComponent(new URL(saved.previews[key]).pathname));
+    assert.equal(inspect('DP-1'), '80 80 1 0');
+    assert.equal(inspect('DP-2'), '80 80 0 1');
+    const scheduled = f.call('choose', f.image, '--scheduled', '--remember');
+    assert.equal(scheduled.status, 0, scheduled.stderr);
+    assert.deepEqual(f.mirror('status').layout.outputs, saved.layout.outputs);
+    assert.equal(f.call('previous').status, 0);
+    assert.equal(f.mirror('status').layout.outputs['DP-1'], 'fill');
+    assert.equal(f.choose(f.frame).status, 0);
+    assert.deepEqual(f.mirror('status').layout.outputs, {});
+    assert.equal(f.call('previous').status, 0);
+    assert.equal(inspect('DP-1'), '80 80 1 0');
+  });
+}
+
 for (const session of ['wayland', 'x11']) {
   test(`display assignments survive restore and clear on shared apply (${session})`, t => {
     const f = fixture(t);
@@ -433,7 +586,7 @@ for (const session of ['wayland', 'x11']) {
       fs.writeFileSync(path.join(f.root, 'bin', name), `#!/bin/sh\necho '${text}'\n`, { mode: 0o755 });
     }
     const image = path.join(f.root, 'picture.png');
-    const apply = (...args) => spawnSync('python3', ['-B', path.join(directory, 'wallpaper.py'), 'choose', image, ...args],
+    const apply = (...args) => spawnSync(studio, ['choose', image, ...args],
       { env: f.env, encoding: 'utf8' });
     fs.writeFileSync(image, 'shared');
     assert.equal(apply('--position', 'fit').status, 0);
@@ -445,10 +598,18 @@ for (const session of ['wayland', 'x11']) {
     const restore = spawnSync(path.resolve(directory, '../../scripts/wallpaper'), ['load'], { env: f.env });
     assert.equal(restore.status, 0, restore.stderr.toString());
     assert.match(f.actions(), session === 'wayland' ? /DP-1\s+--resize\s+fit[^]*DP-2\s+--resize\s+no/ : /DP-1\s+--maximize[^]*DP-2\s+--center/);
-    assert.equal(apply('--position', 'stretch').status, 0);
+    assert.equal(apply('--position', 'stretch', '--remember').status, 0);
     const dir = path.join(f.env.XDG_DATA_HOME, 'wallpaper-displays');
     assert.equal(fs.readdirSync(dir).filter(name => name.endsWith('.png')).length, 0);
+    const previous = () => spawnSync(studio, ['previous'],
+      { env: f.env, encoding: 'utf8' });
+    assert.equal(previous().status, 0);
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'layout.json'))),
+      { position: 'fit', outputs: { 'DP-2': 'center' } });
+    assert.equal(fs.readFileSync(path.join(f.root, 'wallpaper.png'), 'utf8'), 'shared');
+    assert.equal(fs.readFileSync(path.join(dir, fs.readdirSync(dir).find(name => name.endsWith('.png'))), 'utf8'), 'individual');
     assert.equal(apply('--position', 'fill').status, 0);
+    assert.notEqual(previous().status, 0);
     assert.equal(fs.existsSync(path.join(dir, 'layout.json')), false);
   });
 }

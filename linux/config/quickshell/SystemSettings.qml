@@ -135,6 +135,7 @@ FloatingWindow {
       soundFileDialog.close()
       wallpaperFileDialog.close()
       wallpaperFolderDialog.close()
+      additionalWallpaperFolder.close()
       service?.stopSoundPreview()
     }
   }
@@ -301,40 +302,97 @@ FloatingWindow {
     }
     FolderDialog {
       id: wallpaperFolderDialog
-      title: "Choose random wallpaper folder"
+      title: "Choose wallpaper folder"
       onAccepted: {
         const path = decodeURIComponent(selectedFolder.toString().replace(/^file:\/\//, ""))
         window.controller.preferences.setValue("wallpaper.folder", path.startsWith(Quickshell.env("HOME") + "/")
           ? "~" + path.slice(Quickshell.env("HOME").length) : path)
       }
     }
+    FolderDialog {
+      id: additionalWallpaperFolder
+      title: "Add wallpaper folder"
+      onAccepted: library.run("addFolder", selectedFolder.toString())
+    }
     WallpaperLibrary {
       id: library
       folder: wallpaperAction.folder
       browsing: window.visible && window.section === "wallpaper"
       applying: wallpaperAction.busy
-      onRotate: folderUrl => { if (!wallpaperAction.preview) wallpaperAction.run("random", folderUrl) }
+      browseOriginal: wallpaperAction.browseSource
+      onBattery: window.controller.batteryState === "discharging"
+      previewing: browsing && (!!wallpaperAction.preview || wallpaperAction.enlarged)
+      outputs: wallpaperAction.screens.map(screen => screen.name)
+      dark: window.controller.darkMode ?? true
+      onSetDefault: url => wallpaperAction.run("choose", url, "", true)
+      onRotate: (folderUrl, output) => wallpaperAction.run("random", folderUrl, output, true)
     }
     QtObject {
       id: wallpaperAction
       property bool browseSource: false
       onFolderChanged: browseSource = false
-      readonly property bool offline: library.cached && !browseSource
+      readonly property bool offline: library.offline
+      property bool enlarged: false
+      property bool dragging: false
       property string error: ""
       property string preview: ""
       property string output: ""
       property int placement: 0
       readonly property var positions: ["fill", "fit", "center", "stretch"]
       readonly property var screens: Quickshell.screens.filter(screen => !!screen.name)
+      readonly property var geometry: screens.map(screen => ({name: screen.name, x: screen.x,
+        y: screen.y, width: screen.width, height: screen.height}))
+      readonly property var bounds: {
+        if (!geometry.length) return {x: 0, y: 0, width: 1, height: 1}
+        const x = Math.min(...geometry.map(s => s.x))
+        const y = Math.min(...geometry.map(s => s.y))
+        return {x, y, width: Math.max(...geometry.map(s => s.x + s.width)) - x,
+          height: Math.max(...geometry.map(s => s.y + s.height)) - y}
+      }
       readonly property var display: output ? screens.find(screen => screen.name === output) : window.targetScreen
       readonly property var layout: library.state.layout ?? ({ position: "fill", outputs: {} })
+      readonly property string savedKey: layout.outputs[output] ? output : ""
+      readonly property string saved: library.resolve(library.state.sources?.[savedKey] ?? "")
+      readonly property string image: preview || saved
+      readonly property bool individual: Object.keys(layout.outputs).length > 0
+      readonly property var fields: window.section === "wallpaper" ? window.supportedFields : []
+      property bool changed: false
       function selectOutput(name) {
         output = name
+        span = false
         placement = Math.max(0, positions.indexOf(layout.outputs[name] ?? layout.position))
+        const savedFrame = library.state.frames?.[library.original(preview)]?.[name]
+        framing = savedFrame?.mode ?? ""
+        zoom = savedFrame?.zoom ?? 1
+        panX = savedFrame?.x ?? 0.5
+        panY = savedFrame?.y ?? 0.5
+        if (framing) placement = framing === "crop" ? 0 : 1
       }
-      property bool crop: false
-      property int gravity: 1
-      onPreviewChanged: { crop = false; gravity = 1; selectOutput("") }
+      property string framing: ""
+      property bool span: false
+      property real zoom: 1
+      property real panX: 0.5
+      property real panY: 0.5
+      readonly property var canvas: span ? bounds : display
+      readonly property real scale: span ? 1 : display?.devicePixelRatio ?? 1
+      readonly property var frame: ({mode: framing, width: Math.round((canvas?.width ?? 0) * scale),
+        height: Math.round((canvas?.height ?? 0) * scale),
+        x: panX, y: panY, zoom})
+      function resetCrop() { zoom = 1; panX = 0.5; panY = 0.5 }
+      function acceptDrop(drop, name) {
+        if (busy || drop.urls.length !== 1) return
+        const url = drop.urls[0].toString()
+        if (!/^file:\/\/\/.*\.(png|jpe?g|webp|bmp|gif)$/i.test(url)) {
+          error = "Drop a local PNG, JPEG, WebP, BMP or GIF image."
+          return
+        }
+        preview = url
+        selectOutput(name)
+        error = ""
+        drop.accept(Qt.CopyAction)
+      }
+      onPreviewChanged: { selectOutput(output); changed = false }
+      onGeometryChanged: if (span) { selectOutput(""); error = "Displays changed. Review the layout before applying." }
       property string dimensions: ""
       property int previewId: 0
       readonly property BackendChannel metadata: BackendChannel {
@@ -380,57 +438,59 @@ FloatingWindow {
         imageInfo.path = localPreview
         inspect.running = true
       }
-      property var recent: []
       readonly property string folder: window.controller.preferences.value("wallpaper.folder", "")
       readonly property string absolute: folder.replace(/^~(?=\/|$)/, Quickshell.env("HOME"))
       readonly property string folderUrl: absolute.startsWith("/") ? "file://" + absolute.split("/").map(encodeURIComponent).join("/") : ""
-      readonly property bool busy: resident.running || process.running
-      property string chosen: ""
-      readonly property BackendAction resident: BackendAction {
-        backend: window.controller.preferences?.backend ?? null
-        onFinished: (code, text, error) => wallpaperAction.finish(code, error)
-      }
+      readonly property bool busy: process.running
+      property string pending: ""
+      property string pendingTarget: ""
+      property bool automatic: false
+      signal applied()
       property Process process: Process {
         stderr: StdioCollector { id: wallpaperErrors }
         onExited: (code, status) => wallpaperAction.finish(code || status, wallpaperErrors.text)
       }
       function finish(code, message) {
+        if (automatic && code === 3) {
+          library.retry(pendingTarget)
+          return
+        }
         if (code) {
           error = message.trim() || "Could not apply the wallpaper."
           return
         }
-        if (chosen) library.refresh()
-        if (chosen) recent = [chosen].concat(recent.filter(item => item !== chosen)).slice(0, 5)
-        preview = ""
+        if (!automatic) preview = ""
+        changed = pending === "choose" || pending === "random"
+        library.restartRotation(pendingTarget)
+        library.refresh()
+        applied()
       }
-      function run(action, path = "") {
+      function run(action, path = "", target = output, scheduled = false) {
         if (busy) return
         error = ""
-        chosen = action === "choose" ? path : ""
+        pending = action
+        pendingTarget = target
+        automatic = scheduled
         if (action === "random" && !path && offline) path = library.state.url
-        if (action === "choose" && !display) {
+        if ((action === "choose" && !scheduled && !target && !window.targetScreen)
+            || (["choose", "random"].includes(action) && target && !screens.some(screen => screen.name === target))) {
           error = "Display disconnected. Select a connected display."
           return
         }
         const args = [action].concat(path ? [path] : [])
-          .concat(action === "choose" && crop ? ["--crop", display.width + "x" + display.height,
-            ["NorthWest", "Center", "SouthEast"][gravity]] : [])
-        const customized = layout.position !== "fill" || Object.keys(layout.outputs).length > 0
-        if (customized || (action === "choose" && (output || placement !== 0))) {
-          if (action === "choose") {
-            args.push("--position", positions[placement])
-            if (output) args.push("--output", output)
-          }
-          process.command = ["timeout", "-k", "2", "60", "python3", "-B",
-            Quickshell.env("HOME") + "/dotfiles/linux/config/system-settings/wallpaper.py", ...args]
-          process.running = true
-          return
+        if (action === "choose" && scheduled) args.push("--scheduled")
+        else if (action === "choose") {
+          args.push("--position", positions[placement])
+          if (framing) args.push("--frame", JSON.stringify(frame))
+          if (span) args.push("--span", JSON.stringify(geometry))
         }
-        if (resident.run(["wallpaper", ...args], 60, {})) return
-        const helper = Quickshell.env("QS_BACKEND") === "rust"
-          ? [Quickshell.shellPath("backend/target/release/qs-backend"), "wallpaper"]
-          : ["python3", Quickshell.env("HOME") + "/dotfiles/linux/config/system-settings/wallpaper.py"]
-        process.command = [...helper, ...args]
+        if (action === "random") args.push("--collection", folder)
+        if (scheduled && library.state.pauseFullscreen) args.push("--skip-fullscreen")
+        if (action === "choose" || action === "random") {
+          args.push("--remember")
+          if (target) args.push("--output", target)
+        }
+        process.command = ["timeout", "-k", "2", "60", library.studio, ...args]
         process.running = true
       }
     }
@@ -827,6 +887,24 @@ FloatingWindow {
       id: preferenceScroll
       Layout.fillWidth: true
       Layout.fillHeight: true
+      Rectangle {
+        parent: preferenceScroll
+        z: 3
+        visible: wallpaperAction.dragging && window.section === "wallpaper"
+        width: preferenceScroll.availableWidth
+        height: dropTargets.implicitHeight + 24
+        radius: Design.radius.card
+        color: window.controller.controlSurface
+        border.color: window.controller.controlSurfaceBorder
+        WallpaperDisplays {
+          id: dropTargets
+          anchors.fill: parent
+          anchors.margins: 12
+          controller: window.controller
+          collectionService: library
+          action: wallpaperAction
+        }
+      }
       Rectangle {
         id: matchOutline
         parent: preferenceScroll
@@ -1287,54 +1365,63 @@ FloatingWindow {
         SettingsSubsection {
           Layout.fillWidth: true
           visible: window.section === "wallpaper"
-          title: wallpaperAction.preview ? "Wallpaper preview · Not applied" : "Saved wallpaper"
+          title: wallpaperAction.preview ? "Wallpaper preview · Not applied"
+            : wallpaperAction.individual && !wallpaperAction.output ? "Default wallpaper" : "Saved wallpaper"
           iconName: "gallery-horizontal-end"
+          WallpaperDisplays {
+            objectName: "wallpaperDisplays"
+            Layout.fillWidth: true
+            visible: wallpaperAction.screens.length > 1 && window.section === "wallpaper"
+            enabled: !wallpaperAction.busy
+            action: wallpaperAction
+            controller: window.controller
+            collectionService: library
+          }
+          SettingsChoice {
+            Layout.fillWidth: true
+            controller: window.controller
+            visible: wallpaperAction.screens.length > 1 || !!wallpaperAction.output || wallpaperAction.individual
+            enabled: !wallpaperAction.busy
+            Accessible.name: "Wallpaper display"
+            model: ["All displays"].concat(wallpaperAction.screens.map(screen => screen.name))
+            currentIndex: wallpaperAction.output ? model.indexOf(wallpaperAction.output) : 0
+            onActivated: index => wallpaperAction.selectOutput(index ? model[index] : "")
+          }
           Loader {
             id: wallpaperFrame
-            readonly property real ratio: wallpaperAction.preview && wallpaperAction.display ? wallpaperAction.display.width / wallpaperAction.display.height : 16 / 9
-            Layout.fillWidth: true
-            Layout.alignment: Qt.AlignHCenter
-            Layout.maximumWidth: wallpaperAction.preview ? 240 * ratio : Infinity
-            active: window.visible && window.section === "wallpaper" && !wallpaperAction.busy
-            Layout.preferredHeight: Math.min(240, width / ratio)
-            sourceComponent: Image {
-              objectName: "wallpaperPreview"
-              clip: true
-              autoTransform: true
-              asynchronous: true
-              cache: false
-              sourceSize.width: 1024
-              source: wallpaperAction.preview || "file://" + Quickshell.env("HOME") + "/wallpaper.png"
-              fillMode: wallpaperAction.crop ? Image.PreserveAspectCrop : !wallpaperAction.preview ? Image.PreserveAspectFit
-                : [Image.PreserveAspectCrop, Image.PreserveAspectFit, Image.Pad, Image.Stretch][wallpaperAction.placement]
-              horizontalAlignment: [Image.AlignLeft, Image.AlignHCenter, Image.AlignRight][wallpaperAction.gravity]
-              verticalAlignment: [Image.AlignTop, Image.AlignVCenter, Image.AlignBottom][wallpaperAction.gravity]
-              DropArea {
-                anchors.fill: parent
-                onDropped: drop => {
-                  if (drop.urls.length !== 1) return
-                  const url = drop.urls[0].toString()
-                  if (!/^file:\/\/\/.*\.(png|jpe?g|webp|bmp|gif)$/i.test(url)) {
-                    wallpaperAction.error = "Drop a local PNG, JPEG, WebP, BMP or GIF image."
-                    return
-                  }
-                  wallpaperAction.preview = url
-                  wallpaperAction.error = ""
-                  drop.accept(Qt.CopyAction)
+            Connections {
+              target: wallpaperAction
+              function onApplied() {
+                if (wallpaperFrame.active) {
+                  wallpaperFrame.sourceComponent = null
+                  wallpaperFrame.sourceComponent = wallpaperImage
                 }
               }
-              Accessible.name: wallpaperAction.preview ? "Selected wallpaper preview" : "Saved wallpaper preview"
-              Label {
-                anchors.centerIn: parent
-                visible: parent.status === Image.Error
-                text: "No preview available"
-                color: window.controller.controlSecondaryText
-              }
+            }
+            readonly property real ratio: wallpaperAction.canvas ? wallpaperAction.canvas.width / wallpaperAction.canvas.height : 16 / 9
+            readonly property real maxHeight: Math.min(240, window.height * 0.3)
+            Layout.fillWidth: true
+            Layout.alignment: Qt.AlignHCenter
+            Layout.maximumWidth: maxHeight * ratio
+            active: window.visible && window.section === "wallpaper"
+            enabled: !wallpaperAction.busy
+            Layout.preferredHeight: Math.min(maxHeight, width / ratio)
+            sourceComponent: wallpaperImage
+          }
+          Component {
+            id: wallpaperImage
+            WallpaperCanvas {
+              action: wallpaperAction
+              collectionService: library
+              controller: window.controller
             }
           }
           Label {
             Layout.fillWidth: true
-            text: "Drop an image on the preview or choose a file."
+            text: wallpaperAction.saved ? decodeURIComponent(wallpaperAction.saved.split("/").pop())
+              + " · " + (wallpaperAction.layout.outputs[wallpaperAction.output] ?? wallpaperAction.layout.position)
+              : "Drop an image on the preview or choose a file."
+            textFormat: Text.PlainText
             visible: !wallpaperAction.preview
             color: window.controller.controlSecondaryText
           }
@@ -1344,39 +1431,75 @@ FloatingWindow {
             text: "Individual wallpapers: " + Object.keys(wallpaperAction.layout.outputs).join(", ")
               + (wallpaperAction.preview && !wallpaperAction.output ? ". Applying to all displays replaces these." : "")
           }
-          SettingsChoice {
-            Layout.fillWidth: true
-            controller: window.controller
-            visible: !!wallpaperAction.preview && (wallpaperAction.screens.length > 1 || !!wallpaperAction.output)
-            Accessible.name: "Apply wallpaper to display"
-            model: ["All displays"].concat(wallpaperAction.screens.map(screen => screen.name))
-            currentIndex: wallpaperAction.output ? model.indexOf(wallpaperAction.output) : 0
-            onActivated: index => wallpaperAction.selectOutput(index ? model[index] : "")
-          }
-          SettingsChoice {
-            Layout.fillWidth: true
-            controller: window.controller
-            visible: !!wallpaperAction.preview
-            Accessible.name: "Wallpaper position"
-            model: ["Fill", "Fit", "Center", "Stretch"]
-            currentIndex: wallpaperAction.placement
-            onActivated: index => wallpaperAction.placement = index
-          }
           Toggle {
+            objectName: "spanWallpaper"
             Layout.fillWidth: true
-            visible: !!wallpaperAction.preview
-            text: "Crop a copy to the selected screen"
-            checked: wallpaperAction.crop
-            onClicked: wallpaperAction.crop = !wallpaperAction.crop
+            visible: !!wallpaperAction.preview && !wallpaperAction.output && wallpaperAction.screens.length > 1
+            text: "Span one image across displays"
+            checked: wallpaperAction.span
+            onClicked: {
+              if (wallpaperAction.span) wallpaperAction.selectOutput("")
+              else {
+                wallpaperAction.span = true
+                wallpaperAction.placement = 0
+                wallpaperAction.framing = "crop"
+                wallpaperAction.resetCrop()
+              }
+            }
           }
           SettingsChoice {
-            controller: window.controller
+            objectName: "wallpaperPosition"
             Layout.fillWidth: true
-            visible: wallpaperAction.crop
-            Accessible.name: "Wallpaper crop position"
-            model: ["Top / left", "Center", "Bottom / right"]
-            currentIndex: wallpaperAction.gravity
-            onActivated: index => wallpaperAction.gravity = index
+            controller: window.controller
+            visible: !!wallpaperAction.preview && !wallpaperAction.span
+            Accessible.name: "Wallpaper position"
+            model: ["Fill", "Fit", "Center", "Stretch", "Crop and zoom", "Fit · Automatic color", "Fit · Blurred background"]
+            currentIndex: wallpaperAction.framing ? 4 + ["crop", "color", "blur"].indexOf(wallpaperAction.framing) : wallpaperAction.placement
+            onActivated: index => {
+              wallpaperAction.placement = index < 4 ? index : index === 4 ? 0 : 1
+              wallpaperAction.framing = ["crop", "color", "blur"][index - 4] ?? ""
+            }
+          }
+          Label {
+            Layout.fillWidth: true
+            visible: wallpaperAction.framing === "crop"
+            text: "Drag or use arrow keys to reposition. Scroll to zoom. The original is unchanged."
+            color: window.controller.controlSecondaryText
+          }
+          RowLayout {
+            Layout.fillWidth: true
+            visible: wallpaperAction.framing === "crop"
+            Label { text: Math.round(wallpaperAction.zoom * 100) + "%" }
+            Controls.Slider {
+              id: zoomSlider
+              Layout.fillWidth: true
+              Accessible.name: "Wallpaper zoom"
+              from: 1
+              to: 4
+              stepSize: 0.05
+              value: wallpaperAction.zoom
+              onMoved: wallpaperAction.zoom = value
+              background: Rectangle {
+                x: zoomSlider.leftPadding
+                y: (zoomSlider.height - height) / 2
+                width: zoomSlider.availableWidth
+                height: 6
+                radius: 3
+                color: window.controller.controlSliderTrack
+                Rectangle { width: parent.width * zoomSlider.visualPosition; height: 6; radius: 3; color: window.controller.controlActiveIcon }
+              }
+              handle: Rectangle {
+                x: zoomSlider.leftPadding + zoomSlider.visualPosition * (zoomSlider.availableWidth - width)
+                y: (zoomSlider.height - height) / 2
+                implicitWidth: 18
+                implicitHeight: 18
+                radius: 9
+                color: window.controller.controlPrimaryText
+                border.width: zoomSlider.activeFocus ? 2 : 0
+                border.color: window.controller.controlActiveIcon
+              }
+            }
+            SoundButton { text: "Reset"; onClicked: wallpaperAction.resetCrop() }
           }
           Label {
             Layout.fillWidth: true
@@ -1388,7 +1511,17 @@ FloatingWindow {
             Layout.fillWidth: true
             spacing: 8
             enabled: !wallpaperAction.busy && !library.busy
-            SoundButton { text: "Choose image…"; primary: !wallpaperAction.preview; onClicked: wallpaperFileDialog.open() }
+            SoundButton {
+              visible: !wallpaperAction.preview && !!library.state.canUndo
+              text: wallpaperAction.changed ? "Undo" : "Previous"
+              description: "Restore the previous wallpaper layout on all displays"
+              onClicked: wallpaperAction.run("previous")
+            }
+            SoundButton {
+              visible: !wallpaperAction.preview && !!wallpaperAction.folderUrl
+              text: wallpaperAction.individual && !wallpaperAction.output ? "Shuffle default" : "Shuffle now"
+              onClicked: wallpaperAction.run("random")
+            }
             SoundButton {
               visible: !!wallpaperAction.preview
               text: "Apply wallpaper"
@@ -1401,25 +1534,253 @@ FloatingWindow {
               onClicked: { wallpaperAction.preview = ""; wallpaperAction.error = "" }
             }
             SoundButton {
-              visible: !!wallpaperAction.preview
+              visible: !!wallpaperAction.image
               enabled: !library.busy
-              text: library.favorites.includes(wallpaperAction.preview) ? "Remove favorite" : "Add favorite"
-              onClicked: library.run("favorite", wallpaperAction.preview)
+              text: library.favorites.includes(wallpaperAction.image) ? "Remove favorite" : "Add favorite"
+              onClicked: library.run("favorite", wallpaperAction.image)
             }
-            SoundButton { visible: !wallpaperAction.preview; text: "Restore saved wallpaper"; onClicked: wallpaperAction.run("restore") }
+            SoundButton { text: "Choose image…"; primary: !wallpaperAction.preview; onClicked: wallpaperFileDialog.open() }
+            SoundButton { visible: !wallpaperAction.preview && !!wallpaperAction.saved; text: "Adjust…"; onClicked: wallpaperAction.preview = wallpaperAction.saved }
+            SoundButton { visible: !wallpaperAction.preview; quiet: true; text: "Reapply saved layout"; onClicked: wallpaperAction.run("restore") }
           }
           Label {
             Layout.fillWidth: true
             visible: text !== ""
-            text: wallpaperAction.busy ? "Applying wallpaper…" : wallpaperAction.error
+            text: wallpaperAction.busy ? "Applying wallpaper…" : wallpaperAction.error || (wallpaperAction.changed ? "Wallpaper changed." : "")
             color: wallpaperAction.error ? window.controller.controlWarningText : window.controller.controlSecondaryText
+          }
+        }
+        SettingsSubsection {
+          id: collectionSection
+          Layout.fillWidth: true
+          visible: window.section === "wallpaper"
+          title: wallpaperAction.offline ? "Collection · Offline copy" : "Collection"
+          iconName: "gallery-horizontal-end"
+          Repeater {
+            model: wallpaperAction.fields.filter(field => field.key === "wallpaper.folder")
+            delegate: PreferenceField { Layout.fillWidth: true }
+          }
+          Flow {
+            Layout.fillWidth: true
+            enabled: !wallpaperAction.busy && window.controller.preferences.ready && !window.controller.preferences.busy
+            spacing: 8
+            SoundButton { text: "Choose folder…"; onClicked: wallpaperFolderDialog.open() }
+            SoundButton {
+              visible: !!wallpaperAction.folderUrl
+              text: collectionEditor.visible ? "Done managing" : "Folders & collections…"
+              onClicked: collectionSection.managing = !collectionSection.managing
+            }
+            SoundButton {
+              visible: library.cached
+              text: wallpaperAction.offline ? "Browse original folder" : "Browse offline copy"
+              onClicked: wallpaperAction.browseSource = !wallpaperAction.browseSource
+            }
+          }
+          property bool managing: false
+          WallpaperSources {
+            id: collectionEditor
+            objectName: "wallpaperSources"
+            Layout.fillWidth: true
+            visible: collectionSection.managing && !!wallpaperAction.folderUrl
+            controller: window.controller
+            collectionService: library
+            onAddFolder: additionalWallpaperFolder.open()
+          }
+          Label {
+            Layout.fillWidth: true
+            visible: !!text
+            color: window.controller.controlWarningText
+            text: library.error || library.scanError
+          }
+          Loader {
+            Layout.fillWidth: true
+            active: window.visible && collectionSection.visible && library.state.previews !== undefined
+            sourceComponent: WallpaperGallery {
+              controller: window.controller
+              enabled: !wallpaperAction.busy
+              folderUrl: wallpaperAction.offline ? library.state.url : wallpaperAction.folderUrl
+              records: library.records
+              sizes: library.sizes
+              albums: library.albums
+              density: library.state.density ?? 1
+              onMeasure: urls => library.measure(urls)
+              onSetDensity: index => library.run("density", index)
+              onMembership: (name, url) => library.run("membership", JSON.stringify([name, url]))
+              onDragging: active => wallpaperAction.dragging = active
+              loading: library.scanning
+              editing: library.busy
+              outputs: library.outputs
+              thumbnails: library.thumbnails
+              excluded: library.excluded
+              onDemand: urls => library.requestThumbnails(urls)
+              onReload: library.scan()
+              onFavorite: url => library.run("favorite", url)
+              onExclude: url => library.run("exclude", url)
+              onCopyPath: path => Quickshell.clipboardText = path
+              onEnlarged: open => wallpaperAction.enlarged = open
+              Component.onDestruction: { wallpaperAction.enlarged = false; wallpaperAction.dragging = false }
+              onApply: (url, output) => {
+                if (library.busy || wallpaperAction.busy) return
+                if (output) wallpaperAction.selectOutput(output)
+                wallpaperAction.preview = url
+                if (!wallpaperAction.output && wallpaperAction.individual) {
+                  preferenceScroll.resetPosition()
+                  return
+                }
+                wallpaperAction.run("choose", url)
+              }
+              favorites: library.favorites
+              selected: wallpaperAction.preview
+              saved: wallpaperAction.saved
+              recent: library.recent
+              onPreview: url => {
+                const view = preferenceScroll.flickable
+                const offset = collectionSection.y - view.contentY
+                wallpaperAction.preview = url
+                wallpaperAction.error = ""
+                Qt.callLater(() => {
+                  if (!view.moving && collectionSection.visible)
+                    view.contentY = Math.max(view.originY, Math.min(view.contentHeight - view.height, collectionSection.y - offset))
+                })
+              }
+            }
+          }
+          SoundButton {
+            visible: !!wallpaperAction.preview
+            text: "Review selection…"
+            onClicked: preferenceScroll.resetPosition()
+          }
+        }
+        SettingsSubsection {
+          id: rotationSettings
+          Layout.fillWidth: true
+          visible: window.section === "wallpaper"
+          title: "Automatic rotation"
+          iconName: "monitor"
+          readonly property var options: ["Off", "Every 5 minutes", "Every 15 minutes", "Every 30 minutes", "Hourly", "Every 3 hours", "Daily"]
+          readonly property var minutes: [0, 5, 15, 30, 60, 180, 1440]
+          Label {
+            visible: !!wallpaperAction.folderUrl
+            Layout.fillWidth: true
+            text: wallpaperAction.individual ? "Default wallpaper · Individual displays keep their images." : "Default wallpaper"
+          }
+          WallpaperRules {
+            id: rulesEditor
+            objectName: "wallpaperRules"
+            Layout.fillWidth: true
+            visible: !!wallpaperAction.folderUrl
+            collectionService: library
+            controller: window.controller
+          }
+          SettingsChoice {
+            Layout.fillWidth: true
+            visible: !!wallpaperAction.folderUrl && rulesEditor.draft === "shuffle"
+            controller: window.controller
+            enabled: !library.busy
+            Accessible.name: "Shuffle automatically"
+            model: rotationSettings.options
+            currentIndex: rotationSettings.minutes.indexOf(library.state.minutes ?? 0)
+            onActivated: index => library.run("minutes", rotationSettings.minutes[index])
+          }
+          Repeater {
+            model: wallpaperAction.folderUrl && (library.outputs.length > 1 || wallpaperAction.individual) ? library.outputs : []
+            delegate: ColumnLayout {
+              id: schedule
+              required property string modelData
+              Layout.fillWidth: true
+              Label { Layout.fillWidth: true; text: "Independent rotation · " + schedule.modelData }
+              SettingsChoice {
+                Layout.fillWidth: true
+                controller: window.controller
+                enabled: !library.busy
+                Accessible.name: "Shuffle on " + schedule.modelData
+                model: rotationSettings.options
+                currentIndex: rotationSettings.minutes.indexOf(library.state.intervals?.[schedule.modelData] ?? 0)
+                onActivated: index => library.run("interval", JSON.stringify([schedule.modelData, rotationSettings.minutes[index]]))
+              }
+            }
+          }
+          Label {
+            Layout.fillWidth: true
+            visible: library.scheduled
+            text: library.paused ? (library.state.pausedUntil === -1 ? "Rotation paused"
+              : "Paused until " + new Date(library.state.pausedUntil * 1000).toLocaleString(Qt.locale(), Locale.ShortFormat))
+              : library.suspended ? "Paused on battery"
+              : library.previewing ? "Paused while previewing"
+              : library.mode === "appearance" ? "Following desktop appearance · " + library.currentRule
+              : library.mode === "time" ? "Next scheduled image at " + library.nextTime
+              : "Next change" + (library.nextOutput ? " on " + library.nextOutput : "")
+                + " at " + new Date(library.nextChange).toLocaleTimeString(Qt.locale(), Locale.ShortFormat)
+          }
+          Flow {
+            Layout.fillWidth: true
+            visible: library.scheduled
+            enabled: !library.busy && !wallpaperAction.busy
+            spacing: 8
+            SoundButton { visible: library.paused; text: "Resume"; onClicked: library.run("pause", "resume") }
+            SoundButton { visible: !library.paused; text: "Pause for an hour"; onClicked: library.run("pause", "hour") }
+            SoundButton { visible: !library.paused; text: "Until tomorrow"; onClicked: library.run("pause", "tomorrow") }
+            SoundButton { visible: !library.paused; text: "Pause indefinitely"; onClicked: library.run("pause", "indefinite") }
+          }
+          Label {
+            Layout.fillWidth: true
+            visible: !!wallpaperAction.folderUrl
+            text: "Shuffle source"
+          }
+          SettingsChoice {
+            Layout.fillWidth: true
+            visible: !!wallpaperAction.folderUrl
+            controller: window.controller
+            enabled: !library.busy
+            Accessible.name: "Shuffle source"
+            readonly property var names: Object.keys(library.albums).sort()
+            model: ["All folders", "Favorites only"].concat(names.map(name => "Collection · " + name))
+            currentIndex: library.state.favoritesOnly ? 1 : library.state.album ? names.indexOf(library.state.album) + 2 : 0
+            onActivated: index => {
+              if (index === 1) library.run("favoritesOnly", 1)
+              else library.run("shuffleAlbum", JSON.stringify([index ? names[index - 2] : "", ""]))
+            }
+          }
+          Toggle {
+            Layout.fillWidth: true
+            visible: !!wallpaperAction.folderUrl
+            enabled: !library.busy
+            text: "Avoid repeats until every image has been shown"
+            checked: library.state.avoidRepeats !== false
+            onClicked: library.run("avoidRepeats", library.state.avoidRepeats === false ? 1 : 0)
+          }
+          Toggle {
+            Layout.fillWidth: true
+            visible: library.scheduled
+            enabled: !library.busy
+            text: "Pause during fullscreen applications"
+            checked: !!library.state.pauseFullscreen
+            onClicked: library.run("pauseFullscreen", library.state.pauseFullscreen ? 0 : 1)
+          }
+          Toggle {
+            Layout.fillWidth: true
+            visible: library.scheduled && window.controller.batteryAvailable
+            enabled: !library.busy
+            text: "Pause on battery"
+            checked: !!library.state.pauseBattery
+            onClicked: library.run("pauseBattery", library.state.pauseBattery ? 0 : 1)
+          }
+          Repeater {
+            model: wallpaperAction.fields.filter(field => field.key === "wallpaper.startupMode")
+            delegate: PreferenceField { Layout.fillWidth: true }
           }
         }
         SettingsSubsection {
           id: offlineSection
           Layout.fillWidth: true
           visible: window.section === "wallpaper" && !!wallpaperAction.folderUrl
-          title: "Offline availability & rotation"
+          title: "Offline availability"
+          collapsible: true
+          expanded: false
+          summary: expanded ? "" : library.progress || library.state.error || (library.state.url
+            ? (library.state.images?.length ?? library.state.count ?? 0) + " images · " + ((library.state.bytes ?? 0) / 1048576).toFixed(1) + " MiB"
+            : library.state.enabled ? "Sync needed" : "Off")
+          onToggled: { preferenceScroll.preservePosition(); expanded = !expanded }
           iconName: "monitor"
           property bool confirming: false
           onVisibleChanged: confirming = false
@@ -1465,11 +1826,6 @@ FloatingWindow {
             enabled: !library.busy && !wallpaperAction.busy
             SoundButton { visible: !!library.state.enabled; text: "Sync now"; onClicked: library.run("sync") }
             SoundButton {
-              visible: library.cached
-              text: wallpaperAction.offline ? "Browse original folder" : "Browse offline copy"
-              onClicked: wallpaperAction.browseSource = !wallpaperAction.browseSource
-            }
-            SoundButton {
               visible: !!library.state.url
               text: offlineSection.confirming ? "Confirm clear" : "Clear cache"
               onClicked: {
@@ -1485,48 +1841,10 @@ FloatingWindow {
             text: library.progress || library.error || library.state.error || ""
             color: library.progress ? window.controller.controlSecondaryText : window.controller.controlWarningText
           }
-          Label { text: "Shuffle automatically" }
-          SettingsChoice {
-            Layout.fillWidth: true
-            controller: window.controller
-            enabled: !library.busy
-            Accessible.name: "Shuffle automatically"
-            model: ["Off", "Every 5 minutes", "Every 15 minutes", "Every 30 minutes", "Hourly", "Every 3 hours", "Daily"]
-            readonly property var minutes: [0, 5, 15, 30, 60, 180, 1440]
-            currentIndex: minutes.indexOf(library.state.minutes ?? 0)
-            onActivated: index => library.run("minutes", minutes[index])
-          }
-        }
-        SettingsSubsection {
-          Layout.fillWidth: true
-          visible: window.section === "wallpaper" && !!wallpaperAction.folderUrl
-          title: wallpaperAction.offline ? "Browse offline wallpapers" : "Browse wallpaper folder"
-          iconName: "gallery-horizontal-end"
-          collapsible: true
-          expanded: false
-          onToggled: { preferenceScroll.preservePosition(); expanded = !expanded }
-          Loader {
-            Layout.fillWidth: true
-            active: window.visible && parent.visible && window.section === "wallpaper" && !!wallpaperAction.folderUrl && library.state.enabled !== undefined
-            sourceComponent: WallpaperGallery {
-              controller: window.controller
-              enabled: !wallpaperAction.busy
-              folderUrl: wallpaperAction.offline ? library.state.url : wallpaperAction.folderUrl
-              cachedImages: wallpaperAction.offline ? library.state.images ?? [] : null
-              favorites: library.favorites
-              selected: wallpaperAction.preview
-              recent: wallpaperAction.recent
-              onPreview: url => {
-                wallpaperAction.preview = url
-                wallpaperAction.error = ""
-                preferenceScroll.resetPosition()
-              }
-            }
-          }
         }
         Repeater {
           id: fieldGroups
-          model: Registry.groupsFor(window.section, window.supportedFields)
+          model: window.section === "wallpaper" ? [] : Registry.groupsFor(window.section, window.supportedFields)
           delegate: SettingsSubsection {
             id: preferenceGroup
             required property var modelData
@@ -1718,14 +2036,6 @@ FloatingWindow {
                 controller: window.controller
                 keyboard: preferenceGroup.modelData.title === "Keyboard"
               }
-            }
-            Flow {
-              Layout.fillWidth: true
-              visible: preferenceGroup.modelData.fields[0]?.key === "wallpaper.folder"
-              enabled: !wallpaperAction.busy && window.controller.preferences.ready && !window.controller.preferences.busy
-              spacing: 8
-              SoundButton { text: "Choose folder…"; onClicked: wallpaperFolderDialog.open() }
-              SoundButton { text: "Shuffle now"; onClicked: wallpaperAction.run("random") }
             }
           }
         }

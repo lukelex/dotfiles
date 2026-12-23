@@ -58,7 +58,7 @@ ApplicationPickerView {
       active: popup.registry.prefix === "wall:"
       lookup: PickerLookup {
         mode: "catalog"
-        helper: Quickshell.env("HOME") + "/dotfiles/linux/config/system-settings/wallpaper-mirror.py"
+        helper: Quickshell.shellPath("backend/target/release/qs-wallpaper")
       }
       onApplyRequested: url => wallpaper.apply(url)
     }
@@ -103,8 +103,8 @@ ApplicationPickerView {
     id: wallpaper
     function apply(url) {
       if (running) return alarms.notify("Already applying a wallpaper", "")
-      command = ["timeout", "-k", "2", "60", "python3", "-B",
-        Quickshell.env("HOME") + "/dotfiles/linux/config/system-settings/wallpaper.py", "choose", url]
+      command = ["timeout", "-k", "2", "60",
+        Quickshell.shellPath("backend/target/release/qs-wallpaper"), "choose", url, "--remember"]
       running = true
     }
     onExited: (code, status) => {

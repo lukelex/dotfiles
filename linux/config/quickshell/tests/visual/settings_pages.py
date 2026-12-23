@@ -44,6 +44,8 @@ def prepare(base):
   shutil.copyfile(HERE / 'SettingsPages.qml', base / 'SettingsPages.qml')
   (base / 'icons').symlink_to(ROOT.parent / 'lucide/svg')
   # Flat synthetic image; don't load any wallpaper from the user's home.
+  (base / 'Pictures').mkdir()
+  (base / 'Pictures' / 'sample.png').symlink_to(base / 'wallpaper.png')
   subprocess.run(['magick', '-size', '320x180', 'xc:#395572', str(base / 'wallpaper.png')], check=True)
   module(base, 'Quickshell', {
     'FloatingWindow': '''Rectangle {
@@ -74,10 +76,20 @@ def prepare(base):
       signal exited(int code, int status)
       signal started()
       property string input
-      onRunningChanged: if (running && command[6]?.endsWith("/wallpaper-mirror.py")) {
+      onRunningChanged: if (running && command[4]?.endsWith("/qs-wallpaper")) {
         Qt.callLater(() => {
+          const image = Qt.resolvedUrl("../../wallpaper.png").toString()
           stdout.read(JSON.stringify({ enabled: true, limit: 1024, minutes: 0, favorites: [],
+            previews: { "": image }, sources: { "": image }, recent: [image],
             layout: { position: "fill", outputs: {} } }))
+          running = false
+          exited(0, 0)
+        })
+      } else if (running && command[2]?.endsWith("/qs-wallpaper")) {
+        Qt.callLater(() => {
+          const image = Qt.resolvedUrl("../../Pictures/sample.png").toString()
+          if (command[3] === "browse") stdout.text = JSON.stringify({rows: [{url: image, modified: 100}]})
+          else stdout.read(JSON.stringify({source: image, url: image, size: "320 × 180"}))
           running = false
           exited(0, 0)
         })

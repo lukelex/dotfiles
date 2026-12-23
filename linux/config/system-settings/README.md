@@ -147,28 +147,76 @@ reconnects. Device IDs remain runtime-only. Without Quickshell, run
 
 - **Wallpaper:** choose an image with the native file picker, choose a random-image
   folder, apply a random image now, restore the saved image, and select random or
-  restore behavior at login. `wallpaper.py` and `u_wallpaper` share `~/wallpaper.png`
+  restore behavior at login. `qs-wallpaper` and `u_wallpaper` share `~/wallpaper.png`
   and the existing xwallpaper/awww backends. `u_wallpaper` (or `u_wallpaper random`,
   `change`, or `update` without a path) picks from the folder configured here.
   For random login wallpapers under `~/SeaDrive`, `u_wallpaper startup` keeps
   a local copy of the images under `$XDG_DATA_HOME/wallpaper-mirror` (default
   `~/.local/share/wallpaper-mirror`). After the first successful online login,
   startup tries that copy first and refreshes it in the background. Run
-  `python3 -B ~/dotfiles/linux/config/system-settings/wallpaper-mirror.py refresh`
+  `~/dotfiles/linux/config/quickshell/scripts/backend run wallpaper refresh`
   to populate it manually while mounted. Each source has its own copy;
   removing the mirror directory clears all copies without changing SeaDrive.
-  In Wallpaper → Offline availability & rotation, enable other mounted folders,
+  In Wallpaper → Offline availability, enable other mounted folders,
   sync, or clear the current copy. Disabling storage stops use of the copy;
   clearing it leaves the source alone. Size limits apply to the next complete
   collection. Staging a refresh temporarily needs extra space. Every seven
   days the next sync copies all files again. Offline browsing includes nested
   folders. Favorites and automatic shuffle intervals are stored per folder on
   this computer next to the mirror. Rotation runs while Quickshell is running;
-  it defaults to off. Recent picks last for the session.
-  Select an image to choose Fill, Fit, Center or Stretch and the target display.
-  Applying to All displays removes individual assignments. Shuffle updates
-  the shared image only. Restore reapplies the layout to connected outputs.
-  The Python renderer handles custom layouts on both sessions, storing named
+  it defaults to off. Set the interval and login behavior under Automatic rotation.
+  Search the collection (including subfolders), favorites, recent or excluded
+  images by filename. Sort by filename or modification time. Use Refresh to
+  pick up files added while Settings is open. Thumbnails are generated on
+  demand in `$XDG_CACHE_HOME/quickshell/wallpapers` (default
+  `~/.cache/quickshell/wallpapers`); daily pruning keeps the newest 2,000.
+  This disposable cache is separate from the full-size offline collection.
+  Favorites and exclusions refer to the source path even when set offline.
+  **Folders & collections** adds other local folders to browsing and shuffle.
+  Only the primary folder is mirrored and used by the login command. Create a
+  named collection, then use each image's actions menu to change membership.
+  Removing a folder or collection leaves the originals in place. Choose a
+  thumbnail size and use Filters for orientation or minimum resolution;
+  filtering reads image headers in batches and may access a mounted source.
+  These settings and schedules are local to the primary folder on this computer.
+
+  Click or press Enter to preview. Arrow keys move between images, F toggles
+  a favorite, Space opens a fullscreen preview and Escape dismisses it.
+  Right-click or use the actions button to exclude an image from shuffle,
+  open it, copy its path or target a display. Double-click to apply immediately;
+  replacing individual assignments still requires confirmation with Apply.
+  Select a display in the map or drop an image onto it to preview an assignment.
+  **Crop and zoom** supports dragging, arrow keys, the wheel and a zoom slider.
+  **Fit** can fill empty space with the average image color or blurred padding.
+  Apply renders a copy and remembers framing for that image and display.
+  **Span one image across displays** splits a canvas using the desktop's logical
+  coordinates, including gaps. The panorama replaces individual assignments.
+  Independent rotation can subsequently replace an individual tile.
+
+  In **Automatic rotation**, choose **Light and dark** or **Time of day**,
+  assign images, then start the schedule. Time entries use local 24-hour
+  times, and the last entry carries over past midnight. The matching image
+  replaces the default wallpaper, preserving other display assignments.
+  Switch back to **Interval shuffle** to use the previous interval again.
+  Applying to All displays removes individual assignments. Shuffle now targets
+  the selected display. Automatic rotation can change the default image and
+  run on separate intervals for connected displays. Setting an interval to Off
+  leaves the last image in place. Favorites-only shuffle, exclusions and
+  per-display repeat avoidance apply to Settings shuffle and rotation; the
+  separate login and command-line actions keep their existing behavior.
+  Pause for an hour, until local midnight or until resumed. Resuming starts
+  a fresh interval. Optional battery and fullscreen checks defer automatic
+  changes; fullscreen is checked on the focused application when a change
+  is due, with another attempt a minute later.
+  Reapply saved layout restores the saved images on connected outputs.
+  Previous (Undo after a change) swaps the entire layout with the last one,
+  including individual display assignments. The picker also records an undo
+  step. Command-line changes invalidate it. Settings, the picker and login use
+  Rust `qs-wallpaper` for display changes, history, collections, shuffle,
+  thumbnails and offline sync, including when the shell uses its Python
+  fallback. Build it with the other Quickshell binaries
+  using `linux/config/quickshell/scripts/backend build`. The display transaction keeps
+  the last 20 source URLs, one previous layout with image copies and named
   output copies under `$XDG_DATA_HOME/wallpaper-displays` (default
   `~/.local/share/wallpaper-displays`). The shared image remains the lock
   screen source.

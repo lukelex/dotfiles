@@ -263,10 +263,6 @@ def exercise(base, args):
       for page in current:
         compare(page,dict(legacy=[sys.executable,'-B',SETTINGS/(page+'.py'),'read'],rust=cmd(page,'read')),
           args,lambda invocation:batch(invocation,env,6,b'{}\n'))
-      picture=folder/'image.png'
-      picture.write_bytes(b'image fixture')
-      compare('wallpaper',dict(legacy=[sys.executable,SETTINGS/'wallpaper.py','choose',picture],
-        rust=[RUST,'wallpaper','choose',picture]),args,lambda invocation:batch(invocation,env,10))
 
 
 if __name__=='__main__':

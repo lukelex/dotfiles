@@ -61,6 +61,10 @@ jobs:
           node-version: "lts/*"
       - name: Install Quickshell test dependencies
         run: sudo apt-get update && sudo apt-get install -y imagemagick jq python3-gi gir1.2-glib-2.0 libglib2.0-dev libgtk-4-dev gsettings-desktop-schemas dbus libdbus-1-dev libcurl4-openssl-dev libpulse-dev libsndfile1 libudev-dev libsqlite3-dev pkg-config xvfb xinput x11-xserver-utils iputils-ping
+      - name: Build wallpaper helper for Settings and picker tests
+        run: |
+          cargo build --locked --manifest-path linux/config/quickshell/backend/Cargo.toml --bin qs-wallpaper
+          echo "QS_TEST_WALLPAPER=$PWD/linux/config/quickshell/backend/target/debug/qs-wallpaper" >> "$GITHUB_ENV"
       - name: Run quickshell test suite
         run: node --test linux/config/quickshell/tests/*.test.cjs
       - name: Compare Rust backend with Quickshell helper fixtures

@@ -4,7 +4,9 @@ pub mod hypr;
 pub mod notify;
 pub mod portal;
 pub mod query;
+pub mod randr;
 pub mod systemd;
+pub mod wallpaper_studio;
 
 /// Keep one idle system connection for short, read-only requests. Take it
 /// out of the slot before doing I/O: unrelated requests never wait on it.

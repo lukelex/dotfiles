@@ -14,7 +14,7 @@ mod lock;
 mod notices;
 mod preferences;
 mod probes;
-mod randr;
+use qs_backend::randr;
 mod server;
 mod settings;
 mod sounds;

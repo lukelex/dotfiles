@@ -363,6 +363,102 @@ TestCase {
       checkLayout(view, child, key)
     }
   }
+  Component {
+    id: rotationFixture
+    WallpaperLibrary {
+      folder: ""
+      browsing: false
+      applying: false
+      outputs: ["DP-1"]
+      property var rotated: []
+      onRotate: (folderUrl, output) => rotated = rotated.concat([output])
+      onSetDefault: url => rotated = rotated.concat([url])
+    }
+  }
+  function test_rotation() {
+    const schedule = createTemporaryObject(rotationFixture, test)
+    schedule.state = {minutes: 60, intervals: {"DP-1": 5}, pauseBattery: true}
+    compare(schedule.nextOutput, "DP-1")
+    const shared = schedule.deadlines[""].at
+    schedule.deadlines = {"": {minutes: 60, at: shared}, "DP-1": {minutes: 5, at: 1}}
+    schedule.previewing = true
+    schedule.rotateIfDue()
+    compare(schedule.rotated.length, 0)
+    schedule.previewing = false
+    schedule.rotateIfDue()
+    compare(schedule.rotated[0], "DP-1")
+    compare(schedule.deadlines[""].at, shared)
+    schedule.onBattery = true
+    verify(schedule.suspended)
+    schedule.onBattery = false
+    verify(!schedule.suspended)
+    schedule.outputs = []
+    compare(schedule.nextOutput, "")
+    schedule.state = {minutes: 5, pausedUntil: -1}
+    verify(schedule.suspended)
+    schedule.state = {minutes: 5, pausedUntil: 0}
+    verify(!schedule.suspended)
+    verify(schedule.nextChange > Date.now())
+    schedule.state = {mode: "appearance", minutes: 60, rules: {dark: "night", light: "day"}}
+    schedule.checkRule()
+    schedule.checkRule()
+    compare(schedule.rotated, ["DP-1", "night"])
+    compare(schedule.nextChange, 0)
+    schedule.dark = false
+    schedule.checkRule()
+    compare(schedule.rotated[2], "day")
+    schedule.state = {mode: "time", rules: {"07:00": "day", "19:00": "night"}}
+    schedule.now = new Date(2026, 0, 1, 2, 30).getTime()
+    compare(schedule.currentRule, "19:00")
+    compare(schedule.nextTime, "07:00")
+    schedule.now = new Date(2026, 0, 1, 7, 0).getTime()
+    compare(schedule.currentRule, "07:00")
+    compare(schedule.nextTime, "19:00")
+  }
+  function test_wallpaperEditor() {
+    Quickshell.screens = [{name: "DP-1", x: -1280, y: 0, width: 1280, height: 720},
+      {name: "DP-2", x: 0, y: 0, width: 1024, height: 768}]
+    try {
+      const app = createTemporaryObject(settings, test)
+      app.open(null)
+      app.navigate("wallpaper")
+      tryVerify(() => !!findChild(app.currentPage, "wallpaperTile0")?.cached?.url)
+      const canvas = findChild(app.currentPage, "wallpaperCanvas")
+      const action = canvas.action
+      const service = canvas.collectionService
+      verify(findChild(app.currentPage, "wallpaperDisplays").visible)
+      compare(action.bounds.width, 2304)
+      const source = findChild(app.currentPage, "wallpaperTile0").path
+      action.preview = source
+      action.selectOutput("DP-2")
+      findChild(app.currentPage, "wallpaperPosition").activated(4)
+      compare(action.framing, "crop")
+      action.zoom = 2
+      tryCompare(findChild(canvas, "wallpaperPreview"), "status", Image.Ready)
+      canvas.pan(0.5, 0.5, 24, -24)
+      verify(action.panX < 0.5 && action.panY > 0.5)
+      action.resetCrop()
+      compare(action.zoom, 1)
+      action.selectOutput("")
+      findChild(app.currentPage, "spanWallpaper").clicked()
+      compare(action.frame.width, 2304)
+      verify(action.span)
+      action.selectOutput("DP-1")
+      verify(!action.span)
+      const editor = findChild(app.currentPage, "wallpaperRules")
+      editor.draft = "appearance"
+      verify(!editor.ready)
+      service.state = Object.assign({}, service.state, {rules: {light: source, dark: source},
+        folders: ["file:///other"], albums: {Nature: [source]}})
+      verify(editor.ready)
+      findChild(app.currentPage, "wallpaperSources").visible = true
+      waitForRendering(app)
+      checkLayout(app.viewport, app.viewport.contentItem, "wallpaper editor")
+      verify(!service.applying)
+    } finally {
+      Quickshell.screens = []
+    }
+  }
   function test_pages(data) {
     Quickshell.session = data.session
     laptop = data.session === "wayland"
@@ -386,6 +482,7 @@ TestCase {
         verify(!!preview)
         tryCompare(preview, "status", Image.Ready)
         preview.update()
+        tryVerify(() => !!findChild(app.currentPage, "wallpaperTile0")?.cached?.url)
       }
       if (key === "system") {
         verify(app.currentPage.loading)

@@ -10,6 +10,7 @@ build() {
   cargo build --locked --release --manifest-path "$root/backend/Cargo.toml" \
     --target-dir "$root/backend/target"
   test -x "$root/backend/target/release/qs-backend"
+  test -x "$root/backend/target/release/qs-wallpaper"
   test -x "$root/backend/target/release/qs-picker"
   test -x "$root/backend/target/release/qs-clipboard"
   test -x "$root/backend/target/release/qs-audio"
@@ -22,13 +23,12 @@ case "${1:-status}" in
     # Independent owners read the selection on start. Switching the shell
     # must never tear down a sleep lock or a display trial.
     shift
-    # Custom positioning and output assignments share one local layout.
-    if [[ $1 == wallpaper && -f "${XDG_DATA_HOME:-$HOME/.local/share}/wallpaper-displays/layout.json" ]]; then
-      shift
-      exec /usr/bin/python3 -B "$root/../system-settings/wallpaper.py" "$@"
-    fi
     target="$root/backend/target/release"
     case "$1" in
+      wallpaper)
+        shift
+        exec "${QS_TEST_WALLPAPER:-$target/qs-wallpaper}" "$@"
+        ;;
       clipboard)
         native=("$target/qs-clipboard")
         legacy=(-B -S "$root/scripts/clipboard_service.py")
@@ -41,7 +41,7 @@ case "${1:-status}" in
         native=("$target/qs-desktop" "$1")
         legacy=(-B "$root/../system-settings/$1.py")
         ;;
-      wallpaper|settings|usb-storage)
+      settings|usb-storage)
         native=("$target/qs-backend" "$1")
         legacy=("$root/../system-settings/$1.py")
         ;;
