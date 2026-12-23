@@ -136,7 +136,9 @@ ApplicationPickerView {
     id: request
     AiRequest {
       controller: popup.controller
-      backend: ["python3", "-B", Quickshell.shellPath("scripts/picker-opencode.py")]
+      backend: Quickshell.env("QS_BACKEND") === "rust"
+        ? [Quickshell.shellPath("backend/target/release/qs-opencode")]
+        : ["python3", "-B", Quickshell.shellPath("scripts/picker-opencode.py")]
     }
   }
   function ask(question, search, delivery) {
