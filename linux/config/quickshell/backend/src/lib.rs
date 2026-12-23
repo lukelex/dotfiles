@@ -2,6 +2,7 @@ pub mod clipboard;
 pub mod desktop;
 pub mod hypr;
 pub mod notify;
+pub mod opencode;
 pub mod picker;
 pub mod portal;
 pub mod query;

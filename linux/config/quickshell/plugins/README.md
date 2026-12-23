@@ -202,7 +202,8 @@ using the latest mode for repeats. Lowering the limit trims older questions.
 Disabling history pauses saving and recall. Clear history removes saved questions
 from this picker, independently of sessions opened in the external tool.
 
-The [OpenCode v2 adapter](../scripts/picker-opencode.py) uses the local service,
+The [OpenCode v2 adapter](../backend/src/opencode.rs)
+([Python fallback](../scripts/picker-opencode.py)) uses the local service,
 its configured model and sign-in, and the [picker agent](../../opencode/agents/picker.md).
 Configure web search in OpenCode for `ask:`. It sends the question to the
 search provider, then passes up to five excerpts to the model. Both modes deny
