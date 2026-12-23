@@ -140,7 +140,18 @@ fn thumbnail(path: &Path, cache: &Path) -> io::Result<(String, String)> {
     }
   }
   let tmp = tempfile::NamedTempFile::new_in(cache)?;
-  let out = query::run(
+  let deadline = Instant::now() + Duration::from_secs(5);
+  let size = match raster::attempt(path, tmp.path(), None, deadline)? {
+    Some(size) => size,
+    None => magick_thumbnail(path, tmp.path(), deadline)?,
+  };
+  save(&meta, &size)?;
+  tmp.persist(&dest).map_err(|e| e.error)?;
+  Ok((uri(&dest), size))
+}
+
+fn magick_thumbnail(path: &Path, target: &Path, deadline: Instant) -> io::Result<String> {
+  let out = query::run_until(
     Command::new("magick").args([
       "-limit",
       "thread",
@@ -160,18 +171,15 @@ fn thumbnail(path: &Path, cache: &Path) -> io::Result<(String, String)> {
       "-strip",
       "-quality",
       "82",
-      &format!("jpg:{}", tmp.path().display()),
+      &format!("jpg:{}", target.display()),
     ]),
-    5,
+    deadline,
     None,
   )?;
   if !out.status.success() {
     return Err(invalid("Preview unavailable."));
   }
-  let size = String::from_utf8_lossy(&out.stdout).into_owned();
-  save(&meta, &size)?;
-  tmp.persist(&dest).map_err(|e| e.error)?;
-  Ok((uri(&dest), size))
+  Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
 pub(super) fn thumbnails(urls: &[String]) -> io::Result<()> {

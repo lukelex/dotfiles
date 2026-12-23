@@ -16,6 +16,7 @@ percent-encoding = "2.3"
 dbus = "0.9"
 fastrand = "2"
 gio = { version = "0.20", default-features = false, features = ["v2_66"] }
+gdk-pixbuf = "0.20"
 gtk = { package = "gtk4", version = "0.9", features = ["v4_8"] }
 imagesize = { version = "0.14", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
 libc = "0.2"

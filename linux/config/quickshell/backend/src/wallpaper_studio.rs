@@ -2,6 +2,7 @@
 mod collection;
 mod display;
 mod mirror;
+mod raster;
 use crate::query;
 pub use display::{apply, fullscreen};
 use percent_encoding::{percent_decode_str, percent_encode, NON_ALPHANUMERIC};
@@ -160,7 +161,7 @@ struct Frame {
 }
 
 impl Frame {
-  fn crop(&self, w: u32, h: u32) -> io::Result<String> {
+  fn crop(&self, w: u32, h: u32) -> io::Result<[u32; 4]> {
     size(self.width, self.height)?;
     if w == 0
       || h == 0
@@ -177,7 +178,7 @@ impl Frame {
     };
     let (cw, left) = axis(w, self.width, self.x);
     let (ch, top) = axis(h, self.height, self.y);
-    Ok(format!("{cw}x{ch}+{left}+{top}"))
+    Ok([cw, ch, left, top])
   }
 
   fn render(&self, path: &Path, target: &Path) -> io::Result<()> {
@@ -188,6 +189,17 @@ impl Frame {
     command.args(["-limit", "thread", "2", &input, "-auto-orient", "+repage"]);
     match self.mode.as_str() {
       "crop" => {
+        self.crop(1, 1)?;
+        if raster::attempt(
+          path,
+          target,
+          Some(self),
+          std::time::Instant::now() + std::time::Duration::from_secs(15),
+        )?
+        .is_some()
+        {
+          return Ok(());
+        }
         let info = checked(Command::new("magick").args([
           &input,
           "-auto-orient",
@@ -198,13 +210,13 @@ impl Frame {
         let (width, height) = info
           .split_once(' ')
           .ok_or_else(|| invalid("Unknown image size."))?;
-        let rect = self.crop(
+        let [cw, ch, left, top] = self.crop(
           width.parse().map_err(io::Error::other)?,
           height.parse().map_err(io::Error::other)?,
         )?;
         command.args([
           "-crop",
-          &rect,
+          &format!("{cw}x{ch}+{left}+{top}"),
           "+repage",
           "-resize",
           &format!("{geometry}!"),
@@ -525,6 +537,13 @@ impl Library {
 
 pub fn run(args: &[String]) -> io::Result<()> {
   match args {
+    [cmd, path, dest, frame] if cmd == "--raster" => {
+      let frame = serde_json::from_str::<Option<Frame>>(frame)?;
+      println!(
+        "{}",
+        raster::write(&image(path)?, Path::new(dest), frame.as_ref())?
+      );
+    }
     [cmd, path, frame] if cmd == "padding" => {
       println!(
         "{}",
@@ -562,8 +581,8 @@ mod tests {
       x: 1.,
       y: 0.25,
     };
-    assert_eq!(frame.crop(160, 80).unwrap(), "40x40+120+10");
-    assert_eq!(frame.crop(1, 1).unwrap(), "1x1+0+0");
+    assert_eq!(frame.crop(160, 80).unwrap(), [40, 40, 120, 10]);
+    assert_eq!(frame.crop(1, 1).unwrap(), [1, 1, 0, 0]);
     frame.y = -0.1;
     assert!(frame.crop(160, 80).is_err());
     assert!(size(32768, 32768).is_err());

@@ -850,6 +850,7 @@ dependencies = [
  "curl",
  "dbus",
  "fastrand",
+ "gdk-pixbuf",
  "gio",
  "gtk4",
  "imagesize",
