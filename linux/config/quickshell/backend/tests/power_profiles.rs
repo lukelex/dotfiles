@@ -35,19 +35,20 @@ fn reply(bus: &Connection, msg: Message) {
 
 #[test]
 fn private_profiles() {
+  if env::var("QS_PRIVATE_PROFILES").as_deref() == Ok("1") {
+    return fixture();
+  }
   assert!(Command::new("dbus-run-session")
     .env_clear()
     .arg("--")
     .arg(env::current_exe().unwrap())
-    .args(["--ignored", "--exact", "fixture"])
+    .args(["--exact", "private_profiles"])
     .env("QS_PRIVATE_PROFILES", "1")
     .status()
     .unwrap()
     .success());
 }
 
-#[test]
-#[ignore = "invoked by private_profiles under dbus-run-session"]
 fn fixture() {
   assert_eq!(env::var("QS_PRIVATE_PROFILES").unwrap(), "1");
   env::set_var(

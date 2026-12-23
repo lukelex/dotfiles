@@ -42,7 +42,10 @@ fn main() {
         .unwrap()
         .unwrap();
       let reply = match msg.member().as_deref() {
-        Some("GetServerInformation") => msg.method_return().append3("Mock", "Test", "1").append1("1.2"),
+        Some("GetServerInformation") => msg
+          .method_return()
+          .append3("Mock", "Test", "1")
+          .append1("1.2"),
         Some("GetCapabilities") => msg.method_return().append1(vec!["actions", "body"]),
         Some("Notify") => {
           id += 1;
