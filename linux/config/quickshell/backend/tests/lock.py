@@ -84,12 +84,12 @@ def prepare(root):
     "detect ") printf 'Display 1\\n I2C bus: /dev/i2c-7\\n' ;;
     "--bus=7 getvcp") echo "current value = 42, max value = 100" ;;
     "--bus=7 setvcp")
-      # systemd can send TERM to the whole unit just after locker EOF.
+      echo "external $4" >> "$HOME/levels"
+      # TERM after dispatch must not replay an already applied restore.
       if [ "$4" = 42 ] && [ -f "$HOME/interrupt-restore" ]; then
         rm "$HOME/interrupt-restore"
         kill -TERM "$$"
-      fi
-      echo "external $4" >> "$HOME/levels" ;;
+      fi ;;
     *) exit 1 ;;
   esac''')
   for cmd in ('qs','u_music'):

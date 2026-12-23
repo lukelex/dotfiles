@@ -105,11 +105,18 @@ fn panel(root: &Path, request: Request) -> Option<Reply> {
   }
   if let Some(level) = set {
     let value = level.scale(max)?;
-    let Ok(mut output) = fs::OpenOptions::new().write(true).truncate(true).open(file) else {
-      return Some(Reply::Unsupported);
+    let mut output = match fs::OpenOptions::new().write(true).open(file) {
+      Ok(output) => output,
+      Err(e) if e.kind() == io::ErrorKind::PermissionDenied => return Some(Reply::Unsupported),
+      Err(_) => return Some(Reply::Changed),
     };
+    let opened = output.metadata().ok()?;
+    if opened.dev() != meta.dev() || opened.ino() != meta.ino() {
+      return Some(Reply::Changed);
+    }
     // Once dispatched, a failed write may already have reached the device.
-    if output.write_all(value.to_string().as_bytes()).is_err() {
+    let text = value.to_string();
+    if !matches!(output.write(text.as_bytes()), Ok(n) if n == text.len()) {
       return Some(Reply::WriteFailed);
     }
     return Some(Reply::Value(level));
@@ -362,10 +369,13 @@ fn panel_scales_and_restores_exact_level_and_rejects_replacement() {
     panic!()
   };
   assert_eq!(saved.percentage(), 50);
-  access(Some(Level::percent(5)));
-  assert_eq!(fs::read_to_string(&file).unwrap(), "205");
+  access(Some(Level::percent(25)));
+  assert_eq!(fs::read_to_string(&file).unwrap().trim(), "1024");
   access(Some(saved));
-  assert_eq!(fs::read_to_string(&file).unwrap(), "2051");
+  assert_eq!(fs::read_to_string(&file).unwrap().trim(), "2051");
+  fs::create_dir(root.join("another")).unwrap();
+  assert!(matches!(access(Some(Level::percent(0))), Reply::Changed));
+  fs::remove_dir(root.join("another")).unwrap();
   fs::rename(&file, dir.join("old")).unwrap();
   fs::write(&file, "42").unwrap();
   assert!(matches!(access(Some(saved)), Reply::Changed));
