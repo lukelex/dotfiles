@@ -19,6 +19,7 @@ Scope {
   readonly property var wm: wmLoader.item
 
   required property var notificationService
+  readonly property FirmwareService firmware: FirmwareService { controller: root }
   required property var audioService
   required property var headsetService
   required property var webcamService

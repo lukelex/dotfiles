@@ -55,6 +55,7 @@ FloatingWindow {
   readonly property bool hasLockAppearance: Quickshell.env("XDG_SESSION_TYPE") === "wayland"
   function sidebarStatus(key) {
     switch (key) {
+    case "firmware": return controller.firmware?.count ? String(controller.firmware.count) : ""
     case "power": return controller.batteryAvailable ? controller.batteryPercentage + "%" : ""
     case "connectivity": return connectivity?.wifiSsid || (connectivity?.wifiAvailable ? connectivity.wifiEnabled ? "Offline" : "Off" : "")
     case "bluetooth": return bluetooth?.bluetoothEnabled ? (bluetooth.connectedBluetoothDevices?.length ?? 0) + " connected"
