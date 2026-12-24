@@ -3,6 +3,7 @@ import QtTest
 import ".."
 import "../plugins"
 import "../SettingsRegistry.js" as Settings
+import "../PickerResults.js" as Results
 
 TestCase {
   id: test
@@ -74,6 +75,7 @@ TestCase {
       controller: ({
         systemSettings: {
           sections: Settings.pages(false),
+          service: { applications: [{key: "chrome", appName: "Google Chrome"}] },
           supportedFields: [{key: "display.nightTemperature", label: "Night temperature"}],
           showSetting: (section, key) => test.record([section, key])
         },
@@ -158,6 +160,11 @@ TestCase {
     compare(actions, ["→"])
   }
   function test_settings() {
+    registry.update("Chr")
+    const app = {name: "Google Chrome", title: "google chrome"}
+    const matches = Results.merge([app], registry.globalRows, "Chr")
+    compare(matches[0], app)
+    verify(matches.some(row => row.key === "app:chrome"))
     registry.update("set: lock screen")
     verify(!registry.rows.some(row => row.section === "lockScreen"))
     choose("night light")

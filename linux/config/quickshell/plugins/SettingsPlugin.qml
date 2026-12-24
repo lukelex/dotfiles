@@ -23,6 +23,7 @@ PickerPlugin {
       return {
         name: hit.key ? parts.slice(1).join(" · ") : hit.label,
         detail: hit.key ? parts[0] : page.group,
+        confidence: hit.key?.startsWith("app:") ? "low" : "normal",
         symbol: page.icon, section: hit.section, key: hit.key
       }
     }), "No matching settings")
