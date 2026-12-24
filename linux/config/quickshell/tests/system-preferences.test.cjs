@@ -12,23 +12,19 @@ function load(name, context = {}) {
   return vm.runInNewContext(`(${match[0]})`, context);
 }
 
-test('profile requests serialize with edits and reject duplicates in both backends', () => {
-  for (const enabled of [true, false]) {
-    const state = {
-      backend: { enabled, serial: 7 }, settingsChannel: { generation: 0 }, profileId: 0,
-      queue: [['patch', '{}']], Qt: { callLater() {} }, preferences: {},
-    };
-    const profile = load('profile', state);
-    if (enabled) {
-      assert.equal(profile('preview', 'file:///test.json', '[]'), 0);
-      state.settingsChannel.generation = 1;
-    }
-    assert.equal(profile('preview', 'file:///test.json', '[]'), 8);
-    assert.equal(profile('export', 'file:///other.json', '[]'), 0);
-    assert.deepEqual(JSON.parse(JSON.stringify(state.queue)), [
-      ['patch', '{}'], ['profiles', 'preview', 'file:///test.json', '[]'],
-    ]);
-  }
+test('profile requests require a channel, serialize with edits and reject duplicates', () => {
+  const state = {
+    backend: { serial: 7 }, settingsChannel: { generation: 0 }, profileId: 0,
+    queue: [['patch', '{}']], Qt: { callLater() {} }, preferences: {},
+  };
+  const profile = load('profile', state);
+  assert.equal(profile('preview', 'file:///test.json', '[]'), 0);
+  state.settingsChannel.generation = 1;
+  assert.equal(profile('preview', 'file:///test.json', '[]'), 8);
+  assert.equal(profile('export', 'file:///other.json', '[]'), 0);
+  assert.deepEqual(JSON.parse(JSON.stringify(state.queue)), [
+    ['patch', '{}'], ['profiles', 'preview', 'file:///test.json', '[]'],
+  ]);
 });
 
 test('queued patches keep the latest values without crossing sections or explicit actions', () => {
@@ -49,14 +45,12 @@ test('queued patches keep the latest values without crossing sections or explici
 
 test('identical X11 scans preserve the snapshot but reconnects still apply once', () => {
   const snapshot = { devices: [{ id: 7 }], keys: ['sensitivity'], error: '' };
-  const preferences = { x11Input: snapshot, ready: true, queue: [], inputReader: { reconnected: false },
-    hotplug: { running: false }, runNext() {} };
-  const accept = load('acceptInput', { preferences, inputProbe: preferences.inputReader });
+  const preferences = { x11Input: snapshot, ready: true, queue: [], runNext() {} };
+  const accept = load('acceptInput', { preferences });
   accept(JSON.stringify(snapshot));
   assert.equal(preferences.x11Input, snapshot);
   assert.equal(preferences.queue.length, 0);
-  preferences.inputReader.reconnected = true;
-  accept(JSON.stringify(snapshot));
+  accept(JSON.stringify(snapshot), true);
   accept(JSON.stringify(snapshot));
   assert.equal(preferences.x11Input, snapshot);
   assert.equal(preferences.queue.length, 1);

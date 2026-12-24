@@ -14,9 +14,7 @@ QtObject {
   property string error: ""
   property bool applying: false
   required property var backend
-  readonly property var helper: backend.enabled
-    ? [Quickshell.shellPath("backend/target/release/qs-backend"), "timezone"]
-    : [Quickshell.shellPath("scripts/timezone-suggestion.py")]
+  readonly property var helper: [Quickshell.shellPath("backend/target/release/qs-backend"), "timezone"]
 
   // Machine-local history, not a portable clock preference.
   readonly property Settings history: Settings {

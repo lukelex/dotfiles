@@ -36,10 +36,7 @@ fi
 
 release="$HOME/dotfiles/linux/config/quickshell/backend/target/release"
 if [[ "${1:-}" == --session-start ]]; then
-  selection="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/quickshell.service.d/60-dotfiles-backend.conf"
-  if [[ ${QS_BACKEND:-rust} == rust && -x $release/qs-backend ]] &&
-    { [[ ! -f $selection ]] || grep -qx 'Environment=QS_BACKEND=rust' "$selection"; } &&
-    "$release/qs-backend" shell-unit probe 2>/dev/null; then
+  if "$release/qs-backend" shell-unit probe 2>/dev/null; then
     status=0
     "$release/qs-backend" shell-unit "$backend" || status=$?
     # Only an unavailable transport before dispatch permits CLI fallback.
@@ -63,10 +60,10 @@ if [[ "${1:-}" == --session-start ]]; then
   exec systemctl --user restart quickshell.service
 fi
 
-export QS_BACKEND="${QS_BACKEND:-rust}"
-if [[ "$QS_BACKEND" == rust && ( ! -x "$release/qs-backend" || ! -x "$release/qs-audio" || ! -x "$release/qs-desktop" ) ]]; then
-  echo 'quickshell: Rust backend missing; using Python. Run scripts/backend rebuild.' >&2
-  export QS_BACKEND=python
+export QS_BACKEND=rust
+if [[ ! -x "$release/qs-backend" || ! -x "$release/qs-audio" || ! -x "$release/qs-desktop" ]]; then
+  echo 'quickshell: Rust backend missing. Run linux/config/quickshell/scripts/backend build.' >&2
+  exit 1
 fi
 
 exec quickshell --path "$HOME/dotfiles/linux/config/quickshell/shell.qml" "$@"

@@ -8,7 +8,7 @@ QtObject {
   id: mixer
   property var channel: null
   readonly property bool rust: channel?.enabled ?? false
-  readonly property var helper: ["python3", Quickshell.shellPath("audio-mixer.py")]
+  readonly property var helper: [Quickshell.shellPath("backend/target/release/qs-audio")]
   property bool active: false
   property var deviceLabel: null
   property bool loading: false

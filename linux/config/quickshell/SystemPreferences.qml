@@ -5,7 +5,6 @@ import Quickshell.Io
 QtObject {
   id: preferences
   readonly property BackendService backend: BackendService {}
-  readonly property string helper: Quickshell.env("HOME") + "/dotfiles/linux/config/system-settings/settings.py"
   readonly property string path: Quickshell.env("DOTFILES_PREFERENCES") || Quickshell.env("HOME") + "/dotfiles/linux/config/system-settings/preferences.json"
   property var data: ({})
   property var fields: []
@@ -31,7 +30,7 @@ QtObject {
   signal profileFinished(int id, string text, string diagnostics)
   property int profileId: 0
   function profile(action, url, keys) {
-    if ((backend.enabled && !settingsChannel.generation) || profileId) return 0
+    if (!settingsChannel.generation || profileId) return 0
     profileId = ++backend.serial
     queue.push(["profiles", action, url, keys])
     Qt.callLater(preferences.runNext)
@@ -67,62 +66,24 @@ QtObject {
     onReceived: payload => {
       if (payload === "ready") preferences.watchingInput = true
       if (payload?.snapshot) {
-        inputProbe.reconnected = payload.reconnected === true
-        preferences.acceptInput(JSON.stringify(payload.snapshot))
+        preferences.acceptInput(JSON.stringify(payload.snapshot), payload.reconnected === true)
       }
     }
     onInterrupted: preferences.watchingInput = false
   }
-  property Process inputEvents: Process {
-    command: ["python3", "-S", Quickshell.env("HOME") + "/dotfiles/linux/config/system-settings/x11_input.py"]
-    running: preferences.x11 && !preferences.backend.enabled
-    stdout: SplitParser {
-      onRead: line => {
-        if (line === "changed") preferences.hotplug.restart()
-      }
-    }
-  }
-  // Reconnecting quickly can reuse both the device ID and the kernel path.
-  property Timer hotplug: Timer {
-    interval: 250
-    onTriggered: {
-      if (preferences.inputReader.running) {
-        preferences.hotplug.restart()
-        return
-      }
-      inputProbe.reconnected = true
-      preferences.inputReader.running = true
-    }
-  }
   property Timer inputRefresh: Timer {
-    interval: (preferences.inputEvents.running || preferences.watchingInput) ? 60000 : 10000
-    running: preferences.x11 && (!preferences.backend.enabled || !preferences.watchingInput)
+    interval: 10000
+    running: preferences.x11 && !preferences.watchingInput
     repeat: true
-    triggeredOnStart: !preferences.backend.enabled
     onTriggered: {
-      if (preferences.backend.enabled) {
-        if (!preferences.current.length && preferences.settingsChannel.generation) {
-          preferences.queue.push(["describe-input"])
-          preferences.runNext()
-        }
-      } else if (!preferences.inputReader.running && !preferences.hotplug.running) {
-        inputProbe.reconnected = false
-        preferences.inputReader.running = true
-      }
-    }
-  }
-  property Process inputReader: Process {
-    id: inputProbe
-    property bool reconnected: false
-    command: ["timeout", "--kill-after=1s", "15s", "python3", "-S", preferences.helper, "describe-input"]
-    stdout: StdioCollector {
-      onStreamFinished: {
-        if (!preferences.watchingInput) preferences.acceptInput(text)
+      if (!preferences.current.length && preferences.settingsChannel.generation) {
+        preferences.queue.push(["describe-input"])
+        preferences.runNext()
       }
     }
   }
 
-  function acceptInput(text) {
+  function acceptInput(text, reconnected = false) {
     let result
     try {
       result = JSON.parse(text)
@@ -137,8 +98,8 @@ QtObject {
       preferences.x11Input = result
 
     // A matching snapshot after reconnect can still need device settings reapplied.
-    if ((changed || inputProbe.reconnected) && preferences.ready && !result.error && result.keys.length > 0
-        && !preferences.hotplug.running && !preferences.queue.some(command => command[0] === "apply-x11-input")) {
+    if ((changed || reconnected) && preferences.ready && !result.error && result.keys.length > 0
+        && !preferences.queue.some(command => command[0] === "apply-x11-input")) {
       preferences.queue.push(["apply-x11-input"])
       preferences.runNext()
     }
@@ -195,7 +156,7 @@ QtObject {
 
   function runNext() {
     if (current.length || (!reloadPending && !queue.length)) return
-    if (backend.enabled && !settingsChannel.generation) return
+    if (!settingsChannel.generation) return
     current = reloadPending ? ["describe"] : queue.shift()
     reloadPending = false
     const action = current[0]
@@ -204,24 +165,15 @@ QtObject {
       activeKeys = action === "patch" ? Object.keys(JSON.parse(current[1]))
         : action === "apply" ? [current[1]] : ["input"]
     }
-    if (backend.enabled) {
-      const request = { id: ++requestId, command: current }
-      if (action === "describe" && acceptedDescription)
-        request.previous = acceptedDescription
-      // Oversized frames are discarded before the server can route a reply.
-      const bytes = encodeURIComponent(JSON.stringify(request)).replace(/%../g, "x").length
-      if (bytes > 65536 - 128)
-        complete("", "Preferences edit is too large. Save fewer changes at once.")
-      else if (!settingsChannel.request(request))
-        complete("", "Could not send preferences request.")
-    } else if (action === "describe") {
-      reader.running = true
-    } else {
-      writer.command = action === "profiles"
-        ? ["python3", "-B", Quickshell.env("HOME") + "/dotfiles/linux/config/system-settings/profiles.py"].concat(current.slice(1))
-        : ["python3", helper].concat(current)
-      writer.running = true
-    }
+    const request = { id: ++requestId, command: current }
+    if (action === "describe" && acceptedDescription)
+      request.previous = acceptedDescription
+    // Oversized frames are discarded before the server can route a reply.
+    const bytes = encodeURIComponent(JSON.stringify(request)).replace(/%../g, "x").length
+    if (bytes > 65536 - 128)
+      complete("", "Preferences edit is too large. Save fewer changes at once.")
+    else if (!settingsChannel.request(request))
+      complete("", "Could not send preferences request.")
   }
 
   function complete(text, diagnostics) {
@@ -230,11 +182,10 @@ QtObject {
       profileFinished(profileId, text, diagnostics)
       profileId = 0
     } else if (action === "describe") {
-      if (acceptSnapshot(text, !!diagnostics, diagnostics) && backend.enabled)
+      if (acceptSnapshot(text, !!diagnostics, diagnostics))
         acceptedDescription = requestId
     } else if (action === "describe-input") {
       if (!watchingInput) {
-        inputProbe.reconnected = false
         acceptInput(diagnostics ? JSON.stringify({ devices: [], keys: [], error: diagnostics }) : text)
       }
     } else {
@@ -253,7 +204,7 @@ QtObject {
       }
     }
     current = []
-    if (!reloadPending || (backend.enabled && !settingsChannel.generation)) busy = false
+    if (!reloadPending || !settingsChannel.generation) busy = false
     runNext()
   }
 
@@ -290,7 +241,7 @@ QtObject {
       && result.data?.version === 1 && result.data.display && result.data.idle && result.data.input)
     if (failed || !valid) {
       preferences.errorKeys = []
-      preferences.error = diagnostics.trim() || "Could not load preferences. Check preferences.json and run settings.py validate."
+      preferences.error = diagnostics.trim() || "Could not load preferences. Check preferences.json and run scripts/backend run settings validate."
       return
     }
 
@@ -315,27 +266,4 @@ QtObject {
     return true
   }
 
-  property Process reader: Process {
-    command: ["timeout", "--kill-after=1s", "15s", "python3", "-S", preferences.helper, "describe"]
-    stdout: StdioCollector { id: descriptionOutput }
-    stderr: StdioCollector { id: descriptionErrors }
-    onExited: (exitCode, exitStatus) => {
-      preferences.complete(descriptionOutput.text, exitCode !== 0 || exitStatus !== 0
-        ? descriptionErrors.text.trim() || "Could not load preferences." : "")
-    }
-  }
-  property Process writer: Process {
-    stdout: StdioCollector { id: writeOutput }
-    stderr: StdioCollector { id: writeErrors }
-    onExited: (code, status) => {
-      preferences.complete(preferences.current[0] === "profiles" ? writeOutput.text : "", code !== 0 || status !== 0
-        ? writeErrors.text.trim() || "Could not update preferences." : "")
-    }
-  }
-  Component.onCompleted: {
-    if (!backend.enabled) {
-      reloadPending = true
-      runNext()
-    }
-  }
 }

@@ -57,9 +57,7 @@ ColumnLayout {
           test.error = ""
           test.channel = modelData
           if (tone.run(["speaker-test", test.device.name, modelData], 4)) return
-          playback.command = Quickshell.env("QS_BACKEND") === "rust"
-            ? [Quickshell.shellPath("backend/target/release/qs-backend"), "speaker-test", test.device.name, modelData]
-            : ["python3", Quickshell.shellPath("speaker-test.py"), test.device.name, modelData]
+          playback.command = [Quickshell.shellPath("backend/target/release/qs-backend"), "speaker-test", test.device.name, modelData]
           playback.running = true
         }
       }

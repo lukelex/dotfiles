@@ -99,11 +99,10 @@ ApplicationPickerView {
     WebSearch { onOpenRequested: url => Qt.openUrlExternally(url) }
     Documentation {
       id: docs
-      lookup: PickerLookup { mode: "zeal"; helper: Quickshell.shellPath("scripts/picker-zeal.py") }
+      lookup: PickerLookup { mode: "zeal" }
       PickerLookup {
         id: docsetLookup
         mode: "keywords"
-        helper: Quickshell.shellPath("scripts/picker-zeal.py")
       }
       Component.onCompleted: docsetLookup.request("", keys => {
         if (Array.isArray(keys)) docs.docsets = keys
@@ -145,9 +144,7 @@ ApplicationPickerView {
     id: request
     AiRequest {
       controller: popup.controller
-      backend: Quickshell.env("QS_BACKEND") === "rust"
-        ? [Quickshell.shellPath("backend/target/release/qs-opencode")]
-        : ["python3", "-B", Quickshell.shellPath("scripts/picker-opencode.py")]
+      backend: [Quickshell.shellPath("backend/target/release/qs-opencode")]
     }
   }
   function ask(question, search, delivery) {

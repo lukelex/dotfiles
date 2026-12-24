@@ -204,19 +204,23 @@ test('a snapshot started before an action never restores old mounts or messages'
   const source = fs.readFileSync(path.resolve(__dirname, '../UsbStorageService.qml'), 'utf8');
   const calls = [];
   const context = vm.createContext({
-    backend: { enabled: false }, devices: [], fstabMounts: [], reader: { running: true }, writer: {}, helper: 'fixture',
-    busy: false, obsolete: false, result: 'Previous success', Qt: { callLater: fn => fn() },
-    service: { refresh: () => calls.push('refresh') }, changing: () => calls.push('changed'),
+    devices: [], fstabMounts: [], visible: true, requestId: 0,
+    channel: { request: req => { calls.push(req.path); return true; } },
+    busy: false, result: 'Previous success', changing: () => calls.push('changed'),
   });
-  for (const name of ['run', 'acceptSnapshot'])
+  for (const name of ['run', 'acceptSnapshot', 'receive'])
     vm.runInContext(source.match(new RegExp(`  function ${name}\\([^]*?\\n  \\}`))[0], context);
   const data = JSON.stringify({ devices: [{ id: 'a', volumes: [] }], fstabMounts: [], automount: false });
   context.acceptSnapshot(data);
   context.acceptSnapshot(data);
   context.run('mount', '/dev/example');
   assert.equal(context.result, '');
-  context.busy = false;
-  context.acceptSnapshot('bad stale response');
-  assert.equal(context.readError, '');
-  assert.deepEqual(calls, ['changed', 'refresh']);
+  context.receive({ devices: [], fstabMounts: [], automount: false });
+  context.receive({ event: 'result', id: 0, path: '/dev/example', message: 'stale', error: '' });
+  assert.equal(context.busy, true);
+  assert.equal(context.devices.length, 1);
+  assert.equal(context.result, '');
+  context.receive({ event: 'result', id: 1, path: '/dev/example', message: 'mounted', error: '' });
+  assert.equal(context.result, 'mounted');
+  assert.deepEqual(calls, ['changed', '/dev/example']);
 });

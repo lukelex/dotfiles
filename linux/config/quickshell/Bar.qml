@@ -812,14 +812,6 @@ Scope {
     }
   }
 
-  StatusProbe {
-    id: systemStatus
-    probeCommand: [root.quickshellScripts + "/system-status"]
-    onSampled: text => {
-      if (root.controlCenterVisible) root.applySystemSample(text)
-    }
-  }
-
   function applySystemSample(text) {
     const output = text.split("\n")
     const cpu = output[0].trim().split(/\s+/).map(Number)
@@ -842,16 +834,6 @@ Scope {
     root.gpuUsage = Math.round(root.readPercentage(output[3]))
   }
 
-  StatusProbe {
-    id: temperatures
-    probeCommand: ["sensors", "-j"]
-    onSampled: text => {
-      if (!root.controlCenterVisible) return
-      let sensors = {}
-      try { sensors = JSON.parse(text) || {} } catch (_) {}
-      root.applyTemperatures(sensors)
-    }
-  }
   function applyTemperatures(sensors) {
     const cpuTemperature = root.sensorTemperature(sensors, /^(k10temp|coretemp|zenpower|cpu_thermal)/i)
     root.cpuTemperatureAvailable = Number.isFinite(cpuTemperature)
@@ -869,16 +851,6 @@ Scope {
     triggeredOnStart: true
     repeat: true
     onTriggered: idleInhibitors.running = true
-  }
-  Timer {
-    interval: 2000
-    running: root.controlCenterVisible && !root.preferences.backend.enabled
-    triggeredOnStart: true
-    repeat: true
-    onTriggered: {
-      systemStatus.running = true
-      temperatures.running = true
-    }
   }
   Timer {
     interval: 5000

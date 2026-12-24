@@ -8,27 +8,27 @@ const { test } = require('node:test');
 
 const launcher = path.resolve(__dirname, '../scripts/quickshell');
 
-test('Rust is the session default with Python override and missing-binary fallback', async t => {
-  const { run, home, hyprland } = await fixture(t);
+test('Both sessions require Rust even with a stale Python override', async t => {
+  const { run, home, hyprland } = await fixture(t, false);
   const absent = run();
-  assert.equal(absent.calls.at(-1).env.QS_BACKEND, 'python');
+  assert.equal(absent.status, 1);
   assert.match(absent.stderr, /Rust backend missing/);
   const binary = path.join(home, 'dotfiles/linux/config/quickshell/backend/target/release/qs-backend');
   fs.mkdirSync(path.dirname(binary), { recursive: true });
   fs.writeFileSync(binary, '', { mode: 0o755 });
-  assert.equal(run([], { QS_BACKEND: 'rust' }).calls.at(-1).env.QS_BACKEND, 'python');
+  assert.equal(run([], { QS_BACKEND: 'rust' }).status, 1);
   fs.writeFileSync(path.join(path.dirname(binary), 'qs-audio'), '', { mode: 0o755 });
-  assert.equal(run([], { QS_BACKEND: 'rust' }).calls.at(-1).env.QS_BACKEND, 'python');
+  assert.equal(run([], { QS_BACKEND: 'rust' }).status, 1);
   fs.writeFileSync(path.join(path.dirname(binary), 'qs-desktop'), '', { mode: 0o755 });
   assert.equal(run().calls.at(-1).env.QS_BACKEND, 'rust');
   const wayland = run([], { XDG_RUNTIME_DIR: hyprland.runtime, HYPRLAND_INSTANCE_SIGNATURE: hyprland.signature,
     WAYLAND_DISPLAY: 'wayland-1', XDG_SESSION_TYPE: 'wayland', DISPLAY: undefined, I3SOCK: undefined });
   assert.equal(wayland.calls.at(-1).env.QS_BACKEND, 'rust');
-  assert.equal(run([], { QS_BACKEND: 'python' }).calls.at(-1).env.QS_BACKEND, 'python');
+  assert.equal(run([], { QS_BACKEND: 'python' }).calls.at(-1).env.QS_BACKEND, 'rust');
   assert.equal(run([], { QS_BACKEND: 'rust' }).calls.at(-1).env.QS_BACKEND, 'rust');
 });
 
-test('switching builds before activation and rolls back without a Rust toolchain', t => {
+test('build before activation and never switch services to Python', t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'qs-backend-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const scripts = path.join(root, 'quickshell', 'scripts');
@@ -41,7 +41,7 @@ set -eu
 [ "$1 $2 $3" = 'build --locked --release' ]
 [ -z "$FAIL" ] || exit 1
 mkdir -p "$HOME/quickshell/backend/target/release"
-for binary in qs-backend qs-audio qs-desktop qs-picker qs-clipboard qs-wallpaper network-monitor; do
+for binary in qs-backend qs-audio qs-desktop qs-picker qs-lookup qs-share qs-opencode qs-clipboard qs-wallpaper network-monitor; do
   printf '%s\\n' '#!/bin/sh' 'echo "$(basename "$0") $*"' > "$HOME/quickshell/backend/target/release/$binary"
   chmod +x "$HOME/quickshell/backend/target/release/$binary"
 done
@@ -50,7 +50,7 @@ done
     env: { HOME: root, PATH: `${root}:/usr/bin:/bin`, FAIL: fail }, encoding: 'utf8',
   });
   assert.equal(run('rust', 'yes').status, 1);
-  assert.equal(run('status').stdout.trim(), 'rust (default)');
+  assert.equal(run('status').stdout.trim(), 'rust');
   assert.equal(fs.existsSync(path.join(root, 'calls')), false);
   const owner = (...args) => spawnSync('/usr/bin/bash', [helper, 'run', ...args], {
     env: { HOME: root, PATH: `${root}:/usr/bin:/bin` }, encoding: 'utf8',
@@ -89,25 +89,13 @@ done
     fs.writeFileSync(path.join(root, file), 'import sys\nprint(sys.argv[0].split("/")[-1], *sys.argv[1:])\n');
   }
   fs.unlinkSync(path.join(root, 'quickshell/backend/target/release/network-monitor'));
-  assert.equal(owner('network-monitor', '--once'), 'monitor.py --once');
+  assert.equal(owner('network-monitor', '--once'), '');
   assert.equal(owner('session-idle'), 'qs-backend session-idle');
   assert.equal(run('rebuild', 'yes').status, 1);
   assert.equal(run('status').stdout.trim(), 'rust');
-  assert.equal(run('python', 'yes').status, 0);
-  assert.equal(run('status').stdout.trim(), 'python');
-  assert.equal(owner('session-idle'), 'session-idle.py run');
-  assert.equal(owner('session-idle', 'start'), 'session-idle.py start');
-  assert.equal(owner('session-idle', 'check'), 'session-idle.py check');
-  assert.equal(owner('usb-storage', 'startup'), 'usb-storage.py startup');
-  assert.equal(owner('settings', 'get', 'audio'), 'settings.py get audio');
-  assert.equal(owner('session-lock', 'serve'), 'session-lock.py serve');
-  assert.equal(owner('night-light'), 'settings.py run-night-light');
-  assert.equal(owner('updates', 'scheduled'), 'updates.py scheduled');
-  assert.equal(owner('appearance', 'restore', 'light'), 'appearance.py restore light');
-  assert.equal(owner('wallpaper', 'startup'), 'qs-wallpaper startup');
-  assert.equal(owner('displays', 'defer'), 'monitors.py watch defer');
-  assert.deepEqual(fs.readFileSync(path.join(root, 'calls'), 'utf8').trim().split('\n'),
-    ['--user daemon-reload', '--user try-restart quickshell.service']);
+  assert.equal(run('python').status, 2);
+  assert.equal(owner('session-lock', 'serve'), 'qs-backend session-lock serve');
+  assert.equal(fs.existsSync(path.join(root, 'calls')), false);
 });
 
 test('session startup only falls back before unit dispatch', async t => {
@@ -146,14 +134,14 @@ test('desktop shortcuts select Rust once, preserve arguments and fall back befor
   assert.equal(run('theme').stdout, 'qs-desktop\ntheme\ntoggle\n');
   const choice = path.join(dropin, '60-dotfiles-backend.conf');
   fs.writeFileSync(choice, '[Service]\nEnvironment=QS_BACKEND=python\n');
-  assert.equal(run('music').stdout, 'legacy\n');
+  assert.equal(run('music').status, 7);
   fs.writeFileSync(choice, '[Service]\nEnvironment=QS_BACKEND=rust\n');
   assert.equal(run('music').status, 7);
   fs.unlinkSync(path.join(release, 'qs-backend'));
   assert.equal(run('music').stdout, 'legacy\n');
 });
 
-async function fixture(t) {
+async function fixture(t, installed = true) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'qs-startup-'));
   const socket = path.join(directory, 'i3.sock');
   const hyprland = {
@@ -183,6 +171,12 @@ async function fixture(t) {
   const log = path.join(directory, 'calls.jsonl');
   fs.mkdirSync(bin);
   fs.mkdirSync(home);
+  if (installed) {
+    const release = path.join(home, 'dotfiles/linux/config/quickshell/backend/target/release');
+    fs.mkdirSync(release, { recursive: true });
+    for (const name of ['qs-backend', 'qs-audio', 'qs-desktop'])
+      fs.writeFileSync(path.join(release, name), '#!/bin/sh\nexit 77\n', { mode: 0o755 });
+  }
   fs.writeFileSync(log, '');
   const mock = `#!${process.execPath}
 const fs = require('node:fs');

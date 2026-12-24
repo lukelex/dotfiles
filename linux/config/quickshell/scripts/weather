@@ -117,8 +117,7 @@ declare -A ICON_LIST=(
   ["null"]="󰖐"
 )
 
-script=$(readlink -f "$0")
-preferences=$(python3 -S "${script%/*}/../../system-settings/settings.py" get weather)
+preferences=$("${QS_TEST_SETTINGS:-$(dirname "$(readlink -f "$0")")/../backend/target/release/qs-backend}" settings get weather)
 settings=$(jq -er '.units, .locationMode, ([.locationMode, .city, .units] | tojson)' <<< "$preferences")
 mapfile -t values <<< "$settings"
 SYSTEM=${values[0]}

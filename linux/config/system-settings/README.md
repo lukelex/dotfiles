@@ -8,7 +8,7 @@ normal desktop resources/services with dotpkg. Existing installations need a
 user `systemctl --user daemon-reload` after updating the service definitions.
 
 The format is plain UTF-8 JSON, two-space indentation, with a `version` field and
-named sections. `settings.py` uses only Python's standard library. Reads and
+named sections. Reads and
 writes validate types, ranges, and names; writes merge under a lock and atomically
 replace the file. Invalid edits report an error in Settings and leave the shell's
 last valid snapshot active. Fix the file to resume updates.
@@ -43,13 +43,13 @@ interactive search box, including typo suggestions. Neither edits a preference.
 ### Preference commands
 
 ```sh
-python3 linux/config/system-settings/settings.py get
-python3 linux/config/system-settings/settings.py get input.repeatRate
-python3 linux/config/system-settings/settings.py describe
-python3 linux/config/system-settings/settings.py validate
-python3 linux/config/system-settings/settings.py set input.repeatRate 40
-python3 linux/config/system-settings/settings.py set weather.units '"imperial"'
-python3 linux/config/system-settings/settings.py patch '{"display.nightTemperature":3500,"clock.firstDay":0}'
+linux/config/quickshell/scripts/backend run settings get
+linux/config/quickshell/scripts/backend run settings get input.repeatRate
+linux/config/quickshell/scripts/backend run settings describe
+linux/config/quickshell/scripts/backend run settings validate
+linux/config/quickshell/scripts/backend run settings set input.repeatRate 40
+linux/config/quickshell/scripts/backend run settings set weather.units '"imperial"'
+linux/config/quickshell/scripts/backend run settings patch '{"display.nightTemperature":3500,"clock.firstDay":0}'
 ```
 
 Values are JSON (including quotes for strings). `describe` returns the current
@@ -64,9 +64,9 @@ backend failures inline. Saved preferences remain available for retry/session
 restart when a backend is unavailable. Without Quickshell, apply explicitly:
 
 ```sh
-python3 linux/config/system-settings/settings.py apply input
-python3 linux/config/system-settings/settings.py apply idle
-python3 linux/config/system-settings/settings.py apply display
+linux/config/quickshell/scripts/backend run settings apply input
+linux/config/quickshell/scripts/backend run settings apply idle
+linux/config/quickshell/scripts/backend run settings apply display
 ```
 
 Input applies on shell startup and after Hyprland config reload. On X11 the
@@ -77,14 +77,14 @@ under `$XDG_CACHE_HOME/dotfiles/settings/`. Do not edit these generated configs.
 The older `gammastep/config.ini` and `hypr/hypridle.conf` describe legacy defaults;
 the managed launchers now use preferences.json instead.
 
-On i3/X11, install `xorg-xinput` and `xf86-input-libinput` for mouse/trackpad
+On i3/X11, install `xf86-input-libinput` for mouse/trackpad
 configuration. The combined Keyboard, Mouse & Trackpad page shows properties
 supported by connected libinput devices. Mouse and trackpad scrolling are
 independent; pointer speed and acceleration apply to both. Quickshell listens
 for XInput 2 hierarchy changes and reconciles once a minute (every 10 seconds if the
 listener is unavailable). It reapplies saved settings on startup and after
 reconnects. Device IDs remain runtime-only. Without Quickshell, run
-`python3 linux/config/system-settings/settings.py apply-x11-input` explicitly.
+`linux/config/quickshell/scripts/backend run settings apply-x11-input` explicitly.
 
 ## Scope
 
@@ -112,17 +112,17 @@ reconnects. Device IDs remain runtime-only. Without Quickshell, run
   subsequent laptop brightness `set` commands also set the keyboard and available
   DDC displays. External-only controls and brightness key increments are unchanged.
   To carry an enabled legacy marker on another machine, set
-  `python3 linux/config/system-settings/settings.py set display.linkBrightness true`.
+  `linux/config/quickshell/scripts/backend run settings set display.linkBrightness true`.
 - **Storage & mounts:** System Settings lists connected USB storage volumes and
   currently mounted non-system filesystems configured in fstab, including network
   shares. USB mount/unmount actions use UDisks; fstab mounts use normal `umount`.
   Neither action forces unmounting or powers off a device. `storage.usbAutomount`
-  persists the udiskie automount preference (enabled by default). Disabling it
+  persists the USB automount preference (enabled by default). Disabling it
   affects future USB mounts without unmounting drives already in use; enabling it
   also mounts connected USB volumes that are currently unmounted.
-  Both implementations share one lifecycle lock and validate the managed
-  `udiskie -a` process before stopping it. Login starts the daemon only if
-  enabled; only explicit enable requests mount already attached partitions.
+  The Rust watcher subscribes to UDisks2 and checks the identity of any
+  managed legacy udiskie process before retiring it. Login starts the watcher
+  only if enabled.
 
 - **Session & lock screen:** configure Hyprlock's greeting/username, daily quote,
   battery widgets, network/VPN/audio/DND status, capture activity, failed-unlock
@@ -206,8 +206,7 @@ reconnects. Device IDs remain runtime-only. Without Quickshell, run
   including individual display assignments. The picker also records an undo
   step. Command-line changes invalidate it. Settings, the picker and login use
   Rust `qs-wallpaper` for display changes, history, collections, shuffle,
-  thumbnails and offline sync, including when the shell uses its Python
-  fallback. Build it with the other Quickshell binaries
+  thumbnails and offline sync. Build it with the other Quickshell binaries
   using `linux/config/quickshell/scripts/backend build`. The display transaction keeps
   the last 20 source URLs, one previous layout with image copies and named
   output copies under `$XDG_DATA_HOME/wallpaper-displays` (default
@@ -314,12 +313,11 @@ state, native generated files and temporary manual overrides live in a
 session-specific runtime directory, outside Git.
 
 Desktop autostart and i3 use `quickshell/scripts/backend run displays`. The
-Python fallback is `monitors.py watch`. The default Rust session owner listens
+Rust session owner listens
 for RandR, Hyprland and profile changes. `qs-backend monitors` handles discovery,
 validation, profile edits, apply, verification and independent rollback. The
-two implementations share trial files and locks so a pending trial survives
-a backend switch. Both owners select native autorandr
-layouts on X11, supervise a generated kanshi config on Hyprland and check DRM/lid
+session owner selects native autorandr
+layouts on X11, supervises a generated kanshi config on Hyprland and checks DRM/lid
 state every three seconds without querying the display server while idle.
 Existing autorandr postswitch wallpaper/feedback hooks run
 after manual confirmation and automatic changes. Gamma and software brightness
@@ -339,12 +337,12 @@ from fighting the manager. Explicit `autorandr --load` remains available. The
 manager links the hook if missing and preserves/reports conflicting custom hooks.
 
 ```sh
-python3 linux/config/system-settings/monitors.py snapshot
-python3 linux/config/system-settings/monitors.py validate
-python3 linux/config/system-settings/monitors.py import
-python3 linux/config/system-settings/monitors.py rename office 'Office dock'
-python3 linux/config/system-settings/monitors.py automatic false
-python3 linux/config/system-settings/monitors.py details DP-1
+linux/config/quickshell/scripts/backend run monitors snapshot
+linux/config/quickshell/scripts/backend run monitors validate
+linux/config/quickshell/scripts/backend run monitors import
+linux/config/quickshell/scripts/backend run monitors rename office 'Office dock'
+linux/config/quickshell/scripts/backend run monitors automatic false
+linux/config/quickshell/scripts/backend run monitors details DP-1
 ```
 
 `save` accepts a profile JSON object, plus an optional existing name to replace.

@@ -19,9 +19,7 @@ QtObject {
     onInterrupted: service.watching = false
     onActiveChanged: if (!active) service.watching = false
   }
-  readonly property var helper: Quickshell.env("QS_BACKEND") === "rust"
-    ? [Quickshell.shellPath("backend/target/release/qs-backend"), "monitors"]
-    : ["python3", Quickshell.env("HOME") + "/dotfiles/linux/config/system-settings/monitors.py"]
+  readonly property var helper: [Quickshell.shellPath("backend/target/release/qs-backend"), "monitors"]
   property bool visible: false
   property bool busy: false
   property string error: ""

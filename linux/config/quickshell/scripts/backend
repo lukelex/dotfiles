@@ -1,16 +1,17 @@
 #!/usr/bin/bash
-# Build or select the monitor backend without editing portable preferences.
+# Build and dispatch the native desktop services.
 set -Eeuo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
-dropin="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/quickshell.service.d"
-selection="$dropin/60-dotfiles-backend.conf"
 
 build() {
   cargo build --locked --release --manifest-path "$root/backend/Cargo.toml" \
     --target-dir "$root/backend/target"
   test -x "$root/backend/target/release/qs-backend"
   test -x "$root/backend/target/release/qs-wallpaper"
+  test -x "$root/backend/target/release/qs-lookup"
+  test -x "$root/backend/target/release/qs-opencode"
+  test -x "$root/backend/target/release/qs-share"
   test -x "$root/backend/target/release/qs-picker"
   test -x "$root/backend/target/release/qs-clipboard"
   test -x "$root/backend/target/release/qs-audio"
@@ -20,99 +21,34 @@ build() {
 
 restart_shell() {
   local status=0
-  if [[ $1 != python ]]; then
-    "$root/backend/target/release/qs-backend" shell-unit "$1" || status=$?
-    if (( status != 77 )); then return "$status"; fi
-  fi
+  "$root/backend/target/release/qs-backend" shell-unit "$1" || status=$?
+  if (( status != 77 )); then return "$status"; fi
   if [[ $1 != rebuild ]]; then systemctl --user daemon-reload; fi
   systemctl --user try-restart quickshell.service
 }
 
 case "${1:-status}" in
   run)
-    # Independent owners read the selection on start. Switching the shell
-    # must never tear down a sleep lock or a display trial.
     shift
     target="$root/backend/target/release"
-    case "$1" in
-      wallpaper)
-        shift
-        exec "${QS_TEST_WALLPAPER:-$target/qs-wallpaper}" "$@"
-        ;;
-      clipboard)
-        native=("$target/qs-clipboard")
-        legacy=(-B -S "$root/scripts/clipboard_service.py")
-        if [[ ${QS_BACKEND:-} == python ]]; then
-          shift
-          exec /usr/bin/python3 "${legacy[@]}" "$@"
-        fi
-        ;;
-      appearance|updates)
-        native=("$target/qs-desktop" "$1")
-        legacy=(-B "$root/../system-settings/$1.py")
-        ;;
-      settings|usb-storage)
-        native=("$target/qs-backend" "$1")
-        legacy=("$root/../system-settings/$1.py")
-        ;;
-      night-light)
-        native=("$target/qs-backend" settings run-night-light)
-        legacy=("$root/../system-settings/settings.py" run-night-light)
-        ;;
-      session-lock)
-        native=("$target/qs-backend" session-lock)
-        legacy=("$root/../system-settings/session-lock.py")
-        ;;
-      session-idle)
-        native=("$target/qs-backend" session-idle)
-        legacy=("$root/../system-settings/session-idle.py")
-        if [[ $# == 1 ]]; then legacy+=(run); fi
-        ;;
-      keyboard-repeat)
-        native=("$target/qs-backend" keyboard-repeat)
-        legacy=("$root/../../scripts/keyboard-repeat")
-        ;;
-      autolocking)
-        native=("$target/qs-backend" autolocking)
-        legacy=("$root/../../scripts/autolocking" --legacy)
-        ;;
-      network-monitor)
-        native=("$target/network-monitor")
-        legacy=("$root/../network-monitor/monitor.py")
-        ;;
-      displays)
-        native=("$target/qs-backend" displays)
-        legacy=("$root/../system-settings/monitors.py" watch)
-        ;;
+    case "${1:-}" in
+      wallpaper) native=("${QS_TEST_WALLPAPER:-$target/qs-wallpaper}") ;;
+      clipboard) native=("$target/qs-clipboard") ;;
+      appearance|updates) native=("$target/qs-desktop" "$1") ;;
+      night-light) native=("$target/qs-backend" settings run-night-light) ;;
+      network-monitor) native=("$target/network-monitor") ;;
+      settings|usb-storage|session-lock|session-idle|keyboard-repeat|autolocking|displays|monitors)
+        native=("$target/qs-backend" "$1") ;;
       *) exit 2 ;;
     esac
-    if [[ $1 != keyboard-repeat && $1 != autolocking ]]; then legacy=(/usr/bin/python3 "${legacy[@]}"); fi
     shift
-    if [[ -x "${native[0]}" ]] && { [[ ! -f "$selection" ]] || grep -qx 'Environment=QS_BACKEND=rust' "$selection"; }; then
-      exec "${native[@]}" "$@"
-    fi
-    exec "${legacy[@]}" "$@"
+    exec "${native[@]}" "$@"
     ;;
   build) build ;;
-  rebuild)
+  rebuild|rust)
     build
-    restart_shell rebuild
-    ;;
-  python|rust)
-    if [[ "$1" == rust ]]; then build; fi
-    mkdir -p "$dropin"
-    temporary="$(mktemp "$dropin/.backend.XXXXXX")"
-    trap 'rm -f "$temporary"' EXIT
-    printf '[Service]\nEnvironment=QS_BACKEND=%s\n' "$1" > "$temporary"
-    mv -f "$temporary" "$selection"
     restart_shell "$1"
     ;;
-  status)
-    if [[ -f "$selection" ]]; then
-      sed -n 's/^Environment=QS_BACKEND=//p' "$selection"
-    else
-      echo 'rust (default)'
-    fi
-    ;;
-  *) echo 'Usage: backend [build|rebuild|python|rust|status]' >&2; exit 2 ;;
+  status) echo rust ;;
+  *) echo 'Usage: backend [build|rebuild|rust|status]' >&2; exit 2 ;;
 esac

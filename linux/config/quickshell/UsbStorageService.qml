@@ -1,5 +1,3 @@
-import Quickshell
-import Quickshell.Io
 import QtQuick
 
 QtObject {
@@ -14,7 +12,6 @@ QtObject {
     onReceived: payload => service.receive(payload)
     onInterrupted: service.interrupt()
   }
-  readonly property string helper: Quickshell.env("HOME") + "/dotfiles/linux/config/system-settings/usb-storage.py"
   property bool visible: false
   property bool busy: false
   property string readError: ""
@@ -25,7 +22,6 @@ QtObject {
   property var fstabMounts: []
   property bool ready: false
   property bool automount: false
-  property bool obsolete: false
   signal changing(var state)
 
   function interrupt() {
@@ -53,33 +49,16 @@ QtObject {
     }
   }
 
-  function refresh() {
-    if (backend?.enabled) return
-    if (!reader.running && !writer.running) reader.running = true
-  }
   function run(action, path = "", identity = "") {
-    if (!ready || busy || writer.running) return
+    if (!ready || busy) return
     busy = true
     actionError = ""
     result = ""
-    if (backend?.enabled) {
-      pendingPath = action === "automount" ? (automount ? "off" : "on") : path
-      if (!channel.request({ action, path: pendingPath, identity, id: ++requestId })) interrupt()
-      return
-    }
-    obsolete = reader.running
-    writer.command = action === "automount"
-      ? ["python3", helper, action, automount ? "off" : "on"]
-      : ["python3", helper, action, path]
-    writer.running = true
+    pendingPath = action === "automount" ? (automount ? "off" : "on") : path
+    if (!channel.request({ action, path: pendingPath, identity, id: ++requestId })) interrupt()
   }
 
   function acceptSnapshot(text) {
-    if (obsolete) {
-      obsolete = false
-      if (!busy) Qt.callLater(service.refresh)
-      return
-    }
     try {
       const state = JSON.parse(text)
       if (!Array.isArray(state.devices) || !Array.isArray(state.fstabMounts) || typeof state.automount !== "boolean")
@@ -96,37 +75,5 @@ QtObject {
       readError = "Could not read USB storage devices."
     }
   }
-  property Process reader: Process {
-    command: ["timeout", "--kill-after=1s", "15s", "python3", "-S", service.helper, "snapshot"]
-    stdout: StdioCollector { id: snapshot }
-    stderr: StdioCollector { id: readErrors }
-    onExited: (code, status) => {
-      if (!service.obsolete && (code || status))
-        service.readError = readErrors.text.trim() || "Could not read USB storage devices."
-      else
-        service.acceptSnapshot(snapshot.text)
-    }
-  }
-  property Process writer: Process {
-    stdout: StdioCollector { id: response }
-    stderr: StdioCollector { id: actionErrors }
-    onExited: (code, status) => {
-      service.busy = false
-      if (code || status)
-        service.actionError = actionErrors.text.trim() || "The USB storage action failed."
-      else
-        service.result = response.text.trim()
-      service.refresh()
-    }
-  }
-  property Timer poll: Timer {
-    interval: 2500
-    running: service.visible && !service.backend?.enabled
-    repeat: true
-    onTriggered: service.refresh()
-  }
-  onVisibleChanged: {
-    if (backend?.enabled) ready = false
-    else if (visible) refresh()
-  }
+  onVisibleChanged: ready = false
 }

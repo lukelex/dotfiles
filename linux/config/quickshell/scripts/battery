@@ -176,7 +176,7 @@ warn() {
 
   local preferences policy low_enabled low_threshold critical_threshold enabled
   local -a thresholds
-  preferences=$(python3 -S "$(dirname "$(readlink -f "$0")")/../../system-settings/settings.py" get power) || return 1
+  preferences=$("${QS_TEST_SETTINGS:-$(dirname "$(readlink -f "$0")")/../backend/target/release/qs-backend}" settings get power) || return 1
   policy=$(jq -r '[
     .lowWarningEnabled, .lowThreshold, .criticalThreshold,
     (if .criticalWarningEnabled then .criticalThreshold else empty end),

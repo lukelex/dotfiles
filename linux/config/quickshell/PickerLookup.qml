@@ -7,7 +7,7 @@ import Quickshell.Io
 QtObject {
   id: lookup
   required property string mode
-  property string helper: Quickshell.shellPath("scripts/picker-data.py")
+  property string helper: ""
   property var pending: null
   property var current: null
   property var cache: null
@@ -72,12 +72,8 @@ QtObject {
       const limit = ["timeout", "--kill-after=1"]
       if (mode === "catalog") return [...limit, "15", lookup.helper, mode]
       const seconds = ["define", "tr"].includes(mode) ? "7" : "4"
-      if (Quickshell.env("QS_BACKEND") === "rust"
-          && ["emoji", "unicode", "keywords", "zeal", "file", "base64", "tz", "define", "tr", "fx"].includes(mode)) {
-        const binary = mode === "emoji" ? "qs-picker" : "qs-lookup"
-        return [...limit, seconds, Quickshell.shellPath("backend/target/release/" + binary), mode]
-      }
-      return [...limit, seconds, "python3", "-B", lookup.helper, mode]
+      const binary = mode === "emoji" ? "qs-picker" : "qs-lookup"
+      return [...limit, seconds, Quickshell.shellPath("backend/target/release/" + binary), mode]
     }
     stdinEnabled: ["tz", "unicode", "zeal", "file", "base64", "define", "tr"].includes(lookup.mode)
     onStarted: if (stdinEnabled) write(JSON.stringify(lookup.current?.text ?? "") + "\n")

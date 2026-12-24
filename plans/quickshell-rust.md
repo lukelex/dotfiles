@@ -173,27 +173,22 @@ Desktop resource sync builds the locked release when the config link is in
 place. From `linux/config/quickshell`:
 
 ```sh
-scripts/backend status    # configured selection (default: Rust)
+scripts/backend status    # reports rust
 scripts/backend build     # no restart
-scripts/backend rust      # build, select Rust and restart an active service
-scripts/backend rebuild   # rebuild and restart without changing selection
-scripts/backend python    # roll back without invoking Cargo
+scripts/backend rebuild   # rebuild and restart an active shell
 ```
 
-The selector writes `quickshell.service.d/60-dotfiles-backend.conf` in the
-user systemd config. The launcher falls back to Python if the selected binary
-is absent. Runtime failures restart the selected backend without resubmitting
+The launcher ignores old Python selections. Build the binaries before login.
+Runtime failures restart the Rust backend without resubmitting
 actions. `SystemPreferences` owns one shared process. Bluetooth and storage
 subscribe on page activation; storage stays subscribed during an action.
 
-Independent owners read the selection **on their next start**.
-Switching Quickshell never restarts an active lock, idle supervision, keyboard
-repeat, monitor automation or network diagnostics. Log out and back in to
-switch all graphical owners. The selector also dispatches settings, USB
+Restarting Quickshell leaves an active lock, idle supervision, keyboard
+repeat, monitor automation and network diagnostics running. Log out and back in to
+update all graphical owners. The launcher also dispatches settings, USB
 startup, wallpaper, appearance, idle warnings, night light and updates. For a
 lingering user manager, restart `network-monitor.service` separately with
-`systemctl --user try-restart network-monitor.service`. Rollback follows the
-same rules. `status` reports the configured selection, not running processes.
+`systemctl --user try-restart network-monitor.service`.
 
 | Owner | Rust path | Recovery and compatibility |
 | --- | --- | --- |
@@ -625,8 +620,8 @@ The shell and shortcut fallback use `scripts/backend run clipboard` with
 `fallback` added for rofi/fuzzel. The Rust library owns the protocol, capture,
 storage and restore. A separate `qs-clipboard` process keeps SQLite and private
 clipboard bytes out of `serve` and can set a private umask without affecting
-other workers. The original Python worker remains available for rollback and
-missing builds. Both use `$XDG_STATE_HOME/dotfiles/clipboard/history.sqlite`,
+other workers. The original Python worker remains a test reference.
+Both use `$XDG_STATE_HOME/dotfiles/clipboard/history.sqlite`,
 the same content keys, pinned order and thumbnail files. File type search
 terms for new entries come from `mime_guess` and can differ from Python's
 host MIME database. No import or history rewrite is needed.

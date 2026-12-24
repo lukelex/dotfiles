@@ -8,7 +8,6 @@ PickerPlugin {
   readonly property PickerLookup lookup: PickerLookup {
     localJob: tool.localJob
     mode: tool.keyword
-    helper: Quickshell.shellPath("scripts/picker-tools.py")
   }
   property string providerName: ""
   query: (text, respond, prefix, preview, submitted) => {

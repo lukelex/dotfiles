@@ -136,7 +136,7 @@ weather() {
 idle() {
   local timeout inhibitors minutes
 
-  timeout=$(python3 "$(dirname "$(readlink -f "$0")")/../config/system-settings/settings.py" get idle.lockSeconds)
+  timeout=$("$(dirname "$(readlink -f "$0")")/../config/quickshell/scripts/backend" run settings get idle.lockSeconds)
   minutes=$((timeout / 60))
   inhibitors=$(systemd-inhibit --list --no-legend 2> /dev/null \
     | awk '$1 ~ /(^|:)idle(:|$)/ { found=1; exit } END { print found + 0 }')

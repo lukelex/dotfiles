@@ -7,7 +7,10 @@ trap 'rm -rf "$temporary"' EXIT
 export HOME="$temporary/home" XDG_RUNTIME_DIR="$temporary/runtime"
 export XDG_CACHE_HOME="$temporary/cache" LOCK_ARGUMENTS="$temporary/arguments"
 mkdir -p "$HOME" "$XDG_RUNTIME_DIR" "$temporary/bin"
-ln -s "$repo_root" "$HOME/dotfiles"
+release="$HOME/dotfiles/linux/config/quickshell/backend/target/release"
+mkdir -p "$release"
+ln -s "$repo_root/linux/config/hypr" "$HOME/dotfiles/linux/config/hypr"
+ln -s "$repo_root/linux/scripts" "$HOME/dotfiles/linux/scripts"
 export PATH="$temporary/bin:/usr/bin:/bin"
 
 cat > "$temporary/bin/hyprlock" <<'EOF'
@@ -19,11 +22,12 @@ cat > "$temporary/bin/i3lock" <<'EOF'
 #!/usr/bin/bash
 printf '%s\n' "$@" > "$LOCK_ARGUMENTS"
 EOF
-cat > "$temporary/bin/hyprctl" <<'EOF'
+cat > "$release/qs-backend" <<'EOF'
 #!/usr/bin/bash
 if [[ ${HANG_RENDER:-} == 1 ]]; then sleep 60; fi
-printf '[]\n'
+exit 1
 EOF
+chmod +x "$release/qs-backend"
 for command in fprintd-list magick qs; do
   printf '#!/usr/bin/bash\nexit 1\n' > "$temporary/bin/$command"
 done
@@ -35,8 +39,7 @@ grep -F 'placeholder_text = Password' "$LOCK_ARGUMENTS.config" > /dev/null
 grep -Fx -- '--grace' "$LOCK_ARGUMENTS" > /dev/null
 
 # Rendering errors also use a standalone config with no external resources.
-printf '#!/usr/bin/bash\nexit 1\n' > "$temporary/bin/python3"
-chmod +x "$temporary/bin/python3"
+rm "$release/qs-backend"
 timeout -k 1 5 "$repo_root/linux/scripts/hyprlock"
 grep -F 'placeholder_text = Password' "$LOCK_ARGUMENTS.config" > /dev/null
 

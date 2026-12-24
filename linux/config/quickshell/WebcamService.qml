@@ -86,7 +86,7 @@ QtObject {
     onInterrupted: service.acceptUsage(null)
   }
   readonly property Process directAccess: Process {
-    command: ["python3", "-S", Quickshell.shellPath("scripts/webcam-status.py")]
+    command: [Quickshell.shellPath("backend/target/release/qs-backend"), "webcam"]
     running: !service.backend.enabled
     onExited: {
       service.directMonitorReady = false

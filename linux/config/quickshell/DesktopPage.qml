@@ -27,9 +27,7 @@ ColumnLayout {
     notice = ""
     if (!standaloneRust && resident.run(["desktop", helper, action], timeoutSeconds, args)) return
     payload = JSON.stringify(args)
-    const program = standaloneRust || Quickshell.env("QS_BACKEND") === "rust"
-      ? [Quickshell.shellPath("backend/target/release/qs-desktop"), helper]
-      : ["python3", "-B", Quickshell.env("HOME") + "/dotfiles/linux/config/system-settings/" + helper + ".py"]
+    const program = [Quickshell.shellPath("backend/target/release/qs-desktop"), helper]
     request.command = ["timeout", "--kill-after=2", String(timeoutSeconds), ...program, action]
     request.running = true
   }

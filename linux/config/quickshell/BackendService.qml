@@ -6,7 +6,7 @@ import Quickshell.Io
 
 QtObject {
   id: service
-  readonly property bool enabled: Quickshell.env("QS_BACKEND") === "rust"
+  readonly property bool enabled: true
   property bool ready: false
   property bool actions: false
   property bool localLookups: false

@@ -160,7 +160,7 @@ QtObject {
   }
   property Timer shutdown: Timer { interval: 2000; onTriggered: manager.process.running = false }
   property Process process: Process {
-    command: ["python3", Quickshell.shellPath("bluetooth-agent.py")]
+    command: [Quickshell.shellPath("backend/target/release/qs-backend"), "bluetooth"]
     stdinEnabled: true
     stdout: SplitParser { onRead: line => manager.accept(line) }
     // Do not forward helper diagnostics or pairing payloads into shell logs.
