@@ -47,7 +47,7 @@ Scope {
 
   StatusProbe {
     id: panelProbe
-    probeCommand: ["python3", root.quickshellScripts + "/power-panel.py",
+    probeCommand: [...root.batteryCommand, "panel",
       ...(root.limitRequest ? [JSON.stringify(root.limitRequest)] : [])]
     onSampled: text => {
       let data = {}

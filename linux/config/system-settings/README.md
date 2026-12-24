@@ -13,19 +13,12 @@ writes validate types, ranges, and names; writes merge under a lock and atomical
 replace the file. Invalid edits report an error in Settings and leave the shell's
 last valid snapshot active. Fix the file to resume updates.
 
-Rust is the default at startup. Missing release binaries fall back to the
-legacy helpers. From the repository root, use
-`linux/config/quickshell/scripts/backend rust` to build and switch, or
-`linux/config/quickshell/scripts/backend python` to roll back. `build` alone
-does not restart anything. Switching restarts an active Quickshell; session
-owners pick up the selection when they next start. Log out and back in to
-switch all graphical owners together. See [benchmarks and rollout](../../../plans/quickshell-rust.md).
-
-`quickshell/scripts/backend run settings` accepts the same settings commands
-as `settings.py`. Rust builds the field definitions from the Python schema
-and uses the same lock and atomic file replacements. Rebuild after changing
-the schema. The default and Rust implementations share preference and profile
-files; switching requires no import.
+The desktop requires the Rust backend. Desktop resource sync builds it.
+To rebuild manually, run `linux/config/quickshell/scripts/backend build` from
+the repository root. Use `rebuild` to also restart an active Quickshell.
+Restart the desktop session to update independent services. The old Python
+selection is ignored. Rust generates the field metadata and validation rules
+from `schema.json`. Python reference tests read the same schema.
 
 ## Automation
 

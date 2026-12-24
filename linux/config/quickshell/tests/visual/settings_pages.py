@@ -1,6 +1,5 @@
 """Capture the real settings pages against isolated Qt models and inert processes."""
 import argparse
-import ast
 import filecmp
 import json
 import os
@@ -29,14 +28,7 @@ def module(base, name, declarations):
 
 def prepare(base):
   # Take the schema, never a developer's preferences or device identifiers.
-  tree = ast.parse((ROOT.parent / 'system-settings/settings.py').read_text())
-  schema = {node.targets[0].id: ast.literal_eval(node.value) for node in tree.body
-    if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name)
-    and node.targets[0].id in ('FIELDS', 'RESET_VALUES')}
-  fields = [dict(zip(('key', 'label', 'kind', 'values', 'session'), row)) for row in schema['FIELDS']]
-  for f in fields:
-    if f['key'] in schema['RESET_VALUES']:
-      f['resetValue'] = schema['RESET_VALUES'][f['key']]
+  fields = json.loads((ROOT.parent / 'system-settings/schema.json').read_text())['fields']
   (base / 'Schema.js').write_text('var fields = ' + json.dumps(fields))
   for pattern in ('*.qml', '*.js'):
     for source in ROOT.glob(pattern):

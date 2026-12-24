@@ -28,6 +28,8 @@ def signals(binary, root, env):
   bus.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus',
                 'RequestName', GLib.Variant('(su)', (power, 0)), None, 0, 3000, None)
   sample = dict(State=('u', 1), Type=('u', 2), PowerSupply=('b', True),
+                Model=('s', 'pack'), Serial=('s', 'first'), ChargeThresholdSupported=('b', True),
+                ChargeThresholdEnabled=('b', False), ChargeEndThreshold=('u', 80),
                 IsPresent=('b', True), Percentage=('d', 3.0),
                 TimeToEmpty=('x', 0), TimeToFull=('x', 5400))
   queried = threading.Event()
@@ -52,8 +54,27 @@ def signals(binary, root, env):
 
   register('/org/freedesktop/UPower', power,
            '<method name="EnumerateDevices"><arg type="ao" direction="out"/></method>', enumerate_devices)
-  register(battery, power+'.Device', ''.join(f'<property name="{k}" type="{t}" access="read"/>'
-           for k, (t, _) in sample.items()), props=read)
+  writes = []
+  def enable(conn, sender, path, interface, method, params, invocation):
+    limited, = params.unpack()
+    writes.append(limited)
+    sample['ChargeThresholdEnabled'] = ('b', limited)
+    invocation.return_value(None)
+
+  register(battery, power+'.Device', '<method name="EnableChargeThreshold"><arg type="b"/></method>'
+           + ''.join(f'<property name="{k}" type="{t}" access="read"/>'
+           for k, (t, _) in sample.items()), enable, read)
+
+  def panel(*args):
+    return json.loads(subprocess.check_output([binary, 'battery', 'panel', *args], env=env, timeout=5))
+
+  initial = panel()
+  assert initial['limit'] == 80 and initial['limited'] is False
+  request = json.dumps(dict(device=initial['device'], limited=True))
+  sample['Serial'] = ('s', 'replacement')
+  assert panel(request)['device'] != initial['device'] and not writes
+  sample['Serial'] = ('s', 'first')
+  assert panel(request)['limited'] is True and writes == [True]
   register(device, 'org.bluez.Device1', '<property name="Alias" type="s" access="read"/>'
            '<property name="Icon" type="s" access="read"/>',
            props=lambda *args: GLib.Variant('s', 'Test' if args[-1] == 'Alias' else 'input-mouse'))
@@ -391,6 +412,9 @@ def main(binary, desktop):
     env['XDPH_WINDOW_SHARING_LIST']='123[HC>]app[HT>]test[HE>]456[HA>]'
     replies['j/clients']='invalid'
     assert run('share-picker') == 'fallback --allow-token'
+    launcher = root/'u_hypr-share-picker.py'
+    launcher.symlink_to(Path(binary).resolve())
+    assert subprocess.check_output([launcher, '--picker'], env=env, timeout=5).strip() == b'fallback --allow-token'
     replies['j/clients']=None
     with child([binary,'helper','share-picker'],env) as supervisor:
       for _ in range(100):

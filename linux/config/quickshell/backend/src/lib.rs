@@ -6,6 +6,7 @@ pub mod notify;
 pub mod opencode;
 pub mod picker;
 pub mod portal;
+pub mod power_panel;
 pub mod power_profiles;
 pub mod query;
 pub mod randr;

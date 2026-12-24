@@ -34,7 +34,20 @@ mod x11;
 use std::{env, io, path::Path};
 
 fn main() -> io::Result<()> {
-  let args: Vec<_> = env::args_os().skip(1).collect();
+  let mut argv = env::args_os();
+  let program = argv.next().unwrap_or_default();
+  // XDPH may supply extra arguments. Never dispatch them as backend commands.
+  if matches!(
+    Path::new(&program).file_name().and_then(|s| s.to_str()),
+    Some("u_hypr-share-picker.py" | "share-picker.py")
+  ) {
+    let mut args = vec!["share-picker".into()];
+    if argv.any(|arg| arg == "--check") {
+      args.push("--check".into());
+    }
+    return helpers::run(&args);
+  }
+  let args: Vec<_> = argv.collect();
   match args.as_slice() {
     [command, op] if command == "shell-unit" => {
       qs_backend::systemd::shell_unit(op.to_str().unwrap_or_default())

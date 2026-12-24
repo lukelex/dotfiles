@@ -602,7 +602,7 @@ def session(root, args, addr):
   local.mkdir(parents=True)
   (local.parent/'autorandr').symlink_to(SETTINGS.parent/'autorandr')
   shutil.copy(SETTINGS/'session-idle.py',local)
-  for name in ['settings.py','preferences.json']:
+  for name in ['settings.py','schema.json','preferences.json']:
     shutil.copy(SETTINGS/name,local)
   store = root/'profiles.json'
   store.write_text('{"version":1,"automatic":true,"profiles":[]}')

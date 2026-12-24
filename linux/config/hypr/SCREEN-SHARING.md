@@ -2,11 +2,11 @@
 
 XDPH runs `u_hypr-share-picker.py` from `xdph.conf`. The desktop manifest manages
 the link in `~/.local/bin`; its target is `linux/config/hypr/share-picker.py`.
-The launcher uses the selected Quickshell backend. By default it hands off to
-`qs-backend helper share-picker` for supervision, the GTK 4 dialog and `--check`.
+That path links to `qs-backend`, which recognizes both launcher names and
+dispatches to the share picker for supervision, the GTK 4 dialog and `--check`.
 Run `linux/config/quickshell/scripts/backend build` after changing the Rust
-picker. The Python implementation runs when selected or if the binary is missing.
-GTK 4.8+, python-gobject and grim are declared dependencies.
+picker. The Python implementation in `share_picker_reference.py` is for tests.
+The native picker uses GTK 4.8+ and grim.
 Changes to `xdph.conf` require restarting `xdg-desktop-portal-hyprland.service`.
 
 ## Choosing a source

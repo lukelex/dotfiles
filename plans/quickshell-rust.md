@@ -659,7 +659,7 @@ restoration and PNG thumbnail generation. Wayland hardware was not exercised.
 
 `qs-backend` supervises the chooser, validates XDPH handles and handles
 cancellation. GTK now loads only for the companion chooser or its dependency
-check. The portal entry point falls back to Python if either binary is missing.
+check. The portal compatibility link requires the release backend and chooser.
 Use release builds from before and after the split:
 
 ```sh

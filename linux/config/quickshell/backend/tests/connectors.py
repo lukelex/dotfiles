@@ -117,6 +117,7 @@ exec "$QS_TEST_BINARY" "$@"
   shutil.copy(ROOT.parent.parent / 'system-settings/preferences.json', settings)
   # Stub preferences application so no live keyboard/mouse settings can be changed.
   shutil.copy(ROOT.parent.parent/'system-settings/settings.py',settings/'schema.py')
+  shutil.copy(ROOT.parent.parent/'system-settings/schema.json',settings)
   (settings/'settings.py').write_text('''from schema import atomic_write, load
 import os, sys
 if __name__ == '__main__' and sys.argv[1] in ('describe','describe-input'):

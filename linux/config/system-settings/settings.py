@@ -10,107 +10,13 @@ DIRECTORY = Path(__file__).resolve().parent
 PREFERENCES = Path(os.environ.get("DOTFILES_PREFERENCES", DIRECTORY / "preferences.json"))
 CACHE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "dotfiles/settings"
 
-# key, label, kind, allowed values/range, session (empty means both)
-FIELDS = [
-  ("audio.volumeStep", "Volume key step (%)", "number", [1, 25], ""),
-  ("audio.microphoneStep", "Microphone key step (%)", "number", [1, 25], ""),
-  ("display.linkBrightness", "Link display and keyboard brightness", "boolean", [], ""),
-  ("storage.usbAutomount", "Automatically mount USB storage", "boolean", [], ""),
-  ("connectivity.bluetoothBatteryAlerts", "Bluetooth low-battery alerts", "boolean", [], ""),
-  ("connectivity.bluetoothBatteryThreshold", "Bluetooth low-battery threshold (%)", "number", [1, 50], ""),
-  ("lockScreen.showGreeting", "Greeting and username", "boolean", [], "wayland"),
-  ("lockScreen.showQuote", "Daily quote", "boolean", [], "wayland"),
-  ("lockScreen.showBattery", "Battery status", "boolean", [], "wayland"),
-  ("lockScreen.showNetwork", "Network status", "boolean", [], "wayland"),
-  ("lockScreen.showVpn", "VPN status", "boolean", [], "wayland"),
-  ("lockScreen.showAudio", "Audio status", "boolean", [], "wayland"),
-  ("lockScreen.showDnd", "Do Not Disturb status", "boolean", [], "wayland"),
-  ("lockScreen.showPrivacy", "Microphone and camera activity", "boolean", [], "wayland"),
-  ("lockScreen.showSecurity", "Failed unlock attempts", "boolean", [], "wayland"),
-  ("lockScreen.showWeather", "Weather", "boolean", [], "wayland"),
-  ("lockScreen.showMedia", "Media title and artist", "boolean", [], "wayland"),
-  ("lockScreen.showMediaArtwork", "Media artwork", "boolean", [], "wayland"),
-  ("lockScreen.wallpaperBlur", "Wallpaper blur size", "number", [0, 20], "wayland"),
-  ("lockScreen.wallpaperBlurPasses", "Wallpaper blur passes", "number", [0, 6], "wayland"),
-  ("lockScreen.wallpaperBrightness", "Wallpaper brightness (%)", "number", [30, 100], "wayland"),
-  ("wallpaper.startupMode", "Wallpaper at login", "choice", ["random", "restore"], ""),
-  ("wallpaper.folder", "Random wallpaper folder", "text", [], ""),
-  ("power.lowWarningEnabled", "Low-battery warning", "boolean", [], ""),
-  ("power.lowThreshold", "Low-battery threshold (%)", "number", [1, 50], ""),
-  ("power.criticalWarningEnabled", "Critical-battery warning", "boolean", [], ""),
-  ("power.criticalThreshold", "Critical threshold (%)", "number", [1, 50], ""),
-  ("power.urgentWarningEnabled", "Urgent-battery warning", "boolean", [], ""),
-  ("power.urgentThreshold", "Urgent threshold (%)", "number", [1, 50], ""),
-  ("power.finalWarningEnabled", "Final-battery warning", "boolean", [], ""),
-  ("power.finalThreshold", "Final threshold (%)", "number", [1, 50], ""),
-  ("connectivity.wifiSuggestions", "Suggest stronger saved Wi-Fi", "boolean", [], ""),
-  ("connectivity.weakThreshold", "Weak-signal threshold (%)", "number", [1, 90], ""),
-  ("connectivity.recoveryThreshold", "Rearm suggestions above (%)", "number", [2, 100], ""),
-  ("connectivity.suggestionDelaySeconds", "Weak signal before suggesting (seconds)", "number", [5, 300], ""),
-  ("connectivity.minimumImprovement", "Minimum signal improvement (percentage points)", "number", [1, 50], ""),
-  ("display.dayTemperature", "Day temperature (K)", "number", [2500, 10000], ""),
-  ("display.nightTemperature", "Night temperature (K)", "number", [2500, 10000], ""),
-  ("display.latitude", "Sunrise/sunset latitude", "number", [-90, 90], ""),
-  ("display.longitude", "Sunrise/sunset longitude", "number", [-180, 180], ""),
-  ("display.brightnessStep", "Brightness key step (%)", "number", [1, 25], ""),
-  ("display.lockBrightness", "Lock-screen brightness (%)", "number", [0, 100], ""),
-  ("display.osdDurationMs", "On-screen indicator duration (ms)", "number", [500, 10000], ""),
-  ("idle.dimSeconds", "Dim after (seconds; 0 disables)", "number", [0, 86400], "wayland"),
-  ("idle.lockSeconds", "Lock after (seconds)", "number", [60, 86400], "wayland"),
-  ("idle.screenOffSeconds", "Screen off after (seconds; 0 disables)", "number", [0, 86400], "wayland"),
-  ("idle.x11LockSeconds", "Lock after (seconds; whole minutes)", "number", [60, 3600], "x11"),
-  ("idle.x11ScreenOffSeconds", "Screen off after (seconds; 0 disables)", "number", [0, 65535], "x11"),
-  ("idle.deferFullscreen", "Defer locking during fullscreen", "boolean", [], ""),
-  ("idle.deferMicrophone", "Defer locking during microphone use", "boolean", [], "wayland"),
-  ("idle.deferCamera", "Defer locking during camera use", "boolean", [], "wayland"),
-  ("input.repeatDelay", "Key repeat delay (ms)", "number", [100, 2000], ""),
-  ("input.repeatRate", "Key repeats per second", "number", [1, 100], ""),
-  ("input.sensitivity", "Pointer sensitivity", "number", [-1, 1], "wayland"),
-  ("input.acceleration", "Pointer acceleration", "choice", ["flat", "adaptive"], "wayland"),
-  ("input.naturalScroll", "Mouse natural scrolling", "boolean", [], "wayland"),
-  ("input.touchpadNaturalScroll", "Touchpad natural scrolling", "boolean", [], "wayland"),
-  ("input.tapToClick", "Tap to click", "boolean", [], "wayland"),
-  ("input.disableWhileTyping", "Disable touchpad while typing", "boolean", [], "wayland"),
-  ("weather.locationMode", "Weather location", "choice", ["automatic", "fixed"], ""),
-  ("weather.city", "Fixed city (city,country code)", "text", [], ""),
-  ("weather.units", "Weather units", "choice", ["metric", "imperial"], ""),
-  ("clock.hourFormat", "Clock format", "choice", ["24", "12"], ""),
-  ("clock.dateFormat", "Date format", "choice", ["dd MMM - dddd", "ddd, d MMM", "yyyy-MM-dd"], ""),
-  ("clock.firstDay", "First day of week", "choice", [1, 0], ""),
-  ("desktop.density", "Bar sizing", "choice", ["comfortable", "compact"], ""),
-  ("desktop.hoverPreviews", "Open panels on hover", "boolean", [], ""),
-  ("desktop.hoverCloseDelayMs", "Hover close grace period (ms)", "number", [200, 2000], ""),
-  ("desktop.clipboardEnabled", "Save clipboard history", "boolean", [], ""),
-  ("desktop.clipboardLimit", "Maximum entries", "number", [1, 500], ""),
-  ("desktop.clipboardMiB", "Storage limit (MiB)", "number", [1, 1024], ""),
-]
-# Explicit, portable reset targets. Never derive these from a user's live file.
-RESET_VALUES = {
-  "audio.volumeStep": 2, "audio.microphoneStep": 2,
-  "desktop.density": "comfortable", "desktop.hoverPreviews": True, "desktop.hoverCloseDelayMs": 600,
-  "desktop.clipboardEnabled": True, "desktop.clipboardLimit": 100, "desktop.clipboardMiB": 128,
-  "clock.hourFormat": "24", "clock.firstDay": 1, "clock.dateFormat": "dd MMM - dddd",
-  "display.dayTemperature": 6500, "display.nightTemperature": 4000,
-  "display.brightnessStep": 5, "display.lockBrightness": 5, "display.osdDurationMs": 1500,
-  "input.repeatDelay": 300, "input.repeatRate": 35, "input.sensitivity": 0.6,
-  "input.acceleration": "flat", "input.naturalScroll": True, "input.touchpadNaturalScroll": True,
-  "input.tapToClick": True, "input.disableWhileTyping": True,
-  "idle.dimSeconds": 120, "idle.lockSeconds": 300, "idle.screenOffSeconds": 360,
-  "idle.x11LockSeconds": 600, "idle.x11ScreenOffSeconds": 1200,
-  "lockScreen.wallpaperBlur": 7, "lockScreen.wallpaperBlurPasses": 3, "lockScreen.wallpaperBrightness": 78,
-  "connectivity.bluetoothBatteryThreshold": 15, "connectivity.minimumImprovement": 15,
-  "connectivity.suggestionDelaySeconds": 15,
-}
-
+SCHEMA = json.loads((DIRECTORY / "schema.json").read_text(encoding="utf-8"))
+FIELDS = [(f["key"], f["label"], f["kind"], f["values"], f["session"]) for f in SCHEMA["fields"]]
+RESET_VALUES = {f["key"]: f["resetValue"] for f in SCHEMA["fields"] if "resetValue" in f}
+TYPES = {t.__name__: t for t in (str, int, bool, list)}
 NOTIFICATIONS = {
-  "soundFilePath": (str, None), "popupCorner": (str, ["top-right", "top-left", "bottom-right", "bottom-left"]),
-  "popupDurationSeconds": (int, [0, 5, 10, 20, 30, 60]), "popupMonitor": (str, None),
-  "popupPreviews": (bool, None), "reduceMotion": (bool, None), "lockScreenPrivacy": (str, ["show", "redact", "hide"]),
-  "historyRetentionDays": (int, [0, 1, 7, 30]), "doNotDisturb": (bool, None),
-  "dndScheduleEnabled": (bool, None), "dndStartMinutes": (int, range(1440)),
-  "dndEndMinutes": (int, range(1440)), "dndScheduleDays": (int, range(1, 128)),
-  "notificationSoundsMuted": (bool, None), "allowCriticalDuringDnd": (bool, None),
-  "applications": (list, None),
+  key: (TYPES[rule["kind"]], range(rule["min"], rule["max"] + 1) if "min" in rule else rule.get("values"))
+  for key, rule in SCHEMA["notifications"].items()
 }
 
 
@@ -302,11 +208,7 @@ def main():
       raise ValueError('X11 input requires an X11 session')
     x11_input.apply(data['input'])
   elif args.command == 'describe':
-    fields = [dict(zip(['key', 'label', 'kind', 'values', 'session'], f)) for f in FIELDS]
-    for field in fields:
-      if field['key'] in RESET_VALUES:
-        field['resetValue'] = RESET_VALUES[field['key']]
-    print(json.dumps({'data': data, 'fields': fields}))
+    print(json.dumps({'data': data, 'fields': SCHEMA['fields']}))
   elif args.command == 'get':
     for key in args.key.split('.') if args.key else []:
       data = data[key]

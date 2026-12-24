@@ -38,3 +38,6 @@ udev = { version = "0.9", default-features = false }
 
 tempfile = { version = "3", default-features = false }
 entities = "1.0.1"
+
+[build-dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }

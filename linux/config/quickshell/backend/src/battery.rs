@@ -152,6 +152,13 @@ pub fn run(args: &[OsString]) -> io::Result<()> {
     .map(|s| s.to_str().unwrap_or(""))
     .collect::<Vec<_>>();
   match args.as_slice() {
+    ["panel", request @ ..] if request.len() <= 1 => {
+      println!(
+        "{}",
+        qs_backend::power_panel::snapshot(request.first().copied())?
+      );
+      Ok(())
+    }
     ["profiles"] => {
       println!("{}", owner());
       Ok(())

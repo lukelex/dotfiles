@@ -12,7 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import Mock
 
 
-PICKER = Path(__file__).resolve().parents[1] / "share-picker.py"
+PICKER = Path(__file__).resolve().parents[1] / "share_picker_reference.py"
 spec = importlib.util.spec_from_file_location("hypr_share_picker", PICKER)
 picker = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(picker)

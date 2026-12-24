@@ -10,7 +10,7 @@ import uuid
 import tempfile
 
 
-PICKER = Path(__file__).resolve().parents[1] / "share-picker.py"
+PICKER = Path(__file__).resolve().parents[1] / "share_picker_reference.py"
 DRIVER = r'''
 import importlib.util, sys, io, contextlib
 import gi
