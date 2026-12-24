@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+  echo "Usage: $0 [--dry-run|--apply]  (run as your desktop user; default: preview)"
+}
+
+case "${1:---dry-run}" in
+  --dry-run|--apply) ;;
+  --help|-h) usage; exit 0 ;;
+  *) usage >&2; exit 2 ;;
+esac
+if (( $# > 1 || EUID == 0 )); then usage >&2; exit 2; fi
+
+state="${XDG_CONFIG_HOME:-$HOME/.config}/dotpkg/state.yaml"
+if [[ -e "$state.journal.yaml" ]]; then
+  echo "Resolve the pending dotpkg transaction first." >&2
+  exit 1
+fi
+[[ -f "$state" ]] || { echo "Missing $state" >&2; exit 1; }
+if [[ $(jq -er '.current.profile' "$state") == server ]]; then
+  echo "Skipping server profile."
+  exit 0
+fi
+manifest="$(dirname "$(realpath "$0")")/../packages.yaml"
+clean=(dotpkg clean --manifest "$manifest" --state-file "$state")
+host=$(jq -r '.current.host // ""' "$state")
+if [[ -n "$host" && "$host" != */* ]]; then
+  host="$(dirname "$manifest")/hosts/${host%.yaml}.yaml"
+fi
+if [[ -n "$host" ]]; then clean+=(--host "$host"); fi
+plan=$("${clean[@]}" --dry-run --output json)
+managed=$(jq -er '
+  if .schema == "dotpkg.plan" and .version == 1 and .profile == "desktop"
+  then [.stages[] | select(.name == "packages") | .changes[]
+        | select(.action == "remove") | .item] | join("\n")
+  else error("unsupported dotpkg plan") end
+' <<< "$plan")
+
+# A single -t excludes both required and optionally required packages.
+unused=$(pacman -Qqt)
+release="$(dirname "$manifest")/config/quickshell/backend/target/release"
+if [[ ! -x "$release/qs-backend" ]]; then
+  echo "Build the Rust backend before cleanup: linux/config/quickshell/scripts/backend build" >&2
+  exit 1
+fi
+targets=()
+for pkg in arandr hyprpanel-bin hyprshot inetutils lm_sensors sysstat udiskie usbutils wdisplays xdotool xfce4-power-manager xorg-xinput; do
+  grep -Fxq "$pkg" <<< "$managed" || continue
+  if grep -Fxq "$pkg" <<< "$unused"; then
+    targets+=("$pkg")
+  elif pacman -Qq "$pkg" >/dev/null 2>&1; then
+    echo "Keeping $pkg (required or optional dependency)"
+  fi
+done
+
+if (( ! ${#targets[@]} )); then
+  echo "No eligible desktop packages."
+  exit 0
+fi
+echo "Removal candidates on $(uname -n): ${targets[*]}"
+if [[ ${1:-} == --apply ]]; then
+  # Keep pacman's confirmation and dependency checks. Never cascade or recurse.
+  sudo pacman -R -- "${targets[@]}"
+else
+  echo "Preview only. Run $0 --apply to review and confirm in pacman."
+fi

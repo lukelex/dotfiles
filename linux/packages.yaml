@@ -325,7 +325,6 @@ profiles:
         headsetcontrol:
         ibus:
         imagemagick:
-        inetutils:
         libnotify:
         libplist:
         libpulse:
@@ -364,7 +363,6 @@ profiles:
               - kmonad-device-manager.service
         kvantum:
         light:
-        lm_sensors: {}
         mpv:
         network-manager-applet:
         nordvpn-bin:
@@ -415,7 +413,6 @@ profiles:
         tidy:
         ttf-hack:
         udisks2:
-        udiskie:
           configs:
             - linux/config/usb-notify/usb-notify.service:$XDG_CONFIG_HOME/systemd/user/usb-notify.service
           services:
@@ -423,7 +420,6 @@ profiles:
               - usb-notify.service
         unrar:
         unzip:
-        usbutils:
         v4l-utils:
           groups:
             - video
@@ -442,7 +438,6 @@ profiles:
         kbt:
         smbclient:
         sxiv:
-        sysstat:
         tldr:
       hyprland:
         awww:
@@ -453,8 +448,6 @@ profiles:
           configs:
             - linux/config/hypr:$XDG_CONFIG_HOME/hypr
         hyprlock:
-        hyprpanel-bin:
-        hyprshot:
         kanshi:
         kooha:
         slurp:
@@ -462,7 +455,6 @@ profiles:
         fuzzel:
           configs:
             - linux/config/fuzzel:$XDG_CONFIG_HOME/fuzzel
-        wdisplays:
         wf-recorder:
         wl-clipboard:
         xwaylandvideobridge:
@@ -470,7 +462,6 @@ profiles:
           configs:
             - linux/config/hypr/share-picker.py:$HOME/.local/bin/u_hypr-share-picker.py
       i3:
-        arandr:
         autorandr:
           configs:
             - linux/config/autorandr/postswitch:$XDG_CONFIG_HOME/autorandr/postswitch
@@ -498,13 +489,10 @@ profiles:
           configs:
             - linux/config/xautolock/xautolock.service:$XDG_CONFIG_HOME/systemd/user/xautolock.service
         xclip:
-        xdotool:
-        xfce4-power-manager:
         xorg-server:
         xorg-setxkbmap:
         xorg-xinit:
         xorg-xkill:
-        xorg-xinput:
         xf86-input-libinput:
         xss-lock:
         xwallpaper:
