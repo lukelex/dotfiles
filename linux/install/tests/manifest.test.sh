@@ -12,6 +12,7 @@ mapfile -t top_level < <("$repo_root/linux/install/yq" -r 'keys[]' "$repo_root/l
 assert_equal "${top_level[*]}" 'source onboarding self_update common profiles resources'
 mapfile -t desktop_level < <("$repo_root/linux/install/yq" -r '.profiles.desktop | keys[]' "$repo_root/linux/packages.yaml")
 assert_equal "${desktop_level[*]}" 'packages options'
+"$repo_root/linux/install/yq" -e '.profiles.desktop.packages.i3 | has("bibata-cursor-theme-bin")' "$repo_root/linux/packages.yaml" >/dev/null
 "$repo_root/linux/install/yq" -e '.profiles.desktop.packages.i3."i3-wm".configs | map(select(. == "linux/xinitrc:$HOME/.xinitrc")) | length > 0' "$repo_root/linux/packages.yaml" >/dev/null
 "$repo_root/linux/install/yq" -e '.profiles.desktop.packages.dotfiles.configs | map(select(. == "linux/xinitrc:$HOME/.xinitrc")) | length == 0' "$repo_root/linux/packages.yaml" >/dev/null
 "$repo_root/linux/install/yq" -e '.profiles.desktop.packages.hyprland.hyprland.configs | map(select(. == "linux/config/hypr:$XDG_CONFIG_HOME/hypr")) | length > 0' "$repo_root/linux/packages.yaml" >/dev/null

@@ -466,6 +466,7 @@ profiles:
           configs:
             - linux/config/autorandr/postswitch:$XDG_CONFIG_HOME/autorandr/postswitch
             - linux/config/autorandr/block:$XDG_CONFIG_HOME/autorandr/block
+        bibata-cursor-theme-bin:
         flameshot:
           configs:
             - linux/config/flameshot.ini:$XDG_CONFIG_HOME/flameshot/flameshot.ini

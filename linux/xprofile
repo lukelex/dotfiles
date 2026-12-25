@@ -3,6 +3,9 @@
 set -a
 
 source "$HOME/dotfiles/linux/variables.env"
+export XCURSOR_THEME="$CURSOR_THEME"
+export XCURSOR_SIZE="$CURSOR_SIZE"
+
 if [[ -f "$XDG_CONFIG_HOME/system-settings/appearance.conf" ]]; then
   while IFS='=' read -r key value; do
     case "$key" in

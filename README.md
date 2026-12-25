@@ -153,6 +153,12 @@ from the selected profile using the system-installed `dotpkg` binary. It symlink
 `$XDG_CONFIG_HOME/dotpkg/package.yaml` to the tracked `linux/packages.yaml`;
 dotpkg stores machine-local state beside that link.
 
+On existing i3 machines, pull the dotfiles, run `./linux/install/sync --desktop`
+with i3 selected, then log out and back in. The i3 profile installs the X11
+version of Bibata Modern Amber and links `~/.xprofile`. The default size is
+28 px. Each machine can override `cursor-theme` and `cursor-size` in
+`~/.config/system-settings/appearance.conf` for both i3 and Hyprland.
+
 The `sync` wrapper always passes the repository's core manifest explicitly.
 `--refresh-manifest` updates an existing standalone local manifest for subsequent
 direct `dotpkg` commands, retaining a backup; it does not change which manifest
