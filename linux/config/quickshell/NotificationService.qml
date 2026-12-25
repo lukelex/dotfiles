@@ -1823,6 +1823,8 @@ QtObject {
   }
 
   function systemIcon(record) {
+    if (record.appName === "Firmware")
+      return "microchip"
     if (record.appName !== "System")
       return ""
     const tags = {

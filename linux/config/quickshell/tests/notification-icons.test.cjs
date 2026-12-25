@@ -169,6 +169,8 @@ for (const variant of ['battery', 'battery-charging', 'battery-warning', 'batter
 
 test('specific system fallbacks precede a generic application icon', () => {
   const iconFor = resolver({ icon: 'custom-icon' });
+  assert.deepEqual(iconFor({ appName: 'Firmware', summary: 'Firmware updates available' }),
+    { kind: 'lucide', source: 'microchip' });
   for (const [tag, icon] of [['battery-charging', 'battery-charging'], ['battery-critical', 'battery-warning'], ['battery-low', 'battery-low']]) {
     assert.deepEqual(iconFor({ appName: 'System', tag, summary: 'Battery' }), { kind: 'lucide', source: icon });
   }
