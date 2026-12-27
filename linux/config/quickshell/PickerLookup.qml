@@ -11,6 +11,10 @@ QtObject {
   property var pending: null
   property var current: null
   property BackendAction localJob: null
+  readonly property bool localAvailable: {
+    const backend = localJob?.backend
+    return !!(backend?.ready && backend.actions && backend.localLookups)
+  }
 
   function request(text, reply) {
     pending = { text, reply }
@@ -37,7 +41,7 @@ QtObject {
     if (!pending || current || worker.running) return
     current = pending
     pending = null
-    if (localJob?.backend?.localLookups && localJob.run(["lookup", mode], 4, current.text ?? "")) return
+    if (localAvailable && localJob.run(["lookup", mode], 4, current.text ?? "")) return
     worker.running = true
   }
 
@@ -65,7 +69,12 @@ QtObject {
     if (pending && !debounce.running) Qt.callLater(lookup.start)
   }
 
-  readonly property Timer debounce: Timer { interval: 65; onTriggered: lookup.start() }
+  readonly property Timer debounce: Timer {
+    // Batch quick edits for the running backend. Starting a helper or
+    // contacting a provider warrants a longer pause.
+    interval: lookup.localAvailable ? 16 : 65
+    onTriggered: lookup.start()
+  }
   readonly property Process worker: Process {
     command: {
       const mode = lookup.mode

@@ -1,7 +1,43 @@
 use chrono::{DateTime, Utc};
 use gio::glib::{TimeType, TimeZone};
 use serde_json::{json, Value};
-use std::{fs, path::Path};
+use std::{
+  fs,
+  path::Path,
+  sync::{Arc, Mutex},
+  time::{Duration, Instant},
+};
+
+struct ZoneName {
+  name: String,
+  path: String,
+  city: String,
+}
+
+struct Catalog {
+  loaded: Instant,
+  names: Arc<[ZoneName]>,
+}
+
+// Reuse the directory scan across action workers. Refresh on demand after a
+// minute so package updates are picked up without polling or a shell restart.
+fn catalog(root: &Path, now: Instant, cache: &mut Option<Catalog>) -> Arc<[ZoneName]> {
+  if let Some(index) = cache {
+    if now.duration_since(index.loaded) < Duration::from_secs(60) {
+      return Arc::clone(&index.names);
+    }
+  }
+  let mut entries = Vec::new();
+  collect(root, root, &mut entries);
+  let names: Arc<[ZoneName]> = entries.into();
+  if !names.is_empty() {
+    *cache = Some(Catalog {
+      loaded: now,
+      names: Arc::clone(&names),
+    });
+  }
+  names
+}
 
 fn normalize(s: &str) -> String {
   s.to_lowercase()
@@ -10,7 +46,7 @@ fn normalize(s: &str) -> String {
     .collect()
 }
 
-fn collect(root: &Path, dir: &Path, zones: &mut Vec<String>) {
+fn collect(root: &Path, dir: &Path, zones: &mut Vec<ZoneName>) {
   for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
     let path = entry.path();
     let Ok(rel) = path.strip_prefix(root) else {
@@ -22,15 +58,22 @@ fn collect(root: &Path, dir: &Path, zones: &mut Vec<String>) {
     if matches!(zone, "Etc" | "posix" | "right") {
       continue;
     }
-    if entry.file_type().is_ok_and(|t| t.is_dir()) {
+    let Ok(kind) = entry.file_type() else {
+      continue;
+    };
+    if kind.is_dir() {
       collect(root, &path, zones);
-    } else if zone.contains('/') && path.is_file() {
-      zones.push(zone.to_owned());
+    } else if zone.contains('/') && (kind.is_file() || (kind.is_symlink() && path.is_file())) {
+      zones.push(ZoneName {
+        name: zone.to_owned(),
+        path: normalize(zone),
+        city: normalize(zone.rsplit('/').next().unwrap()),
+      });
     }
   }
 }
 
-fn find<'a>(text: &str, zones: &'a [String]) -> Vec<&'a str> {
+fn find<'a>(text: &str, zones: &'a [ZoneName]) -> Vec<&'a str> {
   let key = normalize(text);
   match key.as_str() {
     "" | "here" | "local" => return vec!["Local"],
@@ -39,17 +82,15 @@ fn find<'a>(text: &str, zones: &'a [String]) -> Vec<&'a str> {
   }
   let mut matches = Vec::new();
   for zone in zones {
-    let path = normalize(zone);
-    if path.contains(&key) {
-      let city = normalize(zone.rsplit('/').next().unwrap());
-      let rank = if key == city || key == path {
+    if zone.path.contains(&key) {
+      let rank = if key == zone.city || key == zone.path {
         0
-      } else if city.starts_with(&key) {
+      } else if zone.city.starts_with(&key) {
         1
       } else {
         2
       };
-      matches.push((rank, zone.as_str()));
+      matches.push((rank, zone.name.as_str()));
     }
   }
   matches.sort_unstable();
@@ -126,9 +167,12 @@ pub fn zones(text: &str, now: i64) -> Value {
   if source.is_empty() && target.is_empty() {
     return json!({"rows":[]});
   }
-  let root = Path::new("/usr/share/zoneinfo");
-  let mut names = Vec::new();
-  collect(root, root, &mut names);
+  static CACHE: Mutex<Option<Catalog>> = Mutex::new(None);
+  let names = catalog(
+    Path::new("/usr/share/zoneinfo"),
+    Instant::now(),
+    &mut CACHE.lock().unwrap(),
+  );
   let destinations = find(target, &names);
   let mut rows = Vec::new();
   for origin in find(source, &names) {
@@ -169,6 +213,28 @@ pub fn zones(text: &str, now: i64) -> Value {
     }
   }
   json!({"rows":rows})
+}
+
+#[test]
+fn zone_names_refresh_and_retry_empty_scans() {
+  let dir = tempfile::tempdir().unwrap();
+  let root = dir.path();
+  let mut cache = None;
+  let now = Instant::now();
+  assert!(catalog(root, now, &mut cache).is_empty());
+  fs::create_dir(root.join("America")).unwrap();
+  fs::write(root.join("America/New_York"), []).unwrap();
+  let first = catalog(root, now, &mut cache);
+  assert_eq!(find("new york", &first), ["America/New_York"]);
+  fs::write(root.join("America/York"), []).unwrap();
+  let warm = catalog(root, now + Duration::from_secs(10), &mut cache);
+  assert!(Arc::ptr_eq(&first, &warm));
+  let refreshed = catalog(root, now + Duration::from_secs(60), &mut cache);
+  assert_eq!(
+    find("york", &refreshed),
+    ["America/York", "America/New_York"]
+  );
+  assert_eq!(find("america/new-york", &refreshed), ["America/New_York"]);
 }
 
 #[test]
