@@ -337,17 +337,17 @@ profiles:
         kmonad-device-manager:
           source: github
           repo: lukelex/kmonad-device-manager
-          ref: v1.3.0
-          archive: kmonad-device-manager-1.3.0-linux-amd64.tar.gz
-          sha256: bdc5fa44d7c75c9cfa874dc27469fb337860059d4061bf17cb058b3b1fc3352a
+          ref: v2.0.0
+          archive: kmonad-device-manager-2.0.0-linux-amd64.tar.gz
+          sha256: 5a87762d98e4925de7849f3ee688d36eb52219f328da265a0606dcc075a00b84
           files:
-            - source: kmonad-device-manager
+            - source: usr/bin/kmonad-device-manager
               target: $HOME/.local/bin/kmonad-device-manager
-            - source: completions/kmonad-device-manager.bash
+            - source: usr/share/bash-completion/completions/kmonad-device-manager
               target: $HOME/.local/share/bash-completion/completions/kmonad-device-manager
-            - source: completions/kmonad-device-manager.fish
+            - source: usr/share/fish/vendor_completions.d/kmonad-device-manager.fish
               target: $HOME/.config/fish/completions/kmonad-device-manager.fish
-            - source: share/man/man1/kmonad-device-manager.1
+            - source: usr/share/man/man1/kmonad-device-manager.1
               target: $HOME/.local/share/man/man1/kmonad-device-manager.1
             - source: LICENSE
               target: $HOME/.local/share/licenses/kmonad-device-manager/LICENSE

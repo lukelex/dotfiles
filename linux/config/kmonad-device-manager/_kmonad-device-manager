@@ -1,29 +1,30 @@
 #compdef kmonad-device-manager
-# From lukelex/kmonad-device-manager v1.3.0 (MIT; see LICENSE).
-
-_kmonad-device-manager() {
-  if (( $words[(I)devices] )); then
-    _arguments '--tree[show USB interface tree]' '--json[emit machine-readable JSON]'
-    return
-  fi
-  _arguments \
-    '(-h --help)'{-h,--help}'[show usage]' \
-    '--json[emit machine-readable JSON]' \
-    '--idempotency-key[reuse a durable mutation key]:key:' \
-    '--doctor[show a dependency status report]' \
-    '--version[show version]' \
-    '--status[show manager status]' \
-    'devices[list known keyboard devices]' \
-    'snapshot[read authoritative manager state]' \
-    'manager[read public manager metadata]:action:(get)' \
-    'events[stream manager state events]:action:(subscribe)' \
-    'identify[run or inspect keyboard identification]:action:(start status cancel)' \
-    'inputscan[scan key capabilities or probe a named key]:action:(get probe status cancel)' \
-    'validate[preview a candidate without applying it]:source:(model file)' \
-    'apply[transactionally persist and activate a managed configuration]:model file:_files' \
-    'config[list, read, export, or manage configurations]:action:(list read export create update enable disable delete adopt)' \
-    '--completion[print completion for a shell]:shell:(bash zsh fish)' \
-    '1:command:(ps devices manager snapshot events identify inputscan validate apply config)'
-}
-
-_kmonad-device-manager "$@"
+# From lukelex/kmonad-device-manager v2.0.0 (MIT; see LICENSE).
+local -a candidates
+case "$words[2]" in
+  --doctor) candidates=(--doctor --help --json) ;;
+  --status) candidates=(--help --json --status) ;;
+  ps) candidates=(--help --json) ;;
+  devices) candidates=(--help --json --tree) ;;
+  manager) candidates=(--help --json get) ;;
+  snapshot) candidates=(--help --json) ;;
+  events) candidates=(--after --cursor --help --json --server subscribe) ;;
+  identify) candidates=(--help --json --timeout cancel start status) ;;
+  inputscan) candidates=(--help --json --timeout cancel get probe status) ;;
+  validate) candidates=(- --help --json file model) ;;
+  apply) candidates=(- --help --id --idempotency-key --json --name --revision) ;;
+  config) candidates=(- --help --idempotency-key --json --name --revision --to adopt create delete diff disable enable export file get history list model read rollback update validate) ;;
+  --completion) candidates=(--completion --help --json bash fish zsh) ;;
+  --version) candidates=(--help --json --version) ;;
+  --help) candidates=(--help --json) ;;
+  help) candidates=(--help --json) ;;
+  doctor) candidates=(--help --json) ;;
+  status) candidates=(--help --json) ;;
+  version) candidates=(--help --json) ;;
+  completion) candidates=(--help --json bash fish zsh) ;;
+  device) candidates=(--help --json --timeout --tree --wait get identify list probe scan) ;;
+  operation) candidates=(--help --json --timeout cancel get list wait) ;;
+  watch) candidates=(--help --json) ;;
+  *) candidates=(--completion --doctor --help --json --status --version -h apply completion config device devices doctor events help identify inputscan manager operation ps snapshot status validate version watch) ;;
+esac
+compadd -- $candidates || _files
