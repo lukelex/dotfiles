@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQml
+import "../PickerResults.js" as Results
 
 PickerPlugin {
   id: clips
@@ -19,8 +20,7 @@ PickerPlugin {
     request = 0
   }
   function filter(text, respond) {
-    const words = text.toLowerCase().trim().split(/\s+/)
-    respond(snapshot.filter(row => words.every(word => row.search.includes(word))),
+    respond(Results.filterSnapshot(snapshot, text, row => [row.name, row.kind, row.detail, row.terms].join(" ")),
       snapshot.length ? "No matching clipboard entries" : "Clipboard history is empty")
   }
   query: (text, respond) => {
@@ -39,8 +39,6 @@ PickerPlugin {
       clips.invalidate()
       if (!query) return
       if (!Array.isArray(rows)) return query.respond([], "Clipboard history unavailable", true)
-      for (const row of rows)
-        row.search = [row.name, row.kind, row.detail, row.terms].join(" ").toLowerCase()
       clips.snapshot = rows
       clips.filter(query.text, query.respond)
     }

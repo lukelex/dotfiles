@@ -7,6 +7,15 @@ QtObject {
   readonly property var routes: registerPlugins()
   // Aliases and dynamic keywords share one request per registered plugin.
   readonly property var globalPlugins: Array.from(new Set(routes.values())).filter(item => item.globalSearch)
+  readonly property var discoveryEntries: Array.from(routes.entries())
+    .filter(([key]) => key.endsWith(":"))
+    .map(([key, item]) => ({
+      terms: [item.name, key, ...item.aliases].map(word => word.toLowerCase()),
+      row: {
+        name: item.name + "   " + [key, ...item.aliases].join("  ·  "),
+        detail: item.description, symbol: item.icon, completion: key + " "
+      }
+    }))
   property string prefix: ""
   readonly property bool discovering: prefix === ":"
   readonly property var plugin: routes.get(prefix) ?? null
@@ -83,13 +92,9 @@ QtObject {
     const query = text.slice(prefix.length).replace(/^\s+/, "")
     if (discovering) {
       message = "No matching plugins"
-      rows = Array.from(routes.entries())
-        .filter(([key, item]) => key.endsWith(":") && [item.name, key, ...item.aliases]
-          .some(word => word.toLowerCase().includes(query.trim().toLowerCase())))
-        .map(([key, item]) => ({
-          name: item.name + "   " + [key, ...item.aliases].join("  ·  "),
-          detail: item.description, symbol: item.icon, completion: key + " "
-        }))
+      const needle = query.trim().toLowerCase()
+      rows = discoveryEntries.filter(entry => !needle || entry.terms.some(term => term.includes(needle)))
+        .map(entry => entry.row)
       return
     }
     runQuery(query)

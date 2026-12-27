@@ -69,7 +69,7 @@ function results(apps, query) {
   if (!words[0]) return apps.slice(0, 6).filter(app => app.usage > 0)
   // Split into Unicode code points once per query.
   const characters = words.map(word => Array.from(word))
-  const matches = []
+  const tiers = new Map()
   for (let index = 0; index < apps.length; index++) {
     const app = apps[index]
     let total = 0
@@ -78,8 +78,12 @@ function results(apps, query) {
       if (!rank) { total = 0; break }
       total += rank
     }
-    if (total) matches.push({ app, total, index })
+    if (!total) continue
+    const tier = tiers.get(total)
+    if (tier) tier.push(app)
+    else tiers.set(total, [app])
   }
-  // Qt's JS engine does not guarantee stable ordering for equal scores.
-  return matches.sort((a, b) => b.total - a.total || a.index - b.index).map(match => match.app)
+  // Sort only distinct scores. Each tier is already in catalog order.
+  const scores = Array.from(tiers.keys()).sort((a, b) => b - a)
+  return [].concat(...scores.map(score => tiers.get(score)))
 }

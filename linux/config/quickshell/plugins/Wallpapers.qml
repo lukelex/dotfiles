@@ -1,4 +1,5 @@
 import QtQml
+import "../PickerResults.js" as Results
 
 PickerPlugin {
   id: wallpapers
@@ -9,25 +10,35 @@ PickerPlugin {
   required property var lookup
   required property bool active
   property var catalog: null
+  property var pending: null
   signal applyRequested(string url)
-  onActiveChanged: if (!active) catalog = null
+  onActiveChanged: if (!active) {
+    const job = pending
+    pending = null
+    catalog = null
+    if (job?.abort) job.abort()
+  }
 
   function filter(text, respond) {
-    const words = text.trim().toLowerCase().split(/\s+/)
-    const rows = []
-    for (const row of catalog) {
-      const path = (row.detail + "/" + row.name).toLowerCase()
-      if (words.every(word => path.includes(word))) rows.push(row)
-      if (rows.length === 50) break
-    }
+    const rows = Results.filterSnapshot(catalog, text, row => row.detail + "/" + row.name, 50)
     respond(rows, catalog.length ? "No matching wallpapers" : "No images in the wallpaper folder")
   }
   query: (text, respond) => {
     if (wallpapers.catalog) return wallpapers.filter(text, respond)
-    return wallpapers.lookup.request("", rows => {
-      if (!Array.isArray(rows)) return respond([], "Could not read the wallpaper folder. Check Wallpaper settings.", true)
+    // The scan belongs to this opening of wall:. Only its filter changes.
+    if (wallpapers.pending) {
+      wallpapers.pending.text = text
+      wallpapers.pending.respond = respond
+      return
+    }
+    const job = {text, respond}
+    wallpapers.pending = job
+    job.abort = wallpapers.lookup.request("", rows => {
+      if (wallpapers.pending !== job) return
+      wallpapers.pending = null
+      if (!Array.isArray(rows)) return job.respond([], "Could not read the wallpaper folder. Check Wallpaper settings.", true)
       wallpapers.catalog = rows
-      wallpapers.filter(text, respond)
+      wallpapers.filter(job.text, job.respond)
     })
   }
   activate: row => wallpapers.applyRequested(row.thumbnail)

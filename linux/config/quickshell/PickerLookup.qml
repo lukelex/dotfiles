@@ -14,7 +14,8 @@ QtObject {
 
   function request(text, reply) {
     pending = { text, reply }
-    if (mode === "emoji") start()
+    // Catalogs are independent of the text being typed.
+    if (mode === "emoji" || mode === "catalog") start()
     else debounce.restart()
     return () => {
       debounce.stop()

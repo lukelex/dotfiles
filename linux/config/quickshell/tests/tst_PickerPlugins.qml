@@ -177,6 +177,46 @@ TestCase {
     choose("alps LAKE")
     compare(actions, ["file:///Winter/Alps/Lake.png"])
   }
+  Component {
+    id: delayedWallpapers
+    PickerRegistry {
+      id: search
+      property var replies: []
+      property int cancellations: 0
+      Wallpapers {
+        active: search.prefix === "wall:"
+        lookup: ({request: (_, reply) => {
+          search.replies.push(reply)
+          return () => { ++search.cancellations }
+        }})
+      }
+    }
+  }
+  function test_wallpaperScanPerOpening() {
+    const search = createTemporaryObject(delayedWallpapers, test)
+    search.update("wall:")
+    search.update("lake")
+    search.update("summer LAKE")
+    compare(search.replies.length, 1)
+    compare(search.cancellations, 0)
+    search.replies[0]([{name: "Lake.png", detail: "Winter"}, {name: "Lake.png", detail: "Summer"}])
+    compare(search.rows.length, 1)
+    compare(search.rows[0].detail, "Summer")
+    search.update("")
+    compare(search.rows.length, 2)
+    search.clear()
+    search.update("wall:")
+    search.clear()
+    compare(search.cancellations, 1)
+    search.update("wall:")
+    search.replies[1]([{name: "Stale.png", detail: "Winter"}])
+    compare(search.rows.length, 0)
+    search.replies[2](null)
+    verify(search.failed)
+    search.update("lake")
+    search.replies[3]([{name: "Lake.png", detail: "Alps"}])
+    compare(search.rows[0].detail, "Alps")
+  }
   function test_unicode() {
     choose("unicode: U+2192")
     compare(actions, ["→"])
@@ -237,6 +277,8 @@ TestCase {
     docs.activate(choice)
     compare(actions, ["ruby%3AArray.%5B%5D%3D"])
     docs.docsets = []
+    registry.update(":rub")
+    compare(registry.rows.length, 0)
   }
   function test_javascriptAlias() {
     verify(!registry.routes.has("js:"))

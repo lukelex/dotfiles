@@ -58,6 +58,32 @@ test('empty search uses at most six available apps, by frequency then recency', 
   assert.equal(history[1].count, 2);
 });
 
+test('broad searches preserve catalog order within each score', () => {
+  const entries = Array.from({ length: 200 }, (_, i) => entry('Browser ' + i));
+  const catalog = search.catalog([...entries, entry('Browse'), entry('My Browser'), entry('Rebrowse')],
+    [{ id: 'browser 9', count: 3 }, { id: 'browser 2', count: 2 }]);
+  const hits = search.results(catalog, 'browse');
+  assert.equal(hits[0].name, 'Browse');
+  assert.deepEqual(Array.from(hits.slice(1, -2)), Array.from(catalog.filter(app => app.name.startsWith('Browser'))));
+  assert.deepEqual(Array.from(hits.slice(-2), app => app.name), ['My Browser', 'Rebrowse']);
+});
+
+test('snapshot searches index rows on demand, stop at the limit and preserve order', () => {
+  const rows = Array.from({ length: 100 }, (_, i) => ({ name: `Lake ${i}`, detail: i % 2 ? 'Alps' : 'Forest' }));
+  let indexed = 0;
+  const terms = row => { indexed++; return `${row.detail}/${row.name}`; };
+  const filter = text => search.filterSnapshot(rows, text, terms, 50);
+  assert.equal(filter('  ').length, 50);
+  assert.equal(indexed, 0);
+  assert.equal(filter('lake').length, 50);
+  assert.equal(indexed, 50);
+  assert.equal(filter('  LAKE   alps ')[49], rows[99]);
+  assert.equal(indexed, 100);
+  assert.equal(filter('forest/lake')[0], rows[0]);
+  assert.equal(indexed, 100);
+  assert.equal(search.filterSnapshot(rows, '', terms).length, 100);
+});
+
 test('corrupt or oversized local history does not create phantom shelf items', () => {
   for (const text of ['{', '{}', 'null', '[null, {"id":"a","count":-1}]'])
     assert.equal(search.readHistory(text).length, 0);
