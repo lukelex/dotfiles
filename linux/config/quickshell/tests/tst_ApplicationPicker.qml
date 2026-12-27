@@ -598,7 +598,10 @@ TestCase {
 
     keyClick(Qt.Key_Right)
     tryVerify(() => visibleHints().length === 1)
-    verify(visibleHints()[0].y > picker.header + 48)
+    // The X11 window mask ends at the shelf. Keep the hint above the icons.
+    const hint = visibleHints()[0]
+    const top = hint.mapToItem(picker, 0, 0).y
+    verify(top >= 0 && top + hint.height <= picker.header + 8, `${top} + ${hint.height}, header ${picker.header}`)
     mouseMove(picker, 224, 90)
     mouseMove(picker, 228, 90)
     tryVerify(() => visibleHints().length === 1 && visibleHints()[0].x < picker.width / 2)

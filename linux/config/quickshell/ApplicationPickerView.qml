@@ -618,7 +618,6 @@ FocusScope {
     }
     SettingsHint {
       controller: picker.controller
-      below: row.compact
       requested: row.compact ? picker.shelfHintIndex === row.position
         : picker.registry.prefix !== "file:" && (area.containsMouse || row.chosen)
           && (title.truncated || (subtitle.visible && subtitle.truncated))
