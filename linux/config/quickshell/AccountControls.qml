@@ -1,8 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
-import Quickshell
-import Quickshell.Io
 import "plugins"
 
 ColumnLayout {
@@ -11,23 +9,26 @@ ColumnLayout {
   required property var closeButtonItem
   readonly property var user: popup.service.current
   property var pending: null
-  property var info: ({})
+  readonly property var service: popup.service
+  readonly property var info: service.sessionInfo ?? ({})
+  readonly property bool busy: !!service.sessionBusy
+  property var previous: null
   property double now: Date.now()
   function refresh() {
     pending = null
     now = Date.now()
-    probe.running = true
+    service.refreshSession()
   }
   Component.onCompleted: if (popup.visible) refresh()
   Connections {
     target: controls.popup
     function onShown() { controls.refresh() }
+    function onEscapeRequested(event) { event.accepted = controls.cancelConfirmation() }
   }
-  Process {
-    id: probe
-    command: ["timeout", "5", Quickshell.shellPath("backend/target/release/qs-backend"), "session-info"]
-    stdout: StdioCollector {
-      onStreamFinished: controls.info = text.trim() ? JSON.parse(text) : ({})
+  Connections {
+    target: controls.service
+    function onSessionCompleted() {
+      if (controls.popup.visible) controls.popup.requestClose(true)
     }
   }
   Timer {
@@ -36,13 +37,19 @@ ColumnLayout {
     interval: 60000
     onTriggered: controls.now = Date.now()
   }
-  SessionActions {
-    id: session
-    onRunRequested: action => {
-      controls.popup.requestClose(true)
-      Quickshell.execDetached(["u_exit", action])
-    }
+  SessionActions { id: session }
+  function cancelConfirmation() {
+    if (!pending) return false
+    pending = null
+    if (popup.pinned && previous) previous.forceActiveFocus()
+    return true
   }
+  function submit(entry) {
+    if (!entry || busy) return
+    pending = null
+    service.runSession(entry)
+  }
+  Keys.onEscapePressed: event => { event.accepted = cancelConfirmation() }
   spacing: 12
   RowLayout {
     Layout.fillWidth: true
@@ -71,7 +78,14 @@ ColumnLayout {
         visible: !!controls.info.started && controls.now >= controls.info.started
         text: {
           const minutes = Math.floor((controls.now - controls.info.started) / 60000)
-          return "Session: " + (minutes >= 60 ? Math.floor(minutes / 60) + "h " : "") + minutes % 60 + "m"
+          return "Session: " + (minutes >= 1440 ? Math.floor(minutes / 1440) + "d " : "")
+            + (minutes >= 60 ? Math.floor(minutes / 60) % 24 + "h " : "") + minutes % 60 + "m"
+        }
+        HoverHandler { id: uptimeHover }
+        SettingsHint {
+          controller: controls.popup.controller
+          requested: uptimeHover.hovered
+          text: "Signed in " + Qt.formatDateTime(new Date(controls.info.started || 0), "ddd, d MMM yyyy hh:mm:ss")
         }
       }
     }
@@ -83,19 +97,30 @@ ColumnLayout {
     controller: controls.popup.controller
     checkableAction: false
     active: false
+    enabled: !controls.busy
+    Keys.onPressed: event => {
+      if (controls.width >= 280 || (event.key !== Qt.Key_Up && event.key !== Qt.Key_Down)) return
+      const next = nextItemInFocusChain(event.key === Qt.Key_Down)
+      if (next) {
+        next.forceActiveFocus()
+        event.accepted = true
+      }
+    }
   }
 
   component SessionCommand: Command {
     required property var entry
+    objectName: entry.action
     title: entry.name
     iconName: entry.symbol
-    enabled: !controls.pending
     onActivated: {
+      if (controls.busy || controls.pending) return
       if (entry.confirm) {
+        controls.previous = this
         controls.pending = entry
         if (controls.popup.pinned) cancel.forceActiveFocus()
       } else {
-        session.activate(entry)
+        controls.submit(entry)
       }
     }
   }
@@ -105,42 +130,103 @@ ColumnLayout {
     uniformCellWidths: true
   }
   Commands {
-    SessionCommand { entry: session.actions.find(a => a.action === "lock") }
+    visible: !controls.pending && !!controls.service.sessionInfo
+    columns: controls.info.switchUser && controls.width >= 280 ? 2 : 1
     SessionCommand {
+      id: lock
+      entry: session.actions.find(a => a.action === "lock")
+      KeyNavigation.right: switchUser.visible ? switchUser : null
+      KeyNavigation.down: suspend.visible ? suspend : hibernate.visible ? hibernate : logout
+    }
+    SessionCommand {
+      id: switchUser
       visible: !!controls.info.switchUser
+      KeyNavigation.down: hibernate.visible ? hibernate : suspend.visible ? suspend : restart
       entry: ({name: "Switch user", action: "switch-user", symbol: "user"})
     }
   }
   Commands {
-    SessionCommand { entry: session.actions.find(a => a.action === "suspend") }
+    visible: !controls.pending && (!!controls.info.suspend || !!controls.info.hibernate)
+    columns: controls.info.suspend && controls.info.hibernate && controls.width >= 280 ? 2 : 1
     SessionCommand {
+      id: suspend
+      visible: !!controls.info.suspend
+      entry: session.actions.find(a => a.action === "suspend")
+      KeyNavigation.right: hibernate.visible ? hibernate : null
+      KeyNavigation.up: lock
+      KeyNavigation.down: logout
+    }
+    SessionCommand {
+      id: hibernate
       visible: !!controls.info.hibernate
+      KeyNavigation.up: switchUser.visible ? switchUser : lock
+      KeyNavigation.down: restart
       entry: ({name: "Hibernate", action: "hibernate", symbol: "moon-star"})
     }
   }
   Rectangle {
+    visible: !controls.pending && !!controls.service.sessionInfo
     Layout.fillWidth: true
     implicitHeight: 1
     color: controls.popup.controller.controlSurfaceBorder
   }
   Commands {
+    visible: !controls.pending && !!controls.service.sessionInfo
     columns: controls.width < 340 ? 1 : 3
-    SessionCommand { entry: session.actions.find(a => a.action === "logout") }
-    SessionCommand { entry: Object.assign({}, session.actions.find(a => a.action === "reboot"), {name: "Restart"}) }
-    SessionCommand { entry: session.actions.find(a => a.action === "shutdown") }
+    SessionCommand {
+      id: logout
+      entry: Object.assign({}, session.actions.find(a => a.action === "logout"), {name: "Log out"})
+      KeyNavigation.right: restart
+      KeyNavigation.up: suspend.visible ? suspend : hibernate.visible ? hibernate : lock
+    }
+    SessionCommand {
+      id: restart
+      entry: Object.assign({}, session.actions.find(a => a.action === "reboot"), {name: "Restart"})
+      KeyNavigation.right: shutdown
+      KeyNavigation.up: hibernate.visible ? hibernate : suspend.visible ? suspend : lock
+    }
+    SessionCommand {
+      id: shutdown
+      entry: Object.assign({}, session.actions.find(a => a.action === "shutdown"), {name: "Shut down"})
+      KeyNavigation.up: restart.KeyNavigation.up
+    }
+  }
+  PageText {
+    controller: controls.popup.controller
+    visible: !!controls.pending
+    font.bold: true
+    text: controls.pending?.action === "logout" ? "Log out of this session?"
+      : (controls.pending?.name ?? "") + " the computer?"
+  }
+  PageText {
+    controller: controls.popup.controller
+    color: controller.controlSecondaryText
+    visible: !!controls.pending
+    text: "Unsaved work may be lost."
   }
   Commands {
     visible: !!controls.pending
     Command {
       id: cancel
+      objectName: "cancel"
       title: "Cancel"
       iconName: "x"
-      onActivated: controls.pending = null
+      KeyNavigation.right: confirm
+      onActivated: controls.cancelConfirmation()
     }
     Command {
-      title: "Confirm " + (controls.pending?.name ?? "").toLowerCase()
+      id: confirm
+      warning: true
+      title: controls.pending?.name ?? ""
       iconName: controls.pending?.symbol ?? "power"
-      onActivated: if (controls.pending) session.activate(controls.pending)
+      onActivated: controls.submit(controls.pending)
     }
+  }
+  PageText {
+    objectName: "feedback"
+    controller: controls.popup.controller
+    visible: !controls.pending && !!text
+    text: controls.busy ? controls.service.sessionBusy + "…"
+      : !controls.service.sessionInfo ? "Checking session options…" : controls.service.sessionError
   }
 }

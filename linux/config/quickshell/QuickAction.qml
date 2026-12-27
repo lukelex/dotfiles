@@ -6,6 +6,7 @@ import "DesignTokens.js" as Design
 Item {
   id: action
   property bool checkableAction: true
+  property bool warning: false
   property bool showState: false
   readonly property bool stacked: !showState && height >= 48
   opacity: enabled ? 1 : Design.settings.disabled
@@ -52,7 +53,8 @@ Item {
     spacing: action.showState ? Design.spacing.related : Design.spacing.tight
 
     LucideIcon {
-      color: action.active ? action.controller.controlActiveIcon : action.controller.controlSecondaryText
+      color: action.warning ? action.controller.controlWarningText
+        : action.active ? action.controller.controlActiveIcon : action.controller.controlSecondaryText
       height: action.showState ? Design.icon.section : Design.icon.header
       source: action.controller.icon(action.iconName)
       width: height
@@ -65,7 +67,7 @@ Item {
       Text {
         id: actionLabel
         width: parent.width
-        color: action.controller.controlPrimaryText
+        color: action.warning ? action.controller.controlWarningText : action.controller.controlPrimaryText
         font.family: action.controller.fontFamily
         font.pixelSize: Design.typography.body
         font.bold: action.showState

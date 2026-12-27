@@ -21,6 +21,7 @@ PinnableCenter {
   readonly property real availableHeight: Math.max(1, (popup.panel.screen ? popup.panel.screen.height : 768) - popup.panel.height - 24)
   readonly property real height: Math.min(availableHeight, sections.implicitHeight + 82)
   signal shown()
+  signal escapeRequested(var event)
 
   component Label: ConnectivityLabel { host: popup }
 
@@ -31,7 +32,9 @@ PinnableCenter {
     height: popup.height
     focus: popup.pinned
     Keys.onEscapePressed: function(event) {
-      popup.requestClose()
+      event.accepted = false
+      popup.escapeRequested(event)
+      if (!event.accepted) popup.requestClose()
       event.accepted = true
     }
 

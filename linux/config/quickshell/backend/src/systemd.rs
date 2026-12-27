@@ -61,18 +61,29 @@ fn session_details(bus: &Connection) -> (Option<u64>, Option<String>) {
   (start, seat)
 }
 
+fn sleep_available(result: Result<(String,), dbus::Error>) -> bool {
+  matches!(result, Ok((value,)) if value == "yes")
+}
+
+#[test]
+fn sleep_requires_unconditional_support() {
+  for value in ["no", "na", "challenge", "unknown"] {
+    assert!(!sleep_available(Ok((value.into(),))));
+  }
+  assert!(sleep_available(Ok(("yes".into(),))));
+}
+
 pub fn session_info() -> io::Result<()> {
   let bus = Connection::new_system().map_err(io::Error::other)?;
   let (start, seat) = session_details(&bus);
-  let result: Result<(String,), _> = bus
-    .with_proxy("org.freedesktop.login1", "/org/freedesktop/login1", TIMEOUT)
-    .method_call("org.freedesktop.login1.Manager", "CanHibernate", ());
+  let manager = bus.with_proxy("org.freedesktop.login1", "/org/freedesktop/login1", TIMEOUT);
   println!(
     "{}",
     serde_json::json!({
       "started": start.map(|us| us / 1000),
       "switchUser": seat.is_some(),
-      "hibernate": matches!(result, Ok((value,)) if value == "yes")
+      "suspend": sleep_available(manager.method_call("org.freedesktop.login1.Manager", "CanSuspend", ())),
+      "hibernate": sleep_available(manager.method_call("org.freedesktop.login1.Manager", "CanHibernate", ()))
     })
   );
   Ok(())
