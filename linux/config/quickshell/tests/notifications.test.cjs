@@ -261,6 +261,16 @@ test('sound mute preserves popups and history, independently of DND and sender h
   }
 });
 
+test('low and critical battery notifications bypass DND regardless of critical-notification preference', () => {
+  const { service } = serviceForTest();
+  service.doNotDisturb = true;
+  service.allowCriticalDuringDnd = false;
+
+  assert.equal(service.isDndSuppressed({ tag: 'battery-low', urgency: 'normal' }), false);
+  assert.equal(service.isDndSuppressed({ tag: 'battery-critical', urgency: 'critical' }), false);
+  assert.equal(service.isDndSuppressed({ tag: 'another-alert', urgency: 'normal' }), true);
+});
+
 test('sound mute is restored from settings and survives DND changes', () => {
   const { service } = serviceForTest();
   const settings = { historyJson: '[]', githubSeenJson: '[]', doNotDisturb: false, notificationSoundsMuted: true };

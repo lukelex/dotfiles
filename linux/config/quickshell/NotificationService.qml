@@ -781,6 +781,8 @@ QtObject {
   }
 
   function isDndSuppressed(record) {
+    if (record && (record.tag === "battery-low" || record.tag === "battery-critical"))
+      return false
     return service.doNotDisturb && !(service.allowCriticalDuringDnd && record && record.urgency === "critical")
   }
 
