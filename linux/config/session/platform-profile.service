@@ -1,0 +1,20 @@
+[Unit]
+Description=Remember the firmware performance profile across sessions
+ConditionPathExists=/sys/firmware/acpi/platform_profile
+Before=quickshell.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+StateDirectory=platform-profile
+WorkingDirectory=%S/platform-profile
+ExecStart=:/usr/bin/bash -c ' \
+  [[ -s saved ]] || exit 0; \
+  profile=$(<saved); \
+  [[ $(</sys/firmware/acpi/platform_profile) != "$profile" ]] || exit 0; \
+  /usr/local/bin/u_performance-profile list | grep -Fxq -- "$profile" || exit 0; \
+  exec /usr/local/bin/u_performance-profile set "$profile"'
+ExecStop=/usr/bin/bash -c 'cat /sys/firmware/acpi/platform_profile > saved.tmp && test -s saved.tmp && mv -f saved.tmp saved'
+
+[Install]
+WantedBy=default.target

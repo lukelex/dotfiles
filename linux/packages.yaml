@@ -546,6 +546,10 @@ resources:
         - LICENSE
       target: $HOME/.local/share/dotpkg/opencode-skills
   configs:
+    - source: linux/config/session/platform-profile.service
+      target: $XDG_CONFIG_HOME/systemd/user/platform-profile.service
+      profiles:
+        - desktop
     - source: linux/config/session/dotfiles-idle.service
       target: $XDG_CONFIG_HOME/systemd/user/dotfiles-idle.service
       profiles:
@@ -609,6 +613,10 @@ resources:
       profiles:
         - desktop
   services:
+    - name: platform-profile.service
+      scope: user
+      profiles:
+        - desktop
     - name: network-monitor.service
       scope: user
       profiles:
