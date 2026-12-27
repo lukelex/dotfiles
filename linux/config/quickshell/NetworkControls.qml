@@ -73,6 +73,7 @@ Column {
 
   Label {
     width: parent.width
+    visible: controls.popup.service.savedNetworks.length > 0
     text: "Saved networks"
 
     font.pixelSize: 12
@@ -138,13 +139,15 @@ Column {
     verticalAlignment: Text.AlignVCenter
   }
 
-  Action {
+  SettingsButton {
+    controller: controls.popup.controller
     width: parent.width
-    title: "Add Wi-Fi network…"
-    iconName: "wifi"
-    detail: "Create a Wi-Fi profile in Network settings. Enter the network name and security credentials, then save. In-range profiles appear in Saved networks."
+    text: "+ Add network"
+    description: "Add a Wi-Fi network in NetworkManager connection settings"
+    quiet: true
+    focusPolicy: controls.popup.pinned ? Qt.StrongFocus : Qt.NoFocus
     enabled: controls.popup.service.wifiAvailable
-    onActivated: {
+    onClicked: {
       controls.popup.requestClose(true)
       Quickshell.execDetached(["nm-connection-editor", "--create", "--type=802-11-wireless"])
     }
