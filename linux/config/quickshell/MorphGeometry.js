@@ -26,6 +26,22 @@ function shoulder(neck, edge, direction, rise, drop, reach) {
   }
 }
 
+// Invert the monotone shoulder cubic in MorphContour for an X11 mask row.
+function shoulderX(frame, side, y) {
+  const depth = frame.top - y
+  if (depth >= frame.rise) return side.neck
+  if (depth <= 0) return side.join
+  let lo = 0, hi = 1
+  for (let i = 0; i < 10; i++) {
+    const t = (lo + hi) / 2, u = 1 - t
+    const above = frame.rise * u * u * (u + 1.35 * t) + 3 * u * t * t * side.aboveJoin
+    if (above > depth) lo = t
+    else hi = t
+  }
+  return side.neck + hi * hi * (3 * (1 - hi) * (side.intoJoin - side.neck)
+    + hi * (side.join - side.neck))
+}
+
 // All coordinates are popup-local logical pixels. Keep the path on the
 // inside of its window, including the half stroke outside its centerline.
 function frame(trigger, body, progress, radius, reach, stroke, capRadius = 10) {

@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import Quickshell
+import "MorphGeometry.js" as Geometry
 
 // The original bar owns all input over the trigger, including right-click.
 // Approximate the concave shoulders with short bands below the trigger.
@@ -38,15 +39,28 @@ Region {
     width: 1
     height: mask.clipsDrawing ? 1 : 0
   }
+  // Picom blurs even transparent pixels inside the X11 mask. Trace the
+  // six-pixel BarMorph gap one row at a time, allowing for the half stroke.
   component Band: Region {
-    required property real fraction
-    x: Math.floor(mask.frame.left.neck + (mask.frame.left.join - mask.frame.left.neck) * fraction) - mask.allowance
-    width: Math.ceil(mask.frame.right.neck + (mask.frame.right.join - mask.frame.right.neck) * fraction) + mask.allowance - x
+    required property int index
+    property real fraction: 0
+    function boundary(side) {
+      return mask.clipsDrawing ? Geometry.shoulderX(mask.frame, side, y + 0.5)
+        : side.neck + (side.join - side.neck) * fraction
+    }
+    y: mask.start + index
+    height: mask.clipsDrawing && y < mask.top ? 1 : 0
+    x: height ? Math.floor(boundary(mask.frame.left) - (mask.clipsDrawing ? 0.5 : 0)) : 0
+    width: height ? Math.ceil(boundary(mask.frame.right) + (mask.clipsDrawing ? 0.5 : 0)) - x : 0
   }
-  // On X11 keep the mask just outside the antialiased shoulder.
-  Band { fraction: mask.clipsDrawing ? 0.25 : 0; y: mask.start; height: mask.clipsDrawing ? mask.bend - y : 0 }
-  Band { fraction: mask.clipsDrawing ? 0.55 : 0.2; y: mask.bend; height: mask.lip - y }
-  Band { fraction: mask.clipsDrawing ? 1 : 0.55; y: mask.lip; height: Math.max(0, mask.top - y) }
+  Band { index: 0 }
+  Band { index: 1 }
+  Band { index: 2 }
+  Band { index: 3 }
+  Band { index: 4 }
+  Band { index: 5 }
+  Band { index: 0; fraction: 0.2; y: mask.bend; height: mask.clipsDrawing ? 0 : mask.lip - y }
+  Band { index: 0; fraction: 0.55; y: mask.lip; height: mask.clipsDrawing ? 0 : Math.max(0, mask.top - y) }
   Region {
     intersection: Intersection.Subtract
     x: mask.x

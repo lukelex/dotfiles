@@ -13,6 +13,15 @@ const frame = (trigger, progress, target = body) =>
   geometry.frame(trigger, target, progress, 26, 25, 1);
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} != ${b}`);
 
+test('X11 blur follows the avatar shoulder across the six rows below the bar', () => {
+  const f = frame({ x: 0, y: 3, width: 38, height: 40 }, 1, { ...body, y: 51 });
+  const ends = Array.from({ length: 6 }, (_, i) =>
+    Math.ceil(geometry.shoulderX(f, f.right, 45.5 + i)));
+  for (let i = 1; i < ends.length; i++) assert.ok(ends[i] > ends[i - 1]);
+  assert.ok(ends[5] < f.right.join);
+  near(geometry.shoulderX(f, f.left, 46), f.left.neck);
+});
+
 test('account panel opens at the left inset below the avatar', () => {
   const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
   const account = read('Bar.qml').split('id: accountCenter')[1].split('\n      }')[0];
