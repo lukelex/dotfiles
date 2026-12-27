@@ -548,6 +548,10 @@ resources:
         - LICENSE
       target: $HOME/.local/share/dotpkg/opencode-skills
   configs:
+    - source: linux/config/session/dotfiles-desktop.target
+      target: $XDG_CONFIG_HOME/systemd/user/dotfiles-desktop.target
+      profiles:
+        - desktop
     - source: linux/config/session/dotfiles-notifications.target
       target: $XDG_CONFIG_HOME/systemd/user/dotfiles-notifications.target
       profiles:

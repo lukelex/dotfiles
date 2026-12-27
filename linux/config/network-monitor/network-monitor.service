@@ -6,6 +6,7 @@ Type=simple
 ExecStart=%h/dotfiles/linux/config/quickshell/scripts/backend run network-monitor --https-target https://github.com/ --https-target https://files.lukelex.dev/api2/ping/
 Restart=on-failure
 RestartSec=5
+TimeoutStopSec=10
 UMask=0077
 NoNewPrivileges=true
 

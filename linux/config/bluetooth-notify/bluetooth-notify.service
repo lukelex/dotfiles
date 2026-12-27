@@ -8,6 +8,11 @@ Type=simple
 ExecStart=/usr/bin/bash %h/dotfiles/linux/scripts/bluetooth-notify
 Restart=on-failure
 RestartSec=5
+TimeoutStopSec=5
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX
+LockPersonality=yes
+UMask=0077
 
 [Install]
 WantedBy=dotfiles-notifications.target

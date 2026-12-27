@@ -40,6 +40,9 @@ if ! is_server; then
   for unit in dotfiles-idle dotfiles-lock; do
     check "$unit user service is linked" helper_matches "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/$unit.service" "$DOTFILES/linux/config/session/$unit.service"
   done
+  for unit in dotfiles-desktop.target dotfiles-notifications.target; do
+    check "$unit is linked" helper_matches "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/$unit" "$DOTFILES/linux/config/session/$unit"
+  done
   check "Quickshell is available" command -v quickshell
   check "Quickshell user service is linked" test -e "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/quickshell.service"
 
@@ -74,6 +77,12 @@ if [ "$session" -eq 1 ] && ! is_server; then
   check "idle/sleep-lock owner is running" systemctl --user is-active dotfiles-idle.service
   check "idle owner belongs to a live graphical session" "$DOTFILES/linux/config/quickshell/scripts/backend" run session-idle check
   check "Quickshell is running" systemctl --user is-active quickshell.service
+  check "desktop target is active" systemctl --user is-active dotfiles-desktop.target
+  for unit in gammastep.service dotfiles-notifications.target bluetooth-notify.service usb-notify.service; do
+    if systemctl --user is-enabled --quiet "$unit"; then
+      check "$unit is active" systemctl --user is-active "$unit"
+    fi
+  done
 fi
 
 if [ "$failures" -gt 0 ]; then

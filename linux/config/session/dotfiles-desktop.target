@@ -1,0 +1,5 @@
+[Unit]
+Description=Display-dependent desktop services
+# The shell launcher imports the active compositor environment first.
+BindsTo=quickshell.service
+After=quickshell.service

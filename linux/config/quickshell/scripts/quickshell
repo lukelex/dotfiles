@@ -34,6 +34,8 @@ else
   backend="i3"
 fi
 
+if [[ "${1:-}" == --session-check ]]; then exit 0; fi
+
 release="$HOME/dotfiles/linux/config/quickshell/backend/target/release"
 if [[ "${1:-}" == --session-start ]]; then
   if "$release/qs-backend" shell-unit probe 2>/dev/null; then

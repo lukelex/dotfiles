@@ -1,5 +1,6 @@
 [Unit]
 Description=Desktop device notifications
+PartOf=dotfiles-desktop.target
 
 [Install]
-WantedBy=default.target
+WantedBy=dotfiles-desktop.target

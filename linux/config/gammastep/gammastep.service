@@ -1,5 +1,6 @@
 [Unit]
 Description=Screen temperature adjustment (gammastep)
+PartOf=dotfiles-desktop.target
 Documentation=https://gitlab.com/chadmed/gammastep
 
 [Service]
@@ -7,6 +8,9 @@ Type=simple
 ExecStart=%h/dotfiles/linux/config/quickshell/scripts/backend run night-light
 Restart=on-failure
 RestartSec=5
+TimeoutStopSec=5
+NoNewPrivileges=yes
+UMask=0077
 
 [Install]
-WantedBy=default.target
+WantedBy=dotfiles-desktop.target

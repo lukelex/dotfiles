@@ -8,6 +8,11 @@ Type=simple
 ExecStart=/usr/bin/bash %h/dotfiles/linux/scripts/usb-notify
 Restart=on-failure
 RestartSec=5
+TimeoutStopSec=5
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+LockPersonality=yes
+UMask=0077
 
 [Install]
 WantedBy=dotfiles-notifications.target

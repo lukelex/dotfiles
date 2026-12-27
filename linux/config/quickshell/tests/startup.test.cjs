@@ -240,7 +240,20 @@ function commands(result) {
   return result.calls.map(({ command, args }) => [command, ...args]);
 }
 
-for (const args of [[], ['--session-start']]) {
+test('session checks validate i3 and Hyprland without starting another shell', async t => {
+  const f = await fixture(t);
+  for (const env of [{}, {
+    HYPRLAND_INSTANCE_SIGNATURE: f.hyprland.signature,
+    WAYLAND_DISPLAY: 'wayland-test',
+    XDG_RUNTIME_DIR: f.hyprland.runtime,
+  }]) {
+    const result = f.run(['--session-check'], env);
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(result.calls, []);
+  }
+});
+
+for (const args of [[], ['--session-start'], ['--session-check']]) {
   test(`missing DISPLAY fails before discovery, retries, or launch (${args[0] || 'default'})`, async t => {
     const f = await fixture(t);
     for (const DISPLAY of [undefined, '']) {

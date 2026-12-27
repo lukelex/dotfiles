@@ -39,7 +39,7 @@ yq="$repo_root/linux/install/yq"
   [(.target == "$XDG_CONFIG_HOME/systemd/user/dotfiles-notifications.target"), (.profiles[0] == "desktop"), ((.profiles | length) == 1)] | all' "$manifest" >/dev/null
 "$yq" -e '.resources.services[] | select(.name == "dotfiles-notifications.target") |
   [(.scope == "user"), (.profiles[0] == "desktop"), ((.profiles | length) == 1)] | all' "$manifest" >/dev/null
-grep -Fxq 'WantedBy=default.target' "$repo_root/linux/config/session/$target"
+grep -Fxq 'WantedBy=dotfiles-desktop.target' "$repo_root/linux/config/session/$target"
 for device in bluetooth usb; do
   unit="$device-notify.service"
   file="$repo_root/linux/config/$device-notify/$unit"
