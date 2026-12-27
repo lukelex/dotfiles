@@ -12,6 +12,7 @@ use std::{
 pub fn session(op: &str) -> io::Result<()> {
   let action = match op {
     "lock" => return lock::run("client".as_ref()),
+    "switch-user" => return qs_backend::systemd::switch_user(|| lock::run("ready".as_ref())),
     "logout" => {
       return Err(match env::var("XDG_SESSION_DESKTOP").as_deref() {
         Ok("i3" | "i3wm") => Command::new("i3-msg").arg("exit").exec(),

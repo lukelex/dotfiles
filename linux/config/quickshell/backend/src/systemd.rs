@@ -20,6 +20,83 @@ const MANAGER: &str = "org.freedesktop.systemd1.Manager";
 const UNIT: &str = "org.freedesktop.systemd1.Unit";
 const BUS: &str = "org.freedesktop.DBus";
 const TIMEOUT: Duration = Duration::from_secs(2);
+const DM: &str = "org.freedesktop.DisplayManager";
+const SEAT: &str = "org.freedesktop.DisplayManager.Seat";
+
+fn display_seat(seat: &str, path: Option<String>) -> Option<String> {
+  match path {
+    Some(p)
+      if !seat.is_empty()
+        && p.starts_with("/org/freedesktop/DisplayManager/Seat")
+        && Path::new(p.as_str()).is_ok() =>
+    {
+      Some(p)
+    }
+    None if seat == "seat0" => Some("/org/freedesktop/DisplayManager/Seat0".into()),
+    _ => None,
+  }
+}
+
+fn session_details(bus: &Connection) -> (Option<u64>, Option<String>) {
+  let session = bus.with_proxy(
+    "org.freedesktop.login1",
+    "/org/freedesktop/login1/session/auto",
+    TIMEOUT,
+  );
+  let interface = "org.freedesktop.login1.Session";
+  let start = session
+    .get::<u64>(interface, "Timestamp")
+    .ok()
+    .filter(|t| *t > 0);
+  let seat = session
+    .get::<(String, Path<'static>)>(interface, "Seat")
+    .ok()
+    .and_then(|(name, _)| display_seat(&name, std::env::var("XDG_SEAT_PATH").ok()))
+    .filter(|path| {
+      bus
+        .with_proxy(DM, path.as_str(), TIMEOUT)
+        .get::<bool>(SEAT, "CanSwitch")
+        .unwrap_or(false)
+    });
+  (start, seat)
+}
+
+pub fn session_info() -> io::Result<()> {
+  let bus = Connection::new_system().map_err(io::Error::other)?;
+  let (start, seat) = session_details(&bus);
+  let result: Result<(String,), _> = bus
+    .with_proxy("org.freedesktop.login1", "/org/freedesktop/login1", TIMEOUT)
+    .method_call("org.freedesktop.login1.Manager", "CanHibernate", ());
+  println!(
+    "{}",
+    serde_json::json!({
+      "started": start.map(|us| us / 1000),
+      "switchUser": seat.is_some(),
+      "hibernate": matches!(result, Ok((value,)) if value == "yes")
+    })
+  );
+  Ok(())
+}
+
+pub fn switch_user(lock: impl FnOnce() -> io::Result<()>) -> io::Result<()> {
+  let bus = Connection::new_system().map_err(io::Error::other)?;
+  let seat = session_details(&bus)
+    .1
+    .ok_or_else(|| io::Error::other("User switching unavailable"))?;
+  lock()?;
+  bus
+    .with_proxy(DM, seat, TIMEOUT)
+    .method_call(SEAT, "SwitchToGreeter", ())
+    .map_err(io::Error::other)
+}
+
+#[test]
+fn display_seat_requires_a_local_session() {
+  assert!(display_seat("", None).is_none());
+  assert!(display_seat("seat1", None).is_none());
+  assert!(display_seat("seat0", Some("invalid".into())).is_none());
+  assert!(display_seat("seat0", None).is_some());
+}
 type Changes = Vec<(String, String, String)>;
 
 // Only explicit session IDs. Leave loginctl's special selectors and terminal

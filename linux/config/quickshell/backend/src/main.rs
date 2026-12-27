@@ -64,6 +64,7 @@ fn main() -> io::Result<()> {
     [command, rest @ ..] if command == "brightness" => brightness::run(rest),
     [command, rest @ ..] if command == "settings" => settings::run(rest),
     [command, device, channel] if command == "speaker-test" => speaker::play(device, channel),
+    [command] if command == "session-info" => qs_backend::systemd::session_info(),
     [command] if command == "session-idle" => idle::run(),
     [command, op] if command == "session-idle" && (op == "start" || op == "check") => {
       idle::initialize(op == "start")
