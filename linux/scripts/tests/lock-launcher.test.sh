@@ -50,4 +50,21 @@ chmod +x "$temporary/bin/xrandr"
 timeout -k 1 5 "$repo_root/linux/scripts/blurlock"
 grep -Fx -- '--color' "$LOCK_ARGUMENTS" > /dev/null
 grep -Fx -- '--nofork' "$LOCK_ARGUMENTS" > /dev/null
+if grep -Fxq -- '--custom-key-commands' "$LOCK_ARGUMENTS"; then exit 1; fi
+
+printf '# custom-key-commands\n' >> "$temporary/bin/i3lock"
+timeout -k 1 5 "$repo_root/linux/scripts/blurlock"
+diff -u - <(tail -n 11 "$LOCK_ARGUMENTS") <<'EOF'
+--custom-key-commands
+--cmd-volume-up
+u_audio vol inc &
+--cmd-volume-down
+u_audio vol dec &
+--cmd-audio-mute
+u_audio vol toggle &
+--cmd-brightness-up
+u_backlight inc &
+--cmd-brightness-down
+u_backlight dec &
+EOF
 printf 'lock launcher: ok\n'

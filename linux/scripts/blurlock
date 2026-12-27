@@ -33,6 +33,18 @@ if (( ${#lock_args[@]} == 0 )); then
   lock_args=(--tiling --ignore-empty-password --show-failed-attempts --nofork)
 fi
 
+# Both packages install i3lock. Keep stock i3lock usable before the next sync.
+if LC_ALL=C grep -aqF 'custom-key-commands' "$(command -v i3lock)"; then
+  lock_args+=(
+    --custom-key-commands
+    --cmd-volume-up 'u_audio vol inc &'
+    --cmd-volume-down 'u_audio vol dec &'
+    --cmd-audio-mute 'u_audio vol toggle &'
+    --cmd-brightness-up 'u_backlight inc &'
+    --cmd-brightness-down 'u_backlight dec &'
+  )
+fi
+
 lock_black() {
   exec i3lock --color 000000 "${lock_args[@]}"
 }

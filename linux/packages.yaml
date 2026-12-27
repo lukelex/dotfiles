@@ -477,7 +477,7 @@ profiles:
             - linux/Xresources:$HOME/.Xresources
             - linux/xprofile:$HOME/.xprofile
             - linux/xinitrc:$HOME/.xinitrc
-        i3lock:
+        i3lock-color:
         picom:
         rofi:
           configs:
