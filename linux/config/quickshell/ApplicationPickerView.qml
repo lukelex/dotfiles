@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic as Controls
 import "ApplicationSearch.js" as Search
+import "PickerResults.js" as Results
 import "PickerActions.js" as Actions
 import "DesignTokens.js" as Design
 
@@ -52,9 +53,12 @@ FocusScope {
   // The default Enter target is not a request to show its name.
   property int shelfHintIndex: -1
   property var actionApp: null
+  property var confirmation: null
+  property var selectedTarget: null
   readonly property bool searching: !!registry.plugin || input.text.trim() !== ""
-  readonly property var matches: registry.prefix ? registry.rows : Search.results(apps, input.text)
-  readonly property var choices: actionApp?.actions ?? matches
+  readonly property var applications: registry.prefix ? [] : Search.results(apps, input.text)
+  readonly property var matches: registry.prefix ? registry.rows : Results.merge(applications, registry.globalRows, input.text)
+  readonly property var choices: confirmation ? [confirmation] : actionApp?.actions ?? matches
   readonly property var current: choices[selected] ?? null
   readonly property bool expanded: searching || !!actionApp || !!error
   readonly property int header: Design.panel.headerHeight + 2 * Design.panel.padding
@@ -93,6 +97,7 @@ FocusScope {
     shelfHintIndex = -1
     error = ""
     actionApp = null
+    confirmation = null
     select(0)
   }
 
@@ -104,6 +109,7 @@ FocusScope {
   function select(index) {
     error = ""
     selected = Math.max(0, Math.min(index, choices.length - 1))
+    selectedTarget = current
     if (expanded && choices.length) {
       list.forceLayout()
       list.positionViewAtIndex(selected, ListView.Contain)
@@ -112,8 +118,8 @@ FocusScope {
 
   function showActions(index) {
     const target = matches[index]
-    if (!target || answer || registry.discovering || actionApp) return
-    const actions = Actions.menu(target, registry.plugin, input.text)
+    if (!target || answer || registry.discovering || confirmation || actionApp) return
+    const actions = Actions.menu(target, registry.plugin ?? target.provider, input.text)
     if (!actions.length) return
     shelfHintIndex = -1
     error = ""
@@ -131,7 +137,7 @@ FocusScope {
   }
 
   function complete(choice) {
-    input.text = choice.completion
+    input.text = (choice.provider ? choice.provider.keyword + ": " : "") + choice.completion
     input.cursorPosition = input.length
     input.forceActiveFocus()
   }
@@ -151,14 +157,16 @@ FocusScope {
       }
       return
     }
+    const provider = registry.plugin ?? choice.provider
     if (registry.discovering) complete(choice)
     else if (choice.submitQuery !== undefined) registry.runQuery(choice.submitQuery, true)
     else if (delivery === "tool" && choice.parentUrl) launch(Object.assign({}, choice, {url: choice.parentUrl}))
-    else if (registry.plugin && choice.confirm === true) {
-      registry.rows = [Object.assign({}, choice, {confirm: false, name: "Confirm " + choice.name.toLowerCase(),
-        detail: "Unsaved work may be lost. Press Escape to cancel."})]
+    else if (provider && choice.confirm === true) {
+      registry.stop()
+      confirmation = Object.assign({}, choice, {confirm: false, name: "Confirm " + choice.name.toLowerCase(),
+        detail: "Unsaved work may be lost. Press Escape to cancel."})
       select(0)
-    } else if (registry.plugin?.keepOpen) registry.plugin.activate(choice, delivery)
+    } else if (provider?.keepOpen) provider.activate(choice, delivery)
     else launch(choice)
   }
 
@@ -175,6 +183,12 @@ FocusScope {
   }
   property var restoreSelection: null
   onChoicesChanged: {
+    // Late replies add rows but retain existing objects for this query.
+    if (!registry.prefix && !actionApp && !confirmation) {
+      const index = choices.indexOf(selectedTarget)
+      if (index >= 0 && index !== selected) select(index)
+      else if (!selectedTarget) selectedTarget = choices[0] ?? null
+    }
     if (!restoreSelection) return
     const target = restoreSelection
     restoreSelection = null
@@ -187,7 +201,10 @@ FocusScope {
     const key = event.key
     const ctrl = event.modifiers & Qt.ControlModifier
     if (key === Qt.Key_Escape) {
-      if (actionApp) back()
+      if (confirmation) {
+        confirmation = null
+        select(0)
+      } else if (actionApp) back()
       else dismiss()
     } else if (ctrl && key === Qt.Key_O) {
       if (!event.isAutoRepeat) {
@@ -220,7 +237,7 @@ FocusScope {
       navigate(-1)
     } else if (key === Qt.Key_Down || (ctrl && key === Qt.Key_J) || (!expanded && key === Qt.Key_Right)) {
       navigate(1)
-    } else if (key === Qt.Key_Tab && registry.prefix) {
+    } else if (key === Qt.Key_Tab && !confirmation && (registry.prefix || current?.provider)) {
       if (current?.completion !== undefined && !event.isAutoRepeat) complete(current)
     } else if (key === Qt.Key_Return || key === Qt.Key_Enter) {
       if (!event.isAutoRepeat) activate(current, ctrl ? "tool" : (event.modifiers & Qt.ShiftModifier) ? "notify" : "inline")
@@ -326,9 +343,9 @@ FocusScope {
       controller: picker.controller
       background: null
       font.pixelSize: Design.typography.heading
-      placeholderText: picker.actionApp ? "Secondary Options" : picker.registry.plugin ? "" : "Search applications…"
+      placeholderText: picker.actionApp ? "Secondary Options" : picker.registry.plugin ? "" : "Search…"
       Accessible.name: picker.actionApp ? "Secondary Options"
-        : picker.registry.discovering ? "Search plugins" : picker.registry.plugin?.name ?? "Search applications"
+        : picker.registry.discovering ? "Search plugins" : picker.registry.plugin?.name ?? "Search"
       Accessible.description: picker.current?.name ?? picker.registry.message
       property bool consumingPrefix: false
       onTextChanged: {
@@ -415,7 +432,7 @@ FocusScope {
       width: picker.width - 2 * x
       height: picker.selectedHeight
       visible: !!picker.error || (picker.searching && !picker.current)
-      text: picker.error || (picker.registry.prefix ? picker.registry.message : "No matching applications")
+      text: picker.error || (picker.registry.prefix ? picker.registry.message : picker.registry.pendingGlobal ? "Searching…" : "No results")
       textFormat: Text.PlainText
       horizontalAlignment: Text.AlignHCenter
       verticalAlignment: Text.AlignVCenter
@@ -438,7 +455,7 @@ FocusScope {
       : choice?.detail ?? ""
     Accessible.role: Accessible.ListItem
     Accessible.name: name
-    Accessible.description: detail
+    Accessible.description: sourceLabel.text ? sourceLabel.text + ". " + detail : detail
     Accessible.selected: chosen
     Accessible.onPressAction: picker.activate(choice)
 
@@ -506,11 +523,25 @@ FocusScope {
         font.bold: true
       }
     }
+    Text {
+      id: sourceLabel
+      anchors.right: parent.right
+      anchors.rightMargin: row.chosen ? 48 : 16
+      anchors.verticalCenter: parent.verticalCenter
+      text: row.choice?.provider?.name ?? ""
+      textFormat: Text.PlainText
+      width: Math.min(implicitWidth, row.width * 0.3)
+      elide: Text.ElideRight
+      font.family: picker.controller.fontFamily
+      font.pixelSize: Design.typography.caption
+      color: picker.controller.controlSecondaryText
+    }
     Column {
       visible: !row.compact
       x: 60
       anchors.verticalCenter: parent.verticalCenter
-      width: Math.max(1, row.width - x - (actionsButton.visible ? 84 : row.chosen ? 48 : 16))
+      width: Math.max(1, row.width - x - (actionsButton.visible ? 84 : row.chosen ? 48 : 16)
+        - (sourceLabel.text ? sourceLabel.width + Design.spacing.small : 0))
       spacing: Design.spacing.tight
       Text {
         id: title
@@ -574,7 +605,7 @@ FocusScope {
     }
     NotificationButton {
       id: actionsButton
-      visible: !picker.actionApp && !picker.registry.discovering && !row.compact && row.chosen && !!row.choice
+      visible: !picker.actionApp && !picker.confirmation && !picker.registry.discovering && !row.compact && row.chosen && !!row.choice
       anchors.right: parent.right
       anchors.rightMargin: Design.spacing.small
       anchors.verticalCenter: parent.verticalCenter

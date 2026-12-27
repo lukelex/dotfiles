@@ -1,6 +1,19 @@
 # Picker plugins
 
-**Super+D** opens application search. Type `:` to list plugins, filter by
+**Super+D** opens the frequent application shelf. Type to search apps alongside
+calculations (`125 * 1.23`), units (`180 cm to ft`), currencies (`100 USD to EUR`), explicit times (`3pm London`),
+settings (`bluetooth`) and session actions (`lock`, `sleep`, `restart`, `power off`,
+`sign out`). Reboot, shutdown and logout require a second activation. Escape or
+editing the query cancels confirmation. Tab on a result with completion continues
+in that plugin's dedicated mode.
+
+![Calculator search](../../../docs/picker/calculator.gif)
+![Unit conversion](../../../docs/picker/units.gif)
+![Time zones](../../../docs/picker/time-zones.gif)
+![Emoji search](../../../docs/picker/emoji.gif)
+![AI search](../../../docs/picker/ai.gif)
+
+Type `:` to list plugins, filter by
 name or prefix, then press Enter to select a plugin. You can also type a
 keyword directly. Only a registered prefix at the start of the input switches
 modes. For example, `calc` still searches installed applications. When you
@@ -253,6 +266,17 @@ for a synchronous example and [TimeZones.qml](TimeZones.qml) for a cancellable l
   or hyphens. The picker adds `:` and matches without regard to case. Optional
   `aliases` are single punctuation characters, like `["="]`. `:` is reserved.
   The first registration wins; a conflicting plugin is skipped in full.
+- Plugins default to prefix-only. Set `globalSearch: true` to also receive
+  ordinary input, optionally gated by a cheap `matchesGlobal: text => ...`
+  predicate. Only opt in local, read-only queries safe for arbitrary typing.
+  Global queries receive trimmed text and an empty prefix. Each plugin runs
+  once per query regardless of aliases. Only its first three final results
+  appear; previews, hints and errors stay in dedicated mode.
+- Global ranking puts exact app names first, then `confidence: "high"` rows,
+  app name prefixes, normal rows (default), remaining apps and finally
+  `confidence: "low"` rows. Within each tier plugins appear in registration
+  order. The registry reserves `provider` for routing. Set `confirm: true`
+  on destructive rows to require confirmation in either mode.
 - `query(text, respond, prefix, preview)` receives the text after the prefix with leading
   whitespace removed. Keep previews free of side effects. Return one response
   per query: `respond(rows)`, `respond([], "Hint")`, or

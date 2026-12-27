@@ -7,6 +7,16 @@ const vm = require('node:vm');
 const search = vm.createContext({});
 vm.runInContext(fs.readFileSync(path.join(__dirname, '../ApplicationSearch.js'), 'utf8')
   .replace(/^\.pragma library\s*/, ''), search);
+vm.runInContext(fs.readFileSync(path.join(__dirname, '../PickerResults.js'), 'utf8')
+  .replace(/^\.pragma library\s*/, ''), search);
+
+test('unified search preserves order within confidence and application tiers', () => {
+  const apps = search.catalog(['Firewall', 'Fire', 'Firefox', 'Bonfire'].map(name => entry(name)), []);
+  const rows = [{name: 'low', confidence: 'low'}, {name: 'normal'}, {name: 'high', confidence: 'high'}];
+  const merged = search.merge(search.results(apps, 'fire'), rows, ' FIRE ');
+  assert.deepEqual(Array.from(merged, row => row.name),
+    ['Fire', 'high', 'Firefox', 'Firewall', 'normal', 'Bonfire', 'low']);
+});
 
 function entry(name, extra = {}) {
   return { id: name.toLowerCase(), name, command: ['test'], keywords: [], actions: [], ...extra };

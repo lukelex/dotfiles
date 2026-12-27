@@ -5,18 +5,21 @@ PickerPlugin {
   id: settings
   name: "System Settings"
   keyword: "set"
+  globalSearch: true
+  matchesGlobal: text => text.length >= 3 && /[a-z]/i.test(text)
   description: "Open a settings page or individual control"
   icon: "settings"
   required property var controller
   required property var targetScreen
 
-  query: (text, respond) => {
+  query: (text, respond, prefix) => {
     const window = settings.controller.systemSettings
     if (!window) return respond([], "System Settings is unavailable", true)
     const pages = window.sections
     const entries = Search.prepare(pages, window.supportedFields, settings.controller.batteryAvailable,
       window.service?.applications ?? [])
-    const matches = text.trim() ? Search.results(text, entries) : entries.slice(0, pages.length).map(entry => entry.result)
+    // Reserve typo suggestions for dedicated settings searches.
+    const matches = text.trim() ? Search.results(text, entries, !!prefix) : entries.slice(0, pages.length).map(entry => entry.result)
     respond(matches.map(hit => {
       const page = pages.find(item => item.key === (hit.section === "display" ? "monitors" : hit.section))
       const parts = hit.label.split(" · ")

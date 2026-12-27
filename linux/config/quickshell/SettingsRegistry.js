@@ -182,7 +182,7 @@ function prepare(sections, fields, battery, applications = []) {
   return entries;
 }
 
-function results(query, entries) {
+function results(query, entries, suggest = true) {
   const needle = normalize(query.trim());
   if (!needle) return [];
   const matches = [];
@@ -190,7 +190,7 @@ function results(query, entries) {
     if (entry.terms.includes(needle)) matches.push(entry.result);
   }
   // Keep exact ranking stable. Only suggest near matches when there are no hits.
-  if (!matches.length && needle.length >= 4 && needle.length <= 48) {
+  if (suggest && !matches.length && needle.length >= 4 && needle.length <= 48) {
     for (const entry of entries) {
       if (nearMatch(needle, entry.terms)) matches.push(entry.result);
     }

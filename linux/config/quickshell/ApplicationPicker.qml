@@ -241,7 +241,7 @@ ApplicationPickerView {
   }
   onLaunch: choice => {
     if (!host.visible || dismissAnimation.running) return
-    const plugin = registry.plugin
+    const plugin = registry.plugin ?? choice.provider
     if (plugin) {
       requestClose()
       plugin.activate(choice)

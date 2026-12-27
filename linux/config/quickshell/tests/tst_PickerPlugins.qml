@@ -149,6 +149,20 @@ TestCase {
     registry.plugin.activate(registry.rows[0])
     compare(actions, ["network", "United_Kingdom", "network", false])
   }
+  function test_globalProviders() {
+    for (const [text, keyword] of [["180 cm to ft", "unit"], ["3pm London", "tz"],
+                                 ["14:00 UTC to Tokyo", "tz"], ["bluetooth", "set"]]) {
+      registry.update(text)
+      verify(registry.globalRows.some(row => row.provider.keyword === keyword), text)
+      compare(registry.prefix, "")
+    }
+    registry.update("180 cm to kg")
+    verify(!registry.failed)
+    verify(!registry.globalRows.some(row => row.provider.keyword === "unit"))
+    registry.update("rocket")
+    verify(!registry.globalRows.some(row => ["emoji", "tz", "web"].includes(row.provider.keyword)))
+    compare(actions.length, 0)
+  }
   function test_wallpapers() {
     registry.update("wall: lake")
     compare(registry.rows.length, 2)

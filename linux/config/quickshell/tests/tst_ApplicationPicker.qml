@@ -5,7 +5,6 @@ import ".."
 import "../plugins"
 import "../DesignTokens.js" as Design
 import "../ApplicationSearch.js" as Search
-
 import "../PickerActions.js" as Actions
 
 TestCase {
@@ -47,6 +46,7 @@ TestCase {
         property string lastQuery
         property var reply
         property int cancellations: 0
+        matchesGlobal: text => text === "fire" || text === "restart"
         query: (text, respond) => {
           lookup.lastQuery = text
           lookup.reply = respond
@@ -89,6 +89,39 @@ TestCase {
     compare(registry.plugin.name, "Calculator")
   }
 
+  Component {
+    id: concurrent
+    PickerRegistry {
+      Calculator { keyword: "first" }
+      Calculator { keyword: "second"; aliases: [] }
+      Calculator { keyword: "broken"; aliases: []; query: () => { throw new Error("broken") } }
+    }
+  }
+
+  function test_concurrentProviders() {
+    const registry = createTemporaryObject(concurrent, test)
+    const replies = []
+    const cancelled = []
+    for (const key of ["first:", "second:"]) {
+      registry.routes.get(key).query = (text, respond) => {
+        replies.push(respond)
+        return () => cancelled.push(key)
+      }
+    }
+    registry.update("1+2")
+    compare(replies.length, 2)
+    replies[1]([{name: "B"}])
+    replies[0]([{name: "A"}, {name: "A2"}, {name: "A3"}, {name: "A4"}])
+    compare(registry.globalRows.map(row => row.name), ["A", "A2", "A3", "B"])
+    verify(!registry.failed)
+    verify(!registry.pendingGlobal)
+    registry.update("2+3")
+    registry.clear()
+    compare(cancelled, ["first:", "second:"])
+    replies[2]([{name: "stale"}])
+    compare(registry.globalRows, [])
+  }
+
   function catalog(history = []) {
     const apps = ["Firefox", "Files", "Finder", "Firestorm", "Film", "First", "Final", "Figma"].map(name => ({
       name, id: name, command: ["example"], keywords: [], genericName: "Example",
@@ -108,8 +141,72 @@ TestCase {
     dismissed.clear()
     copied.clear()
     lookup.cancellations = 0
+    lookup.globalSearch = false
     submitted.clear()
     searched.clear()
+  }
+
+  function test_unifiedCalculator() {
+    input.text = "125 * 1.23"
+    compare(picker.choices.length, 1)
+    compare(picker.current.provider, calculator)
+    compare(picker.current.name, "153.75")
+    keyClick(Qt.Key_Menu)
+    compare(picker.current.operation, "complete")
+    keyClick(Qt.Key_Return)
+    compare(picker.registry.prefix, "calc:")
+    compare(input.text, "153.75")
+  }
+
+  function test_unifiedSession() {
+    lookup.globalSearch = true
+    input.text = "restart"
+    const late = lookup.reply
+    keyClick(Qt.Key_Return)
+    late([{name: "late", confidence: "high"}])
+    compare(picker.current.name, "Confirm reboot")
+    compare(lookup.cancellations, 1)
+    picker.handleKey({key: Qt.Key_Return, modifiers: 0, isAutoRepeat: true})
+    keyClick(Qt.Key_Escape)
+    compare(picker.current.confirm, true)
+    keyClick(Qt.Key_Return)
+    input.text = "sign out"
+    keyClick(Qt.Key_Return)
+    compare(picker.current.name, "Confirm logout")
+    input.text = "power off"
+    keyClick(Qt.Key_Return)
+    compare(picker.current.name, "Confirm shutdown")
+    compare(launched.count, 0)
+    keyClick(Qt.Key_Return)
+    const result = launched.signalArguments[0][0]
+    compare(result.action, "shutdown")
+    compare(result.provider.keyword, "session")
+    input.text = "sleep"
+    keyClick(Qt.Key_Return)
+    compare(launched.signalArguments[1][0].action, "suspend")
+  }
+
+  function test_unifiedLateResults() {
+    lookup.globalSearch = true
+    input.text = "fire"
+    compare(picker.current.name, "Firefox")
+    keyClick(Qt.Key_Down)
+    lookup.reply([{ name: "late", confidence: "high" }])
+    compare(picker.choices[0].name, "late")
+    compare(picker.current.name, "Firestorm")
+    input.text = "fir"
+    input.text = "fire"
+    keyClick(Qt.Key_Menu)
+    lookup.reply([{name: "other", confidence: "high"}])
+    compare(picker.current.name, "Private window")
+    keyClick(Qt.Key_Escape)
+    compare(picker.current.name, "Firefox")
+    input.text = "fir"
+    input.text = "fire"
+    input.text = ":"
+    lookup.reply([{name: "stale"}])
+    compare(lookup.cancellations, 1)
+    compare(picker.registry.globalRows.length, 0)
   }
 
   function test_sessionConfirmation() {
@@ -419,6 +516,21 @@ TestCase {
     compare(launched.signalArguments[0][0].id, "Figma")
   }
 
+  function test_fileCopyActions() {
+    const row = {name: "file #1", url: "file:///tmp/file%20%231", parentUrl: "file:///tmp"}
+    const actions = Actions.menu(row, {keyword: "file"}, "")
+    const copy = actions.find(item => item.name === "Copy file")
+    compare(copy.operation, "copyFile")
+    compare(copy.value, row.url)
+    compare(actions.find(item => item.operation === "quickShare").value, row.url)
+    const clip = Actions.menu({key: "saved"}, {keyword: "clip"}, "")
+    compare(clip.find(item => item.name === "Quick Share").value, "saved")
+    compare(actions.find(item => item.name === "Copy absolute path").value, "/tmp/file #1")
+    row.directory = true
+    verify(!Actions.menu(row, {keyword: "file"}, "").some(item => item.operation === "quickShare"))
+    verify(Actions.menu(row, {keyword: "file"}, "").some(item => item.name === "Copy folder"))
+  }
+
   function test_pluginActions() {
     input.text = "ai: test question"
     keyClick(Qt.Key_O, Qt.ControlModifier)
@@ -453,21 +565,6 @@ TestCase {
     keyClick(Qt.Key_Menu)
     keyClick(Qt.Key_Return)
     compare(launched.signalArguments[0][0].action, "private")
-  }
-
-  function test_fileCopyActions() {
-    const row = {name: "file #1", url: "file:///tmp/file%20%231", parentUrl: "file:///tmp"}
-    const actions = Actions.menu(row, {keyword: "file"}, "")
-    const copy = actions.find(item => item.name === "Copy file")
-    compare(copy.operation, "copyFile")
-    compare(copy.value, row.url)
-    compare(actions.find(item => item.operation === "quickShare").value, row.url)
-    const clip = Actions.menu({key: "saved"}, {keyword: "clip"}, "")
-    compare(clip.find(item => item.name === "Quick Share").value, "saved")
-    compare(actions.find(item => item.name === "Copy absolute path").value, "/tmp/file #1")
-    row.directory = true
-    verify(!Actions.menu(row, {keyword: "file"}, "").some(item => item.operation === "quickShare"))
-    verify(Actions.menu(row, {keyword: "file"}, "").some(item => item.name === "Copy folder"))
   }
 
   Component {
