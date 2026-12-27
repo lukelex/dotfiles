@@ -104,12 +104,12 @@
     "reduceMotion": false,
     "lockScreenPrivacy": "show",
     "historyRetentionDays": 7,
-    "doNotDisturb": false,
+    "doNotDisturb": true,
     "dndScheduleEnabled": true,
     "dndStartMinutes": 1320,
     "dndEndMinutes": 480,
     "dndScheduleDays": 127,
-    "notificationSoundsMuted": false,
+    "notificationSoundsMuted": true,
     "allowCriticalDuringDnd": true,
     "applications": [
       {
@@ -193,6 +193,24 @@
       {
         "key": "wireplumber",
         "appName": "wireplumber",
+        "enabled": true,
+        "sound": true
+      },
+      {
+        "key": "github",
+        "appName": "GitHub",
+        "enabled": true,
+        "sound": true
+      },
+      {
+        "key": "microsoft edge",
+        "appName": "Microsoft Edge",
+        "enabled": true,
+        "sound": true
+      },
+      {
+        "key": "firmware",
+        "appName": "Firmware",
         "enabled": true,
         "sound": true
       }
