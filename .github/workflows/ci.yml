@@ -72,6 +72,7 @@ jobs:
         working-directory: linux/config/quickshell/backend
         run: |
           cargo test --locked
+          cargo test --locked --example service_cost
           cargo test --locked x11_virtual_devices -- --ignored
           cargo test --locked --bin qs-picker dialog_interactions -- --ignored
 
