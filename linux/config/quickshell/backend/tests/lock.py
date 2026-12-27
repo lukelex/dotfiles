@@ -79,16 +79,21 @@ def prepare(root):
   data['display']['lockBrightness']=5
   (settings/'preferences.json').write_text(json.dumps(data))
   executable(scripts/'monitors', 'echo /dev/i2c-7')
-  executable(root/'light', '''if [ "$1" = -G ]; then echo 71.0; else echo "panel $2" >> "$HOME/levels"; fi''')
+  executable(root/'light', '''if [ "$1" = -G ]; then echo 71.0; exit 0; fi
+    # After supervisor EOF, systemd can send TERM before the restore write.
+    if [ "$2" = 71 ] && [ -f "$HOME/interrupt-restore" ]; then
+      kill -TERM "$$"
+    fi
+    echo "panel $2" >> "$HOME/levels"''')
   executable(root/'ddcutil', '''case "$1 $2" in
     "detect ") printf 'Display 1\\n I2C bus: /dev/i2c-7\\n' ;;
     "--bus=7 getvcp") echo "current value = 42, max value = 100" ;;
     "--bus=7 setvcp")
       echo "external $4" >> "$HOME/levels"
-      # TERM after dispatch must not replay an already applied restore.
+      # Losing the worker after dispatch must not replay an applied restore.
       if [ "$4" = 42 ] && [ -f "$HOME/interrupt-restore" ]; then
         rm "$HOME/interrupt-restore"
-        kill -TERM "$$"
+        kill -KILL "$$"
       fi ;;
     *) exit 1 ;;
   esac''')
@@ -124,7 +129,7 @@ def service(root, cmd, env, notify):
   levels = root/'levels'
   levels.unlink(missing_ok=True)
   (root/'side-effects').unlink(missing_ok=True)
-  with spawn(cmd+['serve'], env, stdin=subprocess.PIPE) as proc:
+  with spawn(cmd+['serve'], env, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
     until(lambda: (root/'locker').exists())
     assert not select.select([notify], [], [], .12)[0]
     assert not levels.exists() and not (root/'side-effects').exists()
@@ -138,10 +143,12 @@ def service(root, cmd, env, notify):
     assert levels.read_text().splitlines()==['panel 5','external 5']
     until(lambda: (root/'side-effects').exists() and len((root/'side-effects').read_text().splitlines())==2)
     (root/'interrupt-restore').touch()
-    proc.stdin.close()
-    assert proc.wait(2)==0
-    until(lambda: len(levels.read_text().splitlines())==4)
-    assert levels.read_text().splitlines()[2:]==['panel 71','external 42']
+    # Closing stdin unlocks. Wait for the dim process to close its inherited
+    # stdout too, so a late duplicate write cannot escape the assertion.
+    proc.communicate(timeout=3)
+    assert proc.returncode==0
+    restored = levels.read_text().splitlines()[2:]
+    assert restored==['panel 71','external 42'], restored
   (root/'locker').unlink()
 
 

@@ -441,8 +441,13 @@ pub fn dim() -> io::Result<()> {
   if !ended() {
     let _ = poll(&mut fds, None);
   }
+  // Supervisor EOF can beat systemd's unit-wide TERM. Ignore it here and
+  // across exec so neither the wait nor the write is interrupted. Each
+  // restore still has its own deadline and cannot safely be replayed.
+  // SAFETY: SIG_IGN is a valid disposition. This dedicated dim process
+  // exits after restoration and no longer needs the shutdown pipe.
+  unsafe { libc::signal(libc::SIGTERM, libc::SIG_IGN) };
   for (device, level) in restore {
-    // Even a worker killed by TERM may have completed the write.
     if !restore_level(&device, level) {
       eprintln!("Failed to restore display brightness after unlock");
     }

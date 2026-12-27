@@ -3,9 +3,10 @@
 The baseline already has isolated sysfs and libddcutil.so.5 workers.
 Reuse one worker for discovery, set and readback in one-shot requests
 and for the lock dim pass. Drop it before waiting for unlock. Restore
-uses fresh discovery and the saved raw level. A failed restore is logged
-once: TERM can arrive after dispatch, so a pre-write interruption may
-leave the display dim. The lock fixture simulates TERM after application.
+uses fresh discovery and the saved raw level. Once unlock starts, the dim
+process and its restore helpers ignore systemd's TERM so it cannot interrupt
+a write after supervisor EOF. Each restore remains bounded and is never
+replayed. The lock fixture covers TERM before a write and worker loss after it.
 
 Keep DDC-first routing, bus and EDID checks, existing deadlines, stream
 cancellation and PATH overrides. The single-panel path checks the open
