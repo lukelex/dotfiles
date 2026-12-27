@@ -22,6 +22,19 @@ Scope {
   readonly property FirmwareService firmware: FirmwareService { controller: root }
   required property var audioService
   required property var headsetService
+  readonly property var gamepadService: gamepads
+  BackendProbe {
+    id: gamepads
+    backend: root.preferences.backend
+    module: "gamepads"
+    active: true
+    property var devices: []
+    property bool available: false
+    onSampled: (text, code) => {
+      available = code === 0
+      devices = available ? JSON.parse(text) : []
+    }
+  }
   required property var webcamService
   readonly property var captureService: captureLoader.item
   OptionalModule {
@@ -46,6 +59,7 @@ Scope {
   property var connectivityTarget: null
   property var bluetoothTarget: null
   property var batteryTarget: null
+  property var gamepadTarget: null
   property var accountTarget: null
   readonly property AccountService accounts: AccountService {}
   property var audioOutputTarget: null
@@ -87,7 +101,8 @@ Scope {
   function closeOtherCenters(destination = null) {
     root.cancelPendingPanels()
     for (const center of [root.notificationCenterTarget, root.todayCenterTarget,
-        root.connectivityTarget, root.bluetoothTarget, root.batteryTarget, root.accountTarget, root.audioOutputTarget, root.applicationPicker]) {
+        root.connectivityTarget, root.bluetoothTarget, root.batteryTarget, root.gamepadTarget,
+        root.accountTarget, root.audioOutputTarget, root.applicationPicker]) {
       if (center && center !== destination)
         center.requestClose()
     }
@@ -1064,6 +1079,12 @@ Scope {
         accountCenter.requestOpen(pin)
       }
 
+      function openGamepads(pin = false) {
+        if (!gamepadWidget.visible || !hostPanel.prepareOpen(gamepadCenter)) return
+        root.gamepadTarget = gamepadCenter
+        gamepadCenter.requestOpen(pin)
+      }
+
       function openBattery(pin = false) {
         if (!hostPanel.prepareOpen(batteryCenter)) return
         root.batteryTarget = batteryCenter
@@ -1123,6 +1144,19 @@ Scope {
         settingsPage: "users"
         settingsDescription: "Manage users"
         controlsModule: "AccountControls.qml"
+      }
+
+      StatusCenter {
+        id: gamepadCenter
+        trigger: gamepadWidget
+        controller: root
+        panel: hostPanel
+        service: gamepads
+        title: gamepads.devices.length === 1 ? "Gamepad" : "Gamepads"
+        subtitle: gamepads.devices.length + " connected"
+        settingsPage: "gamepads"
+        settingsDescription: "Gamepad details and input testing"
+        controlsModule: "GamepadDetails.qml"
       }
 
       StatusCenter {
@@ -1797,6 +1831,30 @@ Scope {
             onExited: batteryCenter.scheduleClose()
             onClicked: hostPanel.openBattery(true)
             TapHandler { acceptedButtons: Qt.RightButton; onTapped: root.openSystemSettings(hostPanel.screen, "power") }
+          }
+        }
+        Item {
+          id: gamepadWidget
+          visible: gamepads.devices.length > 0
+          width: gamepadReadings.implicitWidth
+          height: root.barFontSize
+          onVisibleChanged: if (!visible) gamepadCenter.requestClose(true)
+          HeadphoneBatteryModule {
+            id: gamepadReadings
+            controller: root
+            deviceIcon: "gamepad-2"
+            devices: gamepads.devices
+            showTooltip: false
+          }
+          PanelTrigger {
+            controller: root
+            panelOpen: gamepadCenter.visible
+            Accessible.role: Accessible.Button
+            Accessible.name: "Gamepad details: " + gamepads.devices.map(device => device.name).join(", ")
+            Accessible.onPressAction: hostPanel.openGamepads(true)
+            onEntered: if (root.preferences.value("desktop.hoverPreviews", true)) hostPanel.previewAfterPause(this, () => hostPanel.openGamepads())
+            onExited: gamepadCenter.scheduleClose()
+            onClicked: hostPanel.openGamepads(true)
           }
         }
         OptionalModule {

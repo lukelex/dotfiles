@@ -17,6 +17,40 @@ TestCase {
     })
   }
 
+  GamepadDetails {
+    id: details
+    width: 260
+    closeButtonItem: null
+    popup: ({ controller: bar.controller, service: bar })
+  }
+
+  function test_gamepad() {
+    bar.deviceIcon = "gamepad-2"
+    bar.devices = [{ name: "Gamepad", percentage: null, charging: false }]
+    compare(bar.children[0].description, "Gamepad: Battery percentage unavailable")
+    const card = details.children[0]
+    compare(card.batteryText, "Unavailable")
+    verify(card.implicitHeight > 0)
+    bar.devices = [{ name: "Gamepad", percentage: 9, charging: false }]
+    compare(bar.children[0].description, "Gamepad: 9% · Battery low")
+    compare(card.batteryText, "9% · Low")
+    bar.devices = [{ name: "Gamepad", percentage: 0, charging: true }]
+    compare(card.batteryText, "0% · Charging")
+    bar.devices = []
+    bar.deviceIcon = "headphones"
+  }
+
+  function test_genericGamepads() {
+    const wired = { name: "Generic Controller", connection: "USB", percentage: null, charging: false }
+    const wireless = { name: "Generic Controller", connection: "Bluetooth", percentage: 67, charging: false }
+    bar.devices = [wired, wireless]
+    compare(details.children[0].batteryText, "Unavailable")
+    compare(details.children[1].batteryText, "67%")
+    bar.devices = [wireless]
+    compare(details.children[0].batteryText, "67%")
+    bar.devices = []
+  }
+
   function test_liveReadings() {
     const first = { name: "Headset", percentage: 90, charging: false }
     bar.devices = [first, { name: "Headset", percentage: 15, charging: false }]

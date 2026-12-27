@@ -13,6 +13,8 @@ test('deep links use exact supported destinations rather than fuzzy search', () 
     { key: 'power.lowThreshold', label: 'Low battery' }
   ], false);
   assert.equal(resolve('wifi').section, 'connectivity');
+  assert.equal(resolve('gamepads').section, 'gamepads');
+  assert.equal(search('joystick', pages(false), [], false)[0].section, 'gamepads');
   assert.equal(resolve('display.nightTemperature').section, 'display');
   assert.equal(resolve('notifications.privacy').key, 'privacy');
   for (const key of ['dispaly', 'power.lowThreshold', 'lockScreen', '__proto__', ''])

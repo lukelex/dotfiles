@@ -33,6 +33,7 @@ struct Reading {
 
 pub enum Probe {
   Headset,
+  Gamepads,
   Effects,
   Power,
   TimezoneSafety,
@@ -44,6 +45,7 @@ pub enum Probe {
   I3Mode,
 }
 enum Source {
+  Gamepads(udev::MonitorSocket),
   Bus(Bus),
   Devices(OwnedFd),
   Profile(File),
@@ -54,6 +56,7 @@ impl Source {
   fn drain(&self) -> io::Result<bool> {
     match self {
       Self::Bus(bus) => bus.signals(),
+      Self::Gamepads(socket) => Ok(socket.iter().count() > 0),
       Self::Devices(fd) => {
         let mut buf = [MaybeUninit::uninit(); 4096];
         let mut reader = inotify::Reader::new(fd, &mut buf);
@@ -144,6 +147,10 @@ impl Probe {
         "type='signal',sender='org.freedesktop.NetworkManager',interface='org.freedesktop.NetworkManager.Connection.Active',member='StateChanged'"
       ])?),
       Self::Power => Source::Profile(File::open(POWER)?),
+      Self::Gamepads => Source::Gamepads(udev::MonitorBuilder::new()?
+        .match_subsystem("input")?
+        .match_subsystem("power_supply")?
+        .listen()?),
       Self::Headset => {
         let fd = inotify::init(CreateFlags::CLOEXEC | CreateFlags::NONBLOCK)?;
         let mask = WatchFlags::CREATE | WatchFlags::DELETE | WatchFlags::ATTRIB
@@ -247,6 +254,10 @@ impl Probe {
         }
         command(stop, 5, &["openeffectsctl", "passthrough"])
       }
+      Self::Gamepads => {
+        *event_only = matches!(source, Source::Gamepads(_));
+        native(qs_backend::gamepads::read())
+      }
       Self::Headset => crate::headset::read(Path::new("/dev"), Path::new("/sys/class"))
         .map(|devices| {
           // Only suppress periodic scans when inotify can wake us on hotplug.
@@ -308,7 +319,8 @@ impl Probe {
             Self::Inhibitors => 30,
             Self::I3Layout | Self::I3Mode => 0,
             _ if event_only => 0,
-            Self::Headset => 60,
+            // Gamepads only reach this fallback when the udev monitor failed.
+            Self::Headset | Self::Gamepads => 60,
             Self::Power if matches!(source, Source::Profile(_)) => {
               retry_power = 5;
               60
@@ -332,6 +344,7 @@ impl Probe {
       match &source {
         Source::Profile(file) => fds.push(PollFd::new(file, PollFlags::PRI)),
         Source::Devices(fd) => fds.push(PollFd::new(fd, PollFlags::IN)),
+        Source::Gamepads(socket) => fds.push(PollFd::new(socket, PollFlags::IN)),
         Source::Bus(bus) => fds.push(PollFd::new(bus, PollFlags::IN)),
         Source::Timer => {}
       }

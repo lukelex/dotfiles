@@ -71,6 +71,7 @@ PinnableCenter {
         subtitle: popup.subtitle
         subtitleDescription: popup.subtitleDescription
         HeaderSettingsButton {
+          visible: popup.settingsPage !== ""
           controller: popup.controller
           description: popup.settingsDescription
           keyboardEnabled: popup.pinned

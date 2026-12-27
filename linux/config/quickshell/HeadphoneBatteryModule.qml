@@ -7,6 +7,8 @@ Row {
   id: module
   required property var controller
   required property var devices
+  property string deviceIcon: "headphones"
+  property bool showTooltip: true
 
   spacing: 8
 
@@ -32,7 +34,7 @@ Row {
         LucideIcon {
           width: module.controller.barFontSize
           height: module.controller.barFontSize
-          source: module.controller.icon("headphones")
+          source: module.controller.icon(module.deviceIcon)
           color: deviceWidget.low ? module.controller.urgent : module.controller.foreground
         }
         Text {
@@ -53,7 +55,7 @@ Row {
       MouseArea {
         id: deviceHover
         anchors.fill: parent
-        hoverEnabled: true
+        hoverEnabled: module.showTooltip
         acceptedButtons: Qt.NoButton
       }
       Controls.ToolTip {
