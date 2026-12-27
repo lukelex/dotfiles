@@ -10,6 +10,7 @@ QtObject {
   property bool ready: false
   property bool actions: false
   property bool localLookups: false
+  property bool unicodeLookup: false
   property int serial: 0
   signal frame(var message)
   signal noticeFinished(int id, string action)
@@ -53,6 +54,7 @@ QtObject {
       startup.stop()
       actions = message.actions === true
       localLookups = message.localLookups === true
+      unicodeLookup = message.unicodeLookup === true
       ready = true
     } else if (ready && typeof message.module === "string" && Number.isInteger(message.generation)) {
       frame(message)

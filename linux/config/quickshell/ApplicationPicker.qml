@@ -89,7 +89,10 @@ ApplicationPickerView {
       onApplyRequested: url => wallpaper.apply(url)
     }
     UnicodePicker {
-      lookup: PickerLookup { mode: "unicode" }
+      lookup: PickerLookup {
+        mode: "unicode"
+        localJob: BackendAction { backend: popup.controller.preferences?.backend }
+      }
       onCopyRequested: text => Quickshell.clipboardText = text
     }
     Emoji {

@@ -23,8 +23,7 @@ pub fn lookup(mode: &str, input: &str) -> io::Result<Value> {
   let text: String = serde_json::from_str(input)?;
   Ok(match mode {
     "define" | "tr" => providers::words(mode, &text),
-    "unicode" => unicode::search(&text),
-    "tz" | "base64" => local(mode, &text)?,
+    "tz" | "base64" | "unicode" => local(mode, &text)?,
     "file" => files(&text).unwrap_or_else(|_| json!({"error":"Lookup unavailable. Try again."})),
     _ => return Err(io::Error::other("Unknown picker mode")),
   })
@@ -35,6 +34,7 @@ pub fn local(mode: &str, text: &str) -> io::Result<Value> {
   match mode {
     "tz" => Ok(time::zones(text, glib::real_time() / 1_000_000)),
     "base64" => Ok(convert(text)),
+    "unicode" => Ok(unicode::search(text)),
     _ => Err(io::Error::other("Unsupported local lookup")),
   }
 }

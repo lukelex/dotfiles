@@ -181,10 +181,13 @@ fn action(data: Value, stop: &UnixStream) -> io::Result<String> {
   let words = args.iter().map(String::as_str).collect::<Vec<_>>();
   let args = words.as_slice();
   match args {
-    ["lookup", mode @ ("tz" | "base64")] => {
+    ["lookup", mode] => {
       let text = payload
         .as_str()
         .ok_or_else(|| io::Error::other("Expected text"))?;
+      if *mode == "unicode" && text.encode_utf16().count() > 160 {
+        return Err(io::Error::other("Character query too long"));
+      }
       Ok(qs_backend::picker::local(mode, text)?.to_string())
     }
     ["weather" | "timezone" | "quote", ..] => crate::weather::action(args, stop),
@@ -199,13 +202,19 @@ fn action(data: Value, stop: &UnixStream) -> io::Result<String> {
 #[test]
 fn local_actions_match_one_shot_and_exclude_external_lookups() {
   let (stop, _peer) = UnixStream::pair().unwrap();
-  for (mode, text) in [("base64", "decode SGVsbG8="), ("tz", "12:30 utc to london")] {
+  for (mode, text) in [
+    ("base64", "decode SGVsbG8="),
+    ("tz", "12:30 utc to london"),
+    ("unicode", "right arrow"),
+  ] {
     let actual = action(json!({"args":["lookup",mode],"payload":text}), &stop).unwrap();
     let expected = qs_backend::picker::lookup(mode, &json!(text).to_string()).unwrap();
     assert_eq!(serde_json::from_str::<Value>(&actual).unwrap(), expected);
   }
   assert!(action(json!({"args":["lookup","define"],"payload":"test"}), &stop).is_err());
   assert!(action(json!({"args":["lookup","tz"],"payload":{}}), &stop).is_err());
+  let long = json!({"args":["lookup","unicode"],"payload":"x".repeat(161)});
+  assert!(action(long, &stop).is_err());
 }
 
 struct Worker {
@@ -351,7 +360,9 @@ pub fn serve() -> io::Result<()> {
   let stdout = io::stdout();
   let mut pending = Vec::new();
   let mut oversized = false;
-  line(&json!({"event":"ready","version":1,"actions":true,"localLookups":true}))?;
+  line(&json!({
+    "event":"ready", "version":1, "actions":true, "localLookups":true, "unicodeLookup":true
+  }))?;
   loop {
     let mut fds = [
       PollFd::new(&stdin, PollFlags::IN),

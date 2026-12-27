@@ -13,7 +13,9 @@ QtObject {
   property BackendAction localJob: null
   readonly property bool localAvailable: {
     const backend = localJob?.backend
-    return !!(backend?.ready && backend.actions && backend.localLookups)
+    // Older backends advertise local lookups for time zones and Base64 only.
+    return !!(backend?.ready && backend.actions && backend.localLookups
+      && (mode !== "unicode" || backend.unicodeLookup))
   }
 
   function request(text, reply) {
