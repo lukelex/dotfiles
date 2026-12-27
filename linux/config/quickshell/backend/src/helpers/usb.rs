@@ -40,6 +40,14 @@ fn change<'a>(action: &str, path: &str, property: impl Fn(&str) -> &'a str) -> O
     _ if class("07") => ("Printer: ", "printer"),
     _ if class("01") => ("Audio device: ", "speaker"),
     _ if class("09") => ("USB hub: ", "usb"),
+    // The 8BitDo Ultimate reports only generic HID, shared by many peripherals.
+    _ if (property("ID_VENDOR_ID"), property("ID_MODEL_ID")) == ("2dc8", "3013")
+      || ["ID_MODEL", "ID_MODEL_FROM_DATABASE"]
+        .iter()
+        .any(|key| property(key).to_ascii_lowercase().contains("gamepad")) =>
+    {
+      ("Gamepad: ", "gamepad-2")
+    }
     _ => generic,
   };
   let field = |key| {
@@ -176,6 +184,32 @@ pub fn watch() -> io::Result<()> {
         batch.get_or_insert_with(|| Batch::new(now)).push(item, now);
       }
     }
+  }
+}
+
+#[test]
+fn gamepad_icons() {
+  for action in ["add", "remove"] {
+    let icon = |vendor, model| {
+      change(action, "/usb3/3-6", |key| match key {
+        "ID_USB_INTERFACES" => ":030000:",
+        "ID_VENDOR_ID" => vendor,
+        "ID_MODEL_ID" => "3013",
+        "ID_MODEL" => model,
+        _ => "",
+      })
+      .unwrap()
+      .icon
+    };
+    assert_eq!(
+      icon("2dc8", "8BitDo_Ultimate_wireless_Controller_for_PC"),
+      "gamepad-2"
+    );
+    assert_eq!(icon("", "USB_GamePad"), "gamepad-2");
+    assert_eq!(
+      icon("", "Fan_Controller"),
+      if action == "add" { "usb" } else { "unplug" }
+    );
   }
 }
 
