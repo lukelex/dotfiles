@@ -78,7 +78,7 @@ Scope {
       width: 18
     }
 
-    Rectangle {
+    LevelTrack {
       id: track
 
       anchors {
@@ -89,25 +89,19 @@ Scope {
         verticalCenter: parent.verticalCenter
         verticalCenterOffset: 16
       }
-      color: slider.controller.controlSliderTrack
-      height: 8
-      radius: 4
-
-      Rectangle {
-        color: slider.controller.controlSliderFill
-        height: parent.height
-        radius: parent.radius
-        width: Number.isFinite(slider.previewValue) ? parent.width * Math.max(0, Math.min(100, slider.previewValue)) / 100 : 0
-        Behavior on width {
-          enabled: popup.visible && !popup.reducedMotion && !slider.dragging && Number.isFinite(slider.previewValue)
-          NumberAnimation { duration: Design.motion.exit; easing.type: Easing.OutCubic }
-        }
-      }
+      controller: slider.controller
+      visible: Number.isFinite(slider.previewValue)
+      position: visible ? slider.previewValue / 100 : 0
+      hovered: brightnessArea.containsMouse
+      pressed: slider.dragging
+      opacity: slider.busy ? Design.settings.disabled : 1
 
       MouseArea {
+        id: brightnessArea
+        hoverEnabled: true
         anchors.fill: parent
-        anchors.topMargin: -12
-        anchors.bottomMargin: -12
+        anchors.topMargin: -13
+        anchors.bottomMargin: -13
         cursorShape: slider.busy ? Qt.ArrowCursor : Qt.PointingHandCursor
         enabled: !slider.busy && Number.isFinite(slider.value)
         onPositionChanged: function(mouse) {
@@ -201,17 +195,18 @@ Scope {
         id: metricLabel
 
         anchors.verticalCenter: parent.verticalCenter
-        color: metric.controller.controlPrimaryText
+        color: metric.controller.controlSecondaryText
         font.family: metric.controller.fontFamily
-        font.pixelSize: 12
+        font.pixelSize: Design.typography.body
         text: metric.title
       }
 
       Text {
         anchors.verticalCenter: parent.verticalCenter
-        color: metric.percentage >= 90 ? metric.controller.urgent : metric.controller.controlSecondaryText
+        color: metric.percentage >= 90 ? metric.controller.controlWarningText : metric.controller.controlPrimaryText
         font.family: metric.controller.fontFamily
-        font.pixelSize: 11
+        font.pixelSize: Design.typography.body
+        font.bold: true
         horizontalAlignment: Text.AlignRight
         text: metric.value
         width: parent.width - 16 - metricLabel.width - parent.spacing * 2
@@ -346,13 +341,15 @@ Scope {
         width: scroll.width - (scroll.contentHeight > scroll.height ? 12 : 0)
         spacing: Design.spacing.section
 
-        Row {
+        Grid {
           width: parent.width
           spacing: Design.spacing.small
-          readonly property real cellWidth: (width - spacing * 2) / 3
+          columns: width >= 288 ? 2 : 1
+          readonly property real cellWidth: (width + spacing) / columns - spacing
 
           QuickAction {
             active: popup.controller.darkMode
+            showState: true
             controller: popup.controller
             height: 60
             width: parent.cellWidth
@@ -363,6 +360,7 @@ Scope {
 
           QuickAction {
             active: popup.controller.keepAwake
+            showState: true
             controller: popup.controller
             height: 60
             width: parent.cellWidth
@@ -370,31 +368,31 @@ Scope {
             title: "Keep awake"
             onActivated: popup.controller.toggleKeepAwake()
           }
+        }
 
-          QuickAction {
-            active: false
-            checkableAction: false
-            controller: popup.controller
-            height: 60
-            width: parent.cellWidth
-            iconName: "lock"
-            title: "Lock screen"
-            onActivated: popup.controller.lockScreen()
-          }
+        QuickAction {
+          active: false
+          checkableAction: false
+          controller: popup.controller
+          height: Design.settings.control
+          width: parent.width
+          iconName: "lock"
+          title: "Lock screen"
+          onActivated: popup.controller.lockScreen()
         }
 
         Rectangle {
-          height: adjustments.implicitHeight + 28
+          height: adjustments.implicitHeight + 2 * Design.spacing.card
           width: parent.width
           color: popup.controller.controlSurface
-          radius: 18
+          radius: Design.radius.card
 
           Column {
             id: adjustments
-            x: 14
-            y: 14
-            width: parent.width - 28
-            spacing: 12
+            x: Design.spacing.card
+            y: Design.spacing.card
+            width: parent.width - 2 * Design.spacing.card
+            spacing: Design.spacing.row
 
             SliderControl {
               busy: popup.controller.brightnessBusy
@@ -426,17 +424,17 @@ Scope {
         }
 
         Rectangle {
-          height: systemMetrics.implicitHeight + 28
+          height: systemMetrics.implicitHeight + 2 * Design.spacing.card
           width: parent.width
           color: popup.controller.controlSurface
-          radius: 18
+          radius: Design.radius.card
 
           Column {
             id: systemMetrics
-            x: 14
-            y: 14
-            width: parent.width - 28
-            spacing: 10
+            x: Design.spacing.card
+            y: Design.spacing.card
+            width: parent.width - 2 * Design.spacing.card
+            spacing: Design.spacing.related
 
             Controls.AbstractButton {
               id: metricDetails
@@ -447,7 +445,7 @@ Scope {
               Accessible.name: (checked ? "Hide" : "Show") + " temperatures and load average"
               background: Rectangle {
                 radius: Design.radius.control
-                color: metricDetails.hovered ? popup.controller.controlHover : "transparent"
+                color: Design.actionFill(popup.controller, false, metricDetails.hovered, metricDetails.down, "transparent")
                 border.color: metricDetails.visualFocus ? popup.controller.controlActiveIcon : "transparent"
                 border.width: metricDetails.visualFocus ? Design.stroke.focus : 0
               }

@@ -16,7 +16,7 @@ for (const dark of [true, false]) {
   test(`${dark ? 'dark' : 'light'} controls preserve text and icon contrast with custom accents`, () => {
     for (const accent of ['', 'ffffff', '000000', 'ff0000', '00ff00', '0000ff', '777777', 'ffcc00']) {
       const colors = palette(dark, accent);
-      for (const background of ['Surface', 'Hover', 'Active', 'SliderTrack']) {
+      for (const background of ['Surface', 'Hover', 'Pressed', 'Active', 'ActiveHover', 'ActivePressed', 'SliderTrack']) {
         for (const foreground of ['PrimaryText', 'SecondaryText', 'WarningText', 'ActiveIcon']) {
           const a = luminance(colors['control' + background]);
           const b = luminance(colors['control' + foreground]);

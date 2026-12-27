@@ -45,9 +45,8 @@ Controls.Button {
   }
   background: Rectangle {
     radius: Design.radius.control
-    color: button.down || button.hovered ? button.controller.controlHover
-      : button.primary && button.enabled ? button.controller.controlActive
-      : button.quiet ? "transparent" : button.controller.controlSurface
+    color: Design.actionFill(button.controller, button.primary && button.enabled, button.hovered, button.down,
+      button.quiet ? "transparent" : button.controller.controlSurface)
     border.width: button.activeFocus ? Design.stroke.focus : button.quiet ? 0 : Design.stroke.outline
     border.color: button.activeFocus ? button.controller.controlActiveIcon : button.controller.controlSurfaceBorder
   }

@@ -447,8 +447,7 @@ FocusScope {
       anchors.leftMargin: row.compact ? 3 : 0
       anchors.rightMargin: anchors.leftMargin
       radius: row.chosen && !row.compact ? Design.radius.card : Design.radius.menu
-      color: row.chosen ? picker.controller.controlActive
-        : area.containsMouse ? picker.controller.controlHover : "transparent"
+      color: Design.actionFill(picker.controller, row.chosen, area.containsMouse, area.pressed, "transparent")
       border.width: row.compact && row.chosen ? Design.stroke.focus : 0
       border.color: picker.controller.controlActiveIcon
     }

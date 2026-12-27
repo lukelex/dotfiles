@@ -43,7 +43,7 @@ Controls.ComboBox {
   }
   background: Rectangle {
     radius: Design.radius.control
-    color: choice.hovered ? choice.controller.controlHover : choice.controller.controlSurface
+    color: Design.actionFill(choice.controller, false, choice.hovered, choice.pressed)
     border.width: choice.activeFocus || choice.popup.visible ? Design.stroke.focus : Design.stroke.outline
     border.color: choice.activeFocus || choice.popup.visible ? choice.controller.controlActiveIcon : choice.controller.controlSurfaceBorder
   }
@@ -83,8 +83,7 @@ Controls.ComboBox {
       radius: 6
       border.width: option.highlighted ? Design.stroke.focus : 0
       border.color: choice.controller.controlActiveIcon
-      color: choice.currentIndex === option.index ? choice.controller.controlActive
-        : option.highlighted || option.hovered ? choice.controller.controlHover : choice.controller.controlSurface
+      color: Design.actionFill(choice.controller, choice.currentIndex === option.index, option.hovered, option.down)
     }
   }
   popup: Controls.Popup {

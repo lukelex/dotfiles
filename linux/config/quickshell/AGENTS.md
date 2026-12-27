@@ -14,6 +14,7 @@ Hyprland/Wayland; platform-specific behavior must be verified independently.
 
 ## Visual Language
 
+- Follow the **Widget decision procedure** in `DESIGN.md`. Distinguish commands, toggles, choices, editable levels and readings by shape, label or icon. Keep selection visible through hover and press with `Design.actionFill`; draw focus independently. Reuse `QuickAction`, `LevelSlider` and `PanelTrigger` for their documented roles. Keep hit geometry stable during feedback.
 - Use `DESIGN.md` for the design system and component recipes. `DesignTokens.js` owns palettes and shared metrics; `Bar.qml` exposes reactive theme colors and typography through the controller. Use `PanelSurface.qml` for panel/OSD bases and the shared settings components for their existing roles.
 - Reuse the controller's theme colors and typography and import static metrics from `DesignTokens.js` as `Design`. Support light/dark themes and existing comfortable/compact sizing; do not introduce competing fonts or bar icon scales.
 - Use `LucideIcon.qml` with assets from `../lucide/svg/`. Verify assets exist and preserve their license when adding variants.
@@ -72,6 +73,7 @@ Run appropriate checks from the repository root:
 ```sh
 node --test linux/config/quickshell/tests/*.test.cjs
 QT_QPA_PLATFORM=offscreen /usr/lib/qt6/bin/qmltestrunner -input linux/config/quickshell/tests/tst_OptionalModule.qml
+QT_QPA_PLATFORM=offscreen /usr/lib/qt6/bin/qmltestrunner -input linux/config/quickshell/tests/tst_WidgetDesign.qml
 python3 linux/config/quickshell/tests/lint_qml.py
 python3 -B -m unittest discover -s linux/config/system-settings -p 'test_*.py'
 git diff --check -- linux/config/quickshell linux/config/lucide

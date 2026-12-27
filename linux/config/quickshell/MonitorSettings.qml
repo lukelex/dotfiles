@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "DesignTokens.js" as Design
 import QtQuick.Layouts
 import QtQuick.Controls.Basic as Controls
 
@@ -179,8 +180,7 @@ ColumnLayout {
           }
           background: Rectangle {
             radius: 12
-            color: profileCard.modelData.current ? monitorPage.settingsWindow.controller.controlActive
-              : profileCard.hovered ? monitorPage.settingsWindow.controller.controlHover : monitorPage.settingsWindow.controller.controlSurface
+            color: Design.actionFill(monitorPage.settingsWindow.controller, profileCard.modelData.current, profileCard.hovered, profileCard.down)
             border.width: profileCard.activeFocus ? 2 : 1
             border.color: profileCard.modelData.current || profileCard.activeFocus ? monitorPage.settingsWindow.controller.controlActiveIcon : monitorPage.settingsWindow.controller.controlSurfaceBorder
           }

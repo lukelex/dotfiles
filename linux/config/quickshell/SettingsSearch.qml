@@ -126,8 +126,7 @@ SettingsTextField {
           radius: Design.radius.control
           border.width: result.ListView.isCurrentItem ? Design.stroke.focus : 0
           border.color: search.controller.controlActiveIcon
-          color: result.ListView.isCurrentItem ? search.controller.controlActive
-            : result.hovered ? search.controller.controlHover : "transparent"
+          color: Design.actionFill(search.controller, result.ListView.isCurrentItem, result.hovered, result.down, "transparent")
         }
         contentItem: Column {
           id: resultText

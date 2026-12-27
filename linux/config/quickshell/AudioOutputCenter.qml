@@ -134,8 +134,7 @@ PinnableCenter {
     Keys.onReturnPressed: event => { if (!event.isAutoRepeat) click() }
     background: Rectangle {
       radius: 10
-      color: !row.heading && row.current ? popup.controller.controlActive
-        : row.hovered && row.enabled ? popup.controller.controlHover : "transparent"
+      color: Design.actionFill(popup.controller, !row.heading && row.current, row.hovered && row.enabled, row.down, "transparent")
       border.width: row.visualFocus ? 2 : 0
       border.color: popup.controller.controlActiveIcon
     }
@@ -206,8 +205,8 @@ PinnableCenter {
         onActivated: volumeControl.muteRequested()
       }
 
-      Controls.Slider {
-        id: volumeSlider
+      LevelSlider {
+        controller: popup.controller
         anchors.left: parent.left
         anchors.leftMargin: 44
         opacity: volumeControl.muted ? 0.55 : 1
@@ -222,30 +221,6 @@ PinnableCenter {
         Accessible.name: volumeControl.title + " volume"
         onMoved: volumeControl.volumeEdited(value)
 
-        background: Rectangle {
-          x: volumeSlider.leftPadding
-          y: (volumeSlider.height - height) / 2
-          width: volumeSlider.availableWidth
-          height: 8
-          radius: 4
-          color: popup.controller.controlSliderTrack
-          Rectangle {
-            width: volumeSlider.visualPosition * parent.width
-            height: parent.height
-            radius: parent.radius
-            color: popup.controller.controlSliderFill
-          }
-        }
-        handle: Rectangle {
-          x: volumeSlider.leftPadding + volumeSlider.visualPosition * (volumeSlider.availableWidth - width)
-          y: (volumeSlider.height - height) / 2
-          width: 14
-          height: 14
-          radius: 7
-          color: popup.controller.controlSliderFill
-          border.width: volumeSlider.activeFocus ? 2 : 0
-          border.color: popup.controller.controlActiveIcon
-        }
       }
 
       Label {
@@ -288,8 +263,7 @@ PinnableCenter {
     Rectangle {
       anchors.fill: parent
       radius: 14
-      color: action.active ? popup.controller.controlActive
-        : actionArea.containsMouse ? popup.controller.controlHover : popup.controller.controlSurface
+      color: Design.actionFill(popup.controller, action.active, actionArea.containsMouse, actionArea.pressed)
       border.width: action.activeFocus ? 2 : 1
       border.color: action.activeFocus ? popup.controller.controlActiveIcon : popup.controller.controlSurfaceBorder
     }

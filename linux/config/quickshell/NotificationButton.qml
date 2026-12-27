@@ -29,8 +29,8 @@ Controls.AbstractButton {
 
   background: Rectangle {
     radius: Design.radius.control
-    color: button.down ? button.controller.controlSliderTrack
-      : button.hovered ? button.controller.controlHover : button.quiet ? "transparent" : button.controller.controlBackground
+    color: Design.actionFill(button.controller, false, button.hovered, button.down,
+      button.quiet ? "transparent" : button.controller.controlBackground)
     border.width: button.visualFocus ? Design.stroke.focus : button.quiet ? 0 : Design.stroke.outline
     border.color: button.activeFocus ? button.controller.controlActiveIcon : button.controller.controlSurfaceBorder
   }

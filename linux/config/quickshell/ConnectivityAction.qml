@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "DesignTokens.js" as Design
 
 Rectangle {
   required property var host
@@ -22,7 +23,7 @@ Rectangle {
 
   height: subtitle ? 64 : 40
   radius: 14
-  color: active ? action.host.controller.controlActive : area.containsMouse ? action.host.controller.controlHover : action.host.controller.controlSurface
+  color: Design.actionFill(host.controller, active, area.containsMouse, area.pressed)
   border.width: 1
   border.color: action.host.controller.controlSurfaceBorder
   opacity: enabled || active ? 1 : 0.55

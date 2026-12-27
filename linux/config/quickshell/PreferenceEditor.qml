@@ -253,7 +253,8 @@ ColumnLayout {
         }
         Label { text: preferenceRow.rangeLabels[1]; color: preferenceRow.settingsWindow.controller.controlSecondaryText }
       }
-      Controls.Slider {
+      LevelSlider {
+      controller: preferenceRow.settingsWindow.controller
       id: adjustment
       Layout.fillWidth: true
       from: preferenceRow.modelData.values[0]
@@ -276,30 +277,6 @@ ColumnLayout {
       onMoved: {
         edited = true
         if (!pressed) commit()
-      }
-      background: Rectangle {
-        x: adjustment.leftPadding
-        y: adjustment.topPadding + adjustment.availableHeight / 2 - height / 2
-        width: adjustment.availableWidth
-        height: 6
-        radius: 3
-        color: preferenceRow.settingsWindow.controller.controlSliderTrack
-        Rectangle {
-          width: adjustment.visualPosition * parent.width
-          height: parent.height
-          radius: 3
-          color: preferenceRow.settingsWindow.controller.controlActiveIcon
-        }
-      }
-      handle: Rectangle {
-        x: adjustment.leftPadding + adjustment.visualPosition * (adjustment.availableWidth - width)
-        y: adjustment.topPadding + adjustment.availableHeight / 2 - height / 2
-        implicitWidth: 18
-        implicitHeight: 18
-        radius: 9
-        color: preferenceRow.settingsWindow.controller.controlPrimaryText
-        border.width: adjustment.activeFocus ? 2 : 0
-        border.color: preferenceRow.settingsWindow.controller.controlActiveIcon
       }
       }
     }

@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls.Basic as Controls
 
 Row {
   id: level
@@ -49,8 +48,8 @@ Row {
     color: level.controller.controlSecondaryText
     text: level.microphone ? "Microphone" : "Output"
   }
-  Controls.Slider {
-    id: slider
+  LevelSlider {
+    controller: level.controller
     width: Math.max(1, level.width - mute.width - percent.width - 2 * level.spacing
       - (caption.visible ? caption.width + level.spacing : 0))
     height: 34
@@ -64,30 +63,6 @@ Row {
     onMoved: {
       if (level.available && (!pressed || captured === level.node))
         level.node.audio.volume = value / 100
-    }
-    background: Rectangle {
-      x: slider.leftPadding
-      y: (slider.height - height) / 2
-      width: slider.availableWidth
-      height: 6
-      radius: 3
-      color: level.controller.controlSliderTrack
-      Rectangle {
-        width: slider.visualPosition * parent.width
-        height: parent.height
-        radius: 3
-        color: level.controller.controlSliderFill
-      }
-    }
-    handle: Rectangle {
-      x: slider.leftPadding + slider.visualPosition * (slider.availableWidth - width)
-      y: (slider.height - height) / 2
-      width: 14
-      height: 14
-      radius: 7
-      color: level.controller.controlSliderFill
-      border.width: slider.visualFocus ? 2 : 0
-      border.color: level.controller.controlActiveIcon
     }
   }
   Text {

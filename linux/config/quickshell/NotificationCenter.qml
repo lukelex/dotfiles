@@ -335,8 +335,7 @@ PinnableCenter {
 
           background: Rectangle {
             radius: Design.radius.control
-            color: disclosure.down ? card.controller.controlSliderTrack
-              : disclosure.hovered ? card.controller.controlHover : "transparent"
+            color: Design.actionFill(card.controller, false, disclosure.hovered, disclosure.down, "transparent")
             border.width: disclosure.activeFocus ? Design.stroke.focus : 0
             border.color: card.controller.controlActiveIcon
           }

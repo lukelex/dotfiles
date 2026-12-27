@@ -12,6 +12,9 @@ shared implementation and vocabulary.
 | `DesignTokens.js` | Light/dark palettes, typography, shared geometry, density and basic motion |
 | `Bar.qml` | Binds the palette to the current theme and exposes typed colors and typography through `controller` |
 | `PanelSurface.qml` | Shared panel/OSD background, outline and corner radius |
+| `PanelTrigger.qml` | Status icon hit area and feedback until the panel takes over |
+| `QuickAction.qml` | Panel toggle, choice or immediate command |
+| `LevelSlider.qml` / `LevelTrack.qml` | Continuous editor and shared track/thumb appearance |
 | `SettingsSection.qml` | Settings card, subsection heading, divider and optional disclosure |
 | `HeaderSettingsButton.qml` | Header settings action, tooltip, focus and optional destination menu |
 | `LucideIcon.qml` | Shared SVG icon rendering |
@@ -37,6 +40,9 @@ the base background has approximately 85% opacity.
 | `controlSecondaryText` | `#C0C7D2` | `#555E69` | Supporting text and intentional muted states |
 | `controlHover` | `#38404C` | `#DCE1E8` | Ordinary neutral hover |
 | `controlActive` | `#384F6B` | `#C9E1F7` | Selected/enabled background |
+| `controlActiveHover` | `#314668` | `#D7EAFD` | Pointer over a selected control |
+| `controlActivePressed` | `#23344F` | `#E9F4FF` | Selected control held down |
+| `controlPressed` | `#202632` | `#D0D8E2` | Neutral control held down |
 | `controlActiveIcon` | `#99BDE4` | `#356993` | Active icon, focus and section identity |
 | `controlSliderFill` | `#DDE1E7` | `#477AA8` | Level fill |
 | `controlSliderTrack` | `#20242C` | `#D4D9E0` | Level track |
@@ -95,6 +101,50 @@ content and expose truncated values through tooltips or accessible descriptions.
 Group related content inside one surface and divide rows sparingly. Avoid
 decorative gradients, redundant nested cards and large dashboard tiles without
 a functional purpose.
+
+## Widget decision procedure
+
+1. **What can I do here?** Give a command a verb and one compact target
+   (Lock screen). Give a persistent toggle a stable name and a visible state
+   (Keep awake · On). Use `QuickAction.showState` for the two-line version.
+   Mark exclusive choices with a check and the radio role. Keep commands out
+   of the toggle grid. Stack controls before labels lose meaning.
+2. **What belongs together?** Put one task and its feedback on one surface.
+   Use a smaller gap within a group than between groups. In a list of readings,
+   align the values and units, keep labels secondary and make the current value
+   easy to scan. Hide a missing measurement's fill; label an unavailable value.
+3. **Can I drag it?** A passive meter has no thumb. A horizontal editor uses
+   `LevelSlider` with an accessible name and an adjacent precise value. Keep
+   range, device capture and commit policy at the call site. For a custom
+   pointer gesture such as previewing brightness until release, `LevelTrack`
+   supplies only the visual. Keep a 32px or larger input height around its
+   6px track. Grow the painted thumb without changing the input geometry.
+4. **What stays true while I interact?** Selection, pointer state and keyboard
+   focus are independent. Use `Design.actionFill(controller, selected, hovered,
+   pressed[, resting])` for themed button and row backgrounds. Press wins over
+   hover within each selection state. Draw focus as a separate 2px outline.
+   A quiet button may rest on `"transparent"`. Artwork controls use their
+   scrim-specific contrast treatment. Show pending work separately from a press.
+5. **What moves?** Keep hit areas, neighboring widgets and text stationary.
+   For bar status icons, use `PanelTrigger` and bind `panelOpen` to the panel
+   on this screen and trigger. Let the open morph paint its own capsule.
+   Use the press/hover tokens (60/100ms) for short transitions, bypass motion
+   when requested, and track a drag directly.
+
+### Verification
+
+`tests/widget-design.test.cjs` runs in the Node CI suite. It checks the six
+selection/pointer combinations and flags common source patterns in shell and
+plugin QML: duplicate sliders, literal font families, selection masking hover
+and slider tracks used as button feedback. `tests/palette-contrast.test.cjs`
+checks text (4.5:1) and active icons (3:1) on the opaque interaction surfaces
+in both themes with sample accents. These checks cannot judge layout, artwork
+contrast or native window behavior.
+
+Run `QT_QPA_PLATFORM=offscreen /usr/lib/qt6/bin/qmltestrunner -input linux/config/quickshell/tests/tst_WidgetDesign.qml`
+for pointer, Tab, disabled, slider and trigger behavior. Review new widgets
+at narrow and normal widths, with selection and focus together, on both themes.
+Check that pressing and canceling causes no layout jump or unintended action.
 
 ## Surface recipes
 

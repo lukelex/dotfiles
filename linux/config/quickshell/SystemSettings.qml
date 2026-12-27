@@ -700,8 +700,8 @@ FloatingWindow {
               }
               background: Rectangle {
                 radius: 8
-                color: window.sidebarSection === sectionButton.modelData.key ? window.controller.controlActive
-                  : sectionButton.hovered ? window.controller.controlHover : "transparent"
+                color: Design.actionFill(window.controller, window.sidebarSection === sectionButton.modelData.key,
+                  sectionButton.hovered, sectionButton.down, "transparent")
                 Behavior on color {
                   enabled: window.service?.reduceMotion === false
                   ColorAnimation { duration: 100 }
@@ -791,8 +791,7 @@ FloatingWindow {
               }
               background: Rectangle {
                 radius: 8
-                color: window.section === displayTab.modelData.key ? window.controller.controlActive
-                  : displayTab.hovered ? window.controller.controlHover : window.controller.controlSurface
+                color: Design.actionFill(window.controller, window.section === displayTab.modelData.key, displayTab.hovered, displayTab.down)
                 border.width: displayTab.activeFocus ? 2 : 1
                 border.color: displayTab.activeFocus ? window.controller.controlActiveIcon : window.controller.controlSurfaceBorder
               }
@@ -1471,8 +1470,8 @@ FloatingWindow {
             Layout.fillWidth: true
             visible: wallpaperAction.framing === "crop"
             Label { text: Math.round(wallpaperAction.zoom * 100) + "%" }
-            Controls.Slider {
-              id: zoomSlider
+            LevelSlider {
+              controller: window.controller
               Layout.fillWidth: true
               Accessible.name: "Wallpaper zoom"
               from: 1
@@ -1480,25 +1479,6 @@ FloatingWindow {
               stepSize: 0.05
               value: wallpaperAction.zoom
               onMoved: wallpaperAction.zoom = value
-              background: Rectangle {
-                x: zoomSlider.leftPadding
-                y: (zoomSlider.height - height) / 2
-                width: zoomSlider.availableWidth
-                height: 6
-                radius: 3
-                color: window.controller.controlSliderTrack
-                Rectangle { width: parent.width * zoomSlider.visualPosition; height: 6; radius: 3; color: window.controller.controlActiveIcon }
-              }
-              handle: Rectangle {
-                x: zoomSlider.leftPadding + zoomSlider.visualPosition * (zoomSlider.availableWidth - width)
-                y: (zoomSlider.height - height) / 2
-                implicitWidth: 18
-                implicitHeight: 18
-                radius: 9
-                color: window.controller.controlPrimaryText
-                border.width: zoomSlider.activeFocus ? 2 : 0
-                border.color: window.controller.controlActiveIcon
-              }
             }
             SoundButton { text: "Reset"; onClicked: wallpaperAction.resetCrop() }
           }

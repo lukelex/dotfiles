@@ -349,6 +349,9 @@ Scope {
   readonly property date currentDate: clock.date
 
   readonly property color controlActive: designPalette.controlActive
+  readonly property color controlActiveHover: designPalette.controlActiveHover
+  readonly property color controlActivePressed: designPalette.controlActivePressed
+  readonly property color controlPressed: designPalette.controlPressed
   readonly property color controlActiveIcon: designPalette.controlActiveIcon
   readonly property color controlDownloadIcon: designPalette.controlDownloadIcon
   readonly property color controlUploadIcon: designPalette.controlUploadIcon
@@ -1703,14 +1706,12 @@ Scope {
               : root.connectivity && (root.connectivity.wifiConnected || root.connectivity.ethernetConnected) ? root.foreground : root.muted
           }
 
-          MouseArea {
-            anchors.fill: parent
-            anchors.margins: -4
+          PanelTrigger {
+            controller: root
+            panelOpen: connectivityCenter.visible
             Accessible.role: Accessible.Button
             Accessible.name: "Network connections"
             Accessible.onPressAction: hostPanel.openConnectivity(true)
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
             onEntered: { if (root.preferences.value("desktop.hoverPreviews", true)) hostPanel.previewAfterPause(this, () => hostPanel.openConnectivity()) }
             onExited: connectivityCenter.scheduleClose()
             onClicked: hostPanel.openConnectivity(true)
@@ -1729,14 +1730,12 @@ Scope {
             color: !root.bluetooth ? root.muted : root.bluetooth.connectedBluetoothDevices.some(device => root.bluetooth.lowBattery(device))
               ? (bluetoothCenter.visible ? root.controlWarningText : root.urgent) : bluetoothCenter.visible ? root.controlPrimaryText : root.bluetooth.connectedBluetoothDevices.length > 0 ? root.foreground : root.muted
           }
-          MouseArea {
-            anchors.fill: parent
-            anchors.margins: -4
+          PanelTrigger {
+            controller: root
+            panelOpen: bluetoothCenter.visible
             Accessible.role: Accessible.Button
             Accessible.name: "Bluetooth"
             Accessible.onPressAction: hostPanel.openBluetooth(true)
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
             onEntered: { if (root.preferences.value("desktop.hoverPreviews", true)) hostPanel.previewAfterPause(this, () => hostPanel.openBluetooth()) }
             onExited: bluetoothCenter.scheduleClose()
             onClicked: hostPanel.openBluetooth(true)
@@ -1755,17 +1754,15 @@ Scope {
             : batteryCenter.visible ? root.controlPrimaryText : root.foreground
           source: root.icon(root.batteryAvailable ? root.batteryIcon() : "gauge")
 
-          MouseArea {
-            anchors.fill: parent
-            anchors.margins: -4
+          PanelTrigger {
+            controller: root
+            panelOpen: batteryCenter.visible
             Accessible.role: Accessible.Button
             Accessible.name: root.batteryAvailable ? "Battery " + root.batteryPercentage + "%"
               + (root.batteryTime ? ", " + root.batteryTime
                 + (root.batteryState === "charging" ? " until full" : root.batteryState === "discharging" ? " remaining" : "") : "")
               : "Power profile: " + root.powerProfile
             Accessible.onPressAction: hostPanel.openBattery(true)
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
             onEntered: { if (root.preferences.value("desktop.hoverPreviews", true)) hostPanel.previewAfterPause(this, () => hostPanel.openBattery()) }
             onExited: batteryCenter.scheduleClose()
             onClicked: hostPanel.openBattery(true)
@@ -1796,14 +1793,12 @@ Scope {
               ? root.controlPrimaryText : root.audioAvailable && !root.audioMuted ? root.foreground : root.muted
           }
 
-          MouseArea {
-            anchors.fill: parent
-            anchors.margins: -4
+          PanelTrigger {
+            controller: root
+            panelOpen: !!hostPanel.audioOutputCenter?.visible && hostPanel.audioOutputCenter.trigger === volumeWidget
             Accessible.role: Accessible.Button
             Accessible.name: "Select sound devices"
             Accessible.onPressAction: hostPanel.openAudioOutput(true)
-            cursorShape: Qt.PointingHandCursor
-            hoverEnabled: true
             onEntered: { if (root.preferences.value("desktop.hoverPreviews", true)) hostPanel.previewAfterPause(this, () => hostPanel.openAudioOutput()) }
             onExited: {
               if (!audioLoader.pendingPin) audioLoader.pendingPin = null
@@ -1841,16 +1836,14 @@ Scope {
             z: 1
           }
 
-          MouseArea {
-            anchors.fill: parent
-            anchors.margins: -4
+          PanelTrigger {
+            controller: root
+            panelOpen: !!hostPanel.notificationCenter?.visible
             Accessible.role: Accessible.Button
             Accessible.name: "Notifications"
               + ((root.notificationService?.popup.length ?? 0) > 0 ? "; active notifications" : "; no active notifications")
               + (root.doNotDisturb ? "; Do Not Disturb on" : "; Do Not Disturb off")
             Accessible.onPressAction: root.toggleDoNotDisturb()
-            cursorShape: Qt.PointingHandCursor
-            hoverEnabled: true
             onEntered: {
               hostPanel.previewAfterPause(this, () => hostPanel.showNotifications())
             }
@@ -1868,15 +1861,13 @@ Scope {
           color: hostPanel.controlCenter?.visible
             ? root.controlPrimaryText : root.foreground
 
-          MouseArea {
+          PanelTrigger {
             id: controlTrigger
-            anchors.fill: parent
-            anchors.margins: -4
+            controller: root
+            panelOpen: !!hostPanel.controlCenter?.visible
             Accessible.role: Accessible.Button
             Accessible.name: "Control Center"
             Accessible.onPressAction: hostPanel.openControlCenter()
-            cursorShape: Qt.PointingHandCursor
-            hoverEnabled: true
             onEntered: {
               if (root.preferences.value("desktop.hoverPreviews", true)) hostPanel.previewAfterPause(this, () => hostPanel.openControlCenter())
               else if (hostPanel.controlCenter?.visible) hostPanel.controlCenter.resumeHover()

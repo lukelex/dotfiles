@@ -180,7 +180,7 @@ PinnableCenter {
     property color iconColor: popup.controller.controlSecondaryText
     property bool highlighted: false
     property bool surfaceButton: false
-    property color hoverColor: popup.controller.controlHover
+    property bool overArtwork: false
     implicitWidth: iconName ? 32 : Math.max(56, actionLabel.implicitWidth + 16)
     implicitHeight: 32
     opacity: enabled ? 1 : 0.55
@@ -189,8 +189,10 @@ PinnableCenter {
     Accessible.name: text
     background: Rectangle {
       radius: action.highlighted ? width / 2 : 10
-      color: action.highlighted ? "#E4EDF7" : action.hovered || action.down ? action.hoverColor
-        : action.surfaceButton ? popup.controller.controlSurface : "transparent"
+      color: action.highlighted ? (action.down ? "#BFD4EA" : action.hovered ? "white" : "#E4EDF7")
+        : action.overArtwork ? (action.down ? "#50FFFFFF" : action.hovered ? "#30FFFFFF" : "transparent")
+        : Design.actionFill(popup.controller, false, action.hovered, action.down,
+            action.surfaceButton ? popup.controller.controlSurface : "transparent")
       border.width: action.visualFocus ? Design.stroke.focus : 0
       border.color: popup.controller.controlActiveIcon
     }
@@ -819,7 +821,7 @@ PinnableCenter {
                 iconName: "skip-back"
                 text: "Previous track"
                 iconColor: "white"
-                hoverColor: "#30FFFFFF"
+                overArtwork: true
                 enabled: popup.activeMediaPlayer && popup.activeMediaPlayer.canGoPrevious
                 onClicked: popup.activeMediaPlayer.previous()
               }
@@ -841,7 +843,7 @@ PinnableCenter {
                 iconName: "skip-forward"
                 text: "Next track"
                 iconColor: "white"
-                hoverColor: "#30FFFFFF"
+                overArtwork: true
                 enabled: popup.activeMediaPlayer && popup.activeMediaPlayer.canGoNext
                 onClicked: popup.activeMediaPlayer.next()
               }

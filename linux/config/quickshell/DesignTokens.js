@@ -19,7 +19,14 @@ var panel = Object.freeze({ gap: 12, padding: 16, headerHeight: 32, width: 432 }
 var settings = Object.freeze({ title: 18, label: 13, control: 36, disabled: 0.62 })
 var notification = Object.freeze({ width: 396, radius: 18 })
 var osd = Object.freeze({ width: 216, height: 172, offset: 64, padding: 22, iconWell: 66, icon: 34, track: 8 })
-var motion = Object.freeze({ enter: 160, exit: 120, morphEnter: 100, morphExit: 80, entryOpacity: 0.3, tooltipDelay: 500 })
+var motion = Object.freeze({ press: 60, hover: 100, enter: 160, exit: 120, morphEnter: 100, morphExit: 80, entryOpacity: 0.3, tooltipDelay: 500 })
+
+// Selection survives pointer feedback. Keyboard focus is a separate outline.
+function actionFill(theme, selected, hovered, pressed, resting = theme.controlSurface) {
+  if (selected)
+    return pressed ? theme.controlActivePressed : hovered ? theme.controlActiveHover : theme.controlActive
+  return pressed ? theme.controlPressed : hovered ? theme.controlHover : resting
+}
 
 function barMetrics(compact) {
   return { height: compact ? 34 : 40, fontSize: compact ? 16 : 18 }
@@ -56,6 +63,11 @@ function palette(dark, accent) {
     urgent: "#DA4939",
     muted: "#A9ADB4",
     controlActive: active,
+    controlActiveHover: tint(dark ? "#314668" : "#D7EAFD", 0.22,
+      color => dark ? luminance(color) <= 0.065 : luminance(color) >= 0.78),
+    controlActivePressed: tint(dark ? "#23344F" : "#E9F4FF", 0.18,
+      color => dark ? luminance(color) <= 0.04 : luminance(color) >= 0.88),
+    controlPressed: dark ? "#202632" : "#D0D8E2",
     controlActiveIcon: iconColor,
     controlDownloadIcon: dark ? "#83E6B2" : "#167044",
     controlUploadIcon: dark ? "#D6B4FF" : "#7442AD",

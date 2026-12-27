@@ -108,7 +108,7 @@ PinnableCenter {
           Accessible.onPressAction: popup.requestClose()
           Rectangle {
             anchors.fill: parent
-            color: closeArea.containsMouse ? popup.controller.controlHover : popup.controller.controlSurface
+            color: Design.actionFill(popup.controller, false, closeArea.containsMouse, closeArea.pressed)
             border.width: closeButton.activeFocus ? Design.stroke.focus : 0
             border.color: popup.controller.controlActiveIcon
             radius: Design.radius.menu

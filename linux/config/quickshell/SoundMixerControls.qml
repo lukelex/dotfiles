@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Controls.Basic as Controls
 
 Column {
   id: view
@@ -54,8 +53,8 @@ Column {
     width: parent.width
     spacing: 8
     height: 32
-    Controls.Slider {
-      id: slider
+    LevelSlider {
+      controller: view.controller
       width: level.width - 54
       height: 32
       from: 0
@@ -67,25 +66,6 @@ Column {
       focusPolicy: view.keyboardEnabled ? Qt.StrongFocus : Qt.NoFocus
       onPressedChanged: { if (pressed) view.interacted() }
       onMoved: level.edited(value)
-      background: Rectangle {
-        x: slider.leftPadding
-        y: (slider.height - height) / 2
-        width: slider.availableWidth
-        height: 6
-        radius: 3
-        color: view.controller.controlSliderTrack
-        Rectangle { width: parent.width * slider.visualPosition; height: parent.height; radius: 3; color: view.controller.controlSliderFill }
-      }
-      handle: Rectangle {
-        x: slider.leftPadding + slider.visualPosition * (slider.availableWidth - width)
-        y: (slider.height - height) / 2
-        width: 14
-        height: 14
-        radius: 7
-        color: view.controller.controlSliderFill
-        border.width: slider.activeFocus ? 2 : 0
-        border.color: view.controller.controlActiveIcon
-      }
     }
     Label {
       width: 46
