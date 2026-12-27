@@ -665,7 +665,7 @@ FocusScope {
     SettingsHint {
       controller: picker.controller
       requested: row.compact ? picker.shelfHintIndex === row.position
-        : picker.registry.prefix !== "file:" && (area.containsMouse || row.chosen)
+        : !["file:", "clip:"].includes(picker.registry.prefix) && (area.containsMouse || row.chosen)
           && (title.truncated || (subtitle.visible && subtitle.truncated))
       text: row.name + (shortcutLabel.text !== row.shortcut ? " (" + row.shortcut + ")" : "")
         + (subtitle.visible && subtitle.truncated ? "\n" + row.detail : "")

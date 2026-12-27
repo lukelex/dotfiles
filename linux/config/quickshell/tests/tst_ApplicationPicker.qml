@@ -285,6 +285,14 @@ TestCase {
     compare(launched.signalArguments[1][0].action, "suspend")
   }
 
+  function test_truncatedClipboardEntryHasNoTooltip() {
+    picker.complete({completion: "clip:"})
+    clips.listed(clips.serial, [{key: "note", name: "Long clipboard entry ".repeat(10), kind: "text", detail: "Text"}])
+    compare(picker.current.key, "note")
+    wait(Design.motion.tooltipDelay + 100)
+    compare(visibleHints().length, 0)
+  }
+
   function test_clipboard() {
     const song = {key: "track", name: "Song", terms: "audio", kind: "file"}
     const note = {key: "note", name: "Note", kind: "text"}
