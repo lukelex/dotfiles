@@ -29,6 +29,8 @@ AvatarCircle {
     anchors.fill: parent
     source: avatar.picture
     fillMode: Image.PreserveAspectCrop
+    smooth: true
+    mipmap: true
     cache: false
     asynchronous: true
     sourceSize.width: 256
