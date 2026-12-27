@@ -64,7 +64,8 @@ FocusScope {
   readonly property int header: Design.panel.headerHeight + 2 * Design.panel.padding
   readonly property int rowHeight: 42
   readonly property int selectedHeight: 64
-  readonly property int shelfHeight: 76
+  readonly property int shelfHeight: 80
+  readonly property int shelfShortcutCount: 4
   readonly property bool hasShelf: !!apps[0]?.usage
   readonly property real resultsHeight: selectedHeight + (answer ? 5 : error ? 0 : Math.min(5, Math.max(0, choices.length - 1))) * rowHeight
   readonly property real shelfWidth: Math.min(width - 24, Math.max(128, Math.min(6, matches.length) * 64 + 32))
@@ -206,6 +207,9 @@ FocusScope {
         select(0)
       } else if (actionApp) back()
       else dismiss()
+    } else if (!expanded && hasShelf && event.modifiers === Qt.ControlModifier
+               && key >= Qt.Key_1 && key < Qt.Key_1 + shelfShortcutCount) {
+      if (!event.isAutoRepeat) activate(matches[key - Qt.Key_1])
     } else if (ctrl && key === Qt.Key_O) {
       if (!event.isAutoRepeat) {
         if (actionApp) back()
@@ -448,6 +452,7 @@ FocusScope {
     required property int position
     property bool compact: false
     readonly property bool chosen: position === picker.selected
+    readonly property string shortcut: compact && position < picker.shelfShortcutCount ? "Ctrl+" + (position + 1) : ""
     readonly property var choice: picker.choices[position]
     readonly property string name: choice?.name ?? ""
     readonly property string detail: !picker.actionApp && picker.registry.prefix === "clip:" && chosen && choice
@@ -455,7 +460,7 @@ FocusScope {
       : choice?.detail ?? ""
     Accessible.role: Accessible.ListItem
     Accessible.name: name
-    Accessible.description: sourceLabel.text ? sourceLabel.text + ". " + detail : detail
+    Accessible.description: (shortcut ? shortcut + ". " : "") + (sourceLabel.text ? sourceLabel.text + ". " : "") + detail
     Accessible.selected: chosen
     Accessible.onPressAction: picker.activate(choice)
 
@@ -522,6 +527,24 @@ FocusScope {
         font.pixelSize: row.choice?.glyph ? Math.min(26, parent.height) : Design.typography.heading
         font.bold: true
       }
+    }
+    Text {
+      id: shortcutLabel
+      objectName: "pickerShortcut" + row.position
+      anchors.horizontalCenter: parent.horizontalCenter
+      anchors.top: parent.bottom
+      visible: !!row.shortcut
+      width: Math.max(1, row.width - Design.spacing.small)
+      horizontalAlignment: Text.AlignHCenter
+      TextMetrics {
+        id: shortcutMetrics
+        font: shortcutLabel.font
+        text: row.shortcut
+      }
+      text: shortcutMetrics.advanceWidth > width ? String(row.position + 1) : row.shortcut
+      font.family: picker.controller.fontFamily
+      font.pixelSize: Design.typography.caption
+      color: picker.controller.controlSecondaryText
     }
     Text {
       id: sourceLabel
@@ -621,7 +644,8 @@ FocusScope {
       requested: row.compact ? picker.shelfHintIndex === row.position
         : picker.registry.prefix !== "file:" && (area.containsMouse || row.chosen)
           && (title.truncated || (subtitle.visible && subtitle.truncated))
-      text: row.name + (subtitle.visible && subtitle.truncated ? "\n" + row.detail : "")
+      text: row.name + (shortcutLabel.text !== row.shortcut ? " (" + row.shortcut + ")" : "")
+        + (subtitle.visible && subtitle.truncated ? "\n" + row.detail : "")
     }
   }
 }
