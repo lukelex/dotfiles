@@ -110,14 +110,24 @@ hl.bind("SUPER + CTRL + r", hl.dsp.exec_cmd("kooha"))
 hl.bind("SUPER + CTRL + c", hl.dsp.exec_cmd("u_clipboard wayland"))
 
 -- Volume and Media
-hl.bind("XF86AudioRaiseVolume", hl.dsp.exec_cmd("u_audio volume inc &"), { locked = true, repeating = true })
-hl.bind("XF86AudioLowerVolume", hl.dsp.exec_cmd("u_audio volume dec &"), { locked = true, repeating = true })
+-- Session locks and shortcut inhibitors are separate checks in Hyprland.
+local function hardware_key(key, command, repeating)
+  hl.bind(key, hl.dsp.exec_cmd(command), {
+    locked = true,
+    dont_inhibit = true,
+    submap_universal = true,
+    repeating = repeating or false,
+  })
+end
+
+hardware_key("XF86AudioRaiseVolume", "u_audio volume inc &", true)
+hardware_key("XF86AudioLowerVolume", "u_audio volume dec &", true)
 hl.bind("XF86AudioMicMute", hl.dsp.exec_cmd("u_audio microphone toggle"), { locked = true })
-hl.bind("XF86AudioMute", hl.dsp.exec_cmd("u_audio volume toggle"), { locked = true })
+hardware_key("XF86AudioMute", "u_audio volume toggle")
 hl.bind("XF86AudioPlay", hl.dsp.exec_cmd("u_music toggle"), { locked = true })
 hl.bind("XF86AudioNext", hl.dsp.exec_cmd("u_music next"), { locked = true })
 hl.bind("XF86AudioPrev", hl.dsp.exec_cmd("u_music previous"), { locked = true })
 
 -- System
-hl.bind("XF86MonBrightnessUp", hl.dsp.exec_cmd("u_backlight inc"), { locked = true })
-hl.bind("XF86MonBrightnessDown", hl.dsp.exec_cmd("u_backlight dec"), { locked = true })
+hardware_key("XF86MonBrightnessUp", "u_backlight inc")
+hardware_key("XF86MonBrightnessDown", "u_backlight dec")
