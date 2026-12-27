@@ -32,7 +32,7 @@ PinnableCenter {
   readonly property bool stacked: width < 520
   readonly property bool compactMediaControls: width < 460
   readonly property real availableHeight: Math.max(1, (panel.screen ? panel.screen.height : 768) - panel.height - 24)
-  readonly property real height: Math.min(availableHeight, sections.implicitHeight + 32)
+  readonly property real height: Math.min(availableHeight, sections.implicitHeight + todayHeader.height + 3 * Design.panel.padding)
   readonly property var activeMediaPlayer: popup.selectMediaPlayer()
   readonly property var inactiveMediaPlayers: popup.otherMediaPlayers()
 
@@ -179,7 +179,6 @@ PinnableCenter {
     property string iconName: ""
     property color iconColor: popup.controller.controlSecondaryText
     property bool highlighted: false
-    property bool surfaceButton: false
     property bool overArtwork: false
     implicitWidth: iconName ? 32 : Math.max(56, actionLabel.implicitWidth + 16)
     implicitHeight: 32
@@ -191,8 +190,7 @@ PinnableCenter {
       radius: action.highlighted ? width / 2 : 10
       color: action.highlighted ? (action.down ? "#BFD4EA" : action.hovered ? "white" : "#E4EDF7")
         : action.overArtwork ? (action.down ? "#50FFFFFF" : action.hovered ? "#30FFFFFF" : "transparent")
-        : Design.actionFill(popup.controller, false, action.hovered, action.down,
-            action.surfaceButton ? popup.controller.controlSurface : "transparent")
+        : Design.actionFill(popup.controller, false, action.hovered, action.down, "transparent")
       border.width: action.visualFocus ? Design.stroke.focus : 0
       border.color: popup.controller.controlActiveIcon
     }
@@ -249,13 +247,30 @@ PinnableCenter {
         popup.changeMonth(1)
     }
 
+    PanelHeader {
+      id: todayHeader
+      host: popup
+      x: Design.panel.padding
+      y: Design.panel.padding
+      width: parent.width - 2 * x
+      title: Qt.formatDate(popup.today, "d MMMM yyyy")
+      subtitle: Qt.formatDate(popup.today, "dddd") + " · " + Qt.formatTime(popup.today,
+        popup.controller.preferences.value("clock.hourFormat", "24") === "12" ? "h:mm AP" : "HH:mm")
+      HeaderSettingsButton {
+        controller: popup.controller
+        description: "Clock and weather settings"
+        keyboardEnabled: popup.pinned
+        onActivated: popup.controller.openSystemSettings(popup.panel.screen, "weather")
+      }
+    }
+
     Flickable {
       id: scroll
       FocusReveal { view: scroll; enabled: popup.pinned }
       x: 16
-      y: 16
+      y: todayHeader.y + todayHeader.height + Design.panel.padding
       width: Math.max(1, parent.width - 32)
-      height: Math.max(1, parent.height - 32)
+      height: Math.max(1, parent.height - y - Design.panel.padding)
       contentWidth: width
       contentHeight: sections.implicitHeight
       clip: true
@@ -269,34 +284,6 @@ PinnableCenter {
         id: sections
         width: scroll.width - (scroll.contentHeight > scroll.height ? 12 : 0)
         spacing: 16
-
-        Row {
-          width: parent.width
-          height: 36
-          spacing: 8
-          Column {
-            width: parent.width - 40
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 3
-            Label {
-              width: parent.width
-              text: Qt.formatDate(popup.today, "dddd") + " · " + Qt.formatTime(popup.today,
-                popup.controller.preferences.value("clock.hourFormat", "24") === "12" ? "h:mm AP" : "HH:mm")
-            }
-            Label {
-              width: parent.width
-              text: Qt.formatDate(popup.today, "d MMMM yyyy")
-              font.pixelSize: Design.typography.heading
-              color: popup.controller.controlPrimaryText
-            }
-          }
-          Action {
-            text: "Close"
-            iconName: "x"
-            surfaceButton: true
-            onClicked: popup.requestClose()
-          }
-        }
 
         Rectangle {
           width: parent.width
@@ -366,6 +353,7 @@ PinnableCenter {
                     required property int index
                     readonly property var date: popup.days[index]
                     readonly property bool today: date.toDateString() === popup.todayKey
+                    readonly property bool weekend: date.getDay() === 0 || date.getDay() === 6
                     readonly property bool inMonth: date.getMonth() === popup.displayedMonth.getMonth()
                     width: calendar.width / 7
                     height: 30
@@ -382,7 +370,8 @@ PinnableCenter {
                       font.pixelSize: 12
                       font.bold: dayCell.today
                       opacity: dayCell.inMonth || dayCell.today ? 1 : 0.5
-                      color: dayCell.today || dayCell.inMonth ? popup.controller.controlPrimaryText : popup.controller.controlSecondaryText
+                      color: dayCell.today || (dayCell.inMonth && !dayCell.weekend)
+                        ? popup.controller.controlPrimaryText : popup.controller.controlSecondaryText
                     }
                   }
                 }
@@ -391,6 +380,7 @@ PinnableCenter {
               Item {
                 width: parent.width
                 height: 32
+                visible: !popup.currentMonth
                 Action {
                   anchors.right: parent.right
                   visible: !popup.currentMonth
@@ -409,7 +399,8 @@ PinnableCenter {
 
                 Label {
                   text: "Weather"
-                  font.pixelSize: 12
+                  visible: !popup.weather.available
+                  font.pixelSize: Design.typography.section
                 }
 
                 Column {
@@ -428,7 +419,8 @@ PinnableCenter {
                     Label {
                       width: parent.width - 40
                       text: Math.round(popup.weather.temperature) + (popup.weather.units === "imperial" ? "\u00b0F" : "\u00b0C")
-                      font.pixelSize: 24
+                      font.pixelSize: 28
+                      font.bold: true
                       color: popup.controller.controlPrimaryText
                     }
                   }
@@ -490,11 +482,20 @@ PinnableCenter {
                           source: popup.controller.icon(forecastRow.modelData.icon)
                           color: popup.controller.controlSecondaryText
                         }
-                        Label {
+                        Row {
                           width: forecastRow.stacked ? forecastRow.width : forecastRow.width - 66
-                          horizontalAlignment: forecastRow.stacked ? Text.AlignHCenter : Text.AlignRight
-                          text: Math.round(forecastRow.modelData.low) + "\u00b0 / " + Math.round(forecastRow.modelData.high) + "\u00b0"
-                          color: popup.controller.controlPrimaryText
+                          Label {
+                            width: parent.width / 2
+                            horizontalAlignment: Text.AlignRight
+                            text: Math.round(forecastRow.modelData.low) + "\u00b0"
+                          }
+                          Label {
+                            width: parent.width / 2
+                            horizontalAlignment: Text.AlignRight
+                            text: Math.round(forecastRow.modelData.high) + "\u00b0"
+                            color: popup.controller.controlPrimaryText
+                            font.bold: true
+                          }
                         }
                       }
                     }
@@ -504,6 +505,7 @@ PinnableCenter {
                 Label {
                   width: parent.width
                   text: popup.weather.loading ? (popup.weather.available ? "Refreshing..." : "Loading weather...") : !popup.weather.available ? "No weather data" : popup.weather.stale ? "Stale weather data" : ""
+                  color: popup.weather.stale ? popup.controller.controlWarningText : popup.controller.controlSecondaryText
                   visible: text !== ""
                   wrapMode: Text.Wrap
                   elide: Text.ElideNone
@@ -511,6 +513,7 @@ PinnableCenter {
                 Label {
                   width: parent.width
                   text: popup.updatedText()
+                  font.pixelSize: Design.typography.caption
                   visible: text !== ""
                 }
                 Label {
@@ -567,16 +570,14 @@ PinnableCenter {
 
         Repeater {
           model: popup.quote ? 1 : 0
-          delegate: Rectangle {
+          delegate: Item {
             width: parent.width
-            color: popup.controller.controlSurface
-            radius: 18
-            implicitHeight: quoteLayout.implicitHeight + 32
+            implicitHeight: quoteLayout.implicitHeight + Design.spacing.small
 
             Grid {
               id: quoteLayout
               x: 16
-              y: 16
+              y: Design.spacing.tight
               width: parent.width - 32
               columns: width >= 460 ? 2 : 1
               columnSpacing: 16
@@ -584,7 +585,7 @@ PinnableCenter {
 
               Row {
                 id: quoteHeading
-                width: quoteLayout.columns === 1 ? quoteLayout.width : 150
+                width: quoteLayout.columns === 1 ? quoteLayout.width : 18
                 spacing: 8
                 LucideIcon {
                   width: 18
@@ -594,6 +595,7 @@ PinnableCenter {
                 }
                 Label {
                   text: "Quote of the day"
+                  visible: quoteLayout.columns === 1
                   color: popup.controller.controlSecondaryText
                   font.pixelSize: 12
                 }
@@ -608,7 +610,8 @@ PinnableCenter {
                   text: popup.quote.available ? "\u201c" + popup.quote.quote + "\u201d" : popup.quote.loading ? "Loading quote..." : "No quote available"
                   wrapMode: Text.Wrap
                   elide: Text.ElideNone
-                  horizontalAlignment: Text.AlignRight
+                  horizontalAlignment: Text.AlignLeft
+                  font.italic: popup.quote.available
                   color: popup.controller.controlSecondaryText
                   font.pixelSize: Design.typography.body
                 }
@@ -649,7 +652,9 @@ PinnableCenter {
             radius: 18
             color: "#252D3A"
             clip: true
-            layer.enabled: true
+            // OpacityMask cannot render on the software scene graph. Keep
+            // controls visible there, and skip the layer for artless tracks.
+            layer.enabled: artwork.visible
             layer.effect: OpacityMask {
               maskSource: Rectangle {
                 width: mediaCard.width
@@ -659,24 +664,39 @@ PinnableCenter {
             }
 
             Image {
+              id: artwork
               anchors.fill: parent
               source: popup.visible && popup.activeMediaPlayer ? popup.activeMediaPlayer.trackArtUrl : ""
               sourceSize: Qt.size(Math.ceil(width * Screen.devicePixelRatio), Math.ceil(height * Screen.devicePixelRatio))
-              cache: false
+              cache: true
               fillMode: Image.PreserveAspectCrop
               asynchronous: true
-              visible: status === Image.Ready
+              visible: status === Image.Ready && GraphicsInfo.api !== GraphicsInfo.Software
             }
 
             Rectangle {
               anchors.fill: parent
               color: "#C91A2431"
+              radius: mediaCard.radius
+            }
+
+            Image {
+              id: cover
+              visible: !mediaSection.narrow && status === Image.Ready
+              x: 18
+              y: 12
+              width: 64
+              height: width
+              source: !mediaSection.narrow ? artwork.source : ""
+              sourceSize: artwork.sourceSize
+              fillMode: Image.PreserveAspectCrop
+              asynchronous: true
             }
 
             Column {
-              x: 18
+              x: cover.visible ? cover.x + cover.width + Design.spacing.row : 18
               y: 12
-              width: parent.width - 36
+              width: parent.width - x - 18
               spacing: 7
 
               Row {
@@ -706,7 +726,7 @@ PinnableCenter {
                 font.bold: true
               }
               Label {
-                width: Math.max(1, parent.width - 132)
+                width: Math.max(1, parent.width - (mediaSection.narrow ? 0 : 132))
                 text: popup.activeMediaPlayer ? popup.activeMediaPlayer.trackArtist : ""
                 elide: Text.ElideRight
                 color: "#DDE7F4"
@@ -765,6 +785,15 @@ PinnableCenter {
                   height: 3
                   radius: 2
                   color: "white"
+                  Rectangle {
+                    visible: seekArea.enabled
+                    anchors.verticalCenter: parent.verticalCenter
+                    x: Math.max(0, Math.min(progressTrack.width - width, parent.width - width / 2))
+                    width: seekArea.pressed ? 12 : 10
+                    height: width
+                    radius: width / 2
+                    color: "white"
+                  }
                 }
 
                 MouseArea {
@@ -909,7 +938,7 @@ PinnableCenter {
                         fillMode: Image.PreserveAspectCrop
                         asynchronous: true
                         visible: status === Image.Ready
-                        layer.enabled: true
+                        layer.enabled: GraphicsInfo.api !== GraphicsInfo.Software
                         layer.effect: OpacityMask {
                           maskSource: Rectangle {
                             width: inactiveArt.width

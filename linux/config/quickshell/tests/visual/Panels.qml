@@ -1,0 +1,172 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtTest
+import "../../DesignTokens.js" as Design
+
+TestCase {
+  id: test
+  name: "Panels"
+  width: 700
+  height: 1060
+  visible: true
+  when: windowShown
+  property bool dark: true
+  property bool empty: false
+  property bool problem: false
+  property int screenWidth: 456
+  readonly property var theme: Object.assign({}, Design.palette(dark), {
+    icon: name => Qt.resolvedUrl("icons/" + name + ".svg"),
+    fontFamily: Design.typography.family, currentDate: new Date(2026, 11, 27, 14, 32),
+    preferences: { value: (key, fallback) => fallback }, doNotDisturb: problem,
+    notificationService: notices, batteryAvailable: !empty, batteryPercentage: problem ? 12 : 76,
+    batteryIcon: () => "battery", batteryState: "discharging", batteryTime: "4 hr 32 min",
+    batteryRateAvailable: !problem, batteryWatts: 8.4, batteryCapacity: 60, batteryEnergy: 45.6,
+    batteryHealthAvailable: true, batteryHealth: 94, powerProfileAvailable: true, powerProfile: "balanced",
+    powerProfileChoices: ["power-saver", "balanced", "performance"], powerProfileDegradation: "",
+    powerService: { requestedProfile: problem ? "performance" : "", panelBusy: false,
+      panelData: { device: "sample", limit: 80, limited: true,
+        samples: Array.from({ length: 60 }, (_, i) => [-i * 30, 7 + 3 * Math.sin(i), 2]) } },
+    audioAvailable: !empty, audioIcon: () => "volume-2", audioMuted: problem, audioVolume: 64,
+    microphoneAvailable: !empty, microphoneMuted: false, defaultMicrophone: null, microphoneVolume: 42,
+    audioControlError: problem ? "Could not switch output." : ""
+  })
+  readonly property var audio: ({
+    panelOpened: () => {}, panelClosed: () => {}, refresh: () => {}, loading: false, error: "",
+    defaultSink: "hp", defaultSource: "mic", pendingSource: "", pendingSink: "", busy: false,
+    outputs: empty ? [] : [{ name: "hp", description: "Wireless headphones", bus: "bluetooth" },
+      { name: "usb", description: "USB monitor" }],
+    inputs: empty ? [] : [{ name: "mic", description: "Built-in microphone" }],
+    playbackApplications: empty ? [] : [{ name: "Browser", outputName: "hp", outputDescription: "Headphones" },
+      { name: "Player", outputName: "hp", outputDescription: "Headphones" },
+      { name: "Calls", outputName: "usb", outputDescription: "USB monitor" }],
+    recordingApplications: empty ? [] : [{ name: "Calls", inputName: "mic", inputDescription: "Built-in microphone" }],
+    microphoneNodes: empty ? [] : [{}], allMicrophonesMuted: false, allMicrophonesMuteRequested: false, microphoneMuteError: ""
+  })
+  QtObject {
+    id: home
+    property string name: "Home network"
+    property bool connected: true
+    property var device: ({ name: "wifi0" })
+    property real signalStrength: 0.82
+  }
+  readonly property var network: ({
+    internetStatus: problem ? "Sign-in required" : empty ? "Offline" : "Internet connected",
+    wifiConnected: !empty, wifiSsid: "Home network", wifiAvailable: true, wifiHardwareEnabled: true,
+    wifiEnabled: !empty, wifiStrength: 0.82, wifiConnecting: false, ethernetBusy: false, ethernetError: "",
+    wifiError: problem ? "Office: connection failed." : "", activeNetwork: empty ? null : home, _wiredDevices: [],
+    ethernetStatus: () => "No Ethernet adapter", connectionSpeed: () => 100,
+    formatSpeed: () => "123.4 KiB/s", savedNetworks: empty ? [] : [home, ...["Office", "Guest"].map((name, i) => ({
+      name, signalStrength: 0.65 - i * 0.3, device: { name: "wifi0" }, state: -1, connected: false }))]
+  })
+  readonly property var weather: ({
+    available: !empty, stale: problem, city: "London", country: "UK", temperature: 14, feelsLike: 12,
+    humidity: 50, wind: 3, conditionIcon: "cloud-sun", description: "Partly cloudy", loading: false,
+    retryAfter: 0, error: problem ? "Refresh failed" : "", refresh: () => {},
+    forecast: [28, 29, 30].map(day => ({ date: "2026-12-" + day, condition: "Cloudy", icon: "cloud-sun", low: 6, high: 14 }))
+  })
+  QtObject {
+    id: notices
+    property bool reduceMotion: true
+    property bool notificationSoundsMuted: false
+    property bool allowCriticalDuringDnd: true
+    property string dndScheduleStatus: test.problem ? "Quiet hours active" : ""
+    property double now: test.theme.currentDate.getTime()
+    property var activationPendingId: null
+    property var activationErrorId: null
+    property string activationError: ""
+    property var live: ({})
+    property var clearedHistory: []
+    property bool read: false
+    property var unreadIds: new Set(test.empty || read ? [] : [1, 2])
+    property var history: test.empty ? [] : [1, 2, 3].map(id => ({ id, appName: id === 1 ? "Browser" : "Mail",
+      summary: id === 1 ? "Download complete" : "New message", body: id === 1 ? "Report.pdf" : "Hello",
+      time: now - id * 60000, urgency: test.problem && id === 1 ? "critical" : "normal" }))
+    property var historyGroups: test.empty ? [] : [{ key: "app", records: history.slice(0, 1) }, { key: "mail", records: history.slice(1) }]
+    function iconFor(record) { return { kind: "lucide", source: "bell" } }
+    function timeAgo(record) { return "2 min ago" }
+    function exactTime(record) { return "14:30" }
+    function canActivate(record) { return false }
+    function displayBody(record) { return record.body }
+  }
+  Item {
+    id: panel
+    property Item contentItem: canvas
+    width: test.screenWidth
+    height: 40
+    property var screen: ({ width, height: test.height })
+  }
+  Rectangle {
+    id: canvas
+    color: test.theme.controlBackground
+    radius: Design.radius.panel
+  }
+  function test_render_data() {
+    const rows = []
+    for (const type of ["Power", "Sound", "Network", "Today", "Notifications"])
+      for (const palette of ["light", "dark"])
+        for (const size of [300, type === "Today" ? 640 : 432])
+          for (const state of ["normal", "empty", "problem"])
+            rows.push({ tag: [type, palette, size, state].join("-"), type, size, palette, state })
+    return rows
+  }
+  function labels(item, text) {
+    if (!item.visible) return []
+    let matches = item.text === text ? [item] : []
+    for (const child of item.children)
+      matches = matches.concat(labels(child, text))
+    return matches
+  }
+  function test_render(data) {
+    failOnWarning(/.*/)
+    notices.read = false
+    dark = data.palette === "dark"
+    empty = data.state === "empty"
+    problem = data.state === "problem"
+    screenWidth = data.size + 24
+    const media = Qt.createComponent("../../Quickshell/Services/Mpris/PlayerFixture.qml")
+    compare(media.status, Component.Ready, media.errorString())
+    const player = createTemporaryObject(media, test)
+    player.setPlayers(empty ? [] : [{ ready: true, canControl: true, identity: "Music",
+      trackTitle: "Evening playlist", trackArtist: "Local library", trackArtUrl: "", isPlaying: false,
+      canTogglePlaying: true, canGoPrevious: true, canGoNext: true, canSeek: true,
+      positionSupported: true, lengthSupported: true, length: 200, position: 85 }])
+    const types = {
+      Power: ["StatusCenter", { title: "Power", controlsModule: "PowerControls.qml", settingsPage: "power", service: theme.powerService }],
+      Network: ["ConnectivityCenter", { service: network }],
+      Sound: ["AudioOutputCenter", { service: audio }],
+      Notifications: ["NotificationCenter", { service: notices }],
+      Today: ["TodayCenter", { weather, quote: { available: true, loading: false, retryAfter: 0, error: "",
+        quote: "A quiet moment before the day begins.", refresh: () => {} } }]
+    }
+    const [name, options] = types[data.type]
+    const component = Qt.createComponent("../../" + name + ".qml")
+    compare(component.status, Component.Ready, component.errorString())
+    const popup = createTemporaryObject(component, test, Object.assign({ controller: theme, panel }, options))
+    verify(!!popup)
+    popup.requestOpen(true)
+    tryVerify(() => popup.height > 90, 500)
+    canvas.width = popup.width
+    canvas.height = popup.height
+    compare(canvas.width, data.size)
+    verify(canvas.height <= height)
+    waitForRendering(canvas, 250)
+    if (data.type === "Network" && !empty) {
+      compare(labels(canvas, "Home network").length, 1)
+      const quality = labels(canvas, "Excellent")
+      compare(quality.length, 1)
+      verify(!quality[0].truncated)
+    }
+    if (data.type === "Sound") {
+      compare(labels(canvas, "64%").length, empty ? 0 : 1)
+      compare(labels(canvas, "Playing · USB monitor").length, empty ? 0 : 1)
+    }
+    if (data.type === "Today" && !empty)
+      compare(labels(canvas, "Evening playlist").length, 1)
+    grabImage(canvas).save(data.tag + ".png")
+    if (data.type === "Notifications" && data.state === "normal") {
+      compare(labels(canvas, "2 unread").length, 1)
+      notices.read = true
+      compare(labels(canvas, "0 unread").length, 1)
+    }
+  }
+}

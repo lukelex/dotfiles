@@ -84,9 +84,13 @@ TestCase {
   }
   function bluetoothBatteries(path) {
     return path === "/headset" ? [{ path: path + "/left", percentage: 0.08 },
-      { path: path + "/right", percentage: 0.74 }, { path: path + "/case", percentage: 0.5, state: "charging" }] : []
+      { path: path + "/right", percentage: 0.74 },
+      { path: path + "/case", percentage: 0.5, state: "charging" }] : []
   }
-  function batteries(entry) { return Device.batteries(entry, test, 0.15) }
+  function batteries(entry) {
+    return Device.batteries(entry, test, 0.15).map(part =>
+      Object.assign(part, { stale: scenario === "expanded" && part.side === "R" }))
+  }
   Rectangle {
     id: settingsCanvas
     width: 696

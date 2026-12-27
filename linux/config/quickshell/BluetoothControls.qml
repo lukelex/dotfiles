@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic as Controls
 import "BluetoothDevice.js" as Device
+import "DesignTokens.js" as Design
 
 Column {
   id: controls
@@ -103,16 +104,9 @@ Column {
     panelVisible: controls.popup.visible
     keyboardEnabled: controls.popup.pinned
     focusFallback: controls.closeButtonItem
-    rowSpacing: 0
+    rowSpacing: 4
     keepOrder: controls.orderLocked
     onInteractingChanged: if (panelVisible && interacting) controls.orderLocked = true
-    Rectangle {
-      parent: list
-      anchors.fill: parent
-      z: -1
-      radius: 14
-      color: controls.theme.controlSurface
-    }
     delegate: FocusScope {
       id: deviceRow
       required property int index
@@ -154,11 +148,10 @@ Column {
       onHeightChanged: if (open) Qt.callLater(reveal)
 
       Rectangle {
-        visible: deviceRow.index > 0
-        x: 12
-        width: parent.width - 24
-        height: 1
-        color: controls.theme.controlSurfaceBorder
+        visible: deviceRow.connected
+        anchors.fill: parent
+        radius: Design.radius.card
+        color: controls.theme.controlSurface
       }
       Column {
         id: content
@@ -178,7 +171,7 @@ Column {
             height: Math.max(46, labels.implicitHeight + 12)
             background: Rectangle {
               radius: 10
-              color: pointer.containsMouse ? controls.theme.controlHover : "transparent"
+              color: Design.actionFill(controls.theme, false, pointer.containsMouse, pointer.pressed, "transparent")
               border.width: header.visualFocus ? 2 : 0
               border.color: controls.theme.controlActiveIcon
             }
@@ -215,7 +208,7 @@ Column {
               width: 18
               height: 18
               source: controls.theme.icon(Device.icon(deviceRow.entry))
-              color: deviceRow.routes.label ? controls.theme.controlActiveIcon : controls.theme.controlSecondaryText
+              color: deviceRow.connected ? controls.theme.controlActiveIcon : controls.theme.controlSecondaryText
             }
             Column {
               id: labels
@@ -227,8 +220,8 @@ Column {
                 id: nameLabel
                 width: parent.width
                 text: deviceRow.name
-                font.pixelSize: 12
-                font.bold: true
+                font.pixelSize: deviceRow.connected ? Design.typography.section : Design.typography.body
+                font.bold: deviceRow.connected
                 color: controls.theme.controlPrimaryText
               }
               Label {
@@ -237,7 +230,7 @@ Column {
                 text: deviceRow.status
                 wrapMode: Text.Wrap
                 elide: Text.ElideNone
-                color: deviceRow.routes.label ? controls.theme.controlActiveIcon : controls.theme.controlSecondaryText
+                color: deviceRow.low ? controls.theme.controlWarningText : controls.theme.controlSecondaryText
               }
               Label {
                 id: playback
@@ -279,6 +272,7 @@ Column {
                 visible: !!deviceRow.single
                 text: deviceRow.single ? controls.popup.percentageText(deviceRow.single.level) : ""
                 color: deviceRow.low ? controls.theme.controlWarningText : controls.theme.controlSecondaryText
+                font.bold: !deviceRow.single?.stale
                 anchors.verticalCenter: parent.verticalCenter
               }
               LucideIcon {
@@ -373,6 +367,7 @@ Column {
           width: parent.width
           enabled: deviceRow.canAct && controls.manager.ready && !controls.audio?.busy
           text: "Disconnect"
+          quiet: true
           description: "Disconnect " + deviceRow.name
           onClicked: controls.manager.run("disconnect", deviceRow.entry.dbusPath)
         }
@@ -397,10 +392,12 @@ Column {
     entries: Device.ordered(controls.service.connectedBluetoothDevices,
       device => controls.service.routes(device), [])
   }
-  Label {
+  SectionHeading {
+    width: parent.width
     visible: controls.powered && controls.service.savedDevices.length > 0
-    text: "Saved devices"
-    font.pixelSize: 12
+    controller: controls.theme
+    title: "Saved devices"
+    iconName: "bluetooth"
   }
   Devices {
     entries: Device.ordered(controls.service.savedDevices, () => ({}), controls.service.recentDevices || [])

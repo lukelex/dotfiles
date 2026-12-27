@@ -213,22 +213,15 @@ Scope {
       }
     }
 
-    Rectangle {
+    UsageMeter {
       anchors {
         bottom: parent.bottom
         left: parent.left
         right: parent.right
       }
-      color: metric.controller.controlSliderTrack
-      height: 6
-      radius: 3
-
-      Rectangle {
-        color: metric.percentage >= 90 ? metric.controller.urgent : metric.controller.controlSliderFill
-        height: parent.height
-        radius: parent.radius
-        width: parent.width * Math.max(0, Math.min(100, metric.percentage)) / 100
-      }
+      controller: metric.controller
+      fraction: metric.percentage / 100
+      fill: metric.percentage >= 90 ? metric.controller.urgent : metric.controller.controlSliderFill
     }
   }
 
@@ -475,7 +468,7 @@ Scope {
             SystemUsage {
               controller: popup.controller
               iconName: "cpu"
-              percentage: Number.isFinite(popup.controller.cpuUsage) ? popup.controller.cpuUsage : 0
+              percentage: popup.controller.cpuUsage
               title: "CPU" + (popup.controller.cpuTemperatureAvailable && metricDetails.checked
                 ? " - " + Math.round(popup.controller.cpuTemperature) + "\u00b0C" : "")
               value: Number.isFinite(popup.controller.cpuUsage) ? popup.controller.cpuUsage + "%" : "—"
@@ -485,7 +478,7 @@ Scope {
             SystemUsage {
               controller: popup.controller
               iconName: "memory-stick"
-              percentage: popup.controller.memoryPercentage
+              percentage: popup.controller.memoryTotalGib > 0 ? popup.controller.memoryPercentage : NaN
               title: "Memory"
               value: popup.controller.memoryTotalGib > 0
                 ? popup.controller.memoryUsedGib.toFixed(1) + " / " + popup.controller.memoryTotalGib.toFixed(1) + " GiB" : "—"

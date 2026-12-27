@@ -19,7 +19,8 @@ Flow {
         : strip.controller.controlSecondaryText
       spacing: 4
       Accessible.role: Accessible.StaticText
-      Accessible.name: label.text + (modelData.charging ? ", charging" : "") + (modelData.low ? ", low battery" : "")
+      Accessible.name: label.text + (modelData.stale ? "" :
+        (modelData.charging ? ", charging" : "") + (modelData.low ? ", low battery" : ""))
       LucideIcon {
         anchors.verticalCenter: parent.verticalCenter
         width: 16
@@ -40,7 +41,8 @@ Flow {
         id: label
         anchors.verticalCenter: parent.verticalCenter
         width: Math.max(1, Math.min(implicitWidth, strip.width - 20 - (part.modelData.charging || part.modelData.low ? 20 : 0)))
-        text: part.modelData.label + " " + Math.round(part.modelData.level * 100) + "%" + (part.modelData.stale ? " (old)" : "")
+        text: part.modelData.label + " " + Math.round(part.modelData.level * 100) + "%" + (part.modelData.stale ? " (last known)" : "")
+        font.bold: !part.modelData.stale
         textFormat: Text.PlainText
         wrapMode: Text.Wrap
         font.family: strip.controller.fontFamily

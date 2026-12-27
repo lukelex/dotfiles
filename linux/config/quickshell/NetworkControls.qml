@@ -8,6 +8,7 @@ Column {
   id: controls
   required property var popup
   required property var closeButtonItem
+  readonly property var alternatives: popup.service.savedNetworks.filter(network => network !== popup.service.activeNetwork)
   spacing: 10
 
   component Label: ConnectivityLabel { host: controls.popup }
@@ -16,7 +17,8 @@ Column {
 
   Action {
     width: parent.width
-    title: "Wi-Fi"
+    title: controls.popup.service.wifiConnected ? controls.popup.service.wifiSsid || "Hidden network" : "Wi-Fi"
+    Accessible.name: controls.popup.service.wifiConnected ? "Wi-Fi · " + title : title
 
     showTraffic: controls.popup.service.wifiConnected
     iconName: "wifi"
@@ -26,8 +28,8 @@ Column {
     subtitle: !controls.popup.service.wifiAvailable ? "No Wi-Fi adapter"
       : !controls.popup.service.wifiHardwareEnabled ? "Hardware blocked"
       : !controls.popup.service.wifiEnabled ? "Off"
-      : controls.popup.service.wifiConnected ? controls.popup.service.wifiSsid + " / " + controls.popup.strengthText(controls.popup.service.wifiStrength)
-      : "On / Not connected"
+      : controls.popup.service.wifiConnected ? "Wi-Fi · " + controls.popup.strengthText(controls.popup.service.wifiStrength)
+      : "On · Not connected"
     qualityColor: controls.popup.service.wifiConnected && controls.popup.service.wifiEnabled && controls.popup.service.wifiHardwareEnabled
       ? controls.popup.strengthColor(controls.popup.service.wifiStrength) : controls.popup.controller.controlSecondaryText
     qualityText: controls.popup.service.wifiConnected && controls.popup.service.wifiAvailable && controls.popup.service.wifiEnabled && controls.popup.service.wifiHardwareEnabled
@@ -40,7 +42,7 @@ Column {
   }
 
   Repeater {
-    model: controls.popup.service._wiredDevices.length ? controls.popup.service._wiredDevices : [null]
+    model: controls.popup.service._wiredDevices
     delegate: Action {
       required property var modelData
       width: controls.width
@@ -66,17 +68,17 @@ Column {
     width: parent.width
     visible: text !== ""
     text: controls.popup.service.ethernetError
-    color: controls.popup.controller.urgent
+    color: controls.popup.controller.controlWarningText
     elide: Text.ElideNone
     wrapMode: Text.Wrap
   }
 
-  Label {
+  SectionHeading {
     width: parent.width
-    visible: controls.popup.service.savedNetworks.length > 0
-    text: "Saved networks"
-
-    font.pixelSize: 12
+    visible: controls.alternatives.length > 0
+    controller: controls.popup.controller
+    iconName: "wifi"
+    title: "Saved networks"
   }
 
   Label {
@@ -91,7 +93,7 @@ Column {
     width: parent.width
     visible: text !== ""
     text: controls.popup.service.wifiError
-    color: controls.popup.controller.urgent
+    color: controls.popup.controller.controlWarningText
     elide: Text.ElideNone
     wrapMode: Text.Wrap
   }
@@ -100,7 +102,9 @@ Column {
     id: wifiScroll
 
     width: parent.width
-    entries: controls.popup.service.savedNetworks
+    entries: controls.alternatives
+    visible: entries.length > 0
+    rowSpacing: 2
     keyForEntry: network => JSON.stringify([network.device.name, network.name, network.security])
     panelVisible: controls.popup.visible
     keyboardEnabled: controls.popup.pinned
@@ -111,12 +115,12 @@ Column {
       readonly property bool connecting: modelData && (modelData.state === ConnectionState.Connecting
         || controls.popup.service.connectingNetwork === modelData)
       width: wifiScroll.rowWidth
-      height: 54
+      flat: true
+      height: 48
       title: modelData ? modelData.name || "Hidden network" : "Network unavailable"
       detail: title + "\n" + subtitle + (modelData ? "\nDevice: " + modelData.device.name : "")
       subtitle: !modelData ? "Unavailable" : connecting ? "Connecting..."
-        : modelData.connected ? "Connected / " + controls.popup.strengthText(modelData.signalStrength)
-        : "Saved / " + controls.popup.strengthText(modelData.signalStrength)
+        : (modelData.connected ? "Connected · " : "") + controls.popup.strengthText(modelData.signalStrength)
       qualityColor: modelData && !connecting
         ? controls.popup.strengthColor(modelData.signalStrength) : controls.popup.controller.controlSecondaryText
       qualityText: modelData && !connecting ? controls.popup.strengthText(modelData.signalStrength) : ""
@@ -134,7 +138,8 @@ Column {
   Label {
     width: parent.width
     height: visible ? 30 : 0
-    visible: controls.popup.service.savedNetworks.length === 0
+    visible: controls.popup.service.wifiAvailable && controls.popup.service.wifiHardwareEnabled
+      && !controls.popup.service.wifiConnected && controls.alternatives.length === 0
     text: controls.popup.service.wifiEnabled ? "No saved networks in range" : "Turn on Wi-Fi to see saved networks"
     verticalAlignment: Text.AlignVCenter
   }
@@ -146,7 +151,7 @@ Column {
     description: "Add a Wi-Fi network in NetworkManager connection settings"
     quiet: true
     focusPolicy: controls.popup.pinned ? Qt.StrongFocus : Qt.NoFocus
-    enabled: controls.popup.service.wifiAvailable
+    visible: controls.popup.service.wifiAvailable
     onClicked: {
       controls.popup.requestClose(true)
       Quickshell.execDetached(["nm-connection-editor", "--create", "--type=802-11-wireless"])

@@ -17,14 +17,14 @@ Rectangle {
   property bool wiredTraffic: false
   property string trafficDeviceName: ""
   property string detail: title + (subtitle ? "\n" + subtitle : "")
-  readonly property bool compactTraffic: showTraffic && width < 360
-  readonly property bool showIcon: iconName !== "" && (!compactTraffic || width >= 300)
+  property bool flat: false
+  readonly property bool showIcon: iconName !== ""
   signal activated()
 
-  height: subtitle ? 64 : 40
+  height: (subtitle ? 64 : 40) + (showTraffic ? trafficColumn.implicitHeight + Design.spacing.small : 0)
   radius: 14
-  color: Design.actionFill(host.controller, active, area.containsMouse, area.pressed)
-  border.width: 1
+  color: Design.actionFill(host.controller, active, area.containsMouse, area.pressed, flat ? "transparent" : host.controller.controlSurface)
+  border.width: flat ? 0 : Design.stroke.outline
   border.color: action.host.controller.controlSurfaceBorder
   opacity: enabled || active ? 1 : 0.55
   activeFocusOnTab: enabled && action.host.pinned
@@ -33,7 +33,7 @@ Rectangle {
   Accessible.description: detail
   Accessible.checkable: radioSwitch
   Accessible.checked: active
-  Accessible.onPressAction: activated()
+  Accessible.onPressAction: { if (enabled) activated() }
   Keys.onSpacePressed: event => { if (!event.isAutoRepeat) activated() }
   Keys.onReturnPressed: event => { if (!event.isAutoRepeat) activated() }
 
@@ -41,6 +41,7 @@ Rectangle {
     anchors.left: parent.left
     anchors.leftMargin: 12
     anchors.verticalCenter: parent.verticalCenter
+    anchors.verticalCenterOffset: action.contentOffset
     width: 18
     height: 18
     visible: action.showIcon
@@ -48,13 +49,16 @@ Rectangle {
     color: action.host.controller.controlPrimaryText
   }
 
+  readonly property real contentOffset: showTraffic ? -(trafficColumn.implicitHeight + Design.spacing.small) / 2 : 0
+
   Column {
     id: actionLabels
     anchors.left: parent.left
     anchors.leftMargin: action.showIcon ? 40 : 12
-    anchors.right: action.showTraffic ? trafficColumn.left : parent.right
-    anchors.rightMargin: action.showTraffic ? 8 : action.radioSwitch ? 66 : 12
+    anchors.right: parent.right
+    anchors.rightMargin: action.radioSwitch ? 66 : 12
     anchors.verticalCenter: parent.verticalCenter
+    anchors.verticalCenterOffset: action.contentOffset
     spacing: 3
 
     // Switches only cover the trailing button. Other actions have a full-row
@@ -70,7 +74,8 @@ Rectangle {
       host: action.host
       width: parent.width
       text: action.title
-      font.pixelSize: 12
+      font.pixelSize: action.radioSwitch ? Design.typography.section : Design.typography.body
+      font.bold: action.radioSwitch
       color: action.host.controller.controlPrimaryText
     }
     Row {
@@ -92,22 +97,23 @@ Rectangle {
     }
   }
 
-  Column {
+  Grid {
     id: trafficColumn
-    anchors.verticalCenter: parent.verticalCenter
-    anchors.right: parent.right
-    anchors.rightMargin: 66
-    width: action.compactTraffic ? Math.min(100, action.width * 0.34) : 116
+    anchors.bottom: parent.bottom
+    anchors.bottomMargin: Design.spacing.row
+    anchors.horizontalCenter: parent.horizontalCenter
+    width: parent.width - 2 * Design.spacing.row
+    columns: width >= 248 ? 2 : 1
     visible: action.showTraffic
-    spacing: 2
+    spacing: Design.spacing.small
 
     Repeater {
-      model: action.showTraffic ? ["upload", "download"] : []
+      model: action.showTraffic ? ["download", "upload"] : []
       delegate: Row {
         id: trafficRate
         required property string modelData
         readonly property string rate: !action.showTraffic ? "" : action.host.service.formatSpeed(action.host.service.connectionSpeed(action.wiredTraffic, modelData, action.trafficDeviceName))
-        width: trafficColumn.width
+        width: (trafficColumn.width + trafficColumn.spacing) / trafficColumn.columns - trafficColumn.spacing
         height: 20
         spacing: 5
         Accessible.role: Accessible.StaticText
@@ -133,6 +139,7 @@ Rectangle {
           width: parent.width - 21
           anchors.verticalCenter: parent.verticalCenter
           text: trafficRate.rate
+          horizontalAlignment: Text.AlignRight
           color: action.host.controller.controlPrimaryText
           font.pixelSize: 12
           font.bold: true
@@ -145,6 +152,7 @@ Rectangle {
     anchors.right: parent.right
     anchors.rightMargin: 12
     anchors.verticalCenter: parent.verticalCenter
+    anchors.verticalCenterOffset: action.contentOffset
     width: 40
     height: 24
     radius: 12
@@ -177,7 +185,7 @@ Rectangle {
     id: area
     anchors.right: parent.right
     anchors.top: parent.top
-    anchors.bottom: parent.bottom
+    height: action.radioSwitch ? parent.height + action.contentOffset * 2 : parent.height
     width: action.radioSwitch ? 66 : parent.width
     hoverEnabled: true
     cursorShape: Qt.PointingHandCursor

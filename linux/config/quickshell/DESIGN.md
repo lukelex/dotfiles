@@ -131,6 +131,21 @@ a functional purpose.
    Use the press/hover tokens (60/100ms) for short transitions, bypass motion
    when requested, and track a drag directly.
 
+### Composing panels
+
+- Keep `PanelHeader` outside scrolling content. Give it a title, optional
+  status and contextual actions. Use its close target for focus recovery
+  when a device disappears. Reserve space for every visible header row.
+- Lead with the active device or current reading. Use `PanelSection` for
+  related controls and `SectionHeading` for a named group. Keep alternatives
+  in quieter rows. Group streams by the actual device identifier, even when
+  two devices have the same display name.
+- Use `SegmentedChoice` for a short list of mutually exclusive values.
+  Bind selection to the confirmed value. Keep the same buttons when stacking
+  them at narrow widths so keyboard focus survives a resize.
+- Pass fractions to `UsageMeter`, including an optional limit. Pass `NaN`
+  when the reading is unknown. Keep zero visible and label stale readings.
+
 ### Verification
 
 `tests/widget-design.test.cjs` runs in the Node CI suite. It checks the six
@@ -145,6 +160,12 @@ Run `QT_QPA_PLATFORM=offscreen /usr/lib/qt6/bin/qmltestrunner -input linux/confi
 for pointer, Tab, disabled, slider and trigger behavior. Review new widgets
 at narrow and normal widths, with selection and focus together, on both themes.
 Check that pressing and canceling causes no layout jump or unintended action.
+
+Run `node linux/config/quickshell/tests/visual/panels.cjs NEW_DIRECTORY`
+for synthetic light/dark panel captures. Supply a previous capture directory
+as a second argument to compare PNGs on the same machine. The software
+renderer exercises the artwork fallback. Verify GPU masking, native focus
+and monitor placement separately.
 
 ## Surface recipes
 

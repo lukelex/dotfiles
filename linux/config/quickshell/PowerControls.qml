@@ -7,20 +7,17 @@ Column {
   id: controls
   required property var popup
   required property var closeButtonItem
-  spacing: 10
+  readonly property var battery: popup.controller
+  readonly property var snapshot: battery.powerService?.panelData ?? ({})
+  spacing: Design.spacing.row
 
-  Rectangle {
+  PanelSection {
     width: parent.width
-    height: batteryDetails.implicitHeight + Design.spacing.card * 2
     visible: controls.popup.controller.batteryAvailable
-    color: controls.popup.controller.controlSurface
-    radius: Design.radius.card
+    controller: controls.battery
 
     Column {
-      id: batteryDetails
-      x: Design.spacing.card
-      y: Design.spacing.card
-      width: parent.width - Design.spacing.card * 2
+      width: parent.width
       spacing: Design.spacing.related
 
       Row {
@@ -29,11 +26,11 @@ Column {
 
         LucideIcon {
           anchors.verticalCenter: parent.verticalCenter
-          height: 16
-          width: 16
+          height: Design.icon.section
+          width: height
           source: controls.popup.controller.icon(controls.popup.controller.batteryIcon())
           color: controls.popup.controller.batteryAvailable && controls.popup.controller.batteryPercentage < 15
-            ? controls.popup.controller.urgent : controls.popup.controller.controlSecondaryText
+            ? controls.battery.controlWarningText : controls.battery.controlActiveIcon
         }
 
         Text {
@@ -41,72 +38,56 @@ Column {
           anchors.verticalCenter: parent.verticalCenter
           color: controls.popup.controller.controlPrimaryText
           font.family: controls.popup.controller.fontFamily
-          font.pixelSize: 12
-          text: "Battery"
+          font.pixelSize: Design.typography.heading
+          font.bold: true
+          text: controls.battery.batteryPercentage + "%"
         }
 
         Text {
           anchors.verticalCenter: parent.verticalCenter
-          width: parent.width - 16 - batterySummary.width - parent.spacing * 2
+          width: Math.max(1, parent.width - Design.icon.section - batterySummary.width - parent.spacing * 2)
           horizontalAlignment: Text.AlignRight
-          color: controls.popup.controller.batteryAvailable && controls.popup.controller.batteryPercentage < 15
-            ? controls.popup.controller.urgent : controls.popup.controller.controlSecondaryText
+          color: controls.battery.controlPrimaryText
           font.family: controls.popup.controller.fontFamily
-          font.pixelSize: 11
-          text: controls.popup.controller.batteryPercentage + "%"
+          font.pixelSize: Design.typography.body
+          wrapMode: Text.Wrap
+          text: controls.battery.batteryTime && ["charging", "discharging"].includes(controls.battery.batteryState)
+            ? controls.battery.batteryTime + (controls.battery.batteryState === "charging" ? " until full" : " remaining") : ""
         }
       }
 
-      Rectangle {
+      UsageMeter {
         width: parent.width
-        height: 6
-        radius: 3
-        color: controls.popup.controller.controlSliderTrack
-
-        Rectangle {
-          width: parent.width * Math.max(0, Math.min(100, controls.popup.controller.batteryPercentage)) / 100
-          height: parent.height
-          radius: parent.radius
-          color: controls.popup.controller.batteryPercentage < 15
-            ? controls.popup.controller.urgent : controls.popup.controller.controlSliderFill
-        }
+        controller: controls.battery
+        fraction: controls.battery.batteryPercentage / 100
+        limit: controls.snapshot.device && controls.snapshot.limited ? controls.snapshot.limit / 100 : NaN
+        fill: fraction < 0.15 ? controller.urgent : controller.controlSliderFill
       }
 
-      Item {
+      Row {
         width: parent.width
-        height: Math.max(batteryRate.implicitHeight, batteryTime.implicitHeight)
-
+        spacing: Design.spacing.small
         Text {
-          id: batteryRate
-          anchors.left: parent.left
-          anchors.right: batteryTime.left
-          anchors.rightMargin: batteryTime.visible ? 12 : 0
-          color: controls.popup.controller.controlSecondaryText
-          font.family: controls.popup.controller.fontFamily
-          font.pixelSize: 11
-          elide: Text.ElideRight
-          text: controls.popup.controller.batteryState === "charging" || controls.popup.controller.batteryState === "discharging"
-            ? (controls.popup.controller.batteryState === "charging" ? "Charging" : "Discharging")
-              + (controls.popup.controller.batteryRateAvailable
-                ? " at " + controls.popup.controller.batteryWatts.toFixed(1) + " W" : " · Rate unavailable")
-            : controls.popup.controller.batteryState === "pending-charge" ? "Charging paused"
-            : controls.popup.controller.batteryState === "pending-discharge" ? "Power connected"
-            : controls.popup.controller.batteryState === "fully-charged" ? "Fully charged" : "Status unavailable"
+          width: Math.max(1, parent.width - rate.width - parent.spacing)
+          color: controls.battery.controlSecondaryText
+          font.family: controls.battery.fontFamily
+          font.pixelSize: Design.typography.body
+          wrapMode: Text.Wrap
+          text: controls.battery.batteryState === "charging" ? "Charging"
+            : controls.battery.batteryState === "discharging" ? "Discharging"
+            : controls.battery.batteryState === "pending-charge" ? "Charging paused"
+            : controls.battery.batteryState === "pending-discharge" ? "Power connected"
+            : controls.battery.batteryState === "fully-charged" ? "Fully charged" : "Status unavailable"
         }
-
         Text {
-          id: batteryTime
-          anchors.right: parent.right
-          width: Math.min(implicitWidth, parent.width / 2)
-          visible: text.length > 0
-          horizontalAlignment: Text.AlignRight
-          color: controls.popup.controller.controlSecondaryText
-          font.family: controls.popup.controller.fontFamily
-          font.pixelSize: 11
-          elide: Text.ElideRight
-          text: controls.popup.controller.batteryTime
-            && (controls.popup.controller.batteryState === "charging" || controls.popup.controller.batteryState === "discharging")
-            ? controls.popup.controller.batteryTime + (controls.popup.controller.batteryState === "charging" ? " until full" : " remaining") : ""
+          id: rate
+          color: controls.battery.controlPrimaryText
+          font.family: controls.battery.fontFamily
+          font.pixelSize: Design.typography.body
+          text: ["charging", "discharging"].includes(controls.battery.batteryState)
+            ? (controls.battery.batteryRateAvailable ? controls.battery.batteryWatts.toFixed(1) + " W" : "Rate unavailable")
+            : controls.battery.batteryState === "pending-charge" && controls.snapshot.limited && controls.snapshot.limit
+              ? controls.snapshot.limit + "% limit" : ""
         }
       }
 
@@ -125,17 +106,12 @@ Column {
     }
   }
 
-  BatteryHistory {
+  SectionHeading {
     width: parent.width
-    controller: controls.popup.controller
-  }
-
-  Text {
     visible: controls.popup.controller.powerProfileAvailable
-    text: "Power profile"
-    font.family: controls.popup.controller.fontFamily
-    font.pixelSize: Design.typography.body
-    color: controls.popup.controller.controlPrimaryText
+    controller: controls.battery
+    iconName: "gauge"
+    title: "Power profile"
   }
   PowerProfilesEditor {
     width: parent.width
@@ -145,5 +121,9 @@ Column {
   ChargeLimitEditor {
     width: parent.width
     controller: controls.popup.controller
+  }
+  BatteryHistory {
+    width: parent.width
+    controller: controls.battery
   }
 }

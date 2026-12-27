@@ -28,6 +28,58 @@ TestCase {
     height: 60
   }
   SignalSpy { id: presses; target: action; signalName: "activated" }
+  UsageMeter {
+    id: meter
+    controller: fixture.theme
+    y: 76
+    width: 200
+    fraction: NaN
+  }
+  SegmentedChoice {
+    id: choice
+    controller: fixture.theme
+    y: 142
+    width: 400
+    choices: [{ label: "Limited", value: true }, { label: "100%", value: false }]
+    selected: true
+    visible: false
+  }
+  SignalSpy { id: requests; target: choice; signalName: "chosen" }
+
+  function test_meter() {
+    verify(!meter.visible)
+    meter.fraction = 0
+    verify(meter.visible)
+    compare(meter.children[0].width, 0)
+    meter.fraction = 1.1
+    compare(meter.children[0].width, meter.width)
+    meter.limit = 0.8
+    verify(meter.children[1].visible)
+    meter.limit = 1
+    verify(!meter.children[1].visible)
+    meter.fraction = NaN
+  }
+
+  function test_choice() {
+    choice.visible = true
+    const grid = choice.children[0]
+    const second = grid.children[1]
+    compare(grid.columns, 2)
+    grid.children[0].forceActiveFocus()
+    keyClick(Qt.Key_Return)
+    compare(requests.count, 0)
+    keyClick(Qt.Key_Tab)
+    verify(second.activeFocus)
+    choice.width = 135
+    compare(grid.columns, 1)
+    verify(second.activeFocus)
+    keyClick(Qt.Key_Space)
+    compare(requests.signalArguments[0][0], false)
+    verify(!second.current)
+    choice.selected = false
+    verify(second.current)
+    choice.visible = false
+  }
   LevelSlider {
     id: slider
     controller: fixture.theme

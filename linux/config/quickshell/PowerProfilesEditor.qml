@@ -14,27 +14,16 @@ Column {
     width: parent.width
     visible: controls.controller.powerProfileAvailable && controls.choices.length > 0
     spacing: Design.spacing.small
-    Grid {
-      id: profileGrid
+    SegmentedChoice {
       width: parent.width
-      spacing: Design.spacing.small
-      columns: Math.max(1, Math.min(Math.floor(width / 106), controls.choices.length))
-      Repeater {
-        model: controls.choices
-        delegate: QuickAction {
-          required property string modelData
-          controller: controls.controller
-          width: (profileGrid.width + profileGrid.spacing) / profileGrid.columns - profileGrid.spacing
-          height: 56
-          active: modelData === controls.controller.powerProfile
-          Accessible.role: Accessible.RadioButton
-          iconName: active ? "circle-check" : "gauge"
-          enabled: !controls.service?.requestedProfile
-          title: ["power-saver", "low-power"].includes(modelData) ? "Power saver"
-            : modelData.charAt(0).toUpperCase() + modelData.slice(1).replace(/-/g, " ")
-          onActivated: controls.controller.selectPowerProfile(modelData)
-        }
-      }
+      controller: controls.controller
+      enabled: !controls.service?.requestedProfile
+      choices: controls.choices.map(value => ({
+        value, label: ["power-saver", "low-power"].includes(value) ? "Power saver"
+          : value.charAt(0).toUpperCase() + value.slice(1).replace(/-/g, " ")
+      }))
+      selected: controls.controller.powerProfile
+      onChosen: value => controls.controller.selectPowerProfile(value)
     }
     Text {
       width: parent.width

@@ -114,13 +114,7 @@ PinnableCenter {
     width: Design.panel.headerHeight
 
     background: Rectangle {
-      color: button.active
-        ? Qt.rgba(button.activeColor.r, button.activeColor.g, button.activeColor.b, button.hovered ? 0.35 : 0.18)
-        : (button.hovered
-          ? (button.destructive
-            ? Qt.rgba(button.activeColor.r, button.activeColor.g, button.activeColor.b, 0.25)
-            : popup.controller.controlHover)
-          : "transparent")
+      color: Design.actionFill(popup.controller, button.active, button.hovered, button.down, "transparent")
       radius: button.iconName === "settings" ? Design.radius.control : Design.radius.menu
       border.width: button.activeFocus ? Design.stroke.focus : 0
       border.color: popup.controller.controlActiveIcon
@@ -252,30 +246,33 @@ PinnableCenter {
         spacing: 3
 
         Row {
-          height: Math.max(dismissButton.height, summaryLabel.height)
+          height: dismissButton.height
           spacing: 6
           width: parent.width
 
           Text {
-            id: summaryLabel
-            font.bold: card.unread
-            Accessible.name: (card.unread ? "Unread. " : "") + card.record.appName + ": " + text
+            id: appLabel
             anchors.verticalCenter: parent.verticalCenter
-            color: card.controller.controlPrimaryText
+            color: card.controller.controlSecondaryText
             elide: Text.ElideRight
             font.family: card.controller.fontFamily
-            font.pixelSize: 12
-            text: (card.record.urgency === "critical" ? "Critical · " : "") + card.record.summary
+            font.pixelSize: Design.typography.caption
+            text: card.record.appName
             textFormat: Text.PlainText
-            wrapMode: Text.Wrap
-            maximumLineCount: card.expanded ? 2147483647 : 1
-            width: Math.max(0, parent.width - timeLabel.width - dismissButton.width - parent.spacing * 2)
+            width: Math.max(0, parent.width - timeLabel.width - dismissButton.width - copyButton.width - parent.spacing * 3)
+            activeFocusOnTab: popup.pinned && truncated
+            HoverHandler { id: appHover }
+            NotificationHint {
+              controller: card.controller
+              visible: appLabel.truncated && (appHover.hovered || appLabel.activeFocus)
+              text: appLabel.text
+            }
           }
 
           Text {
             id: timeLabel
 
-            anchors.baseline: summaryLabel.baseline
+            anchors.baseline: appLabel.baseline
             color: card.controller.controlSecondaryText
             font.family: card.controller.fontFamily
             font.pixelSize: 10
@@ -293,6 +290,19 @@ PinnableCenter {
           }
 
           DismissButton {
+            id: copyButton
+            quiet: true
+            iconName: card.copied ? "circle-check" : "copy"
+            foregroundColor: card.controller.controlSecondaryText
+            description: card.copied ? "Copied" : "Copy notification text"
+            onClicked: {
+              card.service.markRead(card.record.id)
+              Quickshell.clipboardText = card.record.summary + (card.body ? "\n" + card.body : "")
+              card.copied = true
+              copyFeedback.restart()
+            }
+          }
+          DismissButton {
             id: dismissButton
 
             anchors.verticalCenter: parent.verticalCenter
@@ -300,6 +310,21 @@ PinnableCenter {
             enabled: !card.dismissing && !card.groupDismissing
             onClicked: card.startDismiss()
           }
+        }
+
+        Text {
+          id: summaryLabel
+          width: parent.width
+          font.bold: card.unread
+          Accessible.name: (card.unread ? "Unread. " : "") + card.record.appName + ": " + text
+          color: card.controller.controlPrimaryText
+          elide: Text.ElideRight
+          font.family: card.controller.fontFamily
+          font.pixelSize: Design.typography.body
+          text: (card.record.urgency === "critical" ? "Critical · " : "") + card.record.summary
+          textFormat: Text.PlainText
+          wrapMode: Text.Wrap
+          maximumLineCount: card.expanded ? 2147483647 : 1
         }
 
         Text {
@@ -377,24 +402,12 @@ PinnableCenter {
 
         Flow {
           width: parent.width
+          visible: openButton.visible || notificationActions.count > 0
           spacing: 6
           topPadding: 7
 
           DismissButton {
-            id: copyButton
-            label: card.copied ? "Copied" : "Copy"
-            quiet: true
-            foregroundColor: card.controller.controlSecondaryText
-            description: "Copy notification text"
-            onClicked: {
-              card.service.markRead(card.record.id)
-              Quickshell.clipboardText = card.record.summary + (card.body ? "\n" + card.body : "")
-              card.copied = true
-              copyFeedback.restart()
-            }
-          }
-
-          DismissButton {
+            id: openButton
             label: card.service.activationPendingId === card.record.id ? "Opening…" : "Open"
             description: "Open notification in its application"
             visible: card.service.canActivate(card.record)
@@ -403,6 +416,7 @@ PinnableCenter {
           }
 
           Repeater {
+            id: notificationActions
             model: card.isLive ? card.record.actions : []
 
             delegate: DismissButton {
@@ -1203,21 +1217,38 @@ PinnableCenter {
       spacing: 12
 
       Item {
-        height: 32
+        id: notificationHeader
+        height: Math.max(Design.panel.headerHeight, heading.implicitHeight)
         width: parent.width
 
-        Text {
-          id: titleText
-
+        Column {
+          id: heading
           anchors.verticalCenter: parent.verticalCenter
           anchors.left: parent.left
           anchors.right: popup.compactHeader ? overflowButton.left : clearButton.visible ? clearButton.left : settingsButton.left
           anchors.rightMargin: 8
-          color: popup.controller.controlPrimaryText
-          font.family: popup.controller.fontFamily
-          font.pixelSize: Design.typography.heading
-          elide: Text.ElideRight
-          text: "Notifications"
+          spacing: 2
+          Text {
+            width: parent.width
+            color: popup.controller.controlPrimaryText
+            font.family: popup.controller.fontFamily
+            font.pixelSize: Design.typography.heading
+            font.bold: true
+            elide: Text.ElideRight
+            text: "Notifications"
+          }
+          Text {
+            width: parent.width
+            visible: text !== ""
+            color: popup.controller.controlSecondaryText
+            font.family: popup.controller.fontFamily
+            font.pixelSize: Design.typography.caption
+            wrapMode: Text.Wrap
+            text: [popup.service.history.length ? popup.service.unreadIds.size + " unread" : "",
+              popup.service.dndScheduleStatus, popup.compactHeader && popup.controller.doNotDisturb
+                && !popup.service.scheduledDndActive ? "Do not disturb" : ""]
+              .filter(Boolean).join(" · ")
+          }
         }
 
         HeaderIconButton {
@@ -1241,56 +1272,9 @@ PinnableCenter {
         }
 
         HeaderIconButton {
-          id: dndButton
-          visible: !popup.compactHeader
-
-          active: popup.controller.doNotDisturb
-          activeColor: popup.controller.controlActiveIcon
-          anchors {
-            right: modeButton.left
-            rightMargin: 8
-            verticalCenter: parent.verticalCenter
-          }
-          iconName: popup.controller.doNotDisturb ? "bell-off" : "bell"
-          description: popup.controller.doNotDisturb
-            ? "Do Not Disturb on: " + (popup.service.allowCriticalDuringDnd
-              ? "critical alerts may interrupt; " : "popups and sounds muted; ")
-              + "notifications still saved. Click to turn off."
-            : "Do Not Disturb off: popups enabled; sounds "
-              + (popup.service.notificationSoundsMuted ? "muted" : "enabled") + ". Click to turn on."
-          Accessible.role: Accessible.CheckBox
-          Accessible.name: "Do Not Disturb"
-          Accessible.checkable: true
-          Accessible.checked: popup.controller.doNotDisturb
-          onClicked: popup.controller.toggleDoNotDisturb()
-        }
-
-        HeaderIconButton {
-          id: soundButton
-          visible: !popup.compactHeader
-
-          active: popup.service.notificationSoundsMuted
-          activeColor: popup.controller.controlActiveIcon
-          anchors {
-            right: dndButton.left
-            rightMargin: 8
-            verticalCenter: parent.verticalCenter
-          }
-          iconName: popup.service.notificationSoundsMuted ? "volume-x" : "volume-2"
-          description: popup.service.notificationSoundsMuted
-            ? "Notification sounds muted; popups still follow Do Not Disturb. Click to unmute."
-            : "Notification sounds enabled, subject to app preferences and Do Not Disturb exceptions. Click to mute sounds only."
-          Accessible.role: Accessible.CheckBox
-          Accessible.name: "Mute notification sounds"
-          Accessible.checkable: true
-          Accessible.checked: popup.service.notificationSoundsMuted
-          onClicked: popup.service.setNotificationSoundsMuted(!popup.service.notificationSoundsMuted)
-        }
-
-        HeaderIconButton {
           id: settingsButton
           visible: !popup.compactHeader
-          anchors.right: soundButton.left
+          anchors.right: modeButton.left
           anchors.rightMargin: 8
           anchors.verticalCenter: parent.verticalCenter
           iconName: "settings"
@@ -1302,17 +1286,55 @@ PinnableCenter {
 
         DismissButton {
           id: clearButton
-
-          anchors {
-            right: settingsButton.left
-            rightMargin: 8
-            verticalCenter: parent.verticalCenter
-          }
+          anchors.right: settingsButton.left
+          anchors.rightMargin: 8
+          anchors.verticalCenter: parent.verticalCenter
           label: "Clear all"
           description: "Clear notification history"
           enabled: !clearAllAnimation.running && !groupDismissTimer.running
           onClicked: popup.clearAll()
           visible: !popup.compactHeader && popup.service.history.length > 0
+        }
+      }
+
+      Row {
+        id: modes
+        width: parent.width
+        spacing: Design.spacing.small
+        visible: !popup.compactHeader
+        height: Design.settings.control
+        QuickAction {
+          id: dndButton
+          width: (modes.width - modes.spacing) / 2
+          height: modes.height
+          title: "Do not disturb"
+          controller: popup.controller
+          activeFocusOnTab: popup.pinned
+          active: popup.controller.doNotDisturb
+          iconName: popup.controller.doNotDisturb ? "bell-off" : "bell"
+          Accessible.description: popup.controller.doNotDisturb
+            ? "Do Not Disturb on: " + (popup.service.allowCriticalDuringDnd
+              ? "critical alerts may interrupt; " : "popups and sounds muted; ")
+              + "notifications still saved. Click to turn off."
+            : "Do Not Disturb off: popups enabled; sounds "
+              + (popup.service.notificationSoundsMuted ? "muted" : "enabled") + ". Click to turn on."
+          onActivated: popup.controller.toggleDoNotDisturb()
+        }
+
+        QuickAction {
+          id: soundButton
+          width: (modes.width - modes.spacing) / 2
+          height: modes.height
+          title: "Mute sounds"
+          controller: popup.controller
+          activeFocusOnTab: popup.pinned
+          active: popup.service.notificationSoundsMuted
+          iconName: popup.service.notificationSoundsMuted ? "volume-x" : "volume-2"
+          Accessible.description: popup.service.notificationSoundsMuted
+            ? "Notification sounds muted; popups still follow Do Not Disturb. Click to unmute."
+            : "Notification sounds enabled, subject to app preferences and Do Not Disturb exceptions. Click to mute sounds only."
+          Accessible.name: "Mute notification sounds"
+          onActivated: popup.service.setNotificationSoundsMuted(!popup.service.notificationSoundsMuted)
         }
       }
 
@@ -1345,7 +1367,9 @@ PinnableCenter {
       }
 
       Item {
-        height: Math.max(0, parent.height - 44 - (undoBanner.visible ? undoBanner.height + 12 : 0))
+        height: Math.max(0, parent.height - notificationHeader.height - parent.spacing
+          - (modes.visible ? modes.height + parent.spacing : 0)
+          - (undoBanner.visible ? undoBanner.height + parent.spacing : 0))
         width: parent.width
 
         ListView {

@@ -11,31 +11,21 @@ Column {
   visible: controller.batteryAvailable && (!!snapshot.device || !!service?.limitError)
   spacing: Design.spacing.small
 
-  Text {
-    text: "Charging limit"
-    font.family: editor.controller.fontFamily
-    font.pixelSize: Design.typography.body
-    color: editor.controller.controlPrimaryText
-  }
-  Row {
+  SectionHeading {
     width: parent.width
-    spacing: Design.spacing.small
+    controller: editor.controller
+    title: "Charging limit"
+    iconName: "battery-charging"
+  }
+  SegmentedChoice {
+    width: parent.width
     visible: !!editor.snapshot.device
-    Repeater {
-      model: [true, false]
-      delegate: QuickAction {
-        required property bool modelData
-        controller: editor.controller
-        width: (editor.width - Design.spacing.small) / 2
-        height: 44
-        enabled: !editor.service?.panelBusy
-        active: modelData === editor.snapshot.limited
-        Accessible.role: Accessible.RadioButton
-        iconName: active ? "circle-check" : "battery"
-        title: modelData ? (editor.snapshot.limit ? editor.snapshot.limit + "%" : "Limited") : "100%"
-        onActivated: editor.service.setChargeLimit(modelData)
-      }
-    }
+    controller: editor.controller
+    enabled: !editor.service?.panelBusy
+    choices: [{ value: true, label: editor.snapshot.limit ? editor.snapshot.limit + "%" : "Limited" },
+      { value: false, label: "100%" }]
+    selected: editor.snapshot.limited
+    onChosen: value => editor.service.setChargeLimit(value)
   }
   Text {
     width: parent.width

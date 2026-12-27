@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 
+import Quickshell
 import Quickshell.Services.Pipewire
 import QtQuick
 import "DesignTokens.js" as Design
@@ -13,6 +14,10 @@ PinnableCenter {
   onPreparing: fresh => { if (fresh) popup.service.refresh(true) }
 
   required property var service
+  function applicationIcon(name) {
+    const icon = DesktopEntries.heuristicLookup(name)?.icon
+    return icon ? (icon.startsWith("/") ? "file://" + icon : Quickshell.iconPath(icon, true)) : ""
+  }
   property string expandedDevice: ""
   property bool _audioPanelActive: false
   readonly property real width: Math.max(1, Math.min(432, (panel.screen ? panel.screen.width : panel.width) - 24))
@@ -76,10 +81,11 @@ PinnableCenter {
       }
     }
 
-    Label {
+    SectionHeading {
       width: parent.width
-      text: picker.label.toUpperCase() + (picker.muted ? "  ·  Muted" : "")
-      font.weight: Font.DemiBold
+      controller: popup.controller
+      iconName: picker.label === "Output" ? "volume-2" : "mic"
+      title: picker.label + (picker.muted ? " · Muted" : "")
     }
 
     DeviceRow {
@@ -190,7 +196,7 @@ PinnableCenter {
     signal muteRequested()
     width: parent.width
     spacing: 2
-    opacity: enabled ? 1 : 0.55
+    visible: enabled && Number.isFinite(volume)
 
     Item {
       width: parent.width
@@ -229,7 +235,7 @@ PinnableCenter {
         anchors.verticalCenter: parent.verticalCenter
         width: 44
         horizontalAlignment: Text.AlignRight
-        text: volumeControl.enabled ? Math.round(volumeControl.volume) + "%" : "—"
+        text: Math.round(volumeControl.volume) + "%"
       }
     }
   }
@@ -314,20 +320,11 @@ PinnableCenter {
       width: parent.width - 32
       spacing: 10
 
-      Row {
+      PanelHeader {
         id: headerRow
-
+        host: popup
+        title: "Sound"
         width: parent.width
-        height: 32
-        spacing: 8
-
-        Label {
-          anchors.verticalCenter: parent.verticalCenter
-          color: popup.controller.controlPrimaryText
-          font.pixelSize: Design.typography.heading
-          text: "Sound"
-          width: parent.width - closeButton.width - settingsButton.width - parent.spacing * 2
-        }
 
         HeaderSettingsButton {
           id: settingsButton
@@ -337,42 +334,6 @@ PinnableCenter {
           onActivated: popup.controller.openSystemSettings(popup.panel.screen, "audio")
         }
 
-        Item {
-          id: closeButton
-
-          width: 32
-          height: 32
-          activeFocusOnTab: popup.pinned
-          Accessible.role: Accessible.Button
-          Accessible.name: "Close Sound"
-          Accessible.onPressAction: popup.requestClose()
-          Keys.onReturnPressed: popup.requestClose()
-          Keys.onSpacePressed: popup.requestClose()
-
-          Rectangle {
-            anchors.fill: parent
-            color: closeArea.containsMouse ? popup.controller.controlHover : popup.controller.controlSurface
-            border.width: closeButton.activeFocus ? 2 : 0
-            border.color: popup.controller.controlActiveIcon
-            radius: 10
-          }
-
-          LucideIcon {
-            anchors.centerIn: parent
-            width: 16
-            height: 16
-            source: popup.controller.icon("x")
-            color: popup.controller.controlSecondaryText
-          }
-
-          MouseArea {
-            id: closeArea
-            anchors.fill: parent
-            cursorShape: Qt.PointingHandCursor
-            hoverEnabled: true
-            onClicked: popup.requestClose()
-          }
-        }
       }
 
       Flickable {
@@ -381,7 +342,7 @@ PinnableCenter {
 
         width: parent.width
         height: Math.max(1, Math.min(deviceSections.implicitHeight,
-          popup.availableHeight - 32 - sections.spacing - 32))
+          popup.availableHeight - 32 - sections.spacing - headerRow.height))
         contentWidth: width
         contentHeight: deviceSections.implicitHeight
         clip: true
@@ -400,22 +361,17 @@ PinnableCenter {
             width: parent.width
             visible: text !== ""
             text: popup.service.error
-            color: popup.controller.urgent
+            color: popup.controller.controlWarningText
             elide: Text.ElideNone
             wrapMode: Text.Wrap
           }
 
-          Rectangle {
+          PanelSection {
             width: parent.width
-            height: volumeControls.implicitHeight + 28
-            radius: 18
-            color: popup.controller.controlSurface
+            controller: popup.controller
 
             Column {
-              id: volumeControls
-              x: 14
-              y: 14
-              width: parent.width - 28
+              width: parent.width
               spacing: 8
 
               DevicePicker {
@@ -438,29 +394,23 @@ PinnableCenter {
                 onMuteRequested: popup.controller.toggleAudio()
               }
 
-              Label {
+              AudioRoutes {
                 width: parent.width
-                visible: !!text
-                font.pixelSize: 12
-                wrapMode: Text.Wrap
-                elide: Text.ElideNone
-                text: popup.service.playbackApplications.map(app =>
-                  app.name + " → " + app.outputDescription).join("\n")
+                controller: popup.controller
+                recording: false
+                applications: popup.service.playbackApplications
+                defaultDevice: popup.service.defaultSink
+                applicationIcon: popup.applicationIcon
               }
             }
           }
 
-          Rectangle {
+          PanelSection {
             width: parent.width
-            height: inputControls.implicitHeight + 28
-            radius: 18
-            color: popup.controller.controlSurface
+            controller: popup.controller
 
             Column {
-              id: inputControls
-              x: 14
-              y: 14
-              width: parent.width - 28
+              width: parent.width
               spacing: 8
 
               DevicePicker {
@@ -488,32 +438,24 @@ PinnableCenter {
                 spacing: 10
                 visible: popup.controller.microphoneAvailable && !popup.controller.microphoneMuted
                 Label { id: levelLabel; text: "Input level" }
-                Rectangle {
+                UsageMeter {
                   anchors.verticalCenter: parent.verticalCenter
                   width: parent.width - levelLabel.width - 10
-                  height: 6
-                  radius: 3
-                  color: popup.controller.controlSliderTrack
+                  controller: popup.controller
+                  fraction: microphonePeak.peak
+                  fill: fraction >= 0.95 ? controller.urgent : controller.controlSecondaryText
                   Accessible.role: Accessible.ProgressBar
                   Accessible.name: "Microphone input level"
-                  Rectangle {
-                    width: parent.width * Math.max(0, Math.min(1, microphonePeak.peak))
-                    height: parent.height
-                    radius: parent.radius
-                    color: microphonePeak.peak >= 0.95 ? popup.controller.urgent : popup.controller.controlSecondaryText
-                  }
                 }
               }
 
-              Label {
+              AudioRoutes {
                 width: parent.width
-                visible: !!text
-                wrapMode: Text.Wrap
-                elide: Text.ElideNone
-                font.pixelSize: 12
-                color: popup.controller.controlPrimaryText
-                text: popup.service.recordingApplications.map(app =>
-                  app.name + " is using " + app.inputDescription + (app.muted ? " (muted)" : "")).join("\n")
+                controller: popup.controller
+                recording: true
+                applications: popup.service.recordingApplications
+                defaultDevice: popup.service.defaultSource
+                applicationIcon: popup.applicationIcon
               }
 
               Rectangle {
@@ -538,7 +480,7 @@ PinnableCenter {
                 width: parent.width
                 text: popup.service.microphoneMuteError || "Unmute the selected microphone above. Other inputs stay muted."
                 visible: !!popup.service.microphoneMuteError || popup.service.allMicrophonesMuted
-                color: popup.service.microphoneMuteError ? popup.controller.urgent : popup.controller.controlSecondaryText
+                color: popup.service.microphoneMuteError ? popup.controller.controlWarningText : popup.controller.controlSecondaryText
                 wrapMode: Text.Wrap
                 elide: Text.ElideNone
               }
@@ -549,7 +491,7 @@ PinnableCenter {
             width: parent.width
             text: popup.controller.audioControlError
             visible: !!text
-            color: popup.controller.urgent
+            color: popup.controller.controlWarningText
             wrapMode: Text.Wrap
             elide: Text.ElideNone
           }
