@@ -95,26 +95,26 @@ def prepare(base):
           running = false
           exited(0, 0)
         })
-      } else if (running && command[4] === "-B") {
+      } else if (running && command[3]?.endsWith("/qs-desktop")) {
         started()
         Qt.callLater(finish)
       }
       function finish() {
         const samples = {
-          "network_settings.py": { editor: true, profiles: [{ name: "Ethernet", uuid: "wired", active: true,
+          "network_settings": { editor: true, profiles: [{ name: "Ethernet", uuid: "wired", active: true,
             dns: ["192.0.2.1"], families: [{ version: 4, servers: "", ignore: false }] },
             { name: "Office", uuid: "work", vpn: true, active: false, activation: "", pending: false }],
             proxy: { mode: "manual", writable: true, endpoints: [{ protocol: "http", host: "proxy.example", port: 8080 }] } },
-          "updates.py": { installed: ["linux 6.12", "pacman 7.0"], canCheck: true, canUpgrade: true,
+          "updates": { installed: ["linux 6.12", "pacman 7.0"], canCheck: true, canUpgrade: true,
             updates: { time: "2026-01-15 12:30", packages: ["linux 6.12 -> 6.13"] }, scheduled: false, canAur: true, terminal: true },
-          "user_environment.py": { variables: [{ name: "EDITOR", value: "nano" }] },
-          "date_time.py": { zone: "UTC", zones: ["UTC"], locale: "C", locales: ["C"], canNtp: true, ntp: true, synced: true },
-          "appearance.py": { mode: "dark", choices: [{ key: "cursor-size", label: "Cursor size", current: 24, options: [24, 32], writable: true }] },
-          "startup_apps.py": { apps: [{ key: "app", label: "Calendar", available: true, enabled: true }], services: [] },
-          "default_apps.py": { roles: [{ title: "Browser", detail: "text/html", current: "browser",
+          "user_environment": { variables: [{ name: "EDITOR", value: "nano" }] },
+          "date_time": { zone: "UTC", zones: ["UTC"], locale: "C", locales: ["C"], canNtp: true, ntp: true, synced: true },
+          "appearance": { mode: "dark", choices: [{ key: "cursor-size", label: "Cursor size", current: 24, options: [24, 32], writable: true }] },
+          "startup_apps": { apps: [{ key: "app", label: "Calendar", available: true, enabled: true }], services: [] },
+          "default_apps": { roles: [{ title: "Browser", detail: "text/html", current: "browser",
             options: [{ name: "Example Browser", id: "browser" }] }] }
         }
-        stdout.text = JSON.stringify(samples[command[5].split("/").pop()] || {})
+        stdout.text = JSON.stringify(samples[command[4]] || {})
         running = false
         exited(0, 0)
       }

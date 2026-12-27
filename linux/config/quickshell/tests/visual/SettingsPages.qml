@@ -36,6 +36,7 @@ TestCase {
   })
   QtObject {
     id: prefs
+    signal profileFinished(int id, string text, string diagnostics)
     property var fields: Schema.fields
     property bool ready: true
     property bool busy: false
@@ -102,6 +103,12 @@ TestCase {
     property var discoveredNetworks: []
     property string wifiError: ""
     property bool bluetoothAvailable: false
+    property bool multipleAdapters: false
+    property bool someAdaptersOff: false
+    property var devices: []
+    property var connectedBluetoothDevices: []
+    property var savedDevices: []
+    property var recentDevices: []
     property bool bluetoothEnabled: false
     property bool bluetoothChanging: false
     property bool bluetoothBlocked: false
@@ -216,7 +223,7 @@ TestCase {
     const servers = save.parent.children[0]
     servers.text = "192.0.2.53"
     verify(save.enabled)
-    compare(page.request.command[6], "read")
+    compare(page.request.command[5], "read")
     save.clicked()
     const dns = JSON.parse(page.request.input)
     compare(dns.uuid, "wired")
@@ -272,14 +279,14 @@ TestCase {
     app.startSearch("Night temperature")
     keyClick(Qt.Key_Return)
     tryCompare(app, "section", "display")
-    tryVerify(() => test.Window.activeFocusItem?.Accessible.name?.includes("Night temperature"))
+    tryVerify(() => test.Window.activeFocusItem?.Accessible.name.includes("Night temperature"))
     const editor = test.Window.activeFocusItem
     keyClick(Qt.Key_Tab)
     verify(test.Window.activeFocusItem !== editor)
     keyClick(Qt.Key_Tab, Qt.ShiftModifier)
     compare(test.Window.activeFocusItem, editor)
     keyClick(Qt.Key_F, Qt.ControlModifier | Qt.ShiftModifier)
-    compare(test.Window.activeFocusItem.placeholderText, "Search this page")
+    compare((test.Window.activeFocusItem as SettingsSearch).placeholderText, "Search this page")
     keyClick(Qt.Key_Escape)
   }
   Component {
@@ -292,8 +299,8 @@ TestCase {
       width: 320
       expanded: true
       controller: test.theme
-      fields: prefs.fields.filter(field => !field.session)
-      history: SettingsEdits { preferences: prefs; active: true }
+      fields: test.theme.preferences.fields.filter(field => !field.session)
+      history: SettingsEdits { preferences: test.theme.preferences; active: true }
     }
   }
   function test_import() {
