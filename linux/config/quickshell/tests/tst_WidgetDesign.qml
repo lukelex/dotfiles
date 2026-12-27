@@ -16,6 +16,13 @@ TestCase {
     icon: name => Qt.resolvedUrl("../../lucide/svg/" + name + ".svg"),
     notificationService: { reduceMotion: true }
   })
+  QtObject {
+    id: statusPreferences
+    property bool busy: false
+    property string error: ""
+    property var errorKeys: []
+    property var activeKeys: []
+  }
 
   QuickAction {
     id: action
@@ -45,6 +52,12 @@ TestCase {
     visible: false
   }
   SignalSpy { id: requests; target: choice; signalName: "chosen" }
+  PreferenceStatus {
+    id: preferenceStatus
+    controller: fixture.theme
+    preferences: statusPreferences
+    keys: ["display.nightTemperature"]
+  }
 
   function test_statusAccessibility() {
     compare(status.Accessible.role, Accessible.StaticText)
@@ -53,6 +66,22 @@ TestCase {
     status.failed = true
     compare(status.Accessible.name, status.text)
     compare(status.color, Qt.color(theme.controlWarningText))
+  }
+
+  function test_preferenceStatusMatchesSectionOperations() {
+    statusPreferences.busy = true
+    statusPreferences.activeKeys = ["display"]
+    verify(preferenceStatus.pending)
+    compare(preferenceStatus.text, "Applying changes…")
+
+    statusPreferences.busy = false
+    statusPreferences.error = "Could not apply display settings"
+    statusPreferences.errorKeys = ["display"]
+    verify(preferenceStatus.failed)
+    compare(preferenceStatus.text, statusPreferences.error)
+
+    statusPreferences.errorKeys = ["audio.volumeStep"]
+    verify(!preferenceStatus.failed)
   }
 
   function test_meter() {
