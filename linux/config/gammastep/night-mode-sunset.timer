@@ -4,7 +4,6 @@ Description=Check whether night mode should be offered
 [Timer]
 OnStartupSec=5m
 OnUnitActiveSec=5m
-Persistent=true
 
 [Install]
 WantedBy=timers.target

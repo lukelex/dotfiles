@@ -1,14 +1,12 @@
 [Unit]
 Description=Screen temperature adjustment (gammastep)
 Documentation=https://gitlab.com/chadmed/gammastep
-After=graphical.target
-
-[Install]
-WantedBy=default.target
 
 [Service]
 Type=simple
 ExecStart=%h/dotfiles/linux/config/quickshell/scripts/backend run night-light
 Restart=on-failure
 RestartSec=5
-EnvironmentFile=%h/dotfiles/linux/variables.env
+
+[Install]
+WantedBy=default.target

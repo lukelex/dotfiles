@@ -7,10 +7,13 @@ const { test } = require('node:test');
 
 const config = path.resolve(__dirname, '../../gammastep');
 
-test('sunset service does not parse shell variables as a systemd EnvironmentFile', () => {
-  const unit = fs.readFileSync(path.join(config, 'night-mode-sunset.service'), 'utf8');
-  assert.doesNotMatch(unit, /^EnvironmentFile=.*variables\.env/m);
-});
+for (const name of ['night-mode-sunset', 'gammastep']) {
+  test(`${name} does not parse shell variables as a systemd EnvironmentFile`, () => {
+    const unit = fs.readFileSync(path.join(config, `${name}.service`), 'utf8');
+    assert.doesNotMatch(unit, /^EnvironmentFile=.*variables\.env/m);
+    assert.doesNotMatch(unit, /^After=.*\bgraphical\.target\b/m);
+  });
+}
 
 for (const state of ['true', 'false', 'error']) {
   test(`sunset offer with helper state ${state}`, t => {
