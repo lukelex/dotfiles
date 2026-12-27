@@ -23,9 +23,15 @@ Arch Linux dotfiles for a Hyprland + i3 desktop. This is a personal config repo;
 - `linux/config/oprefs/` — shared 1Password secret references. `secrets.env` (plus optional `secrets.<host>.env`) holds only `op://` references, never plaintext (CI guards this). `op-run-args.sh` supplies the `op run` arguments for interactive zsh via `linux/config/zsh/secrets.zsh` and one-off commands via `u_op-run` (`linux/scripts/op-run`). Secret resolution requires access to an unlocked 1Password account or service-account authentication.
 - `keyboards/<board>/keymap.c` — QMK keymaps, one directory per keyboard; compiled out-of-repo (`.hex` artifacts committed alongside).
 
-## Conventions
+## Desktop service rules
+
+- Give each behavior that can be stopped, restarted or recovered independently its own systemd user service. Keep session locking independent. Use systemd for supervision and timers for scheduled oneshots.
+- Group services with a shared lifecycle under a `dotfiles-*.target`. Use `PartOf=` on members for stop/restart propagation and `WantedBy=` for optional members so disabled features stay disabled. Register units in `linux/packages.yaml` and test their wiring. Preserve session-specific environment import and startup ordering on both i3 and Hyprland.
+- Prefer existing event subscriptions over polling. When polling is necessary, document why, the interval and the idle cost. Before merging behaviors into one process, record the shared lifecycle or duplicated work, failure impact and before/after CPU, memory and wakeup measurements. Unit count alone is not a reason to merge.
 
 - For new desktop services, helpers and nontrivial Quickshell logic, extend the Rust library in `linux/config/quickshell/backend/src` (`qs_backend`). Do not add new Python implementations. Reuse existing Rust modules and event subscriptions; keep QML focused on presentation. Prefer a thin executable backed by the library when process isolation is necessary. Preserve existing Python code only for compatibility, rollback or reference tests. Add Rust tests and benchmark CPU and memory for recurring work.
+
+## Conventions
 
 - Commit messages use an area prefix: `[nvim]`, `[quickshell]`, `zsh:`, `vim:`. Match the current style (bracketed `[area]` lowercase description; `zsh:`/`vim:` variants also seen). Group changes by area into separate commits.
 - `.editorconfig`: 2-space indent, LF, utf-8, final newline.

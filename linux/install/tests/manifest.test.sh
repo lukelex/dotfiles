@@ -32,4 +32,21 @@ grep -Fq '"~/.local/share/dotpkg/opencode-skills"' "$repo_root/linux/config/open
 grep -Fq 'install_link "$DOTFILES/linux/devices/pointers.conf" "/etc/X11/xorg.conf.d/30-pointers.conf"' "$repo_root/linux/install/configs-system"
 grep -Fq 'Option "NaturalScrolling" "true"' "$repo_root/linux/devices/pointers.conf"
 
+target=dotfiles-notifications.target
+manifest="$repo_root/linux/packages.yaml"
+yq="$repo_root/linux/install/yq"
+"$yq" -e '.resources.configs[] | select(.source == "linux/config/session/dotfiles-notifications.target") |
+  [(.target == "$XDG_CONFIG_HOME/systemd/user/dotfiles-notifications.target"), (.profiles[0] == "desktop"), ((.profiles | length) == 1)] | all' "$manifest" >/dev/null
+"$yq" -e '.resources.services[] | select(.name == "dotfiles-notifications.target") |
+  [(.scope == "user"), (.profiles[0] == "desktop"), ((.profiles | length) == 1)] | all' "$manifest" >/dev/null
+grep -Fxq 'WantedBy=default.target' "$repo_root/linux/config/session/$target"
+for device in bluetooth usb; do
+  unit="$device-notify.service"
+  file="$repo_root/linux/config/$device-notify/$unit"
+  assert_equal "$(grep '^PartOf=' "$file")" "PartOf=$target"
+  assert_equal "$(grep '^WantedBy=' "$file")" "WantedBy=$target"
+  grep -Fq "linux/config/$device-notify/$unit:\$XDG_CONFIG_HOME/systemd/user/$unit" "$manifest"
+  "$yq" -e ".profiles.desktop.packages.desktop[].services.user[] | select(. == \"$unit\")" "$manifest" >/dev/null
+done
+
 printf 'manifest structure: ok\n'

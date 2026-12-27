@@ -1,4 +1,5 @@
 [Unit]
+PartOf=dotfiles-notifications.target
 Description=Bluetooth device connection and disconnection notifications
 Documentation=man:dbus-monitor(1)
 
@@ -9,4 +10,4 @@ Restart=on-failure
 RestartSec=5
 
 [Install]
-WantedBy=default.target
+WantedBy=dotfiles-notifications.target
