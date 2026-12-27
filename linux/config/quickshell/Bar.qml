@@ -1219,6 +1219,10 @@ Scope {
         }
       }
 
+      // i3's 32 - 6 px gap is in physical pixels. Both outer SVGs have
+      // two units of padding on a 24-unit canvas.
+      readonly property real iconInset: 26 / leftWidgets.Screen.devicePixelRatio - root.barFontSize / 12
+
       Row {
         id: leftWidgets
         // Each screen sees the same focus change. Only restart its own markers.
@@ -1226,12 +1230,13 @@ Scope {
 
         anchors {
           left: parent.left
-          leftMargin: 12
+          leftMargin: root.hyprlandSession ? 12 : hostPanel.iconInset - (layoutWidget.width - root.barFontSize) / 2
           verticalCenter: parent.verticalCenter
         }
         spacing: 8
 
         Item {
+          id: layoutWidget
           height: 26
           width: 26
 
@@ -1591,7 +1596,7 @@ Scope {
 
         anchors {
           right: parent.right
-          rightMargin: hostPanel.width < 900 ? 12 : 28
+          rightMargin: root.hyprlandSession ? (hostPanel.width < 900 ? 12 : 28) : hostPanel.iconInset
           verticalCenter: parent.verticalCenter
         }
         spacing: hostPanel.width < 900 ? 8 : 12
