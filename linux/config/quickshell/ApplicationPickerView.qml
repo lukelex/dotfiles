@@ -418,6 +418,10 @@ FocusScope {
     ListView {
       id: list
       objectName: "pickerResults"
+      // Only six rows fit. Recycle rows as they leave the viewport instead
+      // of also populating Qt's default buffer with offscreen results.
+      reuseItems: true
+      cacheBuffer: 0
       x: Design.panel.padding
       y: picker.header
       width: picker.width - 2 * x
@@ -441,6 +445,8 @@ FocusScope {
       delegate: Choice {
         width: list.width
         height: chosen ? picker.selectedHeight : picker.rowHeight
+        ListView.onPooled: pooled = true
+        ListView.onReused: pooled = false
       }
     }
     Text {
@@ -464,9 +470,13 @@ FocusScope {
     id: row
     required property int position
     property bool compact: false
-    readonly property bool chosen: position === picker.selected
+    property bool pooled: false
+    readonly property bool chosen: !pooled && position === picker.selected
     readonly property string shortcut: compact && position < picker.shelfShortcutCount ? "Ctrl+" + (position + 1) : ""
-    readonly property var choice: compact ? picker.shelfApps[position] : picker.choices[position]
+    // Pooled delegates stay alive. Drop thumbnails, text and press targets
+    // until the view assigns the row a new position.
+    readonly property var choice: pooled ? null : compact ? picker.shelfApps[position] : picker.choices[position]
+    onChoiceChanged: area.target = null
     readonly property string name: choice?.name ?? ""
     readonly property string detail: !picker.actionApp && picker.registry.prefix === "clip:" && chosen && choice
       ? "Ctrl+P " + (choice.pinned ? "unpin" : "pin") + " · Ctrl+Del delete · " + choice.detail
@@ -543,7 +553,7 @@ FocusScope {
     }
     Text {
       id: shortcutLabel
-      objectName: "pickerShortcut" + row.position
+      objectName: row.compact ? "pickerShortcut" + row.position : ""
       anchors.horizontalCenter: parent.horizontalCenter
       anchors.top: parent.bottom
       visible: !!row.shortcut

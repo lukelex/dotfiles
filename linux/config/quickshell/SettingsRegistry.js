@@ -186,12 +186,20 @@ function results(query, entries, suggest = true) {
   const needle = normalize(query.trim());
   if (!needle) return [];
   const matches = [];
-  for (const entry of entries) {
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i];
     if (entry.terms.includes(needle)) matches.push(entry.result);
   }
   // Keep exact ranking stable. Only suggest near matches when there are no hits.
   if (suggest && !matches.length && needle.length >= 4 && needle.length <= 48) {
-    for (const entry of entries) {
+    // One edit leaves at least one of these fragments intact. Skip the
+    // middle character so even a transposition cannot affect both.
+    const middle = Math.floor(needle.length / 2);
+    const left = needle.slice(0, middle);
+    const right = needle.slice(middle + 1);
+    for (let i = 0; i < entries.length; i++) {
+      const entry = entries[i];
+      if (!entry.terms.includes(left) && !entry.terms.includes(right)) continue;
       if (nearMatch(needle, entry.terms)) matches.push(entry.result);
     }
   }

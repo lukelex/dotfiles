@@ -5,6 +5,8 @@ QtObject {
   id: registry
   default property list<PickerPlugin> plugins
   readonly property var routes: registerPlugins()
+  // Aliases and dynamic keywords share one request per registered plugin.
+  readonly property var globalPlugins: Array.from(new Set(routes.values())).filter(item => item.globalSearch)
   property string prefix: ""
   readonly property bool discovering: prefix === ":"
   readonly property var plugin: routes.get(prefix) ?? null
@@ -109,9 +111,7 @@ QtObject {
         }
       }
     }
-    // Aliases and dynamic keywords share one request per registered plugin.
-    for (const item of new Set(routes.values())) {
-      if (!item.globalSearch) continue
+    for (const item of globalPlugins) {
       const job = { rows: [], done: false }
       function respond(results, hint, error) {
         if (job.done || request !== registry.revision) return

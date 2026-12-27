@@ -43,16 +43,18 @@ function catalog(entries, history) {
   return apps.sort((a, b) => b.usage - a.usage || a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
 }
 
-function score(title, aliases, word) {
+function score(title, aliases, word, chars) {
   if (title === word) return 100
   const start = title.indexOf(word)
   if (start === 0) return 85
   if (start > 0) return /[\s._-]/.test(title[start - 1]) ? 75 : 65
   if (aliases.includes(word)) return 50
+  if (word.length < 2 || word.length > title.length) return 0
   // Ordered subsequence. Favor short gaps and a match at the start.
   let next = 0
   let gaps = 0
-  for (const c of word) {
+  for (let k = 0; k < chars.length; k++) {
+    const c = chars[k]
     const i = title.indexOf(c, next)
     if (i < 0) return 0
     gaps += i - next
@@ -63,13 +65,16 @@ function score(title, aliases, word) {
 
 function results(apps, query) {
   const words = query.trim().toLowerCase().split(/\s+/)
-  if (!words[0]) return apps.filter(app => app.usage > 0).slice(0, 6)
+  // The catalog is already sorted by usage.
+  if (!words[0]) return apps.slice(0, 6).filter(app => app.usage > 0)
+  // Split into Unicode code points once per query.
+  const characters = words.map(word => Array.from(word))
   const matches = []
   for (let index = 0; index < apps.length; index++) {
     const app = apps[index]
     let total = 0
-    for (const word of words) {
-      const rank = score(app.title, app.aliases, word)
+    for (let j = 0; j < words.length; j++) {
+      const rank = score(app.title, app.aliases, words[j], characters[j])
       if (!rank) { total = 0; break }
       total += rank
     }

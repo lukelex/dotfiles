@@ -233,6 +233,25 @@ TestCase {
     verify(findChild(picker, "pickerShortcut0") === shelfItem)
   }
 
+  function test_recycledRowsDropPreviousChoices() {
+    const list = findChild(picker, "pickerResults")
+    input.text = "find: one"
+    lookup.reply(Array.from({length: 40}, (_, i) => ({name: "Result " + i})))
+    waitForRendering(list)
+    picker.select(39)
+    tryVerify(() => !!list.itemAtIndex(39))
+    const last = list.itemAtIndex(39)
+    compare(last.name, "Result 39")
+    input.text = "two"
+    compare(list.count, 0)
+    tryVerify(() => !last || last.choice === null)
+    lookup.reply([{name: "Replacement"}])
+    tryVerify(() => !!list.itemAtIndex(0))
+    compare(list.itemAtIndex(0).name, "Replacement")
+    keyClick(Qt.Key_Return)
+    compare(launched.signalArguments[0][0].name, "Replacement")
+  }
+
   SignalSpy { id: updates; target: picker; signalName: "matchesChanged" }
   function test_synchronousResultsPublishedTogether() {
     input.text = "rest"

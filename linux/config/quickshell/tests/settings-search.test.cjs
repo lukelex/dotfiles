@@ -54,6 +54,14 @@ test('a single typo can find a page without adding noise to exact results', () =
   assert.equal(search('dzz', pages, [], true).length, 0);
 });
 
+test('settings suggestions keep edits at the ends and across the middle of a query', () => {
+  const entries = [{terms: 'prefixabcdefghsuffix', result: 'target'}];
+  for (const query of ['xbcdefgh', 'abcdefgx', 'abcdfgh', 'abcdeefgh', 'abcedfgh', 'abcdfegh'])
+    assert.equal(results(query, entries)[0], 'target', query);
+  assert.equal(results('xbcdefgx', entries).length, 0);
+  assert.equal(results('abcedfgh', entries, false).length, 0);
+});
+
 test('search resolves shared preference namespaces and display tabs without opening a page', () => {
   const sections = ['monitors', 'bluetooth', 'weather', 'connectivity'].map(key => ({ key, label: key }));
   const fields = [

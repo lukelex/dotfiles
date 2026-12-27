@@ -36,6 +36,18 @@ test('search ranks names before metadata and accepts multi-word and fuzzy querie
   assert.deepEqual(names('fire missing'), []);
 });
 
+test('fuzzy words match whole Unicode code points and keep catalog order on ties', () => {
+  const catalog = search.catalog([
+    // The two characters in the second title contain the two halves of 😀 separately.
+    entry('A😀 tool'), entry('A😁🈀 tool'), entry('A😃😀 tool'), entry('A😀 task')
+  ], [{ id: 'a😀 tool', count: 2 }]);
+  const names = query => Array.from(search.results(catalog, query), app => app.name);
+  assert.deepEqual(names('😀t'), ['A😀 tool', 'A😀 task', 'A😃😀 tool']);
+  assert.deepEqual(names('😀t tool'), ['A😀 tool', 'A😃😀 tool']);
+  assert.deepEqual(names('😀😁'), []);
+  assert.deepEqual(names('😀'), ['A😀 tool', 'A😀 task', 'A😃😀 tool']);
+});
+
 test('empty search uses at most six available apps, by frequency then recency', () => {
   const entries = Array.from('abcdefgh', name => entry(name));
   assert.equal(search.results(search.catalog(entries, []), '').length, 0);
