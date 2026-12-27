@@ -9,10 +9,12 @@ TestCase {
   id: test
   name: "PickerPlugins"
   property var actions: []
+  property var senders: []
   function record(value) { actions.push(value) }
   function init() {
     registry.clear()
     actions = []
+    senders = [{key: "chrome", appName: "Google Chrome"}]
   }
   QtObject {
     id: alarms
@@ -71,11 +73,12 @@ TestCase {
       onCopyRequested: value => test.record(value)
     }
     SettingsPlugin {
+      id: settingsPlugin
       targetScreen: "focused"
       controller: ({
         systemSettings: {
           sections: Settings.pages(false),
-          service: { applications: [{key: "chrome", appName: "Google Chrome"}] },
+          service: { applications: test.senders },
           supportedFields: [{key: "display.nightTemperature", label: "Night temperature"}],
           showSetting: (section, key) => test.record([section, key])
         },
@@ -83,7 +86,12 @@ TestCase {
       })
     }
     Emoji {
-      lookup: ({request: (_, reply) => reply([["🛸", "flying saucer", "space"], ["🚀", "rocket", "space launch"]])})
+      id: emoji
+      property int requests: 0
+      lookup: ({request: (_, reply) => {
+        emoji.requests++
+        reply([["🛸", "flying saucer", "space"], ["🚀", "rocket", "space launch"], ["🌌", "outer space", "stars"]])
+      }})
       onCopyRequested: value => test.record(value)
     }
     WebSearch { onOpenRequested: url => test.record(url) }
@@ -153,14 +161,14 @@ TestCase {
     for (const [text, keyword] of [["180 cm to ft", "unit"], ["3pm London", "tz"],
                                  ["14:00 UTC to Tokyo", "tz"], ["bluetooth", "set"]]) {
       registry.update(text)
-      verify(registry.globalRows.some(row => row.provider.keyword === keyword), text)
+      verify(registry.globalResult.rows.some(row => row.provider.keyword === keyword), text)
       compare(registry.prefix, "")
     }
     registry.update("180 cm to kg")
     verify(!registry.failed)
-    verify(!registry.globalRows.some(row => row.provider.keyword === "unit"))
+    verify(!registry.globalResult.rows.some(row => row.provider.keyword === "unit"))
     registry.update("rocket")
-    verify(!registry.globalRows.some(row => ["emoji", "tz", "web"].includes(row.provider.keyword)))
+    verify(!registry.globalResult.rows.some(row => ["emoji", "tz", "web"].includes(row.provider.keyword)))
     compare(actions.length, 0)
   }
   function test_wallpapers() {
@@ -176,7 +184,7 @@ TestCase {
   function test_settings() {
     registry.update("Chr")
     const app = {name: "Google Chrome", title: "google chrome"}
-    const matches = Results.merge([app], registry.globalRows, "Chr")
+    const matches = Results.merge([app], registry.globalResult.rows, "Chr")
     compare(matches[0], app)
     verify(matches.some(row => row.key === "app:chrome"))
     registry.update("set: lock screen")
@@ -184,9 +192,28 @@ TestCase {
     choose("night light")
     compare(actions, [["focused", "display"], ["display", "display.nightTemperature"]])
   }
+  function test_settingsIndexTracksSenders() {
+    const entries = settingsPlugin.entries
+    registry.update("set: chrome")
+    compare(registry.rows[0].key, "app:chrome")
+    verify(settingsPlugin.entries === entries)
+    senders = [{key: "firefox", appName: "Firefox"}]
+    registry.update("firefox")
+    compare(registry.rows[0].key, "app:firefox")
+    registry.update("chrome")
+    compare(registry.rows.length, 0)
+  }
   function test_emoji() {
     choose("emoji: space launch")
     compare(actions, ["🚀"])
+    registry.update("SPACE")
+    compare(registry.rows.map(row => row.glyph), ["🌌", "🛸", "🚀"])
+    registry.update("flying_saucer")
+    compare(registry.rows[0].glyph, "🛸")
+    registry.clear()
+    registry.update("emoji: 🚀")
+    compare(registry.rows[0].name, "rocket")
+    compare(emoji.requests, 1)
   }
   function test_web() {
     choose("web: C++ & 日本")
@@ -236,7 +263,7 @@ TestCase {
     registry.update("10 USD to")
     compare(fx.requests, 0)
     registry.update("10 USD to DKK")
-    const result = registry.globalRows.find(row => row.provider === fx)
+    const result = registry.globalResult.rows.find(row => row.provider === fx)
     verify(result)
     compare(result.name, "60 DKK")
     compare(fx.requests, 1)

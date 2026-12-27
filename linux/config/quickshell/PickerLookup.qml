@@ -10,11 +10,9 @@ QtObject {
   property string helper: ""
   property var pending: null
   property var current: null
-  property var cache: null
   property BackendAction localJob: null
 
   function request(text, reply) {
-    if (cache) return reply(cache)
     pending = { text, reply }
     if (mode === "emoji") start()
     else debounce.restart()
@@ -57,7 +55,8 @@ QtObject {
     const job = current
     current = null
     if (mode === "emoji" && Array.isArray(result)) {
-      cache = result
+      // All emoji requests share the same catalog. Only the latest query
+      // needs the result; the plugin retains its searchable index.
       pending?.reply(result)
       pending = null
     }

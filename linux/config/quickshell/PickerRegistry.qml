@@ -9,7 +9,9 @@ QtObject {
   readonly property bool discovering: prefix === ":"
   readonly property var plugin: routes.get(prefix) ?? null
   property var rows: []
-  property var globalRows: []
+  // Publish the query and its synchronous replies together, then replace the
+  // snapshot as additional providers finish.
+  property var globalResult: ({text: "", rows: []})
   property bool pendingGlobal: false
   property string message: ""
   property bool failed: false
@@ -51,7 +53,7 @@ QtObject {
 
   function clear() {
     stop()
-    globalRows = []
+    if (globalResult.text) globalResult = {text: "", rows: []}
     prefix = ""
     message = ""
     failed = false
@@ -69,11 +71,12 @@ QtObject {
     }
     const key = text.match(/^[a-z][a-z0-9-]*:/i)?.[0].toLowerCase() ?? text.charAt(0)
     if (key !== ":" && !routes.has(key)) {
-      clear()
+      if (!text || discovering) clear()
+      else stop()
       if (text) searchGlobal(text.trim())
       return
     }
-    clear()
+    if (!discovering || key !== ":") clear()
     prefix = key
     const query = text.slice(prefix.length).replace(/^\s+/, "")
     if (discovering) {
@@ -96,7 +99,7 @@ QtObject {
     const jobs = []
     let starting = true
     function publish() {
-      registry.globalRows = [].concat(...jobs.map(job => job.rows))
+      registry.globalResult = {text, rows: [].concat(...jobs.map(job => job.rows))}
       registry.pendingGlobal = jobs.some(job => !job.done)
     }
     cancel = () => {

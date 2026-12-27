@@ -56,8 +56,13 @@ FocusScope {
   property var confirmation: null
   property var selectedTarget: null
   readonly property bool searching: !!registry.plugin || input.text.trim() !== ""
-  readonly property var applications: registry.prefix ? [] : Search.results(apps, input.text)
-  readonly property var matches: registry.prefix ? registry.rows : Results.merge(applications, registry.globalRows, input.text)
+  // The shelf can become visible before the previous search has been cleared.
+  readonly property var shelfApps: Search.results(apps, "")
+  readonly property var matches: {
+    if (registry.prefix) return registry.rows
+    const {text, rows} = registry.globalResult
+    return text ? Results.merge(Search.results(apps, text), rows, text) : shelfApps
+  }
   readonly property var choices: confirmation ? [confirmation] : actionApp?.actions ?? matches
   readonly property var current: choices[selected] ?? null
   readonly property bool expanded: searching || !!actionApp || !!error
@@ -66,9 +71,9 @@ FocusScope {
   readonly property int selectedHeight: 64
   readonly property int shelfHeight: 80
   readonly property int shelfShortcutCount: 4
-  readonly property bool hasShelf: !!apps[0]?.usage
+  readonly property bool hasShelf: shelfApps.length > 0
   readonly property real resultsHeight: selectedHeight + (answer ? 5 : error ? 0 : Math.min(5, Math.max(0, choices.length - 1))) * rowHeight
-  readonly property real shelfWidth: Math.min(width - 24, Math.max(128, Math.min(6, matches.length) * 64 + 32))
+  readonly property real shelfWidth: Math.min(width - 24, Math.max(128, shelfApps.length * 64 + 32))
   signal launch(var choice)
   signal secondary(string operation, string value)
   signal dismiss()
@@ -386,12 +391,12 @@ FocusScope {
       anchors.horizontalCenter: parent.horizontalCenter
       y: picker.header + 8
       Repeater {
-        model: shelf.visible ? picker.matches.length : 0
+        model: picker.shelfApps.length
         delegate: Choice {
           required property int index
           position: index
           compact: true
-          width: Math.min(64, (picker.shelfWidth - 24) / Math.max(1, picker.matches.length))
+          width: Math.min(64, (picker.shelfWidth - 24) / Math.max(1, picker.shelfApps.length))
           height: 48
         }
       }
@@ -412,20 +417,28 @@ FocusScope {
     }
     ListView {
       id: list
+      objectName: "pickerResults"
       x: Design.panel.padding
       y: picker.header
       width: picker.width - 2 * x
       height: Math.max(0, Math.min(picker.resultsHeight, picker.height - y - Design.panel.padding))
       visible: picker.expanded && !picker.error && !picker.answer
-      model: visible ? picker.choices.length : 0
+      // An integer model rebuilds every visible delegate whenever the count
+      // changes. Keep the surviving positions and update their choices in place.
+      model: ListModel { id: positions }
+      readonly property int resultCount: visible ? picker.choices.length : 0
+      onResultCountChanged: {
+        const start = positions.count
+        if (resultCount < start) positions.remove(resultCount, start - resultCount)
+        else if (resultCount > start)
+          positions.append(Array.from({length: resultCount - start}, (_, i) => ({position: start + i})))
+      }
       boundsBehavior: Flickable.StopAtBounds
       clip: true
       currentIndex: -1
       keyNavigationEnabled: false
       Controls.ScrollBar.vertical: Controls.ScrollBar {}
       delegate: Choice {
-        required property int index
-        position: index
         width: list.width
         height: chosen ? picker.selectedHeight : picker.rowHeight
       }
@@ -453,7 +466,7 @@ FocusScope {
     property bool compact: false
     readonly property bool chosen: position === picker.selected
     readonly property string shortcut: compact && position < picker.shelfShortcutCount ? "Ctrl+" + (position + 1) : ""
-    readonly property var choice: picker.choices[position]
+    readonly property var choice: compact ? picker.shelfApps[position] : picker.choices[position]
     readonly property string name: choice?.name ?? ""
     readonly property string detail: !picker.actionApp && picker.registry.prefix === "clip:" && chosen && choice
       ? "Ctrl+P " + (choice.pinned ? "unpin" : "pin") + " · Ctrl+Del delete · " + choice.detail

@@ -11,13 +11,17 @@ PickerPlugin {
   icon: "settings"
   required property var controller
   required property var targetScreen
+  readonly property var entries: {
+    const window = controller.systemSettings
+    return window ? Search.prepare(window.sections, window.supportedFields, controller.batteryAvailable,
+      window.service?.applications ?? []) : []
+  }
 
   query: (text, respond, prefix) => {
     const window = settings.controller.systemSettings
     if (!window) return respond([], "System Settings is unavailable", true)
     const pages = window.sections
-    const entries = Search.prepare(pages, window.supportedFields, settings.controller.batteryAvailable,
-      window.service?.applications ?? [])
+    const entries = settings.entries
     // Reserve typo suggestions for dedicated settings searches.
     const matches = text.trim() ? Search.results(text, entries, !!prefix) : entries.slice(0, pages.length).map(entry => entry.result)
     respond(matches.map(hit => {

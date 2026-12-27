@@ -112,14 +112,14 @@ TestCase {
     compare(replies.length, 2)
     replies[1]([{name: "B"}])
     replies[0]([{name: "A"}, {name: "A2"}, {name: "A3"}, {name: "A4"}])
-    compare(registry.globalRows.map(row => row.name), ["A", "A2", "A3", "B"])
+    compare(registry.globalResult.rows.map(row => row.name), ["A", "A2", "A3", "B"])
     verify(!registry.failed)
     verify(!registry.pendingGlobal)
     registry.update("2+3")
     registry.clear()
     compare(cancelled, ["first:", "second:"])
     replies[2]([{name: "stale"}])
-    compare(registry.globalRows, [])
+    compare(registry.globalResult.rows, [])
   }
 
   function catalog(history = []) {
@@ -206,7 +206,45 @@ TestCase {
     input.text = ":"
     lookup.reply([{name: "stale"}])
     compare(lookup.cancellations, 1)
-    compare(picker.registry.globalRows.length, 0)
+    compare(picker.registry.globalResult.rows.length, 0)
+  }
+
+  function test_reuseShelfAndResultRows() {
+    const shelfItem = findChild(picker, "pickerShortcut0")
+    verify(shelfItem)
+    const list = findChild(picker, "pickerResults")
+    input.text = "fi"
+    compare(list.count, 8)
+    waitForRendering(list)
+    const first = list.itemAtIndex(0)
+    verify(first)
+    input.text = "fir"
+    compare(list.count, 4)
+    verify(list.itemAtIndex(0) === first)
+    input.text = "fi"
+    compare(list.count, 8)
+    verify(list.itemAtIndex(0) === first)
+    picker.select(7)
+    tryVerify(() => !!list.itemAtIndex(7))
+    compare(list.itemAtIndex(7).choice, picker.choices[7])
+    input.clear()
+    compare(list.count, 0)
+    compare(picker.choices.length, 2)
+    verify(findChild(picker, "pickerShortcut0") === shelfItem)
+  }
+
+  SignalSpy { id: updates; target: picker; signalName: "matchesChanged" }
+  function test_synchronousResultsPublishedTogether() {
+    input.text = "rest"
+    updates.clear()
+    input.text = "resta"
+    compare(updates.count, 1)
+    compare(picker.current.action, "reboot")
+    input.text = ":"
+    updates.clear()
+    input.text = ":cal"
+    compare(updates.count, 1)
+    compare(picker.current.completion, "calc: ")
   }
 
   function test_sessionConfirmation() {
