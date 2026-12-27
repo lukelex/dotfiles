@@ -273,6 +273,7 @@ profiles:
     packages:
       desktop:
         1password:
+        accountsservice:
         alsa-utils:
         avahi:
           services:
@@ -393,6 +394,7 @@ profiles:
         postbird-bin:
         qt5-wayland:
         qt5ct:
+        qt6-multimedia-ffmpeg:
         qt6-svg:
         qt6-wayland:
         quickshell:

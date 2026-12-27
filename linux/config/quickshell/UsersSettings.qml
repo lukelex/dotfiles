@@ -11,7 +11,18 @@ DesktopPage {
   helper: "users"
   standaloneRust: true
   showStatusRow: false
-  timeoutSeconds: 70
+  timeoutSeconds: action === "profile" ? 140 : 70
+  property string editing: ""
+  property bool refreshing: false
+  property Connections updates: Connections {
+    target: page.controller.accounts ?? null
+    function onUsersChanged() {
+      if (page.busy || !page.snapshot) return
+      page.refreshing = true
+      page.snapshot = Object.assign({}, page.snapshot, { users: page.controller.accounts.users })
+      page.refreshing = false
+    }
+  }
   readonly property var users: snapshot?.users ?? []
   readonly property var current: users.find(u => u.current)
   property ListModel others: ListModel {}
@@ -19,11 +30,13 @@ DesktopPage {
   property string confirmation: ""
   property bool adding: false
   property string action: "read"
+  onErrorChanged: if (error && action === "profile") controller.accounts?.refresh()
   signal focusCreated(string key)
 
   function identity(user) { return user.uid + ":" + user.name }
 
   function resetEditor(key = "") {
+    editing = ""
     confirmation = ""
     adding = false
     expandedKey = key
@@ -38,6 +51,9 @@ DesktopPage {
   }
 
   onSnapshotChanged: {
+    const completed = refreshing ? "read" : action
+    if (completed !== "read") controller.accounts?.refresh()
+    if (completed === "profile" || !snapshot.users.some(u => identity(u) === editing)) editing = ""
     // Keep surviving rows (and their focus and details) across refreshes.
     const keys = snapshot.users.filter(u => !u.current).map(identity)
     for (let i = others.count - 1; i >= 0; --i) {
@@ -47,21 +63,22 @@ DesktopPage {
     for (const key of keys) {
       if (!existing.has(key)) others.append({ accountKey: key })
     }
-    confirmation = ""
+    if (!refreshing) confirmation = ""
     if (!keys.includes(expandedKey)) expandedKey = ""
-    if (action === "create") {
+    if (completed === "create") {
       const created = snapshot.users.find(u => u.name === username.text)
       adding = false
       expandedKey = created ? identity(created) : ""
       username.clear()
       if (created) Qt.callLater(page.focusCreated, identity(created))
-    } else if (action === "remove") {
+    } else if (completed === "remove") {
       addButton.forceActiveFocus()
     }
   }
 
   Keys.onEscapePressed: event => {
     if (page.busy) event.accepted = false
+    else if (page.editing) page.editing = ""
     else if (page.confirmation) {
       page.resetEditor(page.expandedKey)
       page.focusHeader(page.expandedKey)
@@ -139,19 +156,10 @@ DesktopPage {
       }
       contentItem: RowLayout {
         spacing: Design.spacing.related
-        Rectangle {
+        AccountAvatar {
+          controller: page.controller
+          user: row.user
           implicitWidth: Design.settings.control
-          implicitHeight: implicitWidth
-          radius: width / 2
-          color: page.controller.controlBackground
-          Text {
-            anchors.centerIn: parent
-            text: Array.from(row.displayName)[0]?.toUpperCase() ?? ""
-            color: page.controller.controlPrimaryText
-            font.family: page.controller.fontFamily
-            font.pixelSize: Design.typography.section
-            font.bold: true
-          }
         }
         ColumnLayout {
           Layout.fillWidth: true
@@ -184,7 +192,30 @@ DesktopPage {
       visible: row.open && !row.own && !!text
       controller: page.controller
       color: page.error ? page.controller.controlWarningText : page.controller.controlSecondaryText
-      text: page.action === "read" || page.action === "remove" && !page.error ? "" : page.error || page.notice
+      text: page.action === "read" || page.action === "remove" && !page.error || editor.active ? "" : page.error || page.notice
+    }
+    SettingsButton {
+      visible: row.open && !row.pending && !!row.user?.supported && !editor.active
+      controller: page.controller
+      text: "Edit profile…"
+      onClicked: {
+        page.resetEditor(page.expandedKey)
+        page.editing = page.identity(row.user)
+      }
+    }
+    Loader {
+      id: editor
+      Layout.fillWidth: true
+      active: row.open && !!row.user && page.editing === page.identity(row.user)
+      visible: active
+      sourceComponent: ProfileEditor {
+        controller: page.controller
+        user: row.user
+        error: page.error
+        busy: page.busy
+        onCancel: page.resetEditor(page.expandedKey)
+        onSave: args => page.submit("profile", args)
+      }
     }
     GridLayout {
       Layout.fillWidth: true

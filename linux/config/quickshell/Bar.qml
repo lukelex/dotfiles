@@ -46,6 +46,8 @@ Scope {
   property var connectivityTarget: null
   property var bluetoothTarget: null
   property var batteryTarget: null
+  property var accountTarget: null
+  readonly property AccountService accounts: AccountService {}
   property var audioOutputTarget: null
   readonly property ClipboardService clipboardService: ClipboardService { preferences: root.preferences }
   readonly property var applicationPicker: pickerLoader.instance?.picker ?? null
@@ -85,7 +87,7 @@ Scope {
   function closeOtherCenters(destination = null) {
     root.cancelPendingPanels()
     for (const center of [root.notificationCenterTarget, root.todayCenterTarget,
-        root.connectivityTarget, root.bluetoothTarget, root.batteryTarget, root.audioOutputTarget, root.applicationPicker]) {
+        root.connectivityTarget, root.bluetoothTarget, root.batteryTarget, root.accountTarget, root.audioOutputTarget, root.applicationPicker]) {
       if (center && center !== destination)
         center.requestClose()
     }
@@ -161,8 +163,6 @@ Scope {
   readonly property bool hyprlandSession: !!Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")
   readonly property var workspaceNumbers: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
   readonly property int focusedWorkspaceNumber: root.wm?.focusedWorkspaceNumber ?? 0
-  readonly property string currentLayoutName: root.wm?.currentLayoutName ?? ""
-  readonly property string layoutIconName: root.layoutIconFor(root.currentLayoutName)
   property bool layoutOsdArmed: false
   property string lastLayoutOsdLayout: ""
 
@@ -1058,6 +1058,12 @@ Scope {
         bluetoothCenter.requestOpen(pin)
       }
 
+      function openAccount(pin = false) {
+        if (!hostPanel.prepareOpen(accountCenter)) return
+        root.accountTarget = accountCenter
+        accountCenter.requestOpen(pin)
+      }
+
       function openBattery(pin = false) {
         if (!hostPanel.prepareOpen(batteryCenter)) return
         root.batteryTarget = batteryCenter
@@ -1104,6 +1110,19 @@ Scope {
         controller: root
         panel: hostPanel
         service: root.bluetooth
+      }
+
+      StatusCenter {
+        id: accountCenter
+        trigger: accountWidget
+        surface.bodyLeft: Design.panel.gap
+        controller: root
+        panel: hostPanel
+        service: root.accounts
+        title: "Your account"
+        settingsPage: "users"
+        settingsDescription: "Manage users"
+        controlsModule: "AccountControls.qml"
       }
 
       StatusCenter {
@@ -1219,7 +1238,7 @@ Scope {
         }
       }
 
-      // i3's 32 - 6 px gap is in physical pixels. Both outer SVGs have
+      // i3's 32 - 6 px gap is in physical pixels. The rightmost SVG has
       // two units of padding on a 24-unit canvas.
       readonly property real iconInset: 26 / leftWidgets.Screen.devicePixelRatio - root.barFontSize / 12
 
@@ -1230,26 +1249,32 @@ Scope {
 
         anchors {
           left: parent.left
-          leftMargin: root.hyprlandSession ? 12 : hostPanel.iconInset - (layoutWidget.width - root.barFontSize) / 2
+          leftMargin: root.hyprlandSession ? 12 : hostPanel.iconInset - (accountWidget.width - root.barFontSize) / 2
           verticalCenter: parent.verticalCenter
         }
         spacing: 8
 
         Item {
-          id: layoutWidget
-          height: 26
-          width: 26
-
-          LucideIcon {
-            anchors.centerIn: parent
-            color: root.foreground
-            height: root.barFontSize
-            source: root.layoutIconName.length > 0 ? root.icon(root.layoutIconName) : ""
-            visible: root.layoutIconName.length > 0
-            width: root.barFontSize
-
-            Accessible.role: Accessible.Indicator
-            Accessible.name: root.layoutIconName.length > 0 ? "Layout " + root.currentLayoutName : "Layout unknown"
+          id: accountWidget
+          anchors.verticalCenter: parent.verticalCenter
+          width: root.barFontSize + 4
+          height: width
+          visible: !!root.accounts.current
+          AccountAvatar {
+            anchors.fill: parent
+            controller: root
+            user: root.accounts.current
+          }
+          PanelTrigger {
+            controller: root
+            panelOpen: accountCenter.visible
+            Accessible.role: Accessible.Button
+            Accessible.name: "Your account: " + (root.accounts.current?.name ?? "")
+            Accessible.onPressAction: hostPanel.openAccount(true)
+            onEntered: if (root.preferences.value("desktop.hoverPreviews", true)) hostPanel.previewAfterPause(this, () => hostPanel.openAccount())
+            onExited: accountCenter.scheduleClose()
+            onClicked: hostPanel.openAccount(true)
+            TapHandler { acceptedButtons: Qt.RightButton; onTapped: root.openSystemSettings(hostPanel.screen, "users") }
           }
         }
 

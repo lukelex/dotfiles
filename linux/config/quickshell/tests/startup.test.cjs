@@ -444,6 +444,10 @@ test('bar selects the native workspace model for the active session', () => {
   assert.match(hypr, /workspace\.toplevels\.values\.length > 0/);
   assert.match(bar, /property real mouthAngle: 0\.42/);
   assert.match(bar, /id: biteAnimation/);
+  const left = bar.slice(bar.indexOf('id: leftWidgets'), bar.indexOf('id: resizeModeContent'));
+  assert.match(left, /id: accountWidget[\s\S]*AccountAvatar \{[\s\S]*id: workspaceItem/);
+  assert.equal(bar.match(/id: accountWidget/g)?.length, 1);
+  assert.doesNotMatch(bar, /id: layoutWidget/);
 });
 
 test('bar keyboard shortcuts open pinned panels without making the bar focusable', () => {

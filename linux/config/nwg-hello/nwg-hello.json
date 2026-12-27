@@ -20,7 +20,7 @@
   "layer": "overlay",
   "keyboard-mode": "on_demand",
   "lang": "",
-  "avatar-show": false,
+  "avatar-show": true,
   "avatar-size": 100,
   "avatar-border-width": 1,
   "avatar-border-color": "#3e5978",

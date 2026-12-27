@@ -644,6 +644,42 @@ FloatingWindow {
         Column {
           width: sidebar.width - 12
           spacing: sidebar.compact ? 2 : 1
+          Controls.Button {
+            id: profileLink
+            readonly property var user: window.controller.accounts?.current
+            visible: !!user
+            width: parent.width
+            padding: sidebar.compact ? 2 : 8
+            Accessible.name: "Manage users: " + profileName.text
+            Controls.ToolTip.visible: hovered && (sidebar.compact || profileName.truncated)
+            Controls.ToolTip.text: profileName.text
+            onClicked: window.navigate("users")
+            background: Rectangle {
+              radius: 8
+              color: profileLink.hovered ? window.controller.controlHover : "transparent"
+              border.width: profileLink.visualFocus ? 2 : 0
+              border.color: window.controller.controlActiveIcon
+            }
+            contentItem: RowLayout {
+              spacing: 10
+              AccountAvatar {
+                controller: window.controller
+                user: profileLink.user
+                implicitWidth: 32
+              }
+              Text {
+                id: profileName
+                visible: !sidebar.compact
+                Layout.fillWidth: true
+                elide: Text.ElideRight
+                textFormat: Text.PlainText
+                text: profileLink.user?.fullName || profileLink.user?.name || ""
+                color: window.controller.controlPrimaryText
+                font.family: window.controller.fontFamily
+                font.bold: true
+              }
+            }
+          }
           Repeater {
             id: sectionEntries
             model: window.sections

@@ -71,10 +71,78 @@ fn operation<'a>(action: &str, args: &'a Value, users: &[Value]) -> Result<Vec<&
   }
 }
 
+fn profile_target<'a>(args: &Value, users: &'a [Value]) -> Result<&'a Value> {
+  let name = text(args, "name")?;
+  let display = text(args, "display")?;
+  if display.len() > 128 || display.contains([',', ':']) || display.chars().any(char::is_control) {
+    return Err("Use up to 128 bytes without commas, colons or control characters.".into());
+  }
+  users
+    .iter()
+    .find(|u| valid(name) && u["name"] == name && u["uid"] == args["uid"])
+    .ok_or_else(|| "Account changed. Refresh and try again.".into())
+}
+
+fn save_profile(args: &Value, users: &[Value]) -> Result<()> {
+  use super::{Connection, Duration, Properties};
+  let picture = text(args, "picture")?;
+  let staged = match picture {
+    "keep" | "clear" => None,
+    file
+      if file.starts_with("qs-avatar-")
+        && file.ends_with(".png")
+        && !file.contains('/')
+        && file.len() < 100 =>
+    {
+      let dir = std::env::var_os("XDG_RUNTIME_DIR").ok_or("Missing runtime directory")?;
+      Some(tempfile::TempPath::try_from_path(
+        Path::new(&dir).join(file),
+      )?)
+    }
+    _ => return Err("Invalid picture.".into()),
+  };
+  let user = profile_target(args, users)?;
+  let bus = Connection::new_system()?;
+  let service = "org.freedesktop.Accounts";
+  let iface = "org.freedesktop.Accounts.User";
+  let (path,): (dbus::Path<'static>,) = bus
+    .with_proxy(service, "/org/freedesktop/Accounts", Duration::from_secs(5))
+    .method_call(service, "FindUserById", (user["uid"].as_i64().unwrap(),))
+    .map_err(|e| match e.name() {
+      Some("org.freedesktop.DBus.Error.ServiceUnknown") => {
+        "Install accountsservice to edit profiles.".to_owned()
+      }
+      _ => e.to_string(),
+    })?;
+  let account = bus.with_proxy(service, path, Duration::from_secs(60));
+  let login: String = account.get(iface, "UserName")?;
+  if login != user["name"] {
+    return Err("Account changed. Refresh and try again.".into());
+  }
+  let display = text(args, "display")?.trim();
+  let renamed = display != user["fullName"];
+  if renamed {
+    let (): () = account.method_call(iface, "SetRealName", (display,))?;
+  }
+  if picture != "keep" {
+    let file = staged.as_ref().and_then(|p| p.to_str()).unwrap_or("");
+    let result: std::result::Result<(), _> = account.method_call(iface, "SetIconFile", (file,));
+    if let Err(e) = result {
+      let status = if renamed { "Name saved. " } else { "" };
+      return Err(format!("{status}Picture not saved: {e}").into());
+    }
+  }
+  Ok(())
+}
+
 pub(super) fn handle(action: &str, args: &Value) -> Result<Value> {
   let mut users = read()?;
   let mut notice = "";
-  if action != "read" {
+  if action == "profile" {
+    save_profile(args, &users)?;
+    users = read()?;
+    notice = "Profile saved.";
+  } else if action != "read" {
     let command = operation(action, args, &users)?;
     if action == "create" {
       let home = Path::new("/home").join(text(args, "name")?);
@@ -97,6 +165,13 @@ pub(super) fn handle(action: &str, args: &Value) -> Result<Value> {
       _ => return Err("Could not verify the change. Refresh to check the account.".into()),
     };
   }
+  for user in &mut users {
+    let login = text(user, "name")?;
+    let icon = Path::new("/var/lib/AccountsService/icons").join(login);
+    if valid(login) && icon.is_file() {
+      user["avatar"] = json!(format!("file://{}", icon.display()));
+    }
+  }
   Ok(json!({"users": users, "notice": notice,
     "manage": available("/usr/bin/pkexec"),
     "password": available("/usr/bin/kitty") && available("/usr/bin/passwd"),
@@ -106,6 +181,20 @@ pub(super) fn handle(action: &str, args: &Value) -> Result<Value> {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn profiles_allow_self_but_reject_stale_identity_and_gecos_separators() {
+    let users = accounts("me:x:1000:1000::/home/me:/bin/bash", "", 1000);
+    let mut args = json!({"name":"me","uid":1000,"display":"Renée"});
+    assert!(profile_target(&args, &users).is_ok());
+    args["uid"] = json!(1001);
+    assert!(profile_target(&args, &users).is_err());
+    args["uid"] = json!(1000);
+    for name in ["a,b", "a:b", "a\nb"] {
+      args["display"] = json!(name);
+      assert!(profile_target(&args, &users).is_err());
+    }
+  }
 
   #[test]
   fn protects_system_current_and_replaced_accounts() {

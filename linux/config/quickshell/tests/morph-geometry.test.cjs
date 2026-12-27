@@ -13,6 +13,16 @@ const frame = (trigger, progress, target = body) =>
   geometry.frame(trigger, target, progress, 26, 25, 1);
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} != ${b}`);
 
+test('account panel opens at the left inset below the avatar', () => {
+  const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+  const account = read('Bar.qml').split('id: accountCenter')[1].split('\n      }')[0];
+  const binding = account.match(/surface\.bodyLeft: (.*)/)?.[1]
+    ?? read('BarMorph.qml').match(/property int bodyLeft: (.*)/)[1];
+  const host = { panel: { width: 1920 }, width: 432 };
+  const x = vm.runInNewContext(binding, { host, accountCenter: host, Design: { panel: { gap: 12 } } });
+  assert.equal(x, 12);
+});
+
 test('collapsed outline is exactly the padded trigger and expanded outline preserves the panel', () => {
   const trigger = { x: 392, y: 5, width: 30, height: 30 };
   const closed = frame(trigger, 0);
