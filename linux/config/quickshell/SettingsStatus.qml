@@ -12,4 +12,6 @@ Text {
   Layout.fillWidth: true
   visible: text !== ""
   color: failed ? controller.controlWarningText : controller.controlSecondaryText
+  Accessible.role: Accessible.StaticText
+  Accessible.name: text
 }

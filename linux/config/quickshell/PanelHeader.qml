@@ -30,6 +30,8 @@ Item {
       font.pixelSize: Design.typography.heading
       font.bold: true
       elide: Text.ElideRight
+      Accessible.role: Accessible.Heading
+      Accessible.name: text
     }
     Text {
       width: parent.width

@@ -46,6 +46,15 @@ TestCase {
   }
   SignalSpy { id: requests; target: choice; signalName: "chosen" }
 
+  function test_statusAccessibility() {
+    compare(status.Accessible.role, Accessible.StaticText)
+    compare(status.Accessible.name, "Applying display settings")
+    status.text = "Display settings could not be applied"
+    status.failed = true
+    compare(status.Accessible.name, status.text)
+    compare(status.color, Qt.color(theme.controlWarningText))
+  }
+
   function test_meter() {
     verify(!meter.visible)
     meter.fraction = 0
@@ -90,6 +99,13 @@ TestCase {
     value: 50
     stepSize: 1
     Accessible.name: "Test level"
+  }
+  SettingsStatus {
+    id: status
+    controller: fixture.theme
+    y: 190
+    width: 400
+    text: "Applying display settings"
   }
   Item {
     id: glyph
