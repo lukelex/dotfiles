@@ -13,6 +13,32 @@ Scope {
   property bool onBattery: false
   property bool previewing: false
   property bool dark: true
+  property real latitude: NaN
+  property real longitude: NaN
+  readonly property string scene: rules.daylight ? resolve(rules.daylight) : ""
+  function daylightCommand(time, preview) {
+    return ["timeout", "-k", "2", "15", studio, "daylight", JSON.stringify({
+      time, preview, latitude, longitude, source: scene
+    })]
+  }
+  readonly property string daylightKey: JSON.stringify([folder, scene, latitude, longitude, Math.floor(now / 120000)])
+  Process {
+    id: daylight
+    property string key
+    stdout: StdioCollector { id: frame }
+    stderr: StdioCollector { id: renderError }
+    onExited: (code, status) => {
+      if (library.mode !== "daylight" || key !== library.daylightKey || library.suspended
+          || library.previewing || library.applying || library.busy) return
+      if (code || status || !frame.text.trim().startsWith("file:///")) {
+        library.error = renderError.text.trim() || "Could not render daylight wallpaper."
+        library.retry("")
+        return
+      }
+      library.lastRule = key
+      library.setDefault(frame.text.trim())
+    }
+  }
   signal setDefault(string url)
   property var outputs: []
   signal rotate(string folderUrl, string output)
@@ -99,7 +125,10 @@ Scope {
         library.reload = false
         Qt.callLater(library.refresh)
       }
-      if (library.mode !== "shuffle" && !code && !status) Qt.callLater(library.checkRule)
+      if (job.action === "advanceDaylight" && (code || status
+          || (library.state.daylightDate ?? "") < Qt.formatDate(new Date(), "yyyy-MM-dd"))) {
+        library.retryAfter = Date.now() + 60000
+      } else if (library.mode !== "shuffle" && !code && !status) Qt.callLater(library.checkRule)
     }
   }
   property var records: []
@@ -234,8 +263,21 @@ Scope {
   function checkRule() {
     if (mode === "shuffle") { lastRule = ""; return }
     now = Date.now()
+    if (suspended || previewing || busy || applying || now < retryAfter) return
+    if (mode === "daylight") {
+      if (state.midnightRotation && (state.daylightDate ?? "") < Qt.formatDate(new Date(now), "yyyy-MM-dd")) {
+        if (!daylight.running) run("advanceDaylight")
+        return
+      }
+      if (!daylight.running && lastRule !== daylightKey) {
+        daylight.key = daylightKey
+        daylight.command = daylightCommand(now, false)
+        daylight.running = true
+      }
+      return
+    }
     const url = rules[currentRule]
-    if (!url || suspended || previewing || busy || applying || now < retryAfter) return
+    if (!url) return
     const key = JSON.stringify([mode, currentRule, url])
     if (lastRule === key) return
     lastRule = key

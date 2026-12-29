@@ -142,7 +142,7 @@ impl Store {
       save(&layout, next)
     }
   }
-  fn restore(&self, layout: &Layout, selected: &str) -> io::Result<()> {
+  fn restore(&self, layout: &Layout, selected: &str, fade: bool) -> io::Result<()> {
     let mut targets = vec![];
     if layout.outputs.is_empty() {
       if self.shared.is_file() {
@@ -176,7 +176,13 @@ impl Store {
         if !name.is_empty() {
           cmd.args(["--outputs", &name]);
         }
-        checked(cmd.args(["--resize", pos.flags().1, "--transition-type", "wipe"]))?;
+        cmd.args(["--resize", pos.flags().1, "--transition-type"]);
+        if fade {
+          cmd.args(["fade", "--transition-duration", "3"]);
+        } else {
+          cmd.arg("wipe");
+        }
+        checked(&mut cmd)?;
       } else {
         if !name.is_empty() {
           x.args(["--output", &name]);
@@ -599,7 +605,7 @@ pub fn apply(args: &[&str]) -> io::Result<String> {
   let c = Collection::load()?;
   let old = store.layout()?;
   if r.action == "restore" || r.action == "startup" && !c.random_login {
-    store.restore(&old, "")?;
+    store.restore(&old, "", false)?;
     return Ok(store.shared.display().to_string());
   }
   let mut history = store.history(&old)?;
@@ -696,7 +702,11 @@ pub fn apply(args: &[&str]) -> io::Result<String> {
   let file = store.dir.join("history.json");
   let commit = || -> io::Result<()> {
     store.publish(&directory, &next, &old)?;
-    store.restore(&next, r.output)?;
+    store.restore(
+      &next,
+      r.output,
+      r.scheduled && selected.ends_with("qs-daylight/frame.png"),
+    )?;
     history.identity = store.identity(&next)?;
     history.previous = keep.then(|| Previous {
       directory: backup
@@ -719,7 +729,7 @@ pub fn apply(args: &[&str]) -> io::Result<String> {
       )));
     }
     if any {
-      let _ = store.restore(&old, "");
+      let _ = store.restore(&old, "", false);
     }
     if file.is_file() {
       let mut prior: History = read(&file)?;

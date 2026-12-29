@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1600" height="900" viewBox="0 0 1600 900">
+  <defs>
+    <linearGradient id="mist" x2="0" y2="1">
+      <stop stop-color="#6297ce" stop-opacity=".35"/><stop offset=".62" stop-color="#9cc9df" stop-opacity=".53"/><stop offset="1" stop-color="#305e80"/>
+    </linearGradient>
+    <linearGradient id="rock" x2=".85" y2=".3">
+      <stop stop-color="#e6c393"/><stop offset=".29" stop-color="#9b9384"/><stop offset=".35" stop-color="#677680"/><stop offset="1" stop-color="#233c54"/>
+    </linearGradient>
+    <path id="pine" d="M0 0l-8 -26 -31 3 9 -7 -23 -2 23 -9 3 -6 26 -3 19 5 18 13 -33 -3 8 7 -12 2 6 26Z"/>
+    <g id="spire">
+      <path fill="url(#rock)" d="M-72 820L-54 588L-63 552L-40 475L-52 427L-44 336L-28 313L-34 252L-20 214L-25 136L-15 110L-18 22L-6 0L43 5L55 49L50 88L72 163L64 203L81 224L70 293L88 338L82 426L131 510L116 594L170 820Z"/>
+      <path fill="#ffe1a3" opacity=".63" d="M-13 38L-6 13L5 12L-6 141L-13 82M-23 254L-15 226L-6 233L-28 294M-38 343L-19 323L-36 422M12 157L27 132L22 195"/>
+      <path fill="#34465b" d="M-20 134L48 112L13 132L3 184L1 136M-31 308L70 282L28 303L20 354L17 310M-45 425L67 405L3 430Z"/>
+      <g fill="#174744">
+        <use xlink:href="#pine" x="17" y="33"/><use xlink:href="#pine" transform="translate(61 76) scale(.65)"/>
+        <use xlink:href="#pine" x="68" y="199"/><use xlink:href="#pine" transform="translate(-26 229) scale(.58)"/>
+        <use xlink:href="#pine" x="-21" y="342"/><use xlink:href="#pine" x="9" y="318"/>
+        <path d="M-92 811L-69 480L-38 446L-18 461L21 384L39 363L61 258L101 275L97 357L161 492L201 811Z"/>
+      </g>
+    </g>
+  </defs>
+  <path fill="url(#mist)" d="M0 190L113 232L198 184L238 201L335 284L441 254L524 327L614 348L735 423L885 370L930 317L965 330L1062 244L1119 263L1231 172L1315 213L1499 147L1600 195V900H0Z"/>
+  <g opacity=".44">
+    <use xlink:href="#spire" transform="translate(154 259) scale(1.3)"/>
+    <use xlink:href="#spire" transform="translate(493 393) scale(.93)"/>
+    <use xlink:href="#spire" transform="translate(815 333) scale(.75)"/>
+    <use xlink:href="#spire" transform="translate(965 435) scale(.94)"/>
+    <use xlink:href="#spire" transform="translate(1304 256) scale(1.46)"/>
+  </g>
+  <path fill="#85bad7" opacity=".35" d="M0 520Q540 732 1600 429V900H0Z"/>
+  <g opacity=".91">
+    <use xlink:href="#spire" transform="translate(322 302) skewX(7) scale(1.19)"/>
+    <use xlink:href="#spire" transform="translate(1128 326) scale(1.15)"/>
+    <use xlink:href="#spire" transform="translate(740 612) scale(.67)"/>
+  </g>
+  <path fill="#12364a" d="M0 673L544 834L816 864L1282 773L1600 598V900H0Z"/>
+  <use xlink:href="#spire" transform="translate(540 460) scale(1.4)"/>
+  <use xlink:href="#spire" transform="translate(1013 562) scale(1.63)"/>
+  <use xlink:href="#spire" transform="translate(22 220) scale(2.14)"/>
+  <use xlink:href="#spire" transform="translate(1500 355) skewX(-9) scale(2.8)"/>
+</svg>

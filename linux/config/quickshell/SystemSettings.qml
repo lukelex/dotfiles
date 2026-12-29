@@ -318,6 +318,8 @@ FloatingWindow {
     WallpaperLibrary {
       id: library
       folder: wallpaperAction.folder
+      latitude: Number(window.controller.preferences.value("display.latitude", NaN))
+      longitude: Number(window.controller.preferences.value("display.longitude", NaN))
       browsing: window.visible && window.section === "wallpaper"
       applying: wallpaperAction.busy
       browseOriginal: wallpaperAction.browseSource
@@ -457,6 +459,7 @@ FloatingWindow {
           return
         }
         if (code) {
+          if (automatic && library.mode === "daylight") library.retry(pendingTarget)
           error = message.trim() || "Could not apply the wallpaper."
           return
         }
@@ -1730,6 +1733,7 @@ FloatingWindow {
               : "Paused until " + new Date(library.state.pausedUntil * 1000).toLocaleString(Qt.locale(), Locale.ShortFormat))
               : library.suspended ? "Paused on battery"
               : library.previewing ? "Paused while previewing"
+              : library.mode === "daylight" ? "Following local daylight"
               : library.mode === "appearance" ? "Following desktop appearance · " + library.currentRule
               : library.mode === "time" ? "Next scheduled image at " + library.nextTime
               : "Next change" + (library.nextOutput ? " on " + library.nextOutput : "")

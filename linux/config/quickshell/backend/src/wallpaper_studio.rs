@@ -1,5 +1,6 @@
 //! Shared wallpaper engine for Settings, the picker and session startup.
 mod collection;
+mod daylight;
 mod display;
 mod mirror;
 mod raster;
@@ -386,6 +387,8 @@ struct Library {
   album: String,
   albums: BTreeMap<String, Vec<String>>,
   rules: BTreeMap<String, String>,
+  midnight_rotation: bool,
+  daylight_date: String,
   favorites_only: bool,
   #[serde(skip_serializing_if = "String::is_empty")]
   mode: String,
@@ -453,7 +456,7 @@ impl Library {
         "time" if !self.rules.keys().any(|key| valid_time(key)) => {
           return Err(invalid("Add a time and wallpaper first."))
         }
-        "appearance" | "time" | "shuffle" => self.mode = value.to_owned(),
+        "appearance" | "time" | "shuffle" | "daylight" => self.mode = value.to_owned(),
         _ => return Err(invalid("Unknown rotation mode.")),
       },
       _ => {
@@ -469,13 +472,18 @@ impl Library {
           ))
         };
         if action == "rule" {
+          if name == "daylight" && self.midnight_rotation {
+            self.daylight_date = daylight::today()?;
+          }
           let timed = valid_time(name);
-          if !timed && !matches!(name, "light" | "dark") {
+          if !timed && !matches!(name, "light" | "dark" | "daylight") {
             return Err(invalid("Use a 24-hour time, e.g. 07:30."));
           }
-          if !url.is_empty() {
+          if name == "daylight" && daylight::art(&url).is_some() {
+            self.rules.insert(name.to_owned(), url);
+          } else if !url.is_empty() {
             self.rules.insert(name.to_owned(), original()?);
-          } else if (!timed && self.mode == "appearance")
+          } else if (matches!(name, "light" | "dark") && self.mode == "appearance")
             || (timed
               && self.mode == "time"
               && self.rules.keys().filter(|k| valid_time(k)).count() <= 1)
@@ -537,6 +545,7 @@ impl Library {
 
 pub fn run(args: &[String]) -> io::Result<()> {
   match args {
+    [cmd, request] if cmd == "daylight" => daylight::render(request)?,
     [cmd, path, dest, frame] if cmd == "--raster" => {
       let frame = serde_json::from_str::<Option<Frame>>(frame)?;
       println!(

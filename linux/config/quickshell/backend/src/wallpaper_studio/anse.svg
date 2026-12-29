@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1600" height="900" viewBox="0 0 1600 900">
+  <defs>
+    <linearGradient id="sea" x2="0" y2="1">
+      <stop stop-color="#147e9e"/><stop offset=".47" stop-color="#36c7c1"/><stop offset="1" stop-color="#b6f0d9"/>
+    </linearGradient>
+    <linearGradient id="stone" x2=".84" y2=".4">
+      <stop stop-color="#edc7a8"/><stop offset=".48" stop-color="#ae8d83"/><stop offset="1" stop-color="#574857"/>
+    </linearGradient>
+    <path id="leaf" d="M0 0Q104 -98 234 23L186 3L201 18L152 -7L168 8L113 -13L125 0L78 -11L90 -3Z"/>
+    <g id="palm" fill="#104749">
+      <path d="M-204 590Q-156 161 0 0Q-127 206 -155 590" fill="#493d40"/>
+      <use xlink:href="#leaf"/><use xlink:href="#leaf" transform="rotate(31)"/>
+      <use xlink:href="#leaf" transform="rotate(68) scale(.75)"/>
+      <use xlink:href="#leaf" transform="rotate(-34) scale(.8)"/>
+      <use xlink:href="#leaf" transform="scale(-1 1) rotate(12)"/>
+      <use xlink:href="#leaf" transform="scale(-1 1) rotate(63)"/>
+      <use xlink:href="#leaf" transform="scale(-1 1) rotate(-43)"/>
+    </g>
+  </defs>
+  <path fill="#79a5ad" d="M450 507L590 483L615 485L680 452L704 460L724 446L761 472L815 478L886 507Z"/>
+  <path fill="url(#sea)" d="M0 505H1600V900H0Z"/>
+  <path fill="#eaffed" opacity=".62" d="M351 549l407 -3 -242 7M820 533l325 -2 -199 5M550 613l300 -5 -128 8M1020 583l191 -3 -84 7M68 664l407 -9 -197 13"/>
+  <path fill="#f4dfbc" stroke="#fff5df" stroke-width="9" d="M-50 675Q276 743 591 713T1122 696L1650 680V940H-50Z"/>
+  <use xlink:href="#palm" transform="translate(292 185) scale(.84)"/>
+  <use xlink:href="#palm" transform="translate(100 312) scale(.59)"/>
+  <path fill="url(#stone)" d="M0 480Q105 458 156 603Q249 549 297 691Q276 739 0 730Z"/>
+  <path fill="#418486" d="M902 676Q1317 627 1600 641V738Z"/>
+  <path fill="url(#stone)" d="M932 663Q904 515 1053 493C1131 482 1117 269 1303 232Q1472 174 1600 350V691Q1112 735 932 663"/>
+  <path fill="#795e60" d="M1317 235Q1176 304 1210 531Q1157 345 1317 235M1282 601Q1221 381 1389 233Q1279 403 1282 601"/>
+  <path fill="url(#stone)" d="M1147 739C1188 619 1345 628 1374 506Q1423 327 1600 403V787Q1264 799 1147 739"/>
+  <path fill="url(#stone)" d="M1404 900Q1479 698 1600 688V900Z"/>
+</svg>

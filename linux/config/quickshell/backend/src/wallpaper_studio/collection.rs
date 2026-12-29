@@ -168,6 +168,7 @@ impl Collection {
   }
   fn report(&self, state: &Library, policy: bool, summary: bool) -> io::Result<Value> {
     let mut result = serde_json::to_value(state)?;
+    result["daylightScenes"] = json!(daylight::SCENES);
     let cached = self.mirror.is_dir();
     let offline = state.enabled && cached;
     result["source"] = json!(uri(&self.source));
@@ -233,6 +234,11 @@ impl Collection {
       }
       "sync" | "refresh" => mirror::sync(self, state, action == "sync")?,
       "enabled" => state.enabled = flag()?,
+      "midnightRotation" => {
+        state.midnight_rotation = flag()?;
+        state.daylight_date = daylight::today()?;
+      }
+      "advanceDaylight" => daylight::advance(state, daylight::today()?),
       "minutes" => state.minutes = interval(value.parse().map_err(io::Error::other)?)?,
       "limit" => {
         state.limit = value
