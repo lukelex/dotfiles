@@ -258,8 +258,15 @@ reconnects. Device IDs remain runtime-only. Without Quickshell, run
   backend heuristics. `dotfiles-idle.service` supervises the graphical
   session and `dotfiles-lock.service` waits for the locker to acknowledge
   readiness before explicit sleep. Neither depends on the bar. The Rust
-  launcher uses the same i3lock and Hyprlock authentication paths and
-  falls back to a black background or minimal config if rendering fails.
+  launcher runs XSecureLock on i3 and Hyprlock on Wayland. On i3, start typing
+  your password to open the prompt. The first character counts. XSecureLock
+  uses `system-local-login` and its native prompt if the Qt host fails to start.
+  With an enrolled fingerprint, touch the reader while the fingerprint icon is
+  visible. Scanning starts automatically after locking. After a timeout, press
+  Enter to wake the prompt and scan again. You can type a password at any time.
+  The private `qs-fingerprint` PAM service uses `pam_fprintd` with three tries
+  and a 15-second timeout, then checks the local login account policy. It
+  does not change PAM configuration for other applications.
 - **Input:** repeat delay/rate on both sessions; Hyprland pointer acceleration,
   sensitivity, mouse/touchpad scrolling, tapping and disable-while-typing.
 - **Date & weather:** clock/date formats, first weekday, automatic IP versus fixed

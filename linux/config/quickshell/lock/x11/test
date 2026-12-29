@@ -1,0 +1,221 @@
+#!/usr/bin/bash
+# Run only on a fresh virtual display with a private PAM stack and test user.
+set -euo pipefail
+qs=$(realpath "$(dirname "$0")/../..")
+lab=$(mktemp -d)
+trap 'rm -rf "$lab"' EXIT
+mkdir "$lab/pam"
+export launcher="$qs/../../scripts/blurlock"
+export picom_config="$qs/../picom.conf"
+[[ -x /usr/bin/xsecurelock || -x $HOME/.local/opt/xsecurelock/bin/xsecurelock ]]
+test -x "$qs/backend/target/release/auth_qs"
+test -x "$qs/backend/target/release/saver_qs"
+test -x "$qs/backend/target/release/qs-fingerprint"
+# Only the isolated locker's mount namespace sees this test module.
+# Never claim or prompt the host's fingerprint reader in automated tests.
+cat >"$lab/reader.c" <<'EOF'
+#include <security/pam_modules.h>
+#include <security/pam_ext.h>
+#include <unistd.h>
+int pam_sm_authenticate(pam_handle_t *p, int flags, int argc, const char **argv) {
+  if (!access("/etc/pam.d/fixture-unavailable", F_OK)) return PAM_AUTHINFO_UNAVAIL;
+  pam_info(p, "Reader ready");
+  sleep(1);
+  pam_error(p, "Retry");
+  sleep(1);
+  pam_info(p, "Reader ready");
+  sleep(3);
+  return access("/etc/pam.d/fixture-match", F_OK) == 0 ? PAM_SUCCESS : PAM_AUTH_ERR;
+}
+EOF
+cc -shared -fPIC "$lab/reader.c" -lpam -o "$lab/reader.so"
+if [[ ${1:-} == --fingerprint ]]; then touch "$lab/pam/fixture-match"; fi
+if [[ ${1:-} == --no-reader ]]; then touch "$lab/pam/fixture-unavailable"; fi
+cat >"$lab/check.c" <<'EOF'
+#include <X11/Xlib.h>
+#include <X11/Xutil.h>
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+int main(int argc, char **argv) {
+  Display *d = XOpenDisplay(NULL);
+  if (!d) return 1;
+  Window root = DefaultRootWindow(d);
+  if (argc > 1 && !strcmp(argv[1], "desktop")) {
+    Window w = XCreateSimpleWindow(d, root, 0, 0, 1280, 720, 0, 0, 0x0080ff);
+    XMapWindow(d, w);
+    XSync(d, False);
+    pause();
+  }
+  if (argc > 1 && !strcmp(argv[1], "unlock")) {
+    int warning = 0, levels = 0, last = -1, dark = 0;
+    for (int i = 0; i < 650; ++i) {
+      XImage *img = XGetImage(d, root, 256, 256, 1, 1, AllPlanes, ZPixmap);
+      if (!img) return 2;
+      unsigned long pixel = XGetPixel(img, 0, 0);
+      XDestroyImage(img);
+      int r = (pixel >> 16) & 255, b = pixel & 255;
+      if (r > 160) ++warning;
+      if (r < 8 && b < 8) dark = 1;
+      if (dark && r < 8 && b > last + 3) { ++levels; last = b; }
+      usleep(2000);
+    }
+    printf("unlock: %d bright samples, %d fade levels, final blue %d\n", warning, levels, last);
+    return warning || levels < 4 || last < 245;
+  }
+  if (argc > 1) {
+    // Sample outside the clock and prompt throughout the transition.
+    unsigned long baseline = 0;
+    int changed = 0;
+    for (int i = 0; i < 750; ++i) {
+      XImage *img = XGetImage(d, root, 240, 330, 1, 1, AllPlanes, ZPixmap);
+      if (!img) return 2;
+      unsigned long pixel = XGetPixel(img, 0, 0);
+      XDestroyImage(img);
+      if (!i) baseline = pixel;
+      if (pixel != baseline && ++changed == 1)
+        printf("%s: sample %d changed from %lx to %lx\n", argv[1], i, baseline, pixel);
+      usleep(2000);
+    }
+    printf("%s: %d background changes in 750 samples\n", argv[1], changed);
+    return changed != 0;
+  }
+  return XGrabKeyboard(d, root, False, GrabModeAsync, GrabModeAsync, CurrentTime) != AlreadyGrabbed ||
+    XGrabPointer(d, root, False, 0, GrabModeAsync, GrabModeAsync, None, None, CurrentTime) != AlreadyGrabbed;
+}
+EOF
+cc "$lab/check.c" -lX11 -o "$lab/check"
+cd "$lab"
+echo 'font pango:monospace 10' >i3config
+printf 'auth required pam_unix.so nodelay\naccount required pam_unix.so\n' >pam/system-local-login
+printf 'fixture:%s:%s:%s::/tmp:/bin/sh\n' "$(echo sample | openssl passwd -6 -stdin)" "$UID" "$(id -g)" >passwd
+unset WAYLAND_DISPLAY SESSION_MANAGER DBUS_SESSION_BUS_ADDRESS I3SOCK
+export XDG_SESSION_TYPE=x11 QT_QPA_PLATFORM=xcb QT_QUICK_BACKEND=software
+export XDG_CACHE_HOME="$lab/cache"
+export CAPTURE_DIR="${CAPTURE_DIR:-$lab}"
+if [[ ${1:-} == --denied ]]; then
+  touch pam/fixture-match
+  printf 'account required pam_deny.so\n' >pam/system-local-login
+  status=0
+  release="$qs/backend/target/release"
+  bwrap --ro-bind / / --dev /dev --proc /proc \
+    --ro-bind "$PWD/reader.so" /usr/lib/security/pam_fprintd.so \
+    --ro-bind "$PWD/pam" /etc/pam.d --ro-bind "$PWD/passwd" /etc/passwd \
+    "$release/qs-fingerprint" "$release/lock-pam" >events || status=$?
+  [[ $status == 1 && $(cat events) == FNF ]]
+  echo 'Account denial blocked a fingerprint match'
+  exit 0
+fi
+timeout -k 2 35 xvfb-run -a -s '-screen 0 1280x720x24' bash -eu <<'SESSION'
+i3 -c "$PWD/i3config" >i3.log 2>&1 &
+wm=$!
+sleep .5
+picom --config "$picom_config" >picom.log 2>&1 &
+compositor=$!
+sleep .5
+./check desktop &
+sleep .5
+mkfifo readiness
+(cat readiness >/dev/null && touch ready) &
+bwrap --die-with-parent --ro-bind / / \
+  --dev /dev --proc /proc --bind "$PWD" "$PWD" \
+  --ro-bind "$PWD/reader.so" /usr/lib/security/pam_fprintd.so \
+  --ro-bind "$PWD/pam" /etc/pam.d --ro-bind "$PWD/passwd" /etc/passwd \
+  --ro-bind /dev/null /etc/shadow bash -ec '
+    export XSS_SLEEP_LOCK_FD=3
+    exec "$launcher" 3>readiness
+  ' &
+locker=$!
+sleep 3
+test -f ready
+snap() {
+  kill -0 "$locker" "$wm" "$compositor"
+  ./check
+  magick import -window root "$CAPTURE_DIR/$1.png"
+}
+snap saver
+if [[ -f pam/fixture-match ]]; then
+  owner=$(pgrep -P "$locker" -x xsecurelock)
+  auth=$(pgrep -P "$owner" -x auth_qs)
+  pgrep -P "$auth" -x qs-fingerprint >/dev/null
+  # Successful scanner authentication while the password is incomplete.
+  xdotool type test
+  sleep .3
+  snap fingerprint
+  wait "$locker"
+  echo 'X11 fingerprint fixture unlocked'
+  exit 0
+fi
+xdotool key Return
+sleep .6
+snap auth
+if cmp -s "$CAPTURE_DIR/saver.png" "$CAPTURE_DIR/auth.png"; then
+  echo "Prompt did not appear" >&2
+  exit 1
+fi
+xdotool type test
+sleep .25
+snap typing
+if cmp -s "$CAPTURE_DIR/auth.png" "$CAPTURE_DIR/typing.png"; then
+  echo "No masked input feedback" >&2
+  exit 1
+fi
+xdotool key BackSpace ctrl+u
+sleep .25
+./check dismissal &
+monitor=$!
+sleep .08
+xdotool key Escape
+sleep .6
+result=0
+wait "$monitor" || result=1
+./check
+xdotool key space
+sleep .6
+# Limit signals to the children of this test's private locker.
+owner=$(pgrep -P "$locker" -x xsecurelock)
+auth=$(pgrep -P "$owner" -x auth_qs)
+kill -KILL "$(pgrep -P "$auth" -x saver_qs)"
+xdotool key a
+sleep .8
+./check
+xdotool key Return
+sleep .6
+xdotool type incorrect
+auth=$(pgrep -P "$owner" -x auth_qs)
+prompt=$(pgrep -P "$auth" -x saver_qs)
+./check rejection &
+monitor=$!
+sleep .08
+xdotool key Return
+sleep 2
+wait "$monitor" || result=1
+snap retry
+if ! kill -0 "$prompt" 2>/dev/null; then
+  echo 'Rejection destroyed the prompt window' >&2
+  exit 1
+fi
+for attempt in 2 3; do
+  xdotool type incorrect
+  xdotool key Return
+  sleep 1
+  ./check
+  kill -0 "$prompt"
+done
+xdotool type samplx
+xdotool key BackSpace
+xdotool type e
+./check unlock &
+monitor=$!
+sleep .08
+xdotool key Return
+sleep 2
+wait "$monitor" || result=1
+if kill -0 "$locker" 2>/dev/null; then
+  echo 'Direct typing did not unlock' >&2
+  exit 1
+fi
+wait "$locker"
+test "$result" = 0
+echo 'X11 fixture unlocked'
+SESSION

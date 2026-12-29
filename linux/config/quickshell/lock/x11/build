@@ -1,0 +1,19 @@
+#!/usr/bin/bash
+set -euo pipefail
+cd "$(dirname "$(realpath "$0")")"
+target=${1:-../../backend/target/release}
+mkdir -p "$target"
+tmp=$(mktemp -d "$target/.view.XXXXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+cc -O2 -Wall -Wextra fingerprint.c -lpam -o "$tmp/qs-fingerprint"
+mkdir -p "$target/lock-pam"
+cp qs-fingerprint "$tmp/qs-fingerprint.policy"
+mv "$tmp/qs-fingerprint.policy" "$target/lock-pam/qs-fingerprint"
+for service in system-local-login system-login system-auth; do
+  ln -sfn "/etc/pam.d/$service" "$target/lock-pam/$service"
+done
+mv "$tmp/qs-fingerprint" "$target/qs-fingerprint"
+/usr/lib/qt6/rcc view.qrc -o "$tmp/resources.cpp"
+# shellcheck disable=SC2046
+g++ -std=c++17 -O2 -fPIC view.cpp "$tmp/resources.cpp" -o "$tmp/saver_qs" $(pkg-config --cflags --libs Qt6Quick x11)
+mv "$tmp/saver_qs" "$target/saver_qs"

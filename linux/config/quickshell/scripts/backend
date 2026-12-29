@@ -17,6 +17,8 @@ build() {
   test -x "$root/backend/target/release/qs-audio"
   test -x "$root/backend/target/release/qs-desktop"
   test -x "$root/backend/target/release/network-monitor"
+  test -x "$root/backend/target/release/auth_qs"
+  "$root/lock/x11/build"
 }
 
 restart_shell() {

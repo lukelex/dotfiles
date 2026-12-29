@@ -3,7 +3,7 @@
 
 Wayland: hypridle's GetActive is driven by hyprland-lock-notify-v1, not
 process presence or LockedHint. Verify the D-Bus owner belongs to this
-compositor. X11: i3lock closes XSS_SLEEP_LOCK_FD after grabbing inputs and
+compositor. X11: XSecureLock closes XSS_SLEEP_LOCK_FD after grabbing inputs and
 mapping its window. A closed pipe from a dead process is NOT readiness.
 
 Verified with installed Arch hypridle 0.1.8-2 (upstream v0.1.8):

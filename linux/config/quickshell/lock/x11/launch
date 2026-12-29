@@ -1,0 +1,39 @@
+#!/usr/bin/bash
+# XSecureLock owns the session and closes XSS_SLEEP_LOCK_FD after grabbing it.
+set -eu
+locker=/usr/bin/xsecurelock
+if [[ ! -x $locker ]]; then
+  locker="$HOME/.local/opt/xsecurelock/bin/xsecurelock"
+fi
+release="$HOME/dotfiles/linux/config/quickshell/backend/target/release"
+unset XSECURELOCK_AUTH XSECURELOCK_AUTHPROTO XSECURELOCK_GLOBAL_SAVER XSECURELOCK_SAVER
+export XSECURELOCK_PAM_SERVICE=system-local-login
+export XSECURELOCK_DISCARD_FIRST_KEYPRESS=0
+export XSECURELOCK_KEY_XF86AudioRaiseVolume_COMMAND='/usr/local/bin/u_audio vol inc'
+export XSECURELOCK_KEY_XF86AudioLowerVolume_COMMAND='/usr/local/bin/u_audio vol dec'
+export XSECURELOCK_KEY_XF86AudioMute_COMMAND='/usr/local/bin/u_audio vol toggle'
+export XSECURELOCK_KEY_XF86MonBrightnessUp_COMMAND='/usr/local/bin/u_backlight inc'
+export XSECURELOCK_KEY_XF86MonBrightnessDown_COMMAND='/usr/local/bin/u_backlight dec'
+export QT_QPA_PLATFORM=xcb QT_QUICK_BACKEND=software
+if [[ -x $release/saver_qs && -x $release/auth_qs ]]; then
+  export XSECURELOCK_SAVER="$release/saver_qs" XSECURELOCK_AUTH="$release/auth_qs"
+  export QS_LOCK_IMAGE=''
+  cache="${XDG_CACHE_HOME:-$HOME/.cache}/dotfiles/lock"
+  image="$cache/blur.jpg"
+  source="$HOME/wallpaper.png"
+  if [[ -r $source && ( ! -s $image || $source -nt $image ) ]]; then
+    if mkdir -p -m 700 "$cache" && tmp=$(mktemp "$cache/bg.XXXXXXXX"); then
+      if timeout -k .2 1.5 magick "$source" -sample '640x360>' -blur 0x12 "jpg:$tmp"; then
+        mv -f "$tmp" "$image" || :
+      fi
+      rm -f "$tmp" || :
+    fi
+  fi
+  if [[ -s $image ]]; then QS_LOCK_IMAGE=$image; fi
+  # XSecureLock starts its auth helper on input or SIGUSR2. Request the
+  # first scan only after its native post-grab notification.
+  if [[ -x $release/qs-fingerprint && -r /usr/lib/security/pam_fprintd.so ]]; then
+    exec "$locker" -- /usr/bin/kill -USR2 "$$"
+  fi
+fi
+exec "$locker"

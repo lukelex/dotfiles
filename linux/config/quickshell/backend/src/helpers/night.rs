@@ -139,7 +139,7 @@ fn wait_unlock() -> io::Result<()> {
         continue;
       }
     }
-    if checked(Command::new("pidof").args(["hyprlock", "i3lock"]), 1).is_err() {
+    if checked(Command::new("pidof").args(["hyprlock", "xsecurelock", "i3lock"]), 1).is_err() {
       break;
     }
     std::thread::sleep(Duration::from_secs(5));

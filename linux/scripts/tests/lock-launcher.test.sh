@@ -67,4 +67,20 @@ u_backlight inc &
 --cmd-brightness-down
 u_backlight dec &
 EOF
+mkdir -p "$HOME/.local/opt/xsecurelock/bin" "$HOME/dotfiles/linux/config/quickshell/lock/x11"
+cp "$repo_root/linux/config/quickshell/lock/x11/launch" "$HOME/dotfiles/linux/config/quickshell/lock/x11/"
+cat > "$HOME/.local/opt/xsecurelock/bin/xsecurelock" <<'EOF'
+#!/usr/bin/bash
+set -eu
+[[ $XSECURELOCK_PAM_SERVICE == system-local-login ]]
+[[ $XSECURELOCK_DISCARD_FIRST_KEYPRESS == 0 ]]
+[[ $XSECURELOCK_KEY_XF86MonBrightnessUp_COMMAND == '/usr/local/bin/u_backlight inc' ]]
+printf 'xsecurelock\n' > "$LOCK_ARGUMENTS"
+EOF
+chmod +x "$HOME/.local/opt/xsecurelock/bin/xsecurelock"
+# Never launch an installed locker from a unit test.
+if [[ ! -x /usr/bin/xsecurelock ]]; then
+  "$repo_root/linux/scripts/blurlock"
+  grep -Fx xsecurelock "$LOCK_ARGUMENTS" >/dev/null
+fi
 printf 'lock launcher: ok\n'

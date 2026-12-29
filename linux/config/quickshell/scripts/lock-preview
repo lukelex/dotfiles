@@ -1,0 +1,10 @@
+#!/usr/bin/bash
+set -eu
+dir=$(dirname "$(realpath "$0")")/../lock
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+image=''
+if magick "$HOME/wallpaper.png" -resize '1280x720>' -blur 0x24 "$tmp/bg.jpg" 2>/dev/null; then
+  image="file://$tmp/bg.jpg"
+fi
+qml6 "$dir/Preview.qml" -- "$image"

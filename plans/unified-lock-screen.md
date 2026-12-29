@@ -1,0 +1,191 @@
+# Unified lock screen for i3 and Hyprland
+
+Replace i3lock-color and Hyprlock with the same Qt Quick scene, authentication
+experience, settings and widgets. Keep session locking independent of the bar.
+X11 now defaults to XSecureLock with Qt Quick. Hyprland still uses Hyprlock.
+
+## 0. Prove the X11 path first
+
+### Run the X11 work in progress (2026-12-28)
+
+From the repository root:
+
+```sh
+linux/config/quickshell/scripts/lock-preview
+```
+
+This opens an ordinary Qt window. Type any
+dummy character for masked feedback, F2 to simulate rejection, Return to
+preview the unlock fade, or Escape to hide the prompt and again to close.
+Backspace removes a dot and Ctrl+U clears the field. The visible dot count
+reveals password length up to 16 Unicode code points. Do not enter a real
+password. The preview cannot lock or unlock.
+
+For the isolated end-to-end test, use Arch's `xsecurelock`, `xorg-server-xvfb`,
+`xorg-xauth`, `xdotool`, `bubblewrap`, i3, Picom, ImageMagick, OpenSSL,
+Qt 6 Quick development tools and the existing Rust backend build dependencies:
+
+```sh
+linux/config/quickshell/lock/x11/test
+linux/config/quickshell/lock/x11/test --fingerprint
+linux/config/quickshell/lock/x11/test --no-reader
+linux/config/quickshell/lock/x11/test --denied
+```
+
+Build with `linux/config/quickshell/scripts/backend build` after source changes.
+The test runs the release helpers via `blurlock`, uses a private passwd file and `pam_unix`
+configuration inside Bubblewrap, and drives only a new Xvfb display. It
+requires unprivileged namespaces and overlay support. Set `CAPTURE_DIR` to
+an existing absolute directory to keep `saver.png`, `auth.png` and `retry.png`.
+The `typing.png` and `retry.png` captures show masked input and the inline
+error. The test uses the repo's Picom configuration and verifies that the
+prompt process survives three wrong passwords before successful unlock.
+
+**Passed:** readiness, distinct saver and prompt, Escape cancellation,
+auth renderer termination, independent grab checks, incorrect password,
+retry and successful authentication via XSecureLock's `authproto_pam`.
+The screenshots below show this version. The Rust helper handles one hidden
+password prompt, with a 15-second input timeout. The Qt process receives
+presentation states only. The clock and date are live.
+
+**Deployment:** `linux/packages.yaml` selects XSecureLock. The launcher prefers
+`/usr/bin/xsecurelock`, then `~/.local/opt/xsecurelock/bin/xsecurelock`.
+If neither exists, `blurlock` retains the old i3lock path on machines that
+still have it installed. Missing Qt helpers select XSecureLock's built-in
+modules. If the Qt prompt cannot start, the auth helper runs `auth_x11`.
+Start typing to show the prompt. The first character counts, including Space.
+To revert before the next lock on a machine with i3lock still installed,
+remove execute permission from `linux/config/quickshell/lock/x11/launch`.
+
+**Fingerprint:** The post-grab callback sends SIGUSR2 to XSecureLock. A separate
+PAM process checks the current UID's fingerprint and account policy while
+the password conversation stays available. Scanner feedback never authorizes
+access. Tests mount a simulated reader inside Bubblewrap only. The physical
+reader reached its scan prompt; a real finger match needs user verification.
+
+**Remaining validation:** The test uses a disposable identity, one virtual output and software rendering. Real
+PAM policies, multiple prompts, fingerprints, bounded PAM stalls, actual
+hardware, suspend and failover remain open. Never point the fixture PAM stack at a live session.
+
+### Initial feasibility experiment (2026-12-27)
+
+Rendering and input feasibility passed.
+Tested XSecureLock 1.9.0 and Qt 6.12.1 on an isolated 1280×720 Xvfb display
+with i3 and Picom (XRender). No live locker or installed configuration changed.
+
+| Saver | Authentication prompt |
+| --- | --- |
+| ![Idle scene](../screenshots/unified-lock/saver.png) | ![Prompt](../screenshots/unified-lock/auth.png) |
+
+The first prototype used a fixed clock and date. A small Qt host loaded the same QML scene in
+both helpers using `QWindow::fromWinId($XSCREENSAVER_WINDOW)` and a child
+`QQuickView` with software rendering. Use an absolute `XSECURELOCK_AUTH` path:
+the relative name fell back to stock authentication. Explicitly show the
+foreign auth parent; showing only the child left the saver visible.
+
+- XSecureLock ran its post-lock readiness command. A synthetic key reached
+  the auth helper's stdin. The helper could never authorize an unlock.
+- An independent Xlib client observed `AlreadyGrabbed` for keyboard and
+  pointer at idle, during the prompt and after separately killing each helper.
+  The auth crash returned to the saver; the saver restarted with a new PID.
+  Both recovery screenshots matched the idle PNG byte for byte.
+- XSecureLock logged unexpected `_NET_WM_STATE` messages from Qt. Investigate
+  before rollout. These samples do not rule out transient exposure. The test
+  did not exercise real PAM, the Quickshell runtime, hardware or sleep.
+
+Use [XSecureLock](https://github.com/google/xsecurelock#security-design) for
+X11 grabs, desktop coverage and child supervision. Test in an isolated Xvfb
+session running i3, first without a compositor and then with Picom. Exercise
+both the saver and authentication windows, input forwarding, readiness and
+child crashes. Compare actual screen captures at each transition. Use synthetic
+input and a helper that cannot report success during rendering tests.
+
+Before committing to this backend, verify competing grabs,
+output changes, compositor restarts and supervisor failure. X11 can expose
+content briefly on hotplug and cannot provide Wayland's input isolation.
+Document residual risks and a tested TTY recovery procedure before daily use.
+
+## 1. Shared scene and preview
+
+- Put `LockScreen.qml` and its backdrop, clock, authentication, status, media,
+  notifications and quote components in `linux/config/quickshell/lock/`.
+  Keep the shared scene importable by plain Qt Quick. Isolate Quickshell
+  services and Wayland imports in the host. Reuse `DesignTokens.js`, Lucide,
+  typography and shared preferences without requiring a running bar.
+- Start with the existing blurred, tinted wallpaper, greeting, time, date,
+  weather and centered authentication area. Keep status compact. Show a
+  reduced clock and status layout on secondary outputs. Move authentication
+  when its display disappears, keeping only one active conversation.
+- Provide a windowed preview with fixture data and no access to authentication.
+  Test light/dark, compact/comfortable, 4:3, 16:9, 16:10, portrait, ultrawide,
+  mixed DPI, missing artwork and long messages. Compare both hosts using
+  identical fixtures and save screenshots of the validated builds.
+
+## 2. Authentication
+
+Use native PAM conversations. Keep credential handling out of the shared
+presentation model, logs, arguments, preferences and general IPC. Clear input
+on submit, timeout and cancel. Handle extra prompts, Caps/Num Lock, keyboard
+layout, wrong passwords, retry policy and enrolled fingerprint readers.
+Allow one attempt at a time. Only verified success may initiate unlock.
+Cancellation, renderer exit and helper failure must leave the session locked.
+Disable live reload while locked. Provide a minimal prompt if rich UI fails.
+
+## 3. Platform hosts
+
+1. **i3/X11:** package an XSecureLock `saver_` helper and an `auth_` helper.
+   Embed Qt Quick into the supplied X11 windows. Keep native Qt glue small;
+   use `qs_backend` for logic. The trusted auth helper alone interprets
+   `authproto_pam` results; never forward a UI process's exit code as success.
+   Validate the first-key policy, input routing, scaling, monitor changes and
+   volume, mute and brightness shortcuts. Keep `xss-lock` integration.
+2. **Hyprland:** start an independent Quickshell entrypoint using
+   `WlSessionLock` and a surface per output. Verify installed API semantics,
+   compositor confirmation, PAM, hotplug, scaling and locked-client crash
+   recovery on Hyprland. Test that bar reloads leave the lock intact.
+
+## 4. Supervision and sleep
+
+Extend `linux/config/quickshell/backend/src/lock.rs` and retain
+`linux/config/session/dotfiles-lock.service` (`Type=notify`). Route manual,
+idle, logind and suspend requests through one supervisor. Deduplicate requests.
+Only acknowledge readiness after native lock confirmation. Test the X11
+sleep descriptor and Wayland confirmation separately. Refuse explicit sleep
+on failed acquisition; test logind's bounded delay on external suspend.
+Review timeout and child termination paths so a late acknowledgement cannot
+tear down an acquired lock. Preserve sound, media pause, independent dimming
+and brightness restoration. Never restart a locker after successful unlock.
+
+## 5. Widgets and settings
+
+- Reuse `backend/src/lock/` for backdrop, theme, policy and event-driven data.
+  Port battery, DND, privacy activity, weather, quote, MPRIS and album art.
+  Filter notification data before rendering; verify existing redaction before
+  adding preferences. Omit unavailable values. Avoid actions that open apps.
+- Add subtle clock offsets between locks for OLED protection. Defer emergency
+  power actions and interactive media controls until separately reviewed.
+- Replace the approximation in `LockSettingsPreview.qml` with the shared scene.
+  Follow `DESIGN.md` and reuse validated `system-settings/preferences.json`
+  fields, shared atomic writes and session capability filtering. Separate
+  preview from real lock actions. Retain existing settings where applicable.
+
+## 6. Acceptance and rollout
+
+Run Rust, Node, QML, settings, launcher, installer and service wiring tests,
+Qt lint, ShellCheck for shell changes and whitespace checks. Independently
+exercise both real desktops: manual/idle lock, duplicate requests, sleep and
+resume, wrong and correct credentials, fingerprints where supported, renderer
+and authentication crashes, unavailable backend, missing wallpaper, privacy,
+hotplug, brightness restoration and bar restart. Inspect screenshots for
+visual parity. A surviving process alone does not prove session security.
+
+Benchmark acquisition, CPU, memory and wakeups against both existing lockers.
+Provisional targets: under 500 ms acquisition, under 1% of one core idle,
+under 150 MiB additional memory and 150–300 ms unlock transition. Stop
+unnecessary work while blanked. Never delay protection for widgets or effects.
+
+Roll out per session: isolated tests → opt-in → default → legacy removal.
+Allow legacy fallback only on confirmed failure before acquisition. Retain
+rollback until both sessions pass. Then update `linux/packages.yaml`, remove
+obsolete launchers, templates, image generation and migration switches, verify
+a clean install, and reconcile the README and `TODO.md`.

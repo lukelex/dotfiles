@@ -36,7 +36,7 @@ session_is_locked() {
     return 0
   fi
 
-  pidof hyprlock >/dev/null 2>&1 || pidof i3lock >/dev/null 2>&1
+  pidof hyprlock xsecurelock i3lock >/dev/null 2>&1
 }
 
 night_is_active || exit 0

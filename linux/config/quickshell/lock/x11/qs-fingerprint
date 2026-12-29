@@ -1,0 +1,6 @@
+#%PAM-1.0
+# Private to the locker. Never fall through to password prompts here.
+auth requisite pam_shells.so
+auth requisite pam_nologin.so
+auth required pam_fprintd.so max-tries=3 timeout=15
+account include system-local-login
