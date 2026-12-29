@@ -258,13 +258,14 @@ Column {
               anchors.rightMargin: 8
               anchors.verticalCenter: parent.verticalCenter
               spacing: 5
-              LucideIcon {
+              BatteryIcon {
                 visible: !!deviceRow.single
                 width: 16
                 height: 16
-                source: controls.theme.icon(deviceRow.single?.stale ? "battery" : deviceRow.single?.charging ? "battery-charging"
-                  : deviceRow.low ? "battery-low" : deviceRow.single?.level >= 0.8
-                  ? "battery-full" : deviceRow.single?.level >= 0.5 ? "battery-high" : "battery-medium")
+                controller: controls.theme
+                percentage: deviceRow.single && !deviceRow.single.stale ? deviceRow.single.level * 100 : NaN
+                charging: !!deviceRow.single?.charging && !deviceRow.single.stale
+                low: deviceRow.low
                 color: percent.color
               }
               Label {

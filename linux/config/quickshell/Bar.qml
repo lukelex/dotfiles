@@ -445,20 +445,6 @@ Scope {
     return "volume"
   }
 
-  function batteryIcon() {
-    if (root.batteryState === "charging" || root.batteryState === "pending-charge")
-      return "battery-charging"
-    if (root.batteryPercentage < 15)
-      return "battery-warning"
-    if (root.batteryPercentage < 40)
-      return "battery-low"
-    if (root.batteryPercentage < 65)
-      return "battery-medium"
-    if (root.batteryPercentage < 90)
-      return "battery-high"
-    return "battery-full"
-  }
-
   function sensorTemperature(sensors, chipPattern) {
     for (const chipName of Object.keys(sensors)) {
       if (!chipPattern.test(chipName))
@@ -1807,16 +1793,29 @@ Scope {
           }
         }
 
-        LucideIcon {
+        Item {
           id: batteryWidget
           height: root.barFontSize
           width: root.barFontSize
           visible: root.batteryAvailable || root.powerProfileAvailable
           onVisibleChanged: if (!visible) batteryCenter.requestClose(true)
-          color: root.batteryAvailable && root.batteryPercentage < 15
-            ? (batteryCenter.visible ? root.controlWarningText : root.urgent)
-            : batteryCenter.visible ? root.controlPrimaryText : root.foreground
-          source: root.icon(root.batteryAvailable ? root.batteryIcon() : "gauge")
+          readonly property color tint: batteryCenter.visible ? root.controlPrimaryText : root.foreground
+
+          BatteryIcon {
+            anchors.fill: parent
+            visible: root.batteryAvailable
+            percentage: root.batteryPercentage
+            controller: root
+            charging: root.batteryState === "charging" || root.batteryState === "pending-charge"
+            color: low ? (batteryCenter.visible ? root.controlWarningText : root.urgent) : batteryWidget.tint
+          }
+
+          LucideIcon {
+            anchors.fill: parent
+            visible: !root.batteryAvailable
+            source: root.icon("gauge")
+            color: batteryWidget.tint
+          }
 
           PanelTrigger {
             controller: root

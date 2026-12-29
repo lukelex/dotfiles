@@ -19,7 +19,7 @@ TestCase {
     fontFamily: Design.typography.family, currentDate: new Date(2026, 11, 27, 14, 32),
     preferences: { value: (key, fallback) => fallback }, doNotDisturb: problem,
     notificationService: notices, batteryAvailable: !empty, batteryPercentage: problem ? 12 : 76,
-    batteryIcon: () => "battery", batteryState: "discharging", batteryTime: "4 hr 32 min",
+    batteryState: "discharging", batteryTime: "4 hr 32 min",
     batteryRateAvailable: !problem, batteryWatts: 8.4, batteryCapacity: 60, batteryEnergy: 45.6,
     batteryHealthAvailable: true, batteryHealth: 94, powerProfileAvailable: true, powerProfile: "balanced",
     powerProfileChoices: ["power-saver", "balanced", "performance"], powerProfileDegradation: "",

@@ -44,11 +44,13 @@ Row {
           font.pixelSize: module.controller.barFontSize
           color: module.controller.foreground
         }
-        LucideIcon {
+        BatteryIcon {
           visible: deviceWidget.device.charging
           width: module.controller.barFontSize
           height: module.controller.barFontSize
-          source: module.controller.icon("battery-charging")
+          controller: module.controller
+          percentage: deviceWidget.device.percentage ?? NaN
+          charging: true
           color: module.controller.foreground
         }
       }

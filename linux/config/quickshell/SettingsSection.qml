@@ -11,6 +11,7 @@ Rectangle {
   required property string title
   property int titleSize: Design.typography.section
   required property string iconName
+  property Component headerIcon
   property string description: title
   property string summary: ""
   property bool collapsible: false
@@ -46,10 +47,17 @@ Rectangle {
       contentItem: RowLayout {
         spacing: Design.spacing.related
         LucideIcon {
+          visible: !subsection.headerIcon
           Layout.preferredWidth: Design.icon.section
           Layout.preferredHeight: Design.icon.section
           source: subsection.controller.icon(subsection.iconName)
           color: subsection.controller.controlActiveIcon
+        }
+        Loader {
+          Layout.preferredWidth: Design.icon.section
+          Layout.preferredHeight: Design.icon.section
+          visible: !!subsection.headerIcon
+          sourceComponent: subsection.headerIcon
         }
         GridLayout {
           Layout.fillWidth: true

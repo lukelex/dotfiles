@@ -28,7 +28,7 @@ TestCase {
       statusText: "Disconnected", selectedLocation: "", locationOptions: [{ value: "", label: "Recommended" }] },
     currentDate: new Date(2026, 0, 15, 14, 32),
     icon: name => Qt.resolvedUrl("icons/" + name + ".svg"), fontFamily: Design.typography.family,
-    batteryAvailable: laptop, batteryIcon: () => "battery", batteryState: "discharging",
+    batteryAvailable: laptop, batteryState: "discharging",
     batteryPercentage: 60, batteryTime: "2 hr", batteryHealthAvailable: true, batteryHealth: 91,
     batteryCapacity: 60, batteryEnergy: 36,
     batteryWatts: 12, batteryRateAvailable: true, powerProfile: "balanced",

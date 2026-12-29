@@ -24,13 +24,14 @@ Column {
         width: parent.width
         spacing: 8
 
-        LucideIcon {
+        BatteryIcon {
           anchors.verticalCenter: parent.verticalCenter
           height: Design.icon.section
           width: height
-          source: controls.popup.controller.icon(controls.popup.controller.batteryIcon())
-          color: controls.popup.controller.batteryAvailable && controls.popup.controller.batteryPercentage < 15
-            ? controls.battery.controlWarningText : controls.battery.controlActiveIcon
+          controller: controls.battery
+          percentage: controller.batteryPercentage
+          charging: controller.batteryState === "charging" || controller.batteryState === "pending-charge"
+          color: low ? controller.controlWarningText : controller.controlActiveIcon
         }
 
         Text {

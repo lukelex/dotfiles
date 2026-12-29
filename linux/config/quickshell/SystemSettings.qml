@@ -1085,7 +1085,13 @@ FloatingWindow {
           Layout.fillWidth: true
           visible: window.section === "power" && window.controller.batteryAvailable
           title: "Battery"
-          iconName: window.controller.batteryIcon()
+          iconName: "battery"
+          headerIcon: BatteryIcon {
+            controller: window.controller
+            percentage: controller.batteryPercentage
+            charging: controller.batteryState === "charging" || controller.batteryState === "pending-charge"
+            color: low ? controller.controlWarningText : controller.controlActiveIcon
+          }
           RowLayout {
             Label {
               text: window.controller.batteryPercentage + "%"

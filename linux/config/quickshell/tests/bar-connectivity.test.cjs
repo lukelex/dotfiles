@@ -17,7 +17,8 @@ test('wired connectivity is exposed and replaces a disconnected Wi-Fi icon', () 
 test('power widget replaces the battery tooltip and supports profile-only systems', () => {
   const widget = source.match(/id: batteryWidget[^]*?\n        \}/)[0];
   assert.match(widget, /visible: root\.batteryAvailable \|\| root\.powerProfileAvailable/);
-  assert.match(widget, /root\.batteryAvailable \? root\.batteryIcon\(\) : "gauge"/);
+  assert.match(widget, /BatteryIcon \{[^}]*visible: root\.batteryAvailable[^}]*percentage: root\.batteryPercentage/);
+  assert.match(widget, /visible: !root\.batteryAvailable\s+source: root\.icon\("gauge"\)/);
   assert.match(widget, /onClicked: hostPanel.openBattery\(true\)/);
   assert.doesNotMatch(widget, /SettingsHint|batteryHover/);
   assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '../ControlCenter.qml'), 'utf8'),
@@ -143,27 +144,11 @@ test('UPower battery changes update charge, state, health, and time without poll
   assert.doesNotMatch(source, /interval: 30000\n\s+running: true\n\s+repeat: true\n\s+onTriggered: batteryStatus/);
 });
 
-test('battery icon reserves critical for 0–14% and full for 90–100%', () => {
-  const match = source.match(/  function batteryIcon\(\) \{[^]*?\n  \}/);
-  assert.ok(match);
-  const root = { batteryState: 'discharging', batteryPercentage: 0 };
-  const batteryIcon = vm.runInNewContext(`(${match[0]})`, { root });
-
-  for (const [percentage, expected] of [
-    [0, 'battery-warning'], [14, 'battery-warning'], [15, 'battery-low'],
-    [39, 'battery-low'], [40, 'battery-medium'], [64, 'battery-medium'], [65, 'battery-high'],
-    [89, 'battery-high'], [90, 'battery-full'], [100, 'battery-full'],
-  ]) {
-    root.batteryPercentage = percentage;
-    assert.equal(batteryIcon(), expected, `${percentage}%`);
-    assert.ok(fs.existsSync(path.join(__dirname, '../../lucide/svg', `${expected}.svg`)));
+test('power panel and settings use the live battery reading', () => {
+  for (const name of ['PowerControls', 'SystemSettings']) {
+    const qml = fs.readFileSync(path.join(__dirname, `../${name}.qml`), 'utf8');
+    assert.match(qml, /BatteryIcon \{[^}]*percentage: controller.batteryPercentage[^}]*charging: controller.batteryState/);
   }
-
-  root.batteryState = 'charging';
-  root.batteryPercentage = 50;
-  assert.equal(batteryIcon(), 'battery-charging');
-  assert.match(fs.readFileSync(path.join(__dirname, '../PowerControls.qml'), 'utf8'),
-    /color: controls\.popup\.controller\.batteryAvailable && controls\.popup\.controller\.batteryPercentage < 15/);
 });
 
 test('VPN lifecycle is independent of local control status polling', () => {
