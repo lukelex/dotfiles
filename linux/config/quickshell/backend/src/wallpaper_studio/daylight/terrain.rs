@@ -13,6 +13,10 @@ pub(super) enum Terrain {
   Lagoon,
   Dolomites,
   Milford,
+  Highlands,
+  Tuscany,
+  Patagonia,
+  Algonquin,
 }
 use Terrain::*;
 
@@ -45,6 +49,10 @@ impl Terrain {
       "scene:bora-bora" => Lagoon,
       "scene:dolomites" => Dolomites,
       "scene:milford" => Milford,
+      "scene:highlands" => Highlands,
+      "scene:tuscany" => Tuscany,
+      "scene:patagonia" => Patagonia,
+      "scene:algonquin" => Algonquin,
       _ => Alpine,
     }
   }
@@ -56,6 +64,10 @@ impl Terrain {
       Iceland => 0.62,
       Lagoon => 0.61,
       Milford => 0.73,
+      Highlands => 0.74,
+      Tuscany => 1.,
+      Patagonia => 0.76,
+      Algonquin => 0.65,
       Dolomites => 0.86,
       Alpine => 0.79,
       Seychelles => 0.56,
@@ -70,6 +82,10 @@ impl Terrain {
       Iceland => [30., 38., 53.],
       Lagoon => [9., 94., 77.],
       Milford => [9., 62., 56.],
+      Highlands => [75., 87., 48.],
+      Tuscany => [138., 126., 54.],
+      Patagonia => [38., 58., 78.],
+      Algonquin => [12., 62., 48.],
       Dolomites => [22., 62., 59.],
       _ => [12., 68., 76.],
     }
@@ -81,6 +97,7 @@ impl Terrain {
       Fuji => 0.35,
       Dolomites => 0.27,
       Alpine => 0.41,
+      Patagonia => 0.36,
       _ => 0.,
     }
   }
@@ -88,6 +105,9 @@ impl Terrain {
   pub(super) fn ridges(self, x: f64) -> [f64; 5] {
     // Continue the silhouettes beyond the original canvas. Match the
     // elevation at each edge, then introduce new ridges, never mirrored tiles.
+    if matches!(self, Highlands | Tuscany | Algonquin | Patagonia) {
+      return self.panorama(x);
+    }
     if !(0. ..=1.).contains(&x) {
       let edge = x.clamp(0., 1.);
       let heights = self.ridges(edge);
@@ -261,7 +281,84 @@ impl Terrain {
           ) + detail * 0.91
         }
         Milford => 0.7 + 0.13 * (d - 2.) - 0.57 * edge.powi(2) + detail * 0.66,
+        Highlands | Tuscany | Algonquin | Patagonia => unreachable!(),
         Alpine => h,
+      }
+    })
+  }
+
+  // Continuous profiles extend past both sides of the standard viewport.
+  fn panorama(self, x: f64) -> [f64; 5] {
+    std::array::from_fn(|k| {
+      let d = k as f64;
+      let u = x + 12.;
+      let grain = texture(u * 53., d) - 0.5;
+      let hill = (x * (7. + d) + d * 2.4).sin();
+      match self {
+        Highlands => {
+          let glen = (1. - ((x - 0.48) * 2.8).abs()).max(0.);
+          0.28
+            + 0.105 * d
+            + 0.14 * glen
+            + 0.085 * hill
+            + 0.08 * (texture(u * 12., d) - 0.5)
+            + grain * 0.023
+        }
+        Tuscany => {
+          let field = 0.43 + d * 0.105 + 0.065 * hill + grain * 0.005;
+          if k != 3 {
+            return field;
+          }
+          // A line of tapered cypresses on the crest.
+          let pos = (x - 0.27) / 0.034;
+          let crown = (1. - (pos - pos.round()).abs() * 5.).max(0.).sqrt();
+          if (-0.3..13.3).contains(&pos) {
+            field - crown * (0.071 + 0.033 * noise((pos.round() as u32) + 51))
+          } else {
+            field
+          }
+        }
+        Patagonia if k == 1 => {
+          let peaks = profile(
+            x.clamp(0., 1.),
+            &[
+              (0., 0.49),
+              (0.25, 0.42),
+              (0.33, 0.3),
+              (0.36, 0.37),
+              (0.41, 0.21),
+              (0.43, 0.31),
+              (0.47, 0.15),
+              (0.49, 0.11),
+              (0.51, 0.14),
+              (0.54, 0.32),
+              (0.56, 0.23),
+              (0.58, 0.36),
+              (0.62, 0.26),
+              (0.65, 0.39),
+              (0.8, 0.48),
+              (1., 0.42),
+            ],
+          );
+          peaks + grain * 0.041 + 0.018 * (texture(u * 250., d) - 0.5)
+        }
+        Patagonia => {
+          0.41 + 0.085 * d + hill * 0.068 + grain * 0.052 + 0.08 * (texture(u * 13., d) - 0.5)
+        }
+        Algonquin => {
+          let bank = 0.415 + 0.057 * d + 0.045 * hill + grain * 0.02;
+          let tree = u * (192. - d * 36.);
+          let center = 0.25 + 0.5 * noise(tree.floor() as u32 + 83 * k as u32);
+          let tip = (1. - (tree.fract() - center).abs() * 3.8).max(0.);
+          let pine = tip * (0.018 + d * 0.036) * noise(tree.floor() as u32 + 701 * k as u32);
+          bank - pine
+            + if k == 4 {
+              0.14 * smooth(1. - (x - 0.53).abs() * 3.)
+            } else {
+              0.
+            }
+        }
+        _ => unreachable!(),
       }
     })
   }
@@ -278,6 +375,20 @@ impl Terrain {
     mist_offset: f64,
   ) -> Color {
     match self {
+      Tuscany if k == 3 && v < 0.745 + 0.065 * (x * 10. + 7.2).sin() => lit([25., 52., 40.], gain),
+      Tuscany if k >= 2 => {
+        let furrow = (x * 270. + 90. * v * v + 10. * (x * 7.).sin()).sin();
+        c.map(|a| a * (0.98 + 0.021 * furrow))
+      }
+      Highlands => {
+        let haze =
+          smooth(1. - (v - 0.56).abs() / 0.12) * texture((x + 12. + mist_offset) * 6., v * 31.);
+        mix(c, lit([195., 206., 205.], gain), 0.32 * haze)
+      }
+      Patagonia if k == 1 => {
+        let rock = texture((x + 12. + v * 0.08) * 134., v * 13.);
+        mix(c, lit([249., 148., 104.], gain), gold * 0.65 * rock)
+      }
       Fuji if k == 4 => {
         let buds = texture(x * 105., v * 60.) * 0.6 + texture(x * 340., v * 180.) * 0.4;
         mix(

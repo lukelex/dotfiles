@@ -12,7 +12,8 @@ ColumnLayout {
   required property string weather
   readonly property var scenes: library.state.daylightScenes ?? []
   readonly property var names: ["Alpine lake", "Anse Source d’Argent", "Sossusvlei", "Iguazú Falls", "Zhangjiajie",
-    "Lofoten", "Mount Fuji", "Reynisfjara", "Bora Bora", "Dolomites", "Milford Sound", "Custom photo"]
+    "Lofoten", "Mount Fuji", "Reynisfjara", "Bora Bora", "Dolomites", "Milford Sound",
+    "Scottish Highlands", "Val d’Orcia, Tuscany", "Fitz Roy, Patagonia", "Algonquin, Canada", "Custom photo"]
   readonly property var items: scenes.includes(library.scene) ? scenes : [...scenes, library.scene]
   readonly property bool active: visible && library.browsing && scenes.length > 0
   readonly property bool editable: !library.busy && !library.applying

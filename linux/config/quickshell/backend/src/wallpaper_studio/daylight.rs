@@ -6,7 +6,7 @@ mod season;
 mod terrain;
 use terrain::Terrain;
 
-pub(super) const SCENES: [&str; 11] = [
+pub(super) const SCENES: [&str; 15] = [
   "",
   "scene:anse",
   "scene:sossusvlei",
@@ -18,6 +18,10 @@ pub(super) const SCENES: [&str; 11] = [
   "scene:bora-bora",
   "scene:dolomites",
   "scene:milford",
+  "scene:highlands",
+  "scene:tuscany",
+  "scene:patagonia",
+  "scene:algonquin",
 ];
 
 pub(super) fn today() -> io::Result<String> {
@@ -788,7 +792,22 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
           let leaves = 0.36 * slope + 0.64 * texture(x * 210., v * 125.);
           c = season.foliage(c, depth * (1. - snow), leaves, gain);
         }
-        c = terrain.detail(c, k, x, v, gain, gold * direct, season.bloom, ambient.mist);
+        let detail_x = match terrain {
+          Terrain::Tuscany | Terrain::Highlands | Terrain::Patagonia | Terrain::Algonquin => {
+            view.x(x)
+          }
+          _ => x,
+        };
+        c = terrain.detail(
+          c,
+          k,
+          detail_x,
+          v,
+          gain,
+          gold * direct,
+          season.bloom,
+          ambient.mist,
+        );
       }
       if terrain == Terrain::Fuji && season.winter > 0. {
         c = season.branches(c, x, v, gain);

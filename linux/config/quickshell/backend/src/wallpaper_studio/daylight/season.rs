@@ -35,7 +35,10 @@ impl Season {
       .parse::<NaiveDate>()
       .map_err(|_| super::invalid("Invalid season date."))?;
     let year = if date.leap_year() { 366. } else { 365. };
-    let south = matches!(terrain, Milford | Lagoon | Dunes | Iguazu | Seychelles);
+    let south = matches!(
+      terrain,
+      Milford | Lagoon | Dunes | Iguazu | Seychelles | Patagonia
+    );
     let day = (date.ordinal0() as f64 / year + if south { 0.5 } else { 0. }) * 365.;
     // Smooth overlapping windows wrap at New Year. Peaks are approximate
     // regional seasons, not forecasts of snow depth or flowering dates.
@@ -54,9 +57,21 @@ impl Season {
     s.strength = 0.20 + 0.30 * spring + 0.17 * summer + 0.55 * autumn + 0.17 * s.winter;
     s.water_tint = 0.15 * summer;
     match terrain {
-      Alpine | Dolomites => {
+      Alpine | Dolomites | Algonquin => {
         s.snow_shift = 0.32 * s.winter - 0.12 * summer + 0.055 * spring;
         s.frost = smooth((s.winter - 0.51) / 0.49);
+      }
+      Patagonia => {
+        s.snow_shift = 0.19 * s.winter - 0.08 * summer;
+        s.strength *= 0.52;
+      }
+      Highlands => {
+        s.snow_shift = 0.36 * s.winter;
+        s.foliage = mix(s.foliage, [138., 82., 125.], peak(236., 40.));
+      }
+      Tuscany => {
+        s.foliage = mix(s.foliage, [222., 165., 65.], summer);
+        s.strength += 0.28 * summer;
       }
       Fuji => s.snow_shift = 0.16 * s.winter - 0.19 * summer,
       Lofoten => {
@@ -174,6 +189,8 @@ mod tests {
     assert!(season(Alpine, jan).frost > 0.9);
     assert_eq!(season(Alpine, jul).frost, 0.);
     assert!(season(Milford, jul).snow_shift > season(Milford, jan).snow_shift);
+    assert!(season(Patagonia, jul).snow_shift > season(Patagonia, jan).snow_shift);
+    assert!(season(Algonquin, jan).frost > season(Algonquin, jul).frost);
     for scene in [Lagoon, Seychelles, Iguazu, Dunes] {
       assert_eq!(season(scene, jul).snow_shift, 0.);
       assert_eq!(season(scene, jul).winter, 0.);
