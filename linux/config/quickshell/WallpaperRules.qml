@@ -3,7 +3,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Dialogs
-import Quickshell.Io
 import "DesignTokens.js" as Design
 
 ColumnLayout {
@@ -65,44 +64,6 @@ ColumnLayout {
     readonly property int selected: scenes.indexOf(editor.library.rules.daylight ?? "")
     Layout.fillWidth: true
     visible: editor.draft === "daylight"
-    readonly property string request: {
-      if (!visible || !editor.library.browsing) return ""
-      const date = new Date()
-      date.setHours(Math.floor(hour.value / 60), hour.value % 60, 0, 0)
-      const weather = editor.library.state.dynamicWeather ? weatherPreview.icons[weatherPreview.currentIndex] : ""
-      return JSON.stringify(editor.library.daylightCommand(date.getTime(), true, weather || editor.library.condition))
-    }
-    onRequestChanged: debounce.restart()
-    Timer {
-      id: debounce
-      interval: 150
-      onTriggered: {
-        if (!daylight.request || sample.running) return
-        sample.key = daylight.request
-        sample.command = JSON.parse(sample.key)
-        sample.running = true
-      }
-    }
-    Process {
-      id: sample
-      property string key
-      stdout: StdioCollector { id: output }
-      onExited: (code, status) => {
-        if (key !== daylight.request) { debounce.restart(); return }
-        picture.source = ""
-        if (!code && !status) picture.source = output.text.trim()
-      }
-    }
-    SettingsChoice {
-      Layout.fillWidth: true
-      controller: editor.controller
-      Accessible.name: "Daylight landscape"
-      enabled: daylight.scenes.length > 0 && !editor.library.busy && !editor.library.applying
-      model: ["Alpine lake", "Anse Source d’Argent", "Sossusvlei", "Iguazú Falls", "Zhangjiajie"]
-      currentIndex: daylight.selected
-      displayText: currentIndex < 0 ? "Custom photo" : currentText
-      onActivated: index => editor.library.run("rule", JSON.stringify(["daylight", daylight.scenes[index]]))
-    }
     SettingsToggle {
       Layout.fillWidth: true
       controller: editor.controller
@@ -113,7 +74,26 @@ ColumnLayout {
     }
     Detail {
       visible: !!editor.library.state.midnightRotation
-      text: "Cycles through the built-in landscapes in order at local midnight. Custom photos are replaced at the next change."
+      text: "Use the menus below to include, favorite or exclude landscapes. Keep at least two in rotation. A custom photo is replaced at the next change."
+    }
+    SettingsToggle {
+      Layout.fillWidth: true
+      visible: !!editor.library.state.midnightRotation
+      controller: editor.controller
+      text: "Shuffle without consecutive repeats"
+      enabled: !editor.library.busy && !editor.library.applying
+      checked: !!editor.library.state.landscapeShuffle
+      onClicked: editor.library.run("landscapeShuffle", editor.library.state.landscapeShuffle ? 0 : 1)
+    }
+    SettingsToggle {
+      Layout.fillWidth: true
+      visible: !!editor.library.state.midnightRotation
+      controller: editor.controller
+      text: "Rotate favorites only"
+      enabled: !editor.library.busy && !editor.library.applying &&
+        (!!editor.library.state.landscapeFavoritesOnly || daylight.scenes.filter(id => editor.library.state.landscapeChoices?.[id] === "favorite").length >= 2)
+      checked: !!editor.library.state.landscapeFavoritesOnly
+      onClicked: editor.library.run("landscapeFavoritesOnly", editor.library.state.landscapeFavoritesOnly ? 0 : 1)
     }
     Detail {
       text: daylight.selected < 0 && !!editor.library.rules.daylight
@@ -137,49 +117,24 @@ ColumnLayout {
     SettingsChoice {
       id: weatherPreview
       Layout.fillWidth: true
-      visible: !!editor.library.state.dynamicWeather
       onVisibleChanged: if (!visible) currentIndex = 0
       controller: editor.controller
       Accessible.name: "Weather preview only"
       readonly property var icons: ["", "sun", "cloud-sun", "cloud", "cloud-fog", "cloud-rain", "cloud-snow"]
-      model: ["Preview: current", "Preview: clear", "Preview: scattered clouds", "Preview: overcast",
+      model: ["Preview: wallpaper settings", "Preview: clear", "Preview: scattered clouds", "Preview: overcast",
         "Preview: fog", "Preview: rain", "Preview: snow"]
     }
-    Image {
-      id: picture
-      Layout.fillWidth: true
-      Layout.preferredHeight: 180
-      fillMode: Image.PreserveAspectFit
-      cache: false
-      Accessible.name: "Daylight preview"
-    }
-    Detail {
-      visible: !sample.running && (!picture.source.toString() || picture.status === Image.Error)
-      text: "Preview unavailable. Check the image and location in Displays."
-    }
-    Detail {
-      text: "Preview at " + String(Math.floor(hour.value / 60)).padStart(2, "0") + ":" + String(hour.value % 60).padStart(2, "0")
-    }
-    LevelSlider {
-      id: hour
+    DaylightGallery {
       Layout.fillWidth: true
       controller: editor.controller
-      Accessible.name: "Daylight preview time in minutes after midnight"
-      from: 0
-      to: 1435
-      stepSize: 5
-      snapMode: LevelSlider.SnapAlways
-      value: 720
+      library: editor.library
+      weather: weatherPreview.icons[weatherPreview.currentIndex] || editor.library.condition
     }
     SettingsButton {
       controller: editor.controller
       enabled: !editor.library.busy
       text: "Choose a photo…"
       onClicked: editor.choose("daylight")
-    }
-    Detail {
-      visible: editor.library.mode === "daylight"
-      text: "Changing the scene applies it immediately. The time slider only changes the preview."
     }
   }
   Repeater {

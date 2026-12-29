@@ -1,0 +1,339 @@
+use super::{mix, noise, ridge, smooth, texture, Color};
+
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Terrain {
+  Alpine,
+  Lofoten,
+  Fuji,
+  Iceland,
+  Lagoon,
+  Dolomites,
+  Milford,
+}
+use Terrain::*;
+
+// Each profile is a handful of control points along the same five depth
+// layers as Alpine lake. Add smaller ridges after shaping the silhouette.
+fn profile(x: f64, points: &[(f64, f64)]) -> f64 {
+  for pair in points.windows(2) {
+    let [(a, b), (c, d)] = [pair[0], pair[1]];
+    if x <= c {
+      return b + (d - b) * (x - a) / (c - a);
+    }
+  }
+  points.last().unwrap().1
+}
+
+fn lit(rgb: Color, gain: Color) -> Color {
+  std::array::from_fn(|i| rgb[i] * gain[i])
+}
+
+impl Terrain {
+  pub(super) fn new(id: &str) -> Self {
+    match id {
+      "scene:lofoten" => Lofoten,
+      "scene:fuji" => Fuji,
+      "scene:reynisfjara" => Iceland,
+      "scene:bora-bora" => Lagoon,
+      "scene:dolomites" => Dolomites,
+      "scene:milford" => Milford,
+      _ => Alpine,
+    }
+  }
+
+  pub(super) fn shore(self) -> f64 {
+    match self {
+      Lofoten => 0.69,
+      Fuji => 0.72,
+      Iceland => 0.62,
+      Lagoon => 0.61,
+      Milford => 0.73,
+      Dolomites => 0.86,
+      Alpine => 0.79,
+    }
+  }
+
+  pub(super) fn base(self) -> Color {
+    match self {
+      Lofoten => [22., 54., 80.],
+      Iceland => [30., 38., 53.],
+      Lagoon => [9., 94., 77.],
+      Milford => [9., 62., 56.],
+      Dolomites => [22., 62., 59.],
+      _ => [12., 68., 76.],
+    }
+  }
+
+  pub(super) fn snowline(self) -> f64 {
+    match self {
+      Lofoten => 0.48,
+      Fuji => 0.35,
+      Dolomites => 0.27,
+      Alpine => 0.41,
+      _ => 0.,
+    }
+  }
+
+  pub(super) fn ridges(self, x: f64) -> [f64; 5] {
+    let edge = (2. * x - 1.).abs();
+    std::array::from_fn(|k| {
+      let h = ridge(x, k as u32);
+      if self == Alpine {
+        return h;
+      }
+      let detail = h - (0.39 + 0.082 * k as f64 - 0.21 * edge) - 0.145;
+      let d = k as f64;
+      match self {
+        Lofoten => match k {
+          0 => 0.51 - 0.24 * edge + detail,
+          1 => {
+            profile(
+              x,
+              &[
+                (0., 0.41),
+                (0.1, 0.26),
+                (0.15, 0.31),
+                (0.24, 0.105),
+                (0.28, 0.27),
+                (0.34, 0.32),
+                (0.42, 0.55),
+                (0.55, 0.58),
+                (0.69, 0.32),
+                (0.74, 0.4),
+                (0.84, 0.16),
+                (0.94, 0.38),
+                (1., 0.32),
+              ],
+            ) + detail * 0.62
+          }
+          2 => 0.69 - 0.31 * edge + detail,
+          3 => 0.76 - 0.2 * edge + detail * 0.6,
+          _ => 0.82 - 0.21 * edge + detail * 0.35,
+        },
+        Fuji if k == 0 => {
+          let radius = ((x - 0.57).abs() - 0.035).max(0.);
+          0.19 + 0.54 * (1. - (-4.1 * radius).exp()) + detail * 0.10
+        }
+        Fuji if k == 4 => {
+          let mut canopy: f64 = 0.96;
+          for (cx, cy, r) in [
+            (0.01, 0.52, 0.09),
+            (0.097, 0.60, 0.061),
+            (0.158, 0.66, 0.05),
+            (0.945, 0.67, 0.064),
+            (1., 0.62, 0.074),
+          ] {
+            let arc = r * r - (x - cx).powi(2);
+            if arc > 0. {
+              canopy = canopy.min(cy - 1.12 * arc.sqrt());
+            }
+          }
+          canopy + detail * 0.24 + 0.03 * texture(x * 154., 3.)
+        }
+        Fuji => 0.47 + d * 0.063 - 0.12 * edge + detail * 0.55,
+        Iceland if k == 0 => 0.68 - 0.32 * x.powi(5) + detail * 0.3,
+        Iceland if k == 1 => {
+          profile(
+            x,
+            &[
+              (0., 0.71),
+              (0.48, 0.66),
+              (0.51, 0.52),
+              (0.53, 0.32),
+              (0.55, 0.54),
+              (0.56, 0.66),
+              (0.60, 0.65),
+              (0.62, 0.44),
+              (0.635, 0.42),
+              (0.65, 0.66),
+              (1., 0.71),
+            ],
+          ) + detail * 0.22
+        }
+        Iceland => {
+          let column = (x * 64.).floor();
+          0.085 + 0.12 * (d - 2.) + 0.021 * column + 0.065 * noise(column as u32 + k as u32 * 91)
+        }
+        Lagoon if k == 0 => {
+          profile(
+            x,
+            &[
+              (0., 0.66),
+              (0.22, 0.52),
+              (0.38, 0.32),
+              (0.41, 0.19),
+              (0.46, 0.21),
+              (0.51, 0.37),
+              (0.58, 0.30),
+              (0.64, 0.46),
+              (0.8, 0.63),
+              (1., 0.66),
+            ],
+          ) + detail * 0.48
+        }
+        Lagoon => 0.43 + d * 0.05 - 0.09 * (1. - edge) + detail * (0.78 - d * 0.14),
+        Dolomites if k == 1 => {
+          profile(
+            x,
+            &[
+              (0., 0.45),
+              (0.22, 0.37),
+              (0.31, 0.46),
+              (0.35, 0.18),
+              (0.41, 0.15),
+              (0.43, 0.35),
+              (0.46, 0.11),
+              (0.52, 0.09),
+              (0.55, 0.33),
+              (0.58, 0.21),
+              (0.62, 0.21),
+              (0.65, 0.39),
+              (0.77, 0.51),
+              (1., 0.3),
+            ],
+          ) + detail * 0.55
+        }
+        Dolomites => {
+          h + 0.075
+            - 0.095 * edge
+            - if k >= 3 {
+              0.05 * noise((x * 320.) as u32)
+            } else {
+              0.
+            }
+        }
+        Milford if k == 0 => 0.46 - 0.23 * edge + detail,
+        Milford if k == 1 => {
+          profile(
+            x,
+            &[
+              (0., 0.39),
+              (0.19, 0.11),
+              (0.27, 0.26),
+              (0.37, 0.56),
+              (0.51, 0.67),
+              (0.63, 0.47),
+              (0.78, 0.15),
+              (0.93, 0.31),
+              (1., 0.22),
+            ],
+          ) + detail * 0.56
+        }
+        Milford => 0.7 + 0.13 * (d - 2.) - 0.57 * edge.powi(2) + detail * 0.66,
+        Alpine => h,
+      }
+    })
+  }
+
+  pub(super) fn detail(self, c: Color, k: usize, x: f64, v: f64, gain: Color, gold: f64) -> Color {
+    match self {
+      Fuji if k == 4 => {
+        let buds = texture(x * 105., v * 60.) * 0.6 + texture(x * 340., v * 180.) * 0.4;
+        mix(
+          c,
+          lit([255., 170. + buds * 59., 197. + buds * 42.], gain),
+          (0.25 + 0.75 * smooth((buds - 0.12) * 1.85)) * smooth((0.73 - v) / 0.16),
+        )
+      }
+      Iceland if k >= 2 => c.map(|a| a * (0.72 + 0.36 * (x * 64.).fract())),
+      Dolomites if k == 1 => {
+        let rock = texture(x * 240., v * 11.);
+        mix(
+          c,
+          lit([242., 169. - 44. * gold, 148.], gain),
+          (0.25 + 0.46 * gold) * rock,
+        )
+      }
+      Milford => {
+        let mist = smooth(1. - (v - 0.49).abs() / 0.16) * texture(x * 7., v * 30.);
+        let c = mix(c, lit([194., 221., 226.], gain), 0.42 * mist);
+        let dx = (x - 0.136)
+          .abs()
+          .min((x - 0.828).abs())
+          .min((x - 0.148).abs() + 0.004);
+        let width = 0.003 + 0.012 * v;
+        let spray = smooth((width - dx) / width) * smooth((v - 0.28) / 0.12);
+        mix(
+          c,
+          lit([203., 233., 235.], gain),
+          spray * (0.5 + 0.46 * texture(x * 500., v * 22.)),
+        )
+      }
+      _ => c,
+    }
+  }
+
+  pub(super) fn water(
+    self,
+    lake: Color,
+    x: f64,
+    y: f64,
+    ripple: f64,
+    gain: Color,
+    band: Option<&Curtain>,
+  ) -> Color {
+    match self {
+      Lagoon => {
+        let reef = texture(x * 17., y * 42.) * 0.55 + texture(x * 52., y * 100.) * 0.45;
+        let shallows = mix(
+          [0., 107., 139.],
+          [91., 242., 217.],
+          smooth((y - 0.60) * 2.6 + 0.62 * (reef - 0.5)),
+        );
+        mix(lake, lit(shallows, gain), 0.69)
+      }
+      Iceland => {
+        let coast = 0.74 + 0.22 * x + 0.018 * texture(x * 10., y * 4.) + ripple * 0.19;
+        let wave = texture(x * 25., y * 160.);
+        let surf = (coast - y) * 18. + 0.22 * texture(x * 13., y * 28.);
+        let breaker =
+          smooth(1. - surf.fract() / 0.2) * smooth((wave - 0.14) / 0.68) * smooth(surf * 4.);
+        let foam = smooth(1. - (y - coast).abs() / 0.018).max(breaker * 0.76);
+        let sand = lit([28., 32., 42.], gain);
+        let sea = if y > coast {
+          mix(lake, sand, 0.65 + 0.35 * smooth((y - coast) / 0.08))
+        } else {
+          lake
+        };
+        mix(sea, lit([225., 243., 249.], gain), foam * 0.88)
+      }
+      Lofoten => band.map_or(lake, |b| {
+        mix(lake, b.light(lake, 0.53 - (y - 0.69) * 1.18 + ripple), 0.38)
+      }),
+      _ => lake,
+    }
+  }
+
+  pub(super) fn aurora(self, alt: f64, direct: f64, lunar: f64, time: i64, w: i32) -> Vec<Curtain> {
+    let strength = smooth((-alt - 4.) / 11.) * direct * (1. - 0.53 * lunar);
+    if self != Lofoten || strength == 0. {
+      return vec![];
+    }
+    // Slow drift on the existing daylight schedule, with no animation timer.
+    let phase = time as f64 / 86400000. * std::f64::consts::TAU;
+    (0..w)
+      .map(|col| {
+        let x = col as f64 / w as f64;
+        let fold = 0.09 * (x * 8. + phase).sin() + 0.035 * (x * 21. - phase).sin();
+        let rays = 0.42 + 0.38 * texture(x * 72., 2.) + 0.2 * texture(x * 360., 4.);
+        Curtain {
+          base: 0.32 + fold,
+          strength: strength * rays * smooth(4. * x) * smooth(4. * (1. - x)),
+        }
+      })
+      .collect()
+  }
+}
+
+pub(super) struct Curtain {
+  base: f64,
+  strength: f64,
+}
+impl Curtain {
+  pub(super) fn light(&self, c: Color, y: f64) -> Color {
+    let h = self.base - y;
+    let glow = smooth((h + 0.035) / 0.055) * smooth(1. - h / 0.29);
+    let hue = mix([63., 245., 167.], [137., 92., 236.], smooth(h / 0.22));
+    mix(c, hue, glow * self.strength)
+  }
+}

@@ -239,6 +239,23 @@ impl Collection {
         state.daylight_date = daylight::today()?;
       }
       "advanceDaylight" => daylight::advance(state, daylight::today()?),
+      "landscapeShuffle" => state.landscape_shuffle = flag()?,
+      "landscapeFavoritesOnly" => {
+        state.landscape_favorites_only = flag()?;
+        daylight::validate_pool(state)?;
+      }
+      "landscapeChoice" => {
+        let (id, choice): (String, String) = serde_json::from_str(value)?;
+        if !daylight::SCENES.contains(&id.as_str()) {
+          return Err(invalid("Unknown landscape."));
+        }
+        match choice.as_str() {
+          "include" => { state.landscape_choices.remove(&id); }
+          "favorite" | "exclude" => { state.landscape_choices.insert(id, choice); }
+          _ => return Err(invalid("Unknown landscape choice.")),
+        }
+        daylight::validate_pool(state)?;
+      }
       "minutes" => state.minutes = interval(value.parse().map_err(io::Error::other)?)?,
       "limit" => {
         state.limit = value

@@ -389,6 +389,9 @@ struct Library {
   albums: BTreeMap<String, Vec<String>>,
   rules: BTreeMap<String, String>,
   midnight_rotation: bool,
+  landscape_shuffle: bool,
+  landscape_favorites_only: bool,
+  landscape_choices: BTreeMap<String, String>,
   daylight_date: String,
   favorites_only: bool,
   #[serde(skip_serializing_if = "String::is_empty")]
@@ -480,7 +483,7 @@ impl Library {
           if !timed && !matches!(name, "light" | "dark" | "daylight") {
             return Err(invalid("Use a 24-hour time, e.g. 07:30."));
           }
-          if name == "daylight" && daylight::art(&url).is_some() {
+          if name == "daylight" && !url.is_empty() && daylight::SCENES.contains(&url.as_str()) {
             self.rules.insert(name.to_owned(), url);
           } else if !url.is_empty() {
             self.rules.insert(name.to_owned(), original()?);
@@ -547,6 +550,8 @@ impl Library {
 pub fn run(args: &[String]) -> io::Result<()> {
   match args {
     [cmd, request] if cmd == "daylight" => daylight::render(request)?,
+    [cmd, request] if cmd == "daylightGallery" => daylight::gallery(request, false)?,
+    [cmd, request] if cmd == "daylightInspect" => daylight::gallery(request, true)?,
     [cmd] if cmd == "lock-frame" => lock_frame::publish()?,
     [cmd, path, dest, frame] if cmd == "--raster" => {
       let frame = serde_json::from_str::<Option<Frame>>(frame)?;

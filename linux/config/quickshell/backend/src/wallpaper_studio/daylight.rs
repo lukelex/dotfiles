@@ -2,12 +2,21 @@ use super::*;
 use chrono::{DateTime, Datelike, Timelike};
 use gdk_pixbuf::{prelude::PixbufLoaderExt, PixbufLoader};
 
-pub(super) const SCENES: [&str; 5] = [
+mod terrain;
+use terrain::Terrain;
+
+pub(super) const SCENES: [&str; 11] = [
   "",
   "scene:anse",
   "scene:sossusvlei",
   "scene:iguazu",
   "scene:zhangjiajie",
+  "scene:lofoten",
+  "scene:fuji",
+  "scene:reynisfjara",
+  "scene:bora-bora",
+  "scene:dolomites",
+  "scene:milford",
 ];
 
 pub(super) fn today() -> io::Result<String> {
@@ -20,6 +29,25 @@ pub(super) fn today() -> io::Result<String> {
   ))
 }
 
+fn pool(state: &Library) -> Vec<&'static str> {
+  SCENES
+    .into_iter()
+    .filter(|id| {
+      let choice = state.landscape_choices.get(*id).map(String::as_str);
+      choice != Some("exclude") && (!state.landscape_favorites_only || choice == Some("favorite"))
+    })
+    .collect()
+}
+
+pub(super) fn validate_pool(state: &Library) -> io::Result<()> {
+  if pool(state).len() < 2 {
+    return Err(invalid(
+      "Keep at least two landscapes in the midnight rotation.",
+    ));
+  }
+  Ok(())
+}
+
 // Persist the last local date alongside the rule under the collection lock.
 // A missed midnight advances once, even after several days away.
 pub(super) fn advance(state: &mut Library, date: String) {
@@ -27,16 +55,29 @@ pub(super) fn advance(state: &mut Library, date: String) {
     return;
   }
   let current = state.rules.get("daylight").map_or("", String::as_str);
-  let next = SCENES
-    .iter()
-    .position(|id| *id == current)
-    .map_or(0, |i| (i + 1) % SCENES.len());
-  if next == 0 {
+  let mut eligible = pool(state);
+  eligible.retain(|id| *id != current);
+  let next = if state.landscape_shuffle {
+    fastrand::choice(eligible)
+  } else {
+    let start = SCENES
+      .iter()
+      .position(|id| *id == current)
+      .map_or(0, |i| i + 1);
+    SCENES
+      .into_iter()
+      .cycle()
+      .skip(start)
+      .take(SCENES.len())
+      .find(|id| eligible.contains(id))
+  };
+  state.daylight_date = date;
+  let Some(next) = next else { return };
+  if next.is_empty() {
     state.rules.remove("daylight");
   } else {
-    state.rules.insert("daylight".into(), SCENES[next].into());
+    state.rules.insert("daylight".into(), next.into());
   }
-  state.daylight_date = date;
 }
 use gdk_pixbuf::{Colorspace, Pixbuf};
 
@@ -301,6 +342,51 @@ fn ridge(x: f64, layer: u32) -> f64 {
   y
 }
 
+pub(super) fn gallery(request: &str, inspect: bool) -> io::Result<()> {
+  let mut r: Request = serde_json::from_str(request)?;
+  let dir = xdg("XDG_CACHE_HOME", ".cache")?.join("qs-daylight/gallery");
+  ensure(&dir)?;
+  let _guard = lock(&dir.join("gallery.lock"))?;
+  if inspect {
+    let path = dir.join("inspect.png");
+    paint(&r, &path, 1920, 1080)?;
+    println!("{}", uri(&path));
+    return Ok(());
+  }
+  // One bounded cache entry per scene. Invalidate on renderer upgrades.
+  let version = fs::metadata(env::current_exe()?)?.modified()?;
+  let mut frames = vec![];
+  let custom = (!SCENES.contains(&r.source.as_str())).then(|| r.source.clone());
+  for (i, id) in SCENES.into_iter().chain(custom.as_deref()).enumerate() {
+    r.source = id.into();
+    let path = dir.join(format!("{i}.png"));
+    let marker = dir.join(format!("{i}.key"));
+    let key = format!(
+      "{:x}",
+      Sha256::digest(format!(
+        "{version:?}:{id}:{}:{}:{}:{}",
+        r.time, r.latitude, r.longitude, r.weather
+      ))
+    );
+    if i >= SCENES.len()
+      || !path.is_file()
+      || fs::read_to_string(&marker).ok().as_ref() != Some(&key)
+    {
+      if let Err(e) = paint(&r, &path, 384, 216) {
+        if i < SCENES.len() {
+          return Err(e);
+        }
+        frames.push(String::new());
+        continue;
+      }
+      fs::write(marker, key)?;
+    }
+    frames.push(uri(&path));
+  }
+  println!("{}", json!(frames));
+  Ok(())
+}
+
 pub(super) fn render(request: &str) -> io::Result<()> {
   let r: Request = serde_json::from_str(request)?;
   let dir = xdg("XDG_CACHE_HOME", ".cache")?.join("qs-daylight");
@@ -372,7 +458,8 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
   let mut photo = None;
   let layer = art(&r.source).map(|svg| landscape(svg, w, h)).transpose()?;
   let rgba = layer.as_ref().map(|p| p.read_pixel_bytes());
-  if layer.is_none() && !r.source.is_empty() {
+  let terrain = Terrain::new(&r.source);
+  if !SCENES.contains(&r.source.as_str()) {
     let path = image(&r.source)?;
     let (width, height) =
       image_size(&path).ok_or_else(|| invalid("Cannot read daylight image."))?;
@@ -384,7 +471,7 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
   let pixels = photo.as_ref().map(|p| p.read_pixel_bytes());
   let mut data = vec![0; (w * h * 3) as usize];
   let ridges: Vec<[f64; 5]> = (0..w)
-    .map(|x| std::array::from_fn(|k| ridge(x as f64 / w as f64, k as u32)))
+    .map(|x| terrain.ridges(x as f64 / w as f64))
     .collect();
   let gain = mix(
     mix([0.16, 0.22, 0.36], [0.37, 0.48, 0.69], lunar),
@@ -392,6 +479,8 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
     daylight,
   );
   let gain = mix(gain, [1.04, 0.81, 0.66], gold);
+  let shore = terrain.shore();
+  let aurora = terrain.aurora(alt, direct, lunar, r.time, w);
   for (i, out) in data.chunks_exact_mut(3).enumerate() {
     let col = i % w as usize;
     let row = i / w as usize;
@@ -401,9 +490,9 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
       let offset = row * p.rowstride() as usize + col * p.n_channels() as usize;
       std::array::from_fn(|k| bytes[offset + k] as f64 * gain[k])
     } else {
-      let water = layer.is_none() && y > 0.79;
-      let ripple = (noise(row as u32) - 0.5) * (y - 0.79) * 0.25;
-      let v = if water { 1.58 - y + ripple } else { y };
+      let water = layer.is_none() && y > shore;
+      let ripple = (noise(row as u32) - 0.5) * (y - shore) * 0.25;
+      let v = if water { 2. * shore - y + ripple } else { y };
       let mut c = mix(top, horizon, smooth(v / 0.63));
       if v < 0.63 && !weather.clear {
         let clouds = texture(x * 6., v * 19.) * 0.55
@@ -415,6 +504,9 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
           highlight,
           veil * (0.03 + lunar * night * 0.08 + daylight * 0.48 + gold * 0.23),
         );
+      }
+      if let Some(bands) = aurora.get(col) {
+        c = bands.light(c, v);
       }
       let star = noise((x * 1600.) as u32 + 1600 * (v * 900.) as u32);
       if star > 0.9988 {
@@ -525,16 +617,17 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
           c = mix(c, [255., 235. - gold * 39., 174.], beam * sum / 37.);
         }
       } else {
-        for (k, height) in ridges[col].iter().enumerate() {
+        // Ridges are opaque. Shade only the closest visible silhouette.
+        for (k, height) in ridges[col].iter().enumerate().rev() {
           if v >= *height {
             let depth = k as f64 / 4.;
             c = mix(
-              mix([8., 16., 34.], [12., 68., 76.], daylight),
+              mix([8., 16., 34.], terrain.base(), daylight),
               horizon,
               (0.64 - 0.14 * k as f64 + (v - height) * 0.48) * (1. - depth * 0.3),
             );
             let slope = texture(x * 95., v * 30.);
-            let snow = smooth((0.41 - v + 0.09 * (slope - 0.5)) / 0.09);
+            let snow = smooth((terrain.snowline() - v + 0.09 * (slope - 0.5)) / 0.09);
             c = mix(
               c,
               highlight,
@@ -551,17 +644,20 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
               ridges[(col + 8).min(w as usize - 1)][k] - ridges[col.saturating_sub(8)][k];
             let shade = ((moon.x - x) * facing * 100.).clamp(-1., 1.) * night * lunar;
             c = c.map(|channel| channel * (0.93 + 0.14 * slope + 0.18 * shade));
+            c = terrain.detail(c, k, x, v, gain, gold * direct);
+            break;
           }
         }
       }
       if water {
-        glint(
+        let lake = glint(
           mix(c, top, 0.28 + ripple * 4.),
           highlight,
           x - light_x,
           y,
           reflection,
-        )
+        );
+        terrain.water(lake, x, y, ripple, gain, aurora.get(col))
       } else {
         c
       }
@@ -583,6 +679,51 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
 #[cfg(test)]
 mod tests {
   use super::*;
+  #[test]
+  fn terrain_catalog_and_aurora_visibility() {
+    for id in SCENES.into_iter().skip(1) {
+      assert!(
+        art(id).is_some() || Terrain::new(id) != Terrain::Alpine,
+        "{id}"
+      );
+    }
+    let lights = |alt, direct| Terrain::Lofoten.aurora(alt, direct, 0., 1718971200000, 320);
+    assert!(lights(4., 1.).is_empty());
+    assert!(lights(-20., 0.).is_empty());
+    assert_eq!(lights(-20., 1.).len(), 320);
+    assert!(Terrain::Fuji
+      .aurora(-20., 1., 0., 1718971200000, 320)
+      .is_empty());
+  }
+  #[test]
+  fn landscape_filters_and_shuffle_skip_the_current_scene() {
+    let mut state = Library {
+      mode: "daylight".into(),
+      midnight_rotation: true,
+      ..Default::default()
+    };
+    state
+      .landscape_choices
+      .insert(SCENES[1].into(), "exclude".into());
+    advance(&mut state, "2026-01-01".into());
+    assert_eq!(state.rules["daylight"], SCENES[2]);
+    state.landscape_favorites_only = true;
+    state.landscape_choices.insert("".into(), "favorite".into());
+    assert!(validate_pool(&state).is_err());
+    state
+      .landscape_choices
+      .insert(SCENES[3].into(), "favorite".into());
+    validate_pool(&state).unwrap();
+    state.landscape_shuffle = true;
+    for day in 2..25 {
+      let before = state.rules.get("daylight").cloned();
+      advance(&mut state, format!("2026-01-{day:02}"));
+      let after = state.rules.get("daylight").cloned();
+      assert_ne!(before, after);
+      assert!(after.is_none() || after.as_deref() == Some(SCENES[3]));
+    }
+  }
+
   #[test]
   fn midnight_rotation_is_once_per_local_date() {
     let mut state = Library {

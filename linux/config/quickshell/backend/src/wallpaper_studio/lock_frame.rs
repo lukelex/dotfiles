@@ -41,7 +41,7 @@ fn accelerated(prefs: &Value, now: i64) -> Option<(Value, i64)> {
     return Some((Value::Null, start + 60));
   };
   let mut source = state.rules.get("daylight").cloned().unwrap_or_default();
-  if !source.is_empty() && daylight::art(&source).is_none() {
+  if !daylight::SCENES.contains(&source.as_str()) {
     source = uri(
       &collection
         .resolve(&source, state.enabled && collection.mirror.is_dir())
