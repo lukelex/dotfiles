@@ -14,7 +14,10 @@ Window {
     focus: true
     property int characters: 0
     onExitFinished: preview.close()
-    backdrop: Qt.application.arguments[Qt.application.arguments.length - 1]
+    Component.onCompleted: {
+      const args = Qt.application.arguments
+      wallpaper = { sharp: args[args.length - 2], blur: args[args.length - 1] }
+    }
     Keys.onPressed: event => {
       event.accepted = true
       if (event.key === Qt.Key_Escape) {

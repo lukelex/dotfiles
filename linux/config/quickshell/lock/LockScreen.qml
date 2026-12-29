@@ -58,25 +58,27 @@ Rectangle {
     easing.type: Easing.InOutQuad
     onFinished: scene.exitFinished()
   }
-  property url backdrop
+  property var wallpaper: null
+  readonly property bool wallpaperReady: background.current !== null
+  onWallpaperChanged: background.present(wallpaper)
+  Timer {
+    id: instructions
+    interval: 5500
+    running: !scene.editing
+  }
   property date now: new Date()
+  property bool liveClock: true
   color: "#25384c"
   Timer {
     interval: Math.max(1, 60000 - (scene.now.getTime() % 60000))
-    running: true
+    running: scene.liveClock
     repeat: true
     onTriggered: scene.now = new Date()
   }
-  Image {
+  LockBackdrop {
+    id: background
     anchors.fill: parent
-    source: scene.backdrop
-    fillMode: Image.PreserveAspectCrop
-    // The prompt replaces a visible copy of this small cached backdrop.
-    asynchronous: !scene.promptHost
-  }
-  Rectangle {
-    anchors.fill: parent
-    color: "#80000000"
+    editing: scene.editing
   }
   component Caption: Text {
     width: parent.width
@@ -84,6 +86,8 @@ Rectangle {
     font.family: Design.typography.family
     font.pixelSize: Design.typography.heading
     color: "white"
+    style: Text.Raised
+    styleColor: "#80000000"
     textFormat: Text.PlainText
     wrapMode: Text.Wrap
   }
@@ -116,7 +120,9 @@ Rectangle {
         anchors.centerIn: parent
         width: parent.width - 32
         text: qsTr("Start typing to unlock")
-        opacity: Math.max(0, 1 - parent.progress * 2)
+        property real idleOpacity: instructions.running || scene.wallpaper?.options?.hideInstructions === false ? 1 : 0
+        Behavior on idleOpacity { NumberAnimation { duration: 420 } }
+        opacity: idleOpacity * Math.max(0, 1 - parent.progress * 2)
         anchors.verticalCenterOffset: -6 * parent.progress
       }
       Rectangle {

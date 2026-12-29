@@ -303,7 +303,32 @@ fn ridge(x: f64, layer: u32) -> f64 {
 
 pub(super) fn render(request: &str) -> io::Result<()> {
   let r: Request = serde_json::from_str(request)?;
-  let (alt, hour) = solar(&r, r.time)?;
+  let dir = xdg("XDG_CACHE_HOME", ".cache")?.join("qs-daylight");
+  ensure(&dir)?;
+  let path = dir.join(if r.preview {
+    "preview.png"
+  } else {
+    "frame.png"
+  });
+  let (w, h) = if r.preview { (640, 360) } else { (3200, 1800) };
+  let alt = paint(&r, &path, w, h)?;
+  if r.scheduled {
+    println!(
+      "{}",
+      json!({"url": uri(&path), "next": next_frame(&r, alt)?})
+    );
+  } else {
+    println!("{}", uri(&path));
+  }
+  Ok(())
+}
+
+pub(super) fn showcase(request: Value, path: &Path) -> io::Result<()> {
+  paint(&serde_json::from_value(request)?, path, 1600, 900).map(|_| ())
+}
+
+fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
+  let (alt, hour) = solar(r, r.time)?;
   let weather = Weather::from_icon(&r.weather);
   let direct = 1. - weather.cover;
   let daylight = smooth((alt + 10.) / 26.);
@@ -327,7 +352,6 @@ pub(super) fn render(request: &str) -> io::Result<()> {
     [255., if hour.sin() < 0. { 192. } else { 145. }, 97.],
     gold,
   );
-  let (w, h) = if r.preview { (640, 360) } else { (3200, 1800) };
   let pillars = r.source == "scene:zhangjiajie";
   let beach = r.source == "scene:anse";
   let falls = r.source == "scene:iguazu";
@@ -548,27 +572,12 @@ pub(super) fn render(request: &str) -> io::Result<()> {
       *dst = (*channel + grain) as u8;
     }
   }
-  let dir = xdg("XDG_CACHE_HOME", ".cache")?.join("qs-daylight");
-  ensure(&dir)?;
-  let path = dir.join(if r.preview {
-    "preview.png"
-  } else {
-    "frame.png"
-  });
-  let tmp = tempfile::NamedTempFile::new_in(dir)?;
+  let tmp = tempfile::NamedTempFile::new_in(path.parent().unwrap())?;
   Pixbuf::from_mut_slice(data, Colorspace::Rgb, false, 8, w, h, w * 3)
     .savev(tmp.path(), "png", &[("compression", "1")])
     .map_err(io::Error::other)?;
-  tmp.persist(&path)?;
-  if r.scheduled {
-    println!(
-      "{}",
-      json!({"url": uri(&path), "next": next_frame(&r, alt)?})
-    );
-  } else {
-    println!("{}", uri(&path));
-  }
-  Ok(())
+  tmp.persist(path)?;
+  Ok(alt)
 }
 
 #[cfg(test)]

@@ -47,6 +47,7 @@ function fieldGroups() {
       { title: "Postpone locking", icon: "lock", keys: ["idle.deferFullscreen", "idle.deferMicrophone", "idle.deferCamera"] }
     ],
     lockScreen: [
+      { title: "Landscape", icon: "gallery-horizontal-end", keys: ["lockScreen.followWallpaper", "lockScreen.acceleratedDaylight", "lockScreen.smoothWallpaper", "lockScreen.sharpIdle", "lockScreen.adaptiveContrast", "lockScreen.hideInstructions"] },
       { title: "Wallpaper & backdrop", icon: "monitor", keys: ["lockScreen.wallpaperBlur", "lockScreen.wallpaperBlurPasses", "lockScreen.wallpaperBrightness"] },
       { title: "Greeting & daily content", icon: "user", keys: ["lockScreen.showGreeting", "lockScreen.showQuote", "lockScreen.showWeather"] },
       { title: "System status", icon: "gauge", keys: ["lockScreen.showBattery", "lockScreen.showNetwork", "lockScreen.showVpn", "lockScreen.showAudio", "lockScreen.showDnd"] },

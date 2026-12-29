@@ -35,13 +35,16 @@ test('build before activation and never switch services to Python', t => {
   fs.mkdirSync(scripts, { recursive: true });
   const helper = path.join(scripts, 'backend');
   fs.copyFileSync(path.join(path.dirname(launcher), 'backend'), helper);
+  const lock = path.join(root, 'quickshell', 'lock', 'x11');
+  fs.mkdirSync(lock, { recursive: true });
+  fs.writeFileSync(path.join(lock, 'build'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   fs.writeFileSync(path.join(root, 'systemctl'), '#!/bin/sh\necho "$*" >> "$HOME/calls"\n', { mode: 0o755 });
   fs.writeFileSync(path.join(root, 'cargo'), `#!/bin/sh
 set -eu
 [ "$1 $2 $3" = 'build --locked --release' ]
 [ -z "$FAIL" ] || exit 1
 mkdir -p "$HOME/quickshell/backend/target/release"
-for binary in qs-backend qs-audio qs-desktop qs-picker qs-lookup qs-share qs-opencode qs-clipboard qs-wallpaper network-monitor; do
+for binary in qs-backend qs-audio qs-desktop qs-picker qs-lookup qs-share qs-opencode qs-clipboard qs-wallpaper network-monitor auth_qs; do
   printf '%s\\n' '#!/bin/sh' 'echo "$(basename "$0") $*"' > "$HOME/quickshell/backend/target/release/$binary"
   chmod +x "$HOME/quickshell/backend/target/release/$binary"
 done

@@ -52,7 +52,7 @@ FloatingWindow {
     connectivityAdvanced = false
   }
   readonly property var sections: Registry.pages(hasLockAppearance)
-  readonly property bool hasLockAppearance: Quickshell.env("XDG_SESSION_TYPE") === "wayland"
+  readonly property bool hasLockAppearance: ["wayland", "x11"].includes(Quickshell.env("XDG_SESSION_TYPE"))
   function sidebarStatus(key) {
     switch (key) {
     case "firmware": return controller.firmware?.count ? String(controller.firmware.count) : ""
@@ -1073,7 +1073,8 @@ FloatingWindow {
           visible: window.section === "lockScreen"
           text: Quickshell.env("XDG_SESSION_TYPE") === "wayland"
             ? "Changes apply the next time you lock. The sample uses example content and approximate blur."
-            : "These appearance controls apply to Hyprlock on Wayland. Your X11 locker remains unchanged."
+            : "Changes apply on the next lock. Accelerated playback starts after a minute in Daylight mode on AC power. The desktop and clock stay in real time."
+          wrapMode: Text.Wrap
           color: window.controller.controlSecondaryText
         }
         Loader {
@@ -1082,6 +1083,7 @@ FloatingWindow {
           visible: active
           sourceComponent: LockSettingsPreview {
             controller: window.controller
+            daylightLibrary: library
             wallpaper: "file://" + Quickshell.env("HOME") + "/wallpaper.png"
           }
         }

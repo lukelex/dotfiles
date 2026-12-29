@@ -7,4 +7,4 @@ image=''
 if magick "$HOME/wallpaper.png" -resize '1280x720>' -blur 0x24 "$tmp/bg.jpg" 2>/dev/null; then
   image="file://$tmp/bg.jpg"
 fi
-qml6 "$dir/Preview.qml" -- "$image"
+qml6 "$dir/Preview.qml" -- "file://$HOME/wallpaper.png" "$image"

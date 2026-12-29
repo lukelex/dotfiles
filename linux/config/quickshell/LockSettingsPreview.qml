@@ -3,11 +3,45 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Effects
 import QtQuick.Layouts
+import Quickshell
+import Quickshell.Io
+import "lock" as Lock
 import "DesignTokens.js" as Design
 
 SettingsSection {
   id: preview
   required property url wallpaper
+  required property var daylightLibrary
+  readonly property bool x11: Quickshell.env("XDG_SESSION_TYPE") === "x11"
+  readonly property bool daylight: x11 && daylightLibrary.mode === "daylight"
+  readonly property date sampleTime: {
+    const d = new Date()
+    d.setHours(Math.floor(hour.value / 60), hour.value % 60, 0, 0)
+    return d
+  }
+  readonly property string request: daylight ? JSON.stringify(daylightLibrary.daylightCommand(sampleTime.getTime(), true)) : ""
+  onRequestChanged: debounce.restart()
+  Timer {
+    id: debounce
+    interval: 180
+    onTriggered: {
+      if (!preview.request || render.running) return
+      render.key = preview.request
+      render.command = JSON.parse(render.key)
+      render.running = true
+    }
+  }
+  Process {
+    id: render
+    property string key
+    property url result
+    stdout: StdioCollector { id: output }
+    onExited: (code, status) => {
+      if (key !== preview.request) { debounce.restart(); return }
+      result = ""
+      if (!code && !status) result = output.text.trim()
+    }
+  }
   title: "Lock screen sample"
   iconName: "lock"
   function setting(name, fallback = true) {
@@ -46,7 +80,23 @@ SettingsSection {
     implicitHeight: width / aspect
     clip: true
     color: "black"
+    Lock.LockScreen {
+      visible: preview.x11
+      width: 1100
+      height: width / frame.aspect
+      anchors.centerIn: parent
+      scale: frame.width / width
+      promptHost: true
+      liveClock: false
+      now: preview.daylight ? preview.sampleTime : preview.controller.currentDate
+      wallpaper: ({
+        sharp: preview.daylight && render.result.toString() ? render.result : preview.wallpaper,
+        options: { wallpaperBrightness: preview.setting("wallpaperBrightness", 78),
+          adaptiveContrast: preview.setting("adaptiveContrast"), smoothWallpaper: false, hideInstructions: false }
+      })
+    }
     Image {
+      visible: !preview.x11
       anchors.fill: parent
       source: preview.wallpaper
       sourceSize.width: 768
@@ -61,6 +111,7 @@ SettingsSection {
     }
     ColumnLayout {
       id: contents
+      visible: !preview.x11
       anchors.centerIn: parent
       scale: Math.min(1, parent.height / (implicitHeight + 24))
       width: parent.width - 24
@@ -84,5 +135,23 @@ SettingsSection {
         text: (preview.setting("showMediaArtwork") ? "▣  " : "") + "Track title — Artist"
       }
     }
+  }
+  Caption {
+    visible: preview.daylight
+    text: render.running ? "Rendering daylight…" : render.result.toString()
+      ? "Daylight preview at " + Qt.formatTime(preview.sampleTime, "HH:mm")
+      : "Daylight preview unavailable. Showing the desktop wallpaper."
+  }
+  LevelSlider {
+    id: hour
+    visible: preview.daylight
+    Layout.fillWidth: true
+    controller: preview.controller
+    Accessible.name: "Lock screen preview time in minutes after midnight"
+    from: 0
+    to: 1435
+    stepSize: 5
+    snapMode: LevelSlider.SnapAlways
+    value: 720
   }
 }

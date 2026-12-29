@@ -17,23 +17,16 @@ export XSECURELOCK_KEY_XF86MonBrightnessDown_COMMAND='/usr/local/bin/u_backlight
 export QT_QPA_PLATFORM=xcb QT_QUICK_BACKEND=software
 if [[ -x $release/saver_qs && -x $release/auth_qs ]]; then
   export XSECURELOCK_SAVER="$release/saver_qs" XSECURELOCK_AUTH="$release/auth_qs"
-  export QS_LOCK_IMAGE=''
-  cache="${XDG_CACHE_HOME:-$HOME/.cache}/dotfiles/lock"
-  image="$cache/blur.jpg"
-  source="$HOME/wallpaper.png"
-  if [[ -r $source && ( ! -s $image || $source -nt $image ) ]]; then
-    if mkdir -p -m 700 "$cache" && tmp=$(mktemp "$cache/bg.XXXXXXXX"); then
-      if timeout -k .2 1.5 magick "$source" -sample '640x360>' -blur 0x12 "jpg:$tmp"; then
-        mv -f "$tmp" "$image" || :
-      fi
-      rm -f "$tmp" || :
-    fi
-  fi
-  if [[ -s $image ]]; then QS_LOCK_IMAGE=$image; fi
-  # XSecureLock starts its auth helper on input or SIGUSR2. Request the
-  # first scan only after its native post-grab notification.
+  export QS_LOCK_EPOCH="$EPOCHSECONDS"
+  export XSECURELOCK_SAVER_STOP_ON_BLANK=1
+  # The fingerprint prompt replaces the saver at full opacity. Let the
+  # 300 ms entrance render first. Only the post-grab hook waits; keyboard
+  # input can open the prompt immediately and sleep readiness is unchanged.
   if [[ -x $release/qs-fingerprint && -r /usr/lib/security/pam_fprintd.so ]]; then
-    exec "$locker" -- /usr/bin/kill -USR2 "$$"
+    exec "$locker" -- /usr/bin/bash -c '
+      sleep 0.45
+      [[ $PPID == "$1" ]] && kill -USR2 "$1"
+    ' lock-entrance "$$"
   fi
 fi
 exec "$locker"

@@ -24,6 +24,12 @@
     "minimumImprovement": 15
   },
   "lockScreen": {
+    "followWallpaper": true,
+    "acceleratedDaylight": false,
+    "smoothWallpaper": true,
+    "sharpIdle": true,
+    "adaptiveContrast": true,
+    "hideInstructions": true,
     "showGreeting": true,
     "showQuote": true,
     "showBattery": true,

@@ -4,6 +4,20 @@ Replace i3lock-color and Hyprlock with the same Qt Quick scene, authentication
 experience, settings and widgets. Keep session locking independent of the bar.
 X11 now defaults to XSecureLock with Qt Quick. Hyprland still uses Hyprlock.
 
+### X11 daylight backgrounds
+
+The saver and prompt watch `~/wallpaper.png` for atomic replacements. The
+desktop schedules real-time updates. `qs-wallpaper lock-frame` prepares a
+cached blur and contrast estimate after the grab. The sharp landscape fades
+to blur during password entry. Changes between landscapes take 3.5 seconds.
+If a frame fails, the view keeps its previous image or the opaque fallback.
+
+System Settings → Lock screen offers an optional six-minute day in Daylight
+mode. After a minute on AC, the worker advances an hour every 15 seconds
+using a separate `dotfiles/lock/showcase.png` cache. The clock stays live.
+Run `linux/config/quickshell/lock/x11/test --wallpaper` for replacement
+coverage. Captures: `screenshots/unified-lock/daylight-{idle,typing}.png`.
+
 ## 0. Prove the X11 path first
 
 ### Run the X11 work in progress (2026-12-28)

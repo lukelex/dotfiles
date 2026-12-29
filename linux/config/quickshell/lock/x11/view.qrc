@@ -1,6 +1,7 @@
 <RCC>
   <qresource prefix="/">
     <file alias="lock/LockScreen.qml">../LockScreen.qml</file>
+    <file alias="lock/LockBackdrop.qml">../LockBackdrop.qml</file>
     <file alias="DesignTokens.js">../../DesignTokens.js</file>
     <file alias="lucide/svg/fingerprint.svg">../../../lucide/svg/fingerprint.svg</file>
   </qresource>

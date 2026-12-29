@@ -97,7 +97,7 @@ fn mask(input: &[u8]) -> u8 {
 fn hide(view: &mut Child) {
   if view.stdin.as_mut().unwrap().write_all(b"H").is_ok() {
     // Don't destroy the Qt surface until the parent is off screen.
-    acknowledged(view, b'H', 500);
+    acknowledged(view, b'H', 800);
   }
 }
 

@@ -47,6 +47,26 @@ int main(int argc, char **argv) {
     XSync(d, False);
     pause();
   }
+  if (argc > 1 && !strcmp(argv[1], "enter")) {
+    // The test desktop has no red. Track peak clock brightness on screen,
+    // including the automatic fingerprint prompt covering the saver.
+    int levels = 0, last = 0;
+    for (int i = 0; i < 550; ++i) {
+      XImage *img = XGetImage(d, root, 520, 240, 240, 100, AllPlanes, ZPixmap);
+      if (!img) return 2;
+      int peak = 0;
+      for (int y = 0; y < 100; y += 3)
+        for (int x = 0; x < 240; x += 3) {
+          int red = (XGetPixel(img, x, y) >> 16) & 255;
+          if (red > peak) peak = red;
+        }
+      XDestroyImage(img);
+      if (peak > last + 3) { ++levels; last = peak; }
+      usleep(5000);
+    }
+    printf("lock: %d fade levels, final brightness %d\n", levels, last);
+    return levels < 6 || last < 245;
+  }
   if (argc > 1 && !strcmp(argv[1], "unlock")) {
     int warning = 0, levels = 0, last = -1, dark = 0;
     for (int i = 0; i < 650; ++i) {
@@ -73,8 +93,16 @@ int main(int argc, char **argv) {
       unsigned long pixel = XGetPixel(img, 0, 0);
       XDestroyImage(img);
       if (!i) baseline = pixel;
-      if (pixel != baseline && ++changed == 1)
+      // Dismissal animates from blurred to sharp. Catch abrupt jumps
+      // while keeping rejection pixel-identical.
+      int jump = 0;
+      for (int shift = 0; shift <= 16; shift += 8) {
+        int delta = ((pixel >> shift) & 255) - ((baseline >> shift) & 255);
+        if (delta > 14 || delta < -14) jump = 1;
+      }
+      if ((!strcmp(argv[1], "dismissal") ? jump : pixel != baseline) && ++changed == 1)
         printf("%s: sample %d changed from %lx to %lx\n", argv[1], i, baseline, pixel);
+      baseline = pixel;
       usleep(2000);
     }
     printf("%s: %d background changes in 750 samples\n", argv[1], changed);
@@ -92,6 +120,14 @@ printf 'fixture:%s:%s:%s::/tmp:/bin/sh\n' "$(echo sample | openssl passwd -6 -st
 unset WAYLAND_DISPLAY SESSION_MANAGER DBUS_SESSION_BUS_ADDRESS I3SOCK
 export XDG_SESSION_TYPE=x11 QT_QPA_PLATFORM=xcb QT_QUICK_BACKEND=software
 export XDG_CACHE_HOME="$lab/cache"
+export TMPDIR="$lab"
+if [[ ${1:-} == --wallpaper ]]; then
+  mkdir home
+  ln -s "$HOME/dotfiles" home/dotfiles
+  ln -s "$HOME/.local" home/.local
+  magick -size 1280x720 xc:green home/wallpaper.png
+  touch pam/fixture-unavailable
+fi
 export CAPTURE_DIR="${CAPTURE_DIR:-$lab}"
 if [[ ${1:-} == --denied ]]; then
   touch pam/fixture-match
@@ -114,26 +150,46 @@ picom --config "$picom_config" >picom.log 2>&1 &
 compositor=$!
 sleep .5
 ./check desktop &
+desktop=$!
+trap 'kill "$desktop" 2>/dev/null || :' EXIT
 sleep .5
 mkfifo readiness
 (cat readiness >/dev/null && touch ready) &
+./check enter &
+entrance=$!
 bwrap --die-with-parent --ro-bind / / \
   --dev /dev --proc /proc --bind "$PWD" "$PWD" \
   --ro-bind "$PWD/reader.so" /usr/lib/security/pam_fprintd.so \
   --ro-bind "$PWD/pam" /etc/pam.d --ro-bind "$PWD/passwd" /etc/passwd \
   --ro-bind /dev/null /etc/shadow bash -ec '
     export XSS_SLEEP_LOCK_FD=3
+    if [[ -d $PWD/home ]]; then export HOME="$PWD/home"; fi
     exec "$launcher" 3>readiness
   ' &
 locker=$!
 sleep 3
 test -f ready
+wait "$entrance"
 snap() {
   kill -0 "$locker" "$wm" "$compositor"
   ./check
   magick import -window root "$CAPTURE_DIR/$1.png"
 }
 snap saver
+if [[ -d home ]]; then
+  channel() {
+    magick "$CAPTURE_DIR/$1.png" -format "%[fx:p{20,20}.$2>0.2]" info:
+  }
+  test "$(channel saver g)" = 1
+  for color in red blue; do
+    magick -size 1280x720 "xc:$color" home/next.png
+    mv home/next.png home/wallpaper.png
+    sleep 4.3
+    snap "$color"
+    test "$(channel "$color" "${color:0:1}")" = 1
+  done
+  echo 'Two atomic wallpaper replacements displayed while locked'
+fi
 if [[ -f pam/fixture-match ]]; then
   owner=$(pgrep -P "$locker" -x xsecurelock)
   auth=$(pgrep -P "$owner" -x auth_qs)
@@ -182,6 +238,8 @@ sleep .8
 xdotool key Return
 sleep .6
 xdotool type incorrect
+# Let the 320 ms focus transition settle before testing rejection.
+sleep .5
 auth=$(pgrep -P "$owner" -x auth_qs)
 prompt=$(pgrep -P "$auth" -x saver_qs)
 ./check rejection &

@@ -2,6 +2,7 @@
 mod collection;
 mod daylight;
 mod display;
+mod lock_frame;
 mod mirror;
 mod raster;
 use crate::query;
@@ -546,6 +547,7 @@ impl Library {
 pub fn run(args: &[String]) -> io::Result<()> {
   match args {
     [cmd, request] if cmd == "daylight" => daylight::render(request)?,
+    [cmd] if cmd == "lock-frame" => lock_frame::publish()?,
     [cmd, path, dest, frame] if cmd == "--raster" => {
       let frame = serde_json::from_str::<Option<Frame>>(frame)?;
       println!(
