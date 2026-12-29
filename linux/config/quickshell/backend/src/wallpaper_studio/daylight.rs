@@ -133,6 +133,21 @@ fn noise(i: u32) -> f64 {
   (b ^ (b >> 13)) as f64 / u32::MAX as f64
 }
 
+// Keep detail anchored to the landscape across resolutions and refreshes.
+fn texture(x: f64, y: f64) -> f64 {
+  let i = x as u32 + 8192 * y as u32;
+  let t = smooth(x.fract());
+  let line = |j| noise(j) * (1. - t) + noise(j + 1) * t;
+  let a = line(i);
+  a + (line(i + 8192) - a) * smooth(y.fract())
+}
+
+fn glint(base: Color, light: Color, dx: f64, y: f64, alt: f64) -> Color {
+  let wave = texture((dx + 1.) * 85., y * 680.);
+  let reflection = smooth((wave - 0.38) / 0.55) * smooth(alt.abs() / 7.) / (1. + 220. * dx * dx);
+  mix(base, light, 0.86 * reflection + 0.08 * wave)
+}
+
 fn ridge(x: f64, layer: u32) -> f64 {
   let mut y = 0.39 + 0.082 * layer as f64 - 0.21 * (2. * x - 1.).abs();
   for octave in 0..9 {
@@ -156,6 +171,15 @@ pub(super) fn render(request: &str) -> io::Result<()> {
   );
   let (w, h) = if r.preview { (640, 360) } else { (3200, 1800) };
   let pillars = r.source == "scene:zhangjiajie";
+  let beach = r.source == "scene:anse";
+  let falls = r.source == "scene:iguazu";
+  let dunes = r.source == "scene:sossusvlei";
+  let light_x = 0.5 + 0.31 * hour.sin() * alt.signum();
+  let highlight = mix(
+    [168., 207., 255.],
+    [255., 247. - gold * 44., 198. - gold * 65.],
+    daylight,
+  );
   let sun_x = 0.5 + 0.31 * hour.sin();
   let sun_y = 0.57 - 0.46 * (alt / 55.).tanh();
   let mut photo = None;
@@ -190,6 +214,13 @@ pub(super) fn render(request: &str) -> io::Result<()> {
       let ripple = (noise(row as u32) - 0.5) * (y - 0.79) * 0.25;
       let v = if water { 1.58 - y + ripple } else { y };
       let mut c = mix(top, horizon, smooth(v / 0.63));
+      if v < 0.63 {
+        let clouds = texture(x * 6., v * 19.) * 0.55
+          + texture(x * 15., v * 48.) * 0.30
+          + texture(x * 48., v * 120.) * 0.15;
+        let veil = smooth((clouds - 0.48) / 0.36) * smooth(v / 0.24);
+        c = mix(c, highlight, veil * (0.09 + daylight * 0.42 + gold * 0.23));
+      }
       if noise((x * 1600.) as u32 + 1600 * (v * 900.) as u32) > 0.99945 {
         c = mix(c, [255.; 3], 0.78 * (1. - daylight));
       }
@@ -212,7 +243,35 @@ pub(super) fn render(request: &str) -> io::Result<()> {
       }
       if let (Some(p), Some(bytes)) = (&layer, &rgba) {
         let offset = row * p.rowstride() as usize + col * 4;
-        let foreground = std::array::from_fn(|k| bytes[offset + k] as f64 * gain[k]);
+        let mut foreground = std::array::from_fn(|k| bytes[offset + k] as f64 * gain[k]);
+        if bytes[offset + 3] != 0 {
+          let [red, green, blue] = [bytes[offset], bytes[offset + 1], bytes[offset + 2]];
+          let detail = if falls && red > 145 && blue > 160 {
+            texture(x * 620., y * 9.) - 0.65
+          } else if dunes {
+            texture(x * 48., y * 420. + x * 32.) - 0.5
+          } else if pillars {
+            texture(x * 410., y * 54.) - 0.5
+          } else {
+            texture(x * 260., y * 145.) - 0.5
+          };
+          let shade = 0.94 + detail * 0.19 + 0.12 * smooth(y) - 0.16 * smooth((y - 0.78) / 0.22);
+          foreground = foreground.map(|channel| channel * shade);
+          let mist = if falls {
+            smooth((y - 0.55) / 0.28) * smooth((0.96 - y) / 0.15)
+          } else {
+            smooth((y - 0.25) / 0.39) * smooth((0.86 - y) / 0.25)
+          };
+          let density = if pillars || falls { 0.33 } else { 0.09 };
+          foreground = mix(
+            foreground,
+            horizon,
+            mist * density * texture(x * 8., y * 34.),
+          );
+          if beach && y >= 0.56 && green > red && blue > red {
+            foreground = glint(foreground, highlight, x - light_x, y, alt);
+          }
+        }
         c = mix(c, foreground, bytes[offset + 3] as f64 / 255.);
         // Integrate sky visibility towards the moving sun through the mist.
         // Opaque foreground cliffs occlude both the glow and the shafts.
@@ -246,11 +305,21 @@ pub(super) fn render(request: &str) -> io::Result<()> {
               horizon,
               (0.64 - 0.14 * k as f64 + (v - height) * 0.48) * (1. - depth * 0.3),
             );
+            let slope = texture(x * 95., v * 30.);
+            let snow = smooth((0.41 - v + 0.09 * (slope - 0.5)) / 0.09);
+            c = mix(c, highlight, snow * (0.19 + 0.49 * daylight));
+            c = c.map(|channel| channel * (0.93 + 0.14 * slope));
           }
         }
       }
       if water {
-        mix(c, top, 0.28 + ripple * 4.)
+        glint(
+          mix(c, top, 0.28 + ripple * 4.),
+          highlight,
+          x - light_x,
+          y,
+          alt,
+        )
       } else {
         c
       }
@@ -323,6 +392,17 @@ mod tests {
       assert_eq!(bytes[359 * p.rowstride() as usize + 320 * 4 + 3], 255);
     }
   }
+  #[test]
+  fn reflections_fade_at_horizon_and_away_from_light() {
+    let brightness = |dx, alt| {
+      (800..900)
+        .map(|y| glint([0.; 3], [1.; 3], dx, y as f64 / 1000., alt)[0])
+        .sum::<f64>()
+    };
+    assert!(brightness(0., 40.) > brightness(0., 0.));
+    assert!(brightness(0., 40.) > brightness(0.6, 40.));
+  }
+
   #[test]
   fn adaptive_schedule() {
     let mut r = Request {
