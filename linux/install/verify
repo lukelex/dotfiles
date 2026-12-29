@@ -65,6 +65,7 @@ if ! is_server; then
 
   if has_selection i3; then
     check "Bibata X11 pointer is installed" test -s /usr/share/icons/Bibata-Modern-Amber/cursors/left_ptr
+    check "Qt up_arrow uses Bibata's center pointer" test "$HOME/.icons/Bibata-Modern-Amber/cursors/up_arrow" -ef /usr/share/icons/Bibata-Modern-Amber/cursors/center_ptr
     for command in i3 picom play; do
       check "i3 dependency $command is available" command -v "$command"
     done

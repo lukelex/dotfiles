@@ -12,7 +12,21 @@ mapfile -t top_level < <("$repo_root/linux/install/yq" -r 'keys[]' "$repo_root/l
 assert_equal "${top_level[*]}" 'source onboarding self_update common profiles resources'
 mapfile -t desktop_level < <("$repo_root/linux/install/yq" -r '.profiles.desktop | keys[]' "$repo_root/linux/packages.yaml")
 assert_equal "${desktop_level[*]}" 'packages options'
-"$repo_root/linux/install/yq" -e '.profiles.desktop.packages.i3 | has("bibata-cursor-theme-bin")' "$repo_root/linux/packages.yaml" >/dev/null
+"$repo_root/linux/install/yq" -e '.profiles.desktop.packages.i3."bibata-cursor-theme-bin".configs | contains(["icons/x11/Bibata-Modern-Amber:$HOME/.icons/Bibata-Modern-Amber"])' "$repo_root/linux/packages.yaml" >/dev/null
+assert_equal "$(readlink "$repo_root/icons/x11/Bibata-Modern-Amber/cursors/up_arrow")" /usr/share/icons/Bibata-Modern-Amber/cursors/center_ptr
+"$repo_root/linux/install/yq" -e '.profiles.desktop.packages.i3 | has("xorg-xrdb")' "$repo_root/linux/packages.yaml" >/dev/null
+(
+  HOME=$(mktemp -d)
+  DOTFILES="$HOME/dotfiles"
+  trap 'rm -rf "$HOME"' EXIT
+  mkdir -p "$HOME/dotfiles/linux/config" "$HOME/.config/system-settings"
+  cp "$repo_root/linux/variables.env" "$HOME/dotfiles/linux/"
+  touch "$HOME/dotfiles/linux/config/"{session-environment.sh,keyboard,autostart}
+  printf 'cursor-theme=TestTheme\ncursor-size=32\n' > "$HOME/.config/system-settings/appearance.conf"
+  xrdb() { [[ "$1" == -merge ]] && cat > "$HOME/resources"; }
+  source "$repo_root/linux/xprofile"
+  assert_equal "$(cat "$HOME/resources")" $'Xcursor.theme: TestTheme\nXcursor.size: 32'
+)
 "$repo_root/linux/install/yq" -e '.profiles.desktop.packages.i3."i3-wm".configs | map(select(. == "linux/xinitrc:$HOME/.xinitrc")) | length > 0' "$repo_root/linux/packages.yaml" >/dev/null
 "$repo_root/linux/install/yq" -e '.profiles.desktop.packages.dotfiles.configs | map(select(. == "linux/xinitrc:$HOME/.xinitrc")) | length == 0' "$repo_root/linux/packages.yaml" >/dev/null
 "$repo_root/linux/install/yq" -e '.profiles.desktop.packages.hyprland.hyprland.configs | map(select(. == "linux/config/hypr:$XDG_CONFIG_HOME/hypr")) | length > 0' "$repo_root/linux/packages.yaml" >/dev/null

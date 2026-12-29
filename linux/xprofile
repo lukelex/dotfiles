@@ -15,6 +15,10 @@ if [[ -f "$XDG_CONFIG_HOME/system-settings/appearance.conf" ]]; then
   done < "$XDG_CONFIG_HOME/system-settings/appearance.conf"
   unset key value
 fi
+
+# Qt's XCB cursor loader reads the X server resources at startup.
+printf 'Xcursor.theme: %s\nXcursor.size: %s\n' "$XCURSOR_THEME" "$XCURSOR_SIZE" | xrdb -merge -nocpp
+
 source "$DOTFILES/linux/config/session-environment.sh"
 source "$DOTFILES/linux/config/keyboard" &
 source "$DOTFILES/linux/config/autostart" 2&> /dev/null

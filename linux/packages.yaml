@@ -470,6 +470,9 @@ profiles:
             - linux/config/autorandr/postswitch:$XDG_CONFIG_HOME/autorandr/postswitch
             - linux/config/autorandr/block:$XDG_CONFIG_HOME/autorandr/block
         bibata-cursor-theme-bin:
+          configs:
+            # Qt XCB requests up_arrow for the X11 center_ptr shape.
+            - icons/x11/Bibata-Modern-Amber:$HOME/.icons/Bibata-Modern-Amber
         flameshot:
           configs:
             - linux/config/flameshot.ini:$XDG_CONFIG_HOME/flameshot/flameshot.ini
@@ -496,6 +499,7 @@ profiles:
         xorg-setxkbmap:
         xorg-xinit:
         xorg-xkill:
+        xorg-xrdb:
         xf86-input-libinput:
         xsecurelock:
         xss-lock:
