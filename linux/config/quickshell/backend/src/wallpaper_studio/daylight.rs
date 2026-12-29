@@ -413,6 +413,13 @@ pub(super) fn showcase(request: Value, path: &Path) -> io::Result<()> {
   paint(&serde_json::from_value(request)?, path, 1600, 900).map(|_| ())
 }
 
+// The farthest spires in zhangjiajie.svg have 44% opacity. That encodes
+// atmospheric distance, not holes in the rock. Only the antialiased edges
+// should reveal any of the sky behind them.
+fn pillar_coverage(alpha: u8) -> f64 {
+  (alpha as f64 / 112.).min(1.)
+}
+
 fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
   let (alt, hour) = solar(r, r.time)?;
   let weather = Weather::from_icon(&r.weather);
@@ -439,7 +446,6 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
     gold,
   );
   let pillars = r.source == "scene:zhangjiajie";
-  let beach = r.source == "scene:anse";
   let falls = r.source == "scene:iguazu";
   let dunes = r.source == "scene:sossusvlei";
   let light_x = if alt > 0. {
@@ -481,6 +487,15 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
   let gain = mix(gain, [1.04, 0.81, 0.66], gold);
   let shore = terrain.shore();
   let aurora = terrain.aurora(alt, direct, lunar, r.time, w);
+  // Rays travel upward through rows already painted. Reuse their actual
+  // silhouettes, including the texture displacement and distant ridges.
+  let mut sky = if pillars && alt > 0. {
+    vec![0u8; data.len() / 3]
+  } else {
+    vec![]
+  };
+  let mut exposed = 0.;
+  let mut disc = 0.;
   for (i, out) in data.chunks_exact_mut(3).enumerate() {
     let col = i % w as usize;
     let row = i / w as usize;
@@ -490,7 +505,7 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
       let offset = row * p.rowstride() as usize + col * p.n_channels() as usize;
       std::array::from_fn(|k| bytes[offset + k] as f64 * gain[k])
     } else {
-      let water = layer.is_none() && y > shore;
+      let water = y > shore;
       let ripple = (noise(row as u32) - 0.5) * (y - shore) * 0.25;
       let v = if water { 2. * shore - y + ripple } else { y };
       let mut c = mix(top, horizon, smooth(v / 0.63));
@@ -544,12 +559,66 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
         let opacity = smooth((cloud + weather.cover - 0.73) / 0.54);
         c = mix(c, air.map(|k| k * (0.69 + cloud * 0.47)), opacity);
       }
+      // Even the illustrated foregrounds sit in the same layered atmosphere.
+      let ridge = ridges[col].iter().rposition(|height| v >= *height);
+      if let Some(k) = ridge {
+        let height = ridges[col][k];
+        let depth = k as f64 / 4.;
+        c = mix(
+          mix([8., 16., 34.], terrain.base(), daylight),
+          horizon,
+          (0.64 - 0.14 * k as f64 + (v - height) * 0.48) * (1. - depth * 0.3),
+        );
+        let slope = texture(x * 95., v * 30.);
+        let snow = smooth((terrain.snowline() - v + 0.09 * (slope - 0.5)) / 0.09);
+        c = mix(
+          c,
+          highlight,
+          snow * (0.04 + 0.15 * lunar * night + 0.64 * daylight),
+        );
+        if weather.snow {
+          c = mix(
+            c,
+            ice,
+            0.68 * smooth(1. - (v - height) / (0.012 + 0.06 * slope)),
+          );
+        }
+        let facing = ridges[(col + 8).min(w as usize - 1)][k] - ridges[col.saturating_sub(8)][k];
+        let shade = ((moon.x - x) * facing * 100.).clamp(-1., 1.) * night * lunar;
+        c = c.map(|channel| channel * (0.93 + 0.14 * slope + 0.18 * shade));
+        c = terrain.detail(c, k, x, v, gain, gold * direct);
+      }
+      if water {
+        let lake = glint(
+          mix(c, top, 0.28 + ripple * 4.),
+          highlight,
+          x - light_x,
+          y,
+          reflection,
+        );
+        c = terrain.water(lake, x, y, ripple, gain, aurora.get(col));
+      }
       if let (Some(p), Some(bytes)) = (&layer, &rgba) {
-        let offset = row * p.rowstride() as usize + col * 4;
+        // Break up clean vector edges with the same low ridges and fine
+        // texture used for the mountain contours. Keep the offset stable.
+        let roughness = if dunes {
+          0.006
+        } else if falls {
+          0.024
+        } else {
+          0.012
+        };
+        let dy = roughness
+          * (texture(x * 109., y * 53.) - 0.5 + 0.45 * (texture(x * 444., y * 178.) - 0.5));
+        let sample_row = (((y + dy) * h as f64).round() as usize).min(h as usize - 1);
+        let offset = sample_row * p.rowstride() as usize + col * 4;
         let mut foreground = std::array::from_fn(|k| bytes[offset + k] as f64 * gain[k]);
         if bytes[offset + 3] != 0 {
-          let [red, green, blue] = [bytes[offset], bytes[offset + 1], bytes[offset + 2]];
-          let detail = if falls && red > 145 && blue > 160 {
+          let [red, blue] = [bytes[offset], bytes[offset + 2]];
+          let pool = falls && blue > 115 && y >= 0.84;
+          let detail = if pool {
+            texture(x * 62., y * 630.) - 0.5
+          } else if falls && red > 145 && blue > 160 {
             texture(x * 620., y * 9.) - 0.65
           } else if dunes {
             texture(x * 48., y * 420. + x * 32.) - 0.5
@@ -558,10 +627,29 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
           } else {
             texture(x * 260., y * 145.) - 0.5
           };
-          let shade = 0.94 + detail * 0.19 + 0.12 * smooth(y) - 0.16 * smooth((y - 0.78) / 0.22);
+          let shade = 0.90 + detail * 0.12 + 0.07 * texture(x * 95., y * 30.)
+            - 0.16 * smooth((y - 0.78) / 0.22);
           foreground = foreground.map(|channel| channel * shade);
+          let distance = smooth((0.92 - y) / 0.67);
+          let tint = mix([8., 16., 34.], terrain.base(), daylight);
+          foreground = mix(foreground, tint, if dunes { 0.22 } else { 0.16 });
+          let haze = if terrain == Terrain::Seychelles {
+            0.14
+          } else {
+            0.39
+          };
+          foreground = mix(foreground, horizon, haze * distance);
+          if pool {
+            foreground = glint(
+              mix(foreground, top, 0.32),
+              highlight,
+              x - light_x,
+              y,
+              0.45 * reflection,
+            );
+          }
           if weather.snow && row > 0 {
-            let above = row.saturating_sub((h / 100) as usize);
+            let above = sample_row.saturating_sub((h / 100) as usize);
             let exposed = 1. - bytes[above * p.rowstride() as usize + col * 4 + 3] as f64 / 255.;
             foreground = mix(foreground, ice, 0.75 * exposed);
           }
@@ -576,13 +664,27 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
             horizon,
             mist * density * texture(x * 8., y * 34.),
           );
-          if beach && y >= 0.56 && green > red && blue > red {
-            foreground = glint(foreground, highlight, x - light_x, y, reflection);
+        }
+        let alpha = bytes[offset + 3];
+        let mut coverage = alpha as f64 / 255.;
+        if pillars {
+          coverage = pillar_coverage(alpha);
+          if coverage > 0. {
+            let haze = mix(top, horizon, smooth(y / 0.63));
+            foreground = mix(haze, foreground, alpha as f64 / (255. * coverage));
+          }
+          if !sky.is_empty() {
+            if ridge.is_none() {
+              sky[i] = ((1. - coverage) * 255.) as u8;
+            }
+            let weight = smooth((0.0018 - d) / 0.0002);
+            exposed += weight * sky[i] as f64 / 255.;
+            disc += weight;
           }
         }
-        c = mix(c, foreground, bytes[offset + 3] as f64 / 255.);
+        c = mix(c, foreground, coverage);
         // Project nearby silhouettes into the mist toward the viewer.
-        if lunar * night > 0. && y > moon.y && bytes[offset + 3] < 255 {
+        if lunar * night > 0. && y > moon.y && coverage < 1. {
           let mut shadow = 0.;
           for t in [0.015, 0.03, 0.045, 0.06] {
             let sx = ((x + (moon.x - x) * t) * w as f64) as usize;
@@ -594,73 +696,31 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
         }
         // Integrate sky visibility towards the moving sun through the mist.
         // Opaque foreground cliffs occlude both the glow and the shafts.
-        if pillars && alt > 0. && y > sun_y && bytes[offset + 3] < 255 {
-          let mut light = 1.;
+        // Below the disc we know how much sunlight clears the skyline.
+        // Fade the rays continuously as a peak crosses the sun.
+        if !sky.is_empty() && y > sun_y + 0.043 && coverage < 1. && exposed > 0. {
           let mut sum = 0.;
           for step in 1..=32 {
             let t = step as f64 / 32.;
             let sx = ((x + (sun_x - x) * t) * w as f64) as usize;
             let sy = ((y + (sun_y - y) * t) * h as f64) as usize;
-            let alpha = bytes[sy * p.rowstride() as usize + sx * 4 + 3] as f64 / 255.;
-            light *= 1. - smooth((alpha - 0.62) / 0.38);
-            sum += light;
+            let visible = sky[sy * w as usize + sx] as f64 / 255.;
+            sum += visible;
           }
           let distance = ((x - sun_x) * 1.78).hypot(y - sun_y);
           let angle = ((x - sun_x) * 1.78).atan2(y - sun_y);
           let shafts = 0.55 + 0.3 * (17. * angle).cos() + 0.15 * (39. * angle).sin();
           let beam = smooth(alt / 9.)
+            * (exposed / disc)
             * shafts
             * direct
-            * smooth((y - sun_y) / 0.15)
+            * smooth((y - sun_y - 0.043) / 0.12)
             * (1. - smooth(distance / 1.15))
-            * (1. - smooth(bytes[offset + 3] as f64 / 255.));
+            * (1. - smooth(coverage));
           c = mix(c, [255., 235. - gold * 39., 174.], beam * sum / 37.);
         }
-      } else {
-        // Ridges are opaque. Shade only the closest visible silhouette.
-        for (k, height) in ridges[col].iter().enumerate().rev() {
-          if v >= *height {
-            let depth = k as f64 / 4.;
-            c = mix(
-              mix([8., 16., 34.], terrain.base(), daylight),
-              horizon,
-              (0.64 - 0.14 * k as f64 + (v - height) * 0.48) * (1. - depth * 0.3),
-            );
-            let slope = texture(x * 95., v * 30.);
-            let snow = smooth((terrain.snowline() - v + 0.09 * (slope - 0.5)) / 0.09);
-            c = mix(
-              c,
-              highlight,
-              snow * (0.04 + 0.15 * lunar * night + 0.64 * daylight),
-            );
-            if weather.snow {
-              c = mix(
-                c,
-                ice,
-                0.68 * smooth(1. - (v - height) / (0.012 + 0.06 * slope)),
-              );
-            }
-            let facing =
-              ridges[(col + 8).min(w as usize - 1)][k] - ridges[col.saturating_sub(8)][k];
-            let shade = ((moon.x - x) * facing * 100.).clamp(-1., 1.) * night * lunar;
-            c = c.map(|channel| channel * (0.93 + 0.14 * slope + 0.18 * shade));
-            c = terrain.detail(c, k, x, v, gain, gold * direct);
-            break;
-          }
-        }
       }
-      if water {
-        let lake = glint(
-          mix(c, top, 0.28 + ripple * 4.),
-          highlight,
-          x - light_x,
-          y,
-          reflection,
-        );
-        terrain.water(lake, x, y, ripple, gain, aurora.get(col))
-      } else {
-        c
-      }
+      c
     };
     color = weather.surface(color, x, y, air, ice);
     let grain = (noise(i as u32) - 0.5) * 2.;
@@ -680,12 +740,19 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
 mod tests {
   use super::*;
   #[test]
+  fn distant_pillars_block_direct_light_but_leave_gaps_open() {
+    let layer = landscape(art("scene:zhangjiajie").unwrap(), 1600, 900).unwrap();
+    let pixels = layer.read_pixel_bytes();
+    let alpha = |x: usize| pixels[380 * layer.rowstride() as usize + x * 4 + 3];
+    assert!(alpha(830) < 255);
+    assert_eq!(pillar_coverage(alpha(830)), 1.);
+    assert_eq!(pillar_coverage(alpha(690)), 0.);
+    assert_eq!(pillar_coverage(56), 0.5);
+  }
+  #[test]
   fn terrain_catalog_and_aurora_visibility() {
     for id in SCENES.into_iter().skip(1) {
-      assert!(
-        art(id).is_some() || Terrain::new(id) != Terrain::Alpine,
-        "{id}"
-      );
+      assert!(Terrain::new(id) != Terrain::Alpine, "{id}");
     }
     let lights = |alt, direct| Terrain::Lofoten.aurora(alt, direct, 0., 1718971200000, 320);
     assert!(lights(4., 1.).is_empty());

@@ -3,7 +3,6 @@
     <linearGradient id="sand" x2=".2" y2="1"><stop stop-color="#ffbc69"/><stop offset="1" stop-color="#d55029"/></linearGradient>
     <linearGradient id="shade" x2="1" y2=".4"><stop stop-color="#692d40"/><stop offset="1" stop-color="#b44129"/></linearGradient>
   </defs>
-  <path fill="#e4a173" d="M0 450Q340 314 785 474Q1140 408 1600 285V900H0Z"/>
   <path fill="url(#sand)" d="M0 635Q590 626 1170 225Q1206 201 1240 193Q1440 276 1600 296V900H0Z"/>
   <path fill="url(#shade)" d="M1240 193C1010 372 1380 315 1032 518Q926 598 912 669L1600 723V296Q1440 276 1240 193"/>
   <path fill="url(#sand)" d="M0 385Q251 405 360 358C707 481 741 672 1600 677V900H0Z"/>

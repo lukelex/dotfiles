@@ -1,8 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1600" height="900" viewBox="0 0 1600 900">
   <defs>
-    <linearGradient id="sea" x2="0" y2="1">
-      <stop stop-color="#147e9e"/><stop offset=".47" stop-color="#36c7c1"/><stop offset="1" stop-color="#b6f0d9"/>
-    </linearGradient>
     <linearGradient id="stone" x2=".84" y2=".4">
       <stop stop-color="#edc7a8"/><stop offset=".48" stop-color="#ae8d83"/><stop offset="1" stop-color="#574857"/>
     </linearGradient>
@@ -17,9 +14,6 @@
       <use xlink:href="#leaf" transform="scale(-1 1) rotate(-43)"/>
     </g>
   </defs>
-  <path fill="#79a5ad" d="M450 507L590 483L615 485L680 452L704 460L724 446L761 472L815 478L886 507Z"/>
-  <path fill="url(#sea)" d="M0 505H1600V900H0Z"/>
-  <path fill="#eaffed" opacity=".62" d="M351 549l407 -3 -242 7M820 533l325 -2 -199 5M550 613l300 -5 -128 8M1020 583l191 -3 -84 7M68 664l407 -9 -197 13"/>
   <path fill="#f4dfbc" stroke="#fff5df" stroke-width="9" d="M-50 675Q276 743 591 713T1122 696L1650 680V940H-50Z"/>
   <use xlink:href="#palm" transform="translate(292 185) scale(.84)"/>
   <use xlink:href="#palm" transform="translate(100 312) scale(.59)"/>

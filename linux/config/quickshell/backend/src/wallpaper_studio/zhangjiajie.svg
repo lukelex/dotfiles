@@ -1,8 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1600" height="900" viewBox="0 0 1600 900">
   <defs>
-    <linearGradient id="mist" x2="0" y2="1">
-      <stop stop-color="#6297ce" stop-opacity=".35"/><stop offset=".62" stop-color="#9cc9df" stop-opacity=".53"/><stop offset="1" stop-color="#305e80"/>
-    </linearGradient>
     <linearGradient id="rock" x2=".85" y2=".3">
       <stop stop-color="#e6c393"/><stop offset=".29" stop-color="#9b9384"/><stop offset=".35" stop-color="#677680"/><stop offset="1" stop-color="#233c54"/>
     </linearGradient>
@@ -19,7 +16,6 @@
       </g>
     </g>
   </defs>
-  <path fill="url(#mist)" d="M0 190L113 232L198 184L238 201L335 284L441 254L524 327L614 348L735 423L885 370L930 317L965 330L1062 244L1119 263L1231 172L1315 213L1499 147L1600 195V900H0Z"/>
   <g opacity=".44">
     <use xlink:href="#spire" transform="translate(154 259) scale(1.3)"/>
     <use xlink:href="#spire" transform="translate(493 393) scale(.93)"/>
@@ -27,7 +23,6 @@
     <use xlink:href="#spire" transform="translate(965 435) scale(.94)"/>
     <use xlink:href="#spire" transform="translate(1304 256) scale(1.46)"/>
   </g>
-  <path fill="#85bad7" opacity=".35" d="M0 520Q540 732 1600 429V900H0Z"/>
   <g opacity=".91">
     <use xlink:href="#spire" transform="translate(322 302) skewX(7) scale(1.19)"/>
     <use xlink:href="#spire" transform="translate(1128 326) scale(1.15)"/>

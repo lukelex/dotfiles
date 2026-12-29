@@ -3,6 +3,10 @@ use super::{mix, noise, ridge, smooth, texture, Color};
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Terrain {
   Alpine,
+  Seychelles,
+  Dunes,
+  Iguazu,
+  Pillars,
   Lofoten,
   Fuji,
   Iceland,
@@ -31,6 +35,10 @@ fn lit(rgb: Color, gain: Color) -> Color {
 impl Terrain {
   pub(super) fn new(id: &str) -> Self {
     match id {
+      "scene:anse" => Seychelles,
+      "scene:sossusvlei" => Dunes,
+      "scene:iguazu" => Iguazu,
+      "scene:zhangjiajie" => Pillars,
       "scene:lofoten" => Lofoten,
       "scene:fuji" => Fuji,
       "scene:reynisfjara" => Iceland,
@@ -50,12 +58,15 @@ impl Terrain {
       Milford => 0.73,
       Dolomites => 0.86,
       Alpine => 0.79,
+      Seychelles => 0.56,
+      Dunes | Pillars | Iguazu => 1.,
     }
   }
 
   pub(super) fn base(self) -> Color {
     match self {
       Lofoten => [22., 54., 80.],
+      Dunes => [132., 78., 64.],
       Iceland => [30., 38., 53.],
       Lagoon => [9., 94., 77.],
       Milford => [9., 62., 56.],
@@ -84,6 +95,10 @@ impl Terrain {
       let detail = h - (0.39 + 0.082 * k as f64 - 0.21 * edge) - 0.145;
       let d = k as f64;
       match self {
+        Seychelles => 0.49 + 0.038 * d + 0.48 * (x - 0.43).abs() + 0.44 * detail,
+        Dunes => 0.44 + 0.058 * d - 0.14 * edge + detail * 0.54,
+        Iguazu => 0.35 + 0.036 * d - 0.13 * edge + detail * 0.57,
+        Pillars => h + 0.04,
         Lofoten => match k {
           0 => 0.51 - 0.24 * edge + detail,
           1 => {
@@ -93,26 +108,30 @@ impl Terrain {
                 (0., 0.41),
                 (0.1, 0.26),
                 (0.15, 0.31),
+                (0.19, 0.23),
+                (0.21, 0.22),
                 (0.24, 0.105),
+                (0.255, 0.18),
                 (0.28, 0.27),
                 (0.34, 0.32),
                 (0.42, 0.55),
                 (0.55, 0.58),
                 (0.69, 0.32),
                 (0.74, 0.4),
+                (0.81, 0.21),
                 (0.84, 0.16),
                 (0.94, 0.38),
                 (1., 0.32),
               ],
-            ) + detail * 0.62
+            ) + detail * 0.92
           }
-          2 => 0.69 - 0.31 * edge + detail,
+          2 => 0.7 - 0.31 * edge + detail * 0.8,
           3 => 0.76 - 0.2 * edge + detail * 0.6,
           _ => 0.82 - 0.21 * edge + detail * 0.35,
         },
         Fuji if k == 0 => {
           let radius = ((x - 0.57).abs() - 0.035).max(0.);
-          0.19 + 0.54 * (1. - (-4.1 * radius).exp()) + detail * 0.10
+          0.19 + 0.54 * (1. - (-4.1 * radius).exp()) + detail * 0.19
         }
         Fuji if k == 4 => {
           let mut canopy: f64 = 0.96;
@@ -148,11 +167,15 @@ impl Terrain {
               (0.65, 0.66),
               (1., 0.71),
             ],
-          ) + detail * 0.22
+          ) + detail * 0.48
         }
         Iceland => {
           let column = (x * 64.).floor();
-          0.085 + 0.12 * (d - 2.) + 0.021 * column + 0.065 * noise(column as u32 + k as u32 * 91)
+          0.13
+            + 0.12 * (d - 2.)
+            + 0.021 * column
+            + 0.065 * noise(column as u32 + k as u32 * 91)
+            + detail * 0.47
         }
         Lagoon if k == 0 => {
           profile(
@@ -191,7 +214,7 @@ impl Terrain {
               (0.77, 0.51),
               (1., 0.3),
             ],
-          ) + detail * 0.55
+          ) + detail * 0.84
         }
         Dolomites => {
           h + 0.075
@@ -217,7 +240,7 @@ impl Terrain {
               (0.93, 0.31),
               (1., 0.22),
             ],
-          ) + detail * 0.56
+          ) + detail * 0.91
         }
         Milford => 0.7 + 0.13 * (d - 2.) - 0.57 * edge.powi(2) + detail * 0.66,
         Alpine => h,
@@ -237,16 +260,17 @@ impl Terrain {
       }
       Iceland if k >= 2 => c.map(|a| a * (0.72 + 0.36 * (x * 64.).fract())),
       Dolomites if k == 1 => {
-        let rock = texture(x * 240., v * 11.);
+        let rock = 0.6 * texture(x * 78., v * 23.) + 0.4 * texture(x * 240., v * 11.);
         mix(
           c,
           lit([242., 169. - 44. * gold, 148.], gain),
-          (0.25 + 0.46 * gold) * rock,
+          (0.16 + 0.34 * gold) * rock,
         )
       }
       Milford => {
         let mist = smooth(1. - (v - 0.49).abs() / 0.16) * texture(x * 7., v * 30.);
         let c = mix(c, lit([194., 221., 226.], gain), 0.42 * mist);
+        let x = x + 0.006 * texture(7., v * 11.) + 0.002 * texture(4., v * 47.);
         let dx = (x - 0.136)
           .abs()
           .min((x - 0.828).abs())
@@ -273,14 +297,18 @@ impl Terrain {
     band: Option<&Curtain>,
   ) -> Color {
     match self {
-      Lagoon => {
+      Lagoon | Seychelles => {
         let reef = texture(x * 17., y * 42.) * 0.55 + texture(x * 52., y * 100.) * 0.45;
         let shallows = mix(
           [0., 107., 139.],
           [91., 242., 217.],
           smooth((y - 0.60) * 2.6 + 0.62 * (reef - 0.5)),
         );
-        mix(lake, lit(shallows, gain), 0.69)
+        mix(
+          lake,
+          lit(shallows, gain),
+          if self == Lagoon { 0.55 } else { 0.38 },
+        )
       }
       Iceland => {
         let coast = 0.74 + 0.22 * x + 0.018 * texture(x * 10., y * 4.) + ripple * 0.19;

@@ -8,10 +8,6 @@
     </g>
     <path id="trees" d="M0 80V38Q17 4 51 24Q94 -19 127 24Q164 14 170 46Q218 4 240 40Q285 9 320 35V80Z"/>
   </defs>
-  <path fill="#76a794" d="M0 305Q497 379 830 299T1600 355V900H0"/>
-  <g fill="#347669" transform="translate(0 314)">
-    <use xlink:href="#trees"/><use xlink:href="#trees" x="320"/><use xlink:href="#trees" x="640"/><use xlink:href="#trees" x="960"/><use xlink:href="#trees" x="1280"/>
-  </g>
   <path fill="#204450" d="M0 380H1600V900H0Z"/>
   <use xlink:href="#falls" transform="translate(518 376) scale(1.7 1)"/>
   <use xlink:href="#falls" transform="translate(770 377) scale(.45 1)"/>
