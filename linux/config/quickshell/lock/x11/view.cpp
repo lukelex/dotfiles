@@ -4,6 +4,7 @@
 #include <QDir>
 #include <QFileSystemWatcher>
 #include <QJsonDocument>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QProcess>
 #include <QQmlProperty>
@@ -14,6 +15,9 @@
 #include <QTimer>
 #include <unistd.h>
 #include <X11/Xlib.h>
+#include <X11/XKBlib.h>
+#include <sys/prctl.h>
+#include <signal.h>
 
 int main(int argc, char **argv) {
   QGuiApplication app(argc, argv);
@@ -32,15 +36,151 @@ int main(int argc, char **argv) {
     }
     view.setGeometry(area);
   };
-  QObject::connect(&app, &QGuiApplication::primaryScreenChanged, resize);
+  // Rearranging outputs can move the primary without changing either the
+  // primary screen identity or the dimensions of the X11 root window.
+  auto trackScreen = [&](QScreen *screen) {
+    QObject::connect(screen, &QScreen::geometryChanged, &view, resize);
+  };
+  for (auto *screen : app.screens()) trackScreen(screen);
+  QObject::connect(&app, &QGuiApplication::screenAdded, &view, [&](QScreen *screen) {
+    trackScreen(screen);
+    resize();
+  });
+  QObject::connect(&app, &QGuiApplication::screenRemoved, &view, resize);
+  QObject::connect(&app, &QGuiApplication::primaryScreenChanged, &view, resize);
   QObject::connect(parent.get(), &QWindow::widthChanged, resize);
   QObject::connect(parent.get(), &QWindow::heightChanged, resize);
   resize();
   view.setResizeMode(QQuickView::SizeRootObjectToView);
-  view.setInitialProperties({{"promptHost", prompt}});
+  // Seed visibility before the first frame so disabled labels don't flash
+  // while the asynchronous wallpaper and status probes are still running.
+  QFile preferences(qEnvironmentVariable("DOTFILES_PREFERENCES",
+    QDir::home().filePath("dotfiles/linux/config/system-settings/preferences.json")));
+  QVariantMap initial;
+  QJsonObject options;
+  if (preferences.open(QIODevice::ReadOnly)) {
+    const auto prefs = QJsonDocument::fromJson(preferences.read(1024 * 1024)).object();
+    options = prefs.value("lockScreen").toObject();
+    for (auto key : {"showClock", "showDate", "showInstructions", "showFingerprintHint"})
+      initial.insert(key, options.value(key).toBool(true));
+    preferences.close();
+  }
+  view.setInitialProperties({{"promptHost", prompt}, {"widgets", initial}});
   view.setSource(QUrl("qrc:/lock/LockScreen.qml"));
   auto scene = view.rootObject();
   if (!scene) return 1;
+  // Only subscribe to lock and group changes. No key events or grabs.
+  const bool caps = options["showCapsLock"].toBool(true);
+  const bool layout = options["showLayout"].toBool(true);
+  std::unique_ptr<Display, decltype(&XCloseDisplay)> keyboard(
+    caps || layout ? XOpenDisplay(nullptr) : nullptr, XCloseDisplay);
+  auto *d = keyboard.get();
+  auto refreshKeyboard = [=] {
+    XkbStateRec state{};
+    if (XkbGetState(d, XkbUseCoreKbd, &state) != Success) return;
+    scene->setProperty("capsLock", bool(caps && (state.locked_mods & LockMask)));
+    if (!layout) return;
+    QString name;
+    if (auto *kb = XkbAllocKeyboard()) {
+      kb->dpy = d;
+      kb->device_spec = XkbUseCoreKbd;
+      if (XkbGetNames(d, XkbGroupNamesMask, kb) == Success && kb->names
+          && state.group < XkbNumKbdGroups && kb->names->groups[state.group]) {
+        auto *label = XGetAtomName(d, kb->names->groups[state.group]);
+        name = QString::fromUtf8(label);
+        XFree(label);
+      }
+      XkbFreeKeyboard(kb, XkbAllComponentsMask, True);
+    }
+    scene->setProperty("keyboardLayout", name);
+  };
+  int opcode, base, error, major = XkbMajorVersion, minor = XkbMinorVersion;
+  if (d && XkbQueryExtension(d, &opcode, &base, &error, &major, &minor)) {
+    const unsigned mask = XkbNamesNotifyMask | XkbNewKeyboardNotifyMask;
+    XkbSelectEvents(d, XkbUseCoreKbd, mask, mask);
+    XkbSelectEventDetails(d, XkbUseCoreKbd, XkbStateNotify, XkbAllStateComponentsMask,
+                          XkbModifierLockMask | XkbGroupStateMask);
+    auto *events = new QSocketNotifier(ConnectionNumber(d), QSocketNotifier::Read, scene);
+    QObject::connect(events, &QSocketNotifier::activated, [=] {
+      while (XPending(d)) {
+        XEvent event;
+        XNextEvent(d, &event);
+      }
+      refreshKeyboard();
+    });
+    refreshKeyboard();
+  }
+  const auto backend = app.applicationDirPath() + "/qs-backend";
+  QProcess webcam, audioEvents, microphone;
+  QTimer sample;
+  sample.setSingleShot(true);
+  sample.setInterval(100);
+  // The authentication renderer can be killed without normal Qt teardown.
+  for (auto *process : {&webcam, &audioEvents, &microphone})
+    process->setChildProcessModifier([] { prctl(PR_SET_PDEATHSIG, SIGKILL); });
+  if (options["showCamera"].toBool(true)) {
+    QObject::connect(&webcam, &QProcess::readyReadStandardOutput, [&] {
+      while (webcam.canReadLine())
+        scene->setProperty("cameraActive", !QJsonDocument::fromJson(webcam.readLine()).array().isEmpty());
+    });
+    QObject::connect(&webcam, &QProcess::finished, [&] { scene->setProperty("cameraActive", false); });
+    webcam.setProgram(backend);
+    webcam.setArguments({"webcam"});
+    webcam.start();
+  }
+  if (options["showMicrophone"].toBool(true)) {
+    auto env = QProcessEnvironment::systemEnvironment();
+    env.insert("LC_ALL", "C");
+    audioEvents.setProcessEnvironment(env);
+    QObject::connect(&audioEvents, &QProcess::readyReadStandardOutput, [&] {
+      while (audioEvents.canReadLine())
+        if (audioEvents.readLine().contains(" on source")) sample.start();
+    });
+    QObject::connect(&sample, &QTimer::timeout, [&] {
+      if (microphone.state() != QProcess::NotRunning) return sample.start();
+      microphone.start(backend, {"session-lock", "microphone-active"});
+    });
+    QObject::connect(&microphone, &QProcess::finished, [&](int code, QProcess::ExitStatus exit) {
+      const auto result = microphone.readAllStandardOutput().trimmed();
+      scene->setProperty("microphoneActive", !code && exit == QProcess::NormalExit && result == "true");
+    });
+    QObject::connect(&audioEvents, &QProcess::finished, [&] {
+      scene->setProperty("microphoneActive", false);
+    });
+    audioEvents.setProgram("/usr/bin/pactl");
+    audioEvents.setArguments({"subscribe"});
+    audioEvents.start();
+    sample.start();
+  }
+  // Refresh mixed desktop sources on the existing minute tick. No separate
+  // idle timer; coalesce notification bursts and never block input on IPC.
+  QProcess widgets;
+  QTimer update;
+  update.setSingleShot(true);
+  update.setInterval(200);
+  QFileSystemWatcher alerts;
+  const auto state = qEnvironmentVariable("XDG_STATE_HOME", QDir::home().filePath(".local/state"));
+  const auto history = state + "/dotfiles/notifications.conf";
+  QQmlProperty(scene, "now").connectNotifySignal(&update, SLOT(start()));
+  QObject::connect(&alerts, &QFileSystemWatcher::fileChanged, [&] { update.start(); });
+  QObject::connect(&update, &QTimer::timeout, [&] {
+    // Recover after a session audio restart without a tight respawn loop.
+    if (!audioEvents.program().isEmpty() && audioEvents.state() == QProcess::NotRunning) {
+      audioEvents.start();
+      sample.start();
+    }
+    if (!webcam.program().isEmpty() && webcam.state() == QProcess::NotRunning) webcam.start();
+    if (alerts.files().isEmpty()) alerts.addPath(history);
+    if (widgets.state() != QProcess::NotRunning) return;
+    widgets.start("/usr/bin/timeout", {"-k", "1", "5", app.applicationDirPath() + "/qs-backend",
+                                       "session-lock", "widgets"});
+  });
+  QObject::connect(&widgets, &QProcess::finished, [&](int code, QProcess::ExitStatus exit) {
+    auto data = QJsonDocument::fromJson(widgets.readAllStandardOutput()).object();
+    if (code || exit != QProcess::NormalExit) data = QJsonObject::fromVariantMap(initial);
+    scene->setProperty("widgets", data.toVariantMap());
+  });
+  update.start();
   // Desktop publication replaces the inode. Re-arm after every rename and
   // watch the directory only while the file is absent.
   const auto source = QDir::home().filePath("wallpaper.png");

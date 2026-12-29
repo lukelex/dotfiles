@@ -42,6 +42,7 @@ Qt 6 Quick development tools and the existing Rust backend build dependencies:
 ```sh
 linux/config/quickshell/lock/x11/test
 linux/config/quickshell/lock/x11/test --fingerprint
+linux/config/quickshell/lock/x11/test --resize
 linux/config/quickshell/lock/x11/test --no-reader
 linux/config/quickshell/lock/x11/test --denied
 ```
@@ -171,6 +172,25 @@ tear down an acquired lock. Preserve sound, media pause, independent dimming
 and brightness restoration. Never restart a locker after successful unlock.
 
 ## 5. Widgets and settings
+
+`lock/x11/test --keyboard` exercises Caps Lock and the active XKB group
+under the real input grabs. Each X11 renderer subscribes to XKB state,
+the existing webcam monitor and PulseAudio source changes when enabled.
+The camera stream reuses the one-second heartbeat (about 15 MiB peak RSS
+and 30 ms CPU over a three-second startup sample); an audio snapshot took
+20 ms and 17 MiB peak RSS. The normal widget refresh retries exited monitors.
+No camera or microphone is opened by the indicators. A running non-monitor
+audio source indicates activity, including virtual inputs.
+
+X11 now reads `qs-backend session-lock widgets` asynchronously in each
+renderer. Greeting, cached weather, battery, network, daily quote, DND,
+notification count and media metadata fade out during authentication.
+Only counts leave the backend for `show` and `redact`; other policies
+omit notifications. The renderer watches notification state and uses the
+existing clock tick for mixed sources without a common subscription.
+This costs one bounded snapshot per minute per mapped renderer plus
+notification changes. Run `linux/config/quickshell/lock/x11/test --widgets`
+with the X11 test dependencies to exercise the layout and fingerprint flow.
 
 - Reuse `backend/src/lock/` for backdrop, theme, policy and event-driven data.
   Port battery, DND, privacy activity, weather, quote, MPRIS and album art.

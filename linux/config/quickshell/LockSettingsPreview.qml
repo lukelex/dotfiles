@@ -88,6 +88,25 @@ SettingsSection {
       scale: frame.width / width
       promptHost: true
       liveClock: false
+      fingerprint: "ready"
+      capsLock: preview.setting("showCapsLock")
+      microphoneActive: preview.setting("showMicrophone")
+      cameraActive: preview.setting("showCamera")
+      widgets: ({
+        showClock: preview.setting("showClock"),
+        showDate: preview.setting("showDate"),
+        showInstructions: preview.setting("showInstructions"),
+        showFingerprintHint: preview.setting("showFingerprintHint"),
+        notifications: preview.setting("showNotificationCount")
+          && preview.controller.preferences.value("notifications.lockScreenPrivacy", "hide") !== "hide" ? "2 notifications" : "",
+        greeting: preview.setting("showGreeting") ? "Good morning, Alex" : "",
+        weather: preview.setting("showWeather") ? "☀  21°C · Clear sky" : "",
+        battery: preview.setting("showBattery") ? "82% · Charging" : "",
+        network: preview.setting("showNetwork") ? "Wi-Fi" : "",
+        media: preview.setting("showMedia") ? "♫  Morning light" : "",
+        dnd: preview.setting("showDnd") ? "Do Not Disturb" : "",
+        quote: preview.setting("showQuote") ? "Every day is a new beginning." : ""
+      })
       now: preview.daylight ? preview.sampleTime : preview.controller.currentDate
       wallpaper: ({
         sharp: preview.daylight && render.result.toString() ? render.result : preview.wallpaper,

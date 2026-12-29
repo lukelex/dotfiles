@@ -353,3 +353,32 @@ mod tests {
     assert_eq!(edit(&mut buf, &mut len, 27), Action::Cancel);
   }
 }
+pub fn microphone_active() -> std::io::Result<bool> {
+  let output = crate::query::run(
+    std::process::Command::new("pactl").args(["-f", "json", "list", "sources"]),
+    2,
+    None,
+  )?;
+  Ok(output.status.success() && recording(&serde_json::from_slice(&output.stdout)?))
+}
+
+fn recording(sources: &serde_json::Value) -> bool {
+  sources.as_array().is_some_and(|items| {
+    items.iter().any(|source| {
+      source["state"] == "RUNNING"
+        && source["properties"]["device.class"] != "monitor"
+        && source["name"].as_str().is_some_and(|name| !name.ends_with(".monitor"))
+    })
+  })
+}
+
+#[test]
+fn recording_ignores_speaker_monitors() {
+  use serde_json::json;
+  assert!(!recording(&json!([
+    {"name":"speaker.monitor","state":"RUNNING"},
+    {"name":"loop","state":"RUNNING","properties":{"device.class":"monitor"}},
+    {"name":"input","state":"SUSPENDED"}
+  ])));
+  assert!(recording(&json!([{"name":"input","state":"RUNNING"}])));
+}

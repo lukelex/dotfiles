@@ -67,6 +67,14 @@ Rectangle {
     running: !scene.editing
   }
   property date now: new Date()
+  property var widgets: ({})
+  property bool capsLock: false
+  property string keyboardLayout: ""
+  property bool cameraActive: false
+  property bool microphoneActive: false
+  function enabledWidget(key) {
+    return (widgets[key] ?? wallpaper?.options?.[key]) !== false
+  }
   property bool liveClock: true
   color: "#25384c"
   Timer {
@@ -80,6 +88,18 @@ Rectangle {
     anchors.fill: parent
     editing: scene.editing
   }
+  // Decoding can finish after the clock animation. Fade from the opaque
+  // fallback only once the first image is ready. The authentication window
+  // replaces an already visible landscape and must never replay this fade.
+  Rectangle {
+    anchors.fill: parent
+    color: scene.color
+    opacity: scene.promptHost || scene.wallpaperReady ? 0 : 1
+    Behavior on opacity {
+      enabled: !scene.promptHost
+      NumberAnimation { duration: 300; easing.type: Easing.InOutQuad }
+    }
+  }
   component Caption: Text {
     width: parent.width
     horizontalAlignment: Text.AlignHCenter
@@ -91,6 +111,72 @@ Rectangle {
     textFormat: Text.PlainText
     wrapMode: Text.Wrap
   }
+  component Status: Caption {
+    visible: text.length > 0
+    horizontalAlignment: Text.AlignLeft
+    font.pixelSize: Design.typography.section
+    wrapMode: Text.NoWrap
+    elide: Text.ElideRight
+    maximumLineCount: 1
+  }
+  Item {
+    id: margins
+    anchors.fill: parent
+    anchors.margins: Math.min(40, scene.width / 24, scene.height / 20)
+    visible: height >= 430 && width >= 350
+    opacity: scene.editing ? 0 : 1
+    Behavior on opacity { NumberAnimation { duration: 220 } }
+    Column {
+      width: margins.width * 0.48
+      spacing: Design.spacing.small
+      Status {
+        text: scene.widgets.greeting ?? ""
+        font.pixelSize: Design.typography.heading
+        font.bold: true
+      }
+      Status { text: scene.widgets.weather ?? "" }
+    }
+    Column {
+      anchors.right: parent.right
+      width: margins.width * 0.48
+      spacing: Design.spacing.small
+      Status {
+        horizontalAlignment: Text.AlignRight
+        text: scene.widgets.battery ?? ""
+      }
+      Status {
+        horizontalAlignment: Text.AlignRight
+        text: scene.widgets.network ?? ""
+      }
+    }
+    Column {
+      anchors.bottom: parent.bottom
+      width: parent.width
+      spacing: Design.spacing.section
+      Status {
+        horizontalAlignment: Text.AlignHCenter
+        text: margins.height >= 560 ? scene.widgets.quote ?? "" : ""
+        font.italic: true
+      }
+      Item {
+        width: parent.width
+        height: Math.max(track.implicitHeight, alerts.implicitHeight)
+        visible: track.text.length > 0 || alerts.text.length > 0
+        Status {
+          id: track
+          width: alerts.visible ? parent.width * 0.48 : parent.width
+          text: scene.widgets.media ?? ""
+        }
+        Status {
+          id: alerts
+          anchors.right: parent.right
+          width: track.visible ? parent.width * 0.48 : parent.width
+          horizontalAlignment: Text.AlignRight
+          text: [scene.widgets.dnd, scene.widgets.notifications].filter(Boolean).join("  ·  ")
+        }
+      }
+    }
+  }
   Column {
     id: content
     anchors.centerIn: parent
@@ -98,10 +184,14 @@ Rectangle {
     width: Math.min(520, parent.width - 32)
     spacing: Design.spacing.section
     Caption {
+      objectName: "lockClock"
+      visible: scene.enabledWidget("showClock")
       text: Qt.formatTime(scene.now, "HH:mm")
       font.pixelSize: Math.min(104, scene.height / 7, width / 4)
     }
     Caption {
+      objectName: "lockDate"
+      visible: scene.enabledWidget("showDate")
       text: Qt.formatDate(scene.now, "dddd, d MMMM")
     }
     Item {
@@ -117,12 +207,13 @@ Rectangle {
       }
       Caption {
         id: hint
+        objectName: "typingHint"
         anchors.centerIn: parent
         width: parent.width - 32
         text: qsTr("Start typing to unlock")
         property real idleOpacity: instructions.running || scene.wallpaper?.options?.hideInstructions === false ? 1 : 0
         Behavior on idleOpacity { NumberAnimation { duration: 420 } }
-        opacity: idleOpacity * Math.max(0, 1 - parent.progress * 2)
+        opacity: scene.enabledWidget("showInstructions") ? idleOpacity * Math.max(0, 1 - parent.progress * 2) : 0
         anchors.verticalCenterOffset: -6 * parent.progress
       }
       Rectangle {
@@ -187,12 +278,37 @@ Rectangle {
       }
     }
   }
+  Status {
+    objectName: "captureStatus"
+    anchors.horizontalCenter: parent.horizontalCenter
+    anchors.top: parent.top
+    anchors.topMargin: scene.width < 850 ? 85 : 32
+    width: scene.width < 850 ? scene.width - 24 : scene.width * 0.36
+    horizontalAlignment: Text.AlignHCenter
+    color: "#ffdb97"
+    font.bold: true
+    text: [scene.microphoneActive ? qsTr("Microphone active") : "",
+           scene.cameraActive ? qsTr("Camera active") : ""].filter(Boolean).join("  ·  ")
+  }
+  Status {
+    objectName: "keyboardStatus"
+    anchors.horizontalCenter: parent.horizontalCenter
+    anchors.bottom: content.top
+    anchors.bottomMargin: 8
+    width: content.width
+    horizontalAlignment: Text.AlignHCenter
+    color: scene.capsLock ? "#ffdb97" : "white"
+    text: [scene.capsLock ? qsTr("Caps Lock") : "",
+           scene.editing ? scene.keyboardLayout : ""].filter(Boolean).join("  ·  ")
+  }
   Row {
+    objectName: "fingerprintHint"
     anchors.top: content.bottom
     anchors.topMargin: Design.spacing.section
     anchors.horizontalCenter: parent.horizontalCenter
     spacing: 8
-    opacity: scene.fingerprint ? 1 : 0
+    opacity: scene.fingerprint && (scene.fingerprint !== "ready" || retryHint.running
+      || scene.enabledWidget("showFingerprintHint")) ? 1 : 0
     Behavior on opacity { NumberAnimation { duration: 130 } }
     Image {
       source: Qt.resolvedUrl("../../lucide/svg/fingerprint.svg")

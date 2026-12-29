@@ -83,6 +83,32 @@ fn history_keeps_four_eligible_rows_and_rejects_truncated_tails() {
   }
 }
 
+pub(super) fn summary(conf: &str, privacy: &str) -> Option<String> {
+  if !matches!(privacy, "show" | "redact") {
+    return None;
+  }
+  let raw = conf.lines().find_map(|line| line.strip_prefix("historyJson="))?;
+  let text: String = serde_json::from_str(raw).ok()?;
+  match visible(&text).ok()?.len() {
+    0 => None,
+    1 => Some("1 notification".into()),
+    4 => Some("4+ notifications".into()),
+    n => Some(format!("{n} notifications")),
+  }
+}
+
+#[test]
+fn lock_summary_never_discloses_content() {
+  let conf = r#"historyJson="[{\"summary\":\"private\"}]""#;
+  for policy in ["hide", "", "unknown"] {
+    assert_eq!(summary(conf, policy), None);
+  }
+  for policy in ["show", "redact"] {
+    assert_eq!(summary(conf, policy).as_deref(), Some("1 notification"));
+    assert_eq!(summary("historyJson=invalid", policy), None);
+  }
+}
+
 fn render(conf: &str, light: bool, privacy: &str) -> String {
   if !matches!(privacy, "show" | "redact") {
     return "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"600\" height=\"600\"></svg>\n"

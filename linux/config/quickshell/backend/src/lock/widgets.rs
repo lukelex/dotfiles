@@ -518,6 +518,43 @@ fn status_text(name: &str) -> Option<String> {
     _ => return None,
   })
 }
+// Keep the renderer independent of desktop services and never pass it
+// notification bodies, markup, or arbitrary image URLs.
+pub(super) fn snapshot() -> io::Result<()> {
+  let prefs = load()?;
+  let mut result = serde_json::json!({});
+  for key in ["showClock", "showDate", "showInstructions", "showFingerprintHint"] {
+    result[key] = prefs["lockScreen"][key].clone();
+  }
+  for (name, key) in [
+    ("greeting", "showGreeting"),
+    ("quote", "showQuote"),
+    ("weather", "showWeather"),
+    ("battery", "showBattery"),
+    ("network", "showNetwork"),
+    ("dnd", "showDnd"),
+    ("media", "showMedia"),
+  ] {
+    if prefs["lockScreen"][key] != true {
+      continue;
+    }
+    if let Some(text) = status_text(name) {
+      let label: String = text.chars().filter(|c| !c.is_control()).take(160).collect();
+      result[name] = Value::String(label);
+    }
+  }
+  let policy = prefs["notifications"]["lockScreenPrivacy"].as_str().unwrap_or("hide");
+  if prefs["lockScreen"]["showNotificationCount"] == true && matches!(policy, "show" | "redact") {
+    if let Ok(conf) = fs::read_to_string(state()?.join("notifications.conf")) {
+      if let Some(label) = super::notifications::summary(&conf, policy) {
+        result["notifications"] = Value::String(label);
+      }
+    }
+  }
+  println!("{result}");
+  Ok(())
+}
+
 pub(super) fn status(name: &str) -> io::Result<()> {
   if matches!(name, "battery-ring" | "media-art") {
     let dir = env::var_os("XDG_CACHE_HOME")

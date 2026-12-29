@@ -273,6 +273,11 @@ pub fn run(mode: &OsStr) -> io::Result<()> {
     Some("render") => widgets::render(false),
     Some("template") => widgets::render(true),
     Some("notifications") => notifications::update(),
+    Some("widgets") => widgets::snapshot(),
+    Some("microphone-active") => {
+      println!("{}", qs_backend::xsecurelock::microphone_active()?);
+      Ok(())
+    }
     Some(name) => widgets::status(name),
     _ => Err(io::Error::other("Invalid lock command")),
   }

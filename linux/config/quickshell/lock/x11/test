@@ -31,6 +31,8 @@ EOF
 cc -shared -fPIC "$lab/reader.c" -lpam -o "$lab/reader.so"
 if [[ ${1:-} == --fingerprint ]]; then touch "$lab/pam/fixture-match"; fi
 if [[ ${1:-} == --no-reader ]]; then touch "$lab/pam/fixture-unavailable"; fi
+if [[ ${1:-} == --resize ]]; then touch "$lab/resize" "$lab/pam/fixture-unavailable"; fi
+if [[ ${1:-} == --keyboard ]]; then touch "$lab/keyboard" "$lab/pam/fixture-unavailable"; fi
 cat >"$lab/check.c" <<'EOF'
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
@@ -51,7 +53,20 @@ int main(int argc, char **argv) {
     // The test desktop has no red. Track peak clock brightness on screen,
     // including the automatic fingerprint prompt covering the saver.
     int levels = 0, last = 0;
+    int wallpaper = !access("entrance", F_OK), previous = 0, steps = 0, jump = 0;
     for (int i = 0; i < 550; ++i) {
+      if (wallpaper) {
+        XImage *sample = XGetImage(d, root, 40, 40, 1, 1, AllPlanes, ZPixmap);
+        unsigned long rgb = XGetPixel(sample, 0, 0);
+        XDestroyImage(sample);
+        int green = (rgb >> 8 & 255) - (rgb & 255);
+        if (green < 0) green = 0;
+        int delta = green - previous;
+        if (delta < 0) delta = -delta;
+        if (delta > jump) jump = delta;
+        if (delta > 1) ++steps;
+        previous = green;
+      }
       XImage *img = XGetImage(d, root, 520, 240, 240, 100, AllPlanes, ZPixmap);
       if (!img) return 2;
       int peak = 0;
@@ -65,6 +80,10 @@ int main(int argc, char **argv) {
       usleep(5000);
     }
     printf("lock: %d fade levels, final brightness %d\n", levels, last);
+    if (wallpaper) {
+      printf("wallpaper: %d steps, largest jump %d, final green %d\n", steps, jump, previous);
+      if (steps < 6 || jump > 35 || previous < 60) return 1;
+    }
     return levels < 6 || last < 245;
   }
   if (argc > 1 && !strcmp(argv[1], "unlock")) {
@@ -121,12 +140,31 @@ unset WAYLAND_DISPLAY SESSION_MANAGER DBUS_SESSION_BUS_ADDRESS I3SOCK
 export XDG_SESSION_TYPE=x11 QT_QPA_PLATFORM=xcb QT_QUICK_BACKEND=software
 export XDG_CACHE_HOME="$lab/cache"
 export TMPDIR="$lab"
-if [[ ${1:-} == --wallpaper ]]; then
+if [[ ${1:-} == --widgets ]]; then
+  export XDG_STATE_HOME="$lab/state" DOTFILES_PREFERENCES="$lab/preferences.json"
+  mkdir -p cache/weather state/dotfiles
+  jq '.lockScreen.showNetwork=false | .lockScreen.showMedia=false |
+    .lockScreen.showWeather=true | .lockScreen.showDnd=true |
+    .notifications.lockScreenPrivacy="redact"' "$qs/../system-settings/preferences.json" >preferences.json
+  echo '{"main":{"temp":21},"weather":[{"description":"clear sky"}]}' >cache/weather/current.json
+  echo 'historyJson="[{\"summary\":\"private\"}]"' >state/dotfiles/notifications.conf
+  jq '.lockScreen |= with_entries(if .key | startswith("show") then .value=false else . end)' \
+    preferences.json >minimal.json
+  DOTFILES_PREFERENCES="$lab/minimal.json" "$qs/backend/target/release/qs-backend" session-lock widgets |
+    jq -e 'all(.[]; . == false)' >/dev/null
+  touch pam/fixture-match
+fi
+if [[ ${1:-} == --wallpaper || ${1:-} == --entrance ]]; then
   mkdir home
   ln -s "$HOME/dotfiles" home/dotfiles
   ln -s "$HOME/.local" home/.local
   magick -size 1280x720 xc:green home/wallpaper.png
-  touch pam/fixture-unavailable
+  if [[ $1 == --entrance ]]; then
+    magick -size 3200x1800 xc:lime -depth 8 PNG24:home/wallpaper.png
+    touch entrance pam/fixture-match
+  else
+    touch pam/fixture-unavailable
+  fi
 fi
 export CAPTURE_DIR="${CAPTURE_DIR:-$lab}"
 if [[ ${1:-} == --denied ]]; then
@@ -154,7 +192,7 @@ desktop=$!
 trap 'kill "$desktop" 2>/dev/null || :' EXIT
 sleep .5
 mkfifo readiness
-(cat readiness >/dev/null && touch ready) &
+(cat readiness >/dev/null && ./check && touch ready) &
 ./check enter &
 entrance=$!
 bwrap --die-with-parent --ro-bind / / \
@@ -176,7 +214,47 @@ snap() {
   magick import -window root "$CAPTURE_DIR/$1.png"
 }
 snap saver
-if [[ -d home ]]; then
+if [[ -f keyboard ]]; then
+  xdotool key Caps_Lock
+  sleep .4
+  snap caps
+  xdotool key Caps_Lock
+  xdotool type a
+  sleep .6
+  snap layout
+  for image in caps layout; do
+    magick "$CAPTURE_DIR/$image.png" -crop 500x65+390+180 +repage -channel R -separate \
+      -format '%[fx:maxima>0.95]' info: | grep -qx 1
+  done
+  xdotool key ctrl+u
+  echo 'Caps Lock and keyboard layout visible under active grabs'
+fi
+if [[ -f preferences.json ]]; then
+  # White weather and notification text on the darkened landscape.
+  for area in 300x60+30+35 300x60+950+630; do
+    magick "$CAPTURE_DIR/saver.png" -crop "$area" +repage -channel R -separate \
+      -format '%[fx:maxima>0.95]' info: | grep -qx 1
+  done
+fi
+if [[ -f resize ]]; then
+  xrandr --newmode compact 48 1024 1064 1168 1312 600 603 613 624
+  xrandr --newmode original 74.25 1280 1390 1430 1650 720 725 730 750
+  for mode in compact original; do
+    xrandr --addmode screen "$mode"
+    xrandr --output screen --mode "$mode"
+    ./check
+    sleep .8
+    snap "$mode"
+    # Check for the white clock near the new center and for exposed
+    # blue desktop pixels across the entire screen after each mode set.
+    magick "$CAPTURE_DIR/$mode.png" -gravity center -crop 240x200+0-50 +repage \
+      -channel R -separate -format '%[fx:maxima>0.95]' info: | grep -qx 1
+    magick "$CAPTURE_DIR/$mode.png" -format %c histogram:info: >colors
+    if grep -qi '#0080ff ' colors; then exit 1; fi
+  done
+  echo 'Input grabs and clock survived both display changes'
+fi
+if [[ -d home && ! -f entrance ]]; then
   channel() {
     magick "$CAPTURE_DIR/$1.png" -format "%[fx:p{20,20}.$2>0.2]" info:
   }

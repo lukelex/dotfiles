@@ -35,4 +35,40 @@ TestCase {
     scene.showCount(1)
     fuzzyCompare(first.x + first.width / 2, field.width / 2, 0.01)
   }
+
+  function test_optionalWidgets() {
+    scene.dismissPrompt()
+    scene.widgets = { showClock: false, showDate: false, showInstructions: false, showFingerprintHint: false }
+    scene.fingerprint = "ready"
+    compare(findChild(scene, "lockClock").visible, false)
+    compare(findChild(scene, "lockDate").visible, false)
+    compare(findChild(scene, "typingHint").opacity, 0)
+    const fingerprint = findChild(scene, "fingerprintHint")
+    tryCompare(fingerprint, "opacity", 0)
+    scene.fingerprint = "retry"
+    tryCompare(fingerprint, "opacity", 1)
+    scene.message = "Password"
+    tryCompare(findChild(scene, "passwordField"), "opacity", 1)
+    scene.widgets = { showClock: true, showDate: false }
+    compare(findChild(scene, "lockClock").visible, true)
+    compare(findChild(scene, "lockDate").visible, false)
+  }
+  function test_statusDuringAuthentication() {
+    scene.dismissPrompt()
+    scene.keyboardLayout = "English (US)"
+    const keyboard = findChild(scene, "keyboardStatus")
+    const privacy = findChild(scene, "captureStatus")
+    compare(keyboard.text, "")
+    scene.capsLock = true
+    compare(keyboard.text, "Caps Lock")
+    scene.message = "Password"
+    verify(keyboard.text.includes("English (US)"))
+    scene.microphoneActive = true
+    scene.cameraActive = true
+    verify(privacy.visible && privacy.text.includes("Camera active"))
+    scene.cameraActive = false
+    compare(privacy.text, "Microphone active")
+    scene.microphoneActive = false
+    compare(privacy.visible, false)
+  }
 }
