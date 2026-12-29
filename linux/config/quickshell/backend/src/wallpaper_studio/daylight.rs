@@ -68,12 +68,14 @@ struct Request {
   longitude: f64,
   source: String,
   preview: bool,
+  #[serde(default)]
+  scheduled: bool,
 }
 
 // NOAA fractional-year approximation. UTC plus east-positive longitude
 // avoids local time offsets and discontinuities at daylight saving changes.
-fn solar(r: &Request) -> io::Result<(f64, f64)> {
-  let t = DateTime::from_timestamp_millis(r.time).ok_or_else(|| invalid("Invalid date"))?;
+fn solar(r: &Request, time: i64) -> io::Result<(f64, f64)> {
+  let t = DateTime::from_timestamp_millis(time).ok_or_else(|| invalid("Invalid date"))?;
   if r.latitude.abs() > 90. || r.longitude.abs() > 180. {
     return Err(invalid("Check your display location."));
   }
@@ -95,6 +97,24 @@ fn solar(r: &Request) -> io::Result<(f64, f64)> {
     .asin()
     .to_degrees();
   Ok((elevation, angle))
+}
+
+// Look ahead so a long nighttime interval ends as soon as twilight begins.
+fn next_frame(r: &Request, alt: f64) -> io::Result<i64> {
+  let interval = |angle: f64| match angle {
+    a if a < -10. => 15,
+    a if a <= 10. => 1,
+    a if a < 21. => 3,
+    _ => 10,
+  };
+  let minutes = interval(alt);
+  for minute in 1..minutes {
+    let time = r.time + minute * 60_000;
+    if interval(solar(r, time)?.0) < minutes {
+      return Ok(time);
+    }
+  }
+  Ok(r.time + minutes * 60_000)
 }
 
 fn smooth(x: f64) -> f64 {
@@ -125,7 +145,7 @@ fn ridge(x: f64, layer: u32) -> f64 {
 
 pub(super) fn render(request: &str) -> io::Result<()> {
   let r: Request = serde_json::from_str(request)?;
-  let (alt, hour) = solar(&r)?;
+  let (alt, hour) = solar(&r, r.time)?;
   let daylight = smooth((alt + 10.) / 26.);
   let gold = smooth((alt + 10.) / 10.) * smooth((21. - alt) / 21.);
   let top = mix([8., 13., 38.], [56., 143., 206.], daylight);
@@ -252,7 +272,14 @@ pub(super) fn render(request: &str) -> io::Result<()> {
     .savev(tmp.path(), "png", &[("compression", "1")])
     .map_err(io::Error::other)?;
   tmp.persist(&path)?;
-  println!("{}", uri(&path));
+  if r.scheduled {
+    println!(
+      "{}",
+      json!({"url": uri(&path), "next": next_frame(&r, alt)?})
+    );
+  } else {
+    println!("{}", uri(&path));
+  }
   Ok(())
 }
 
@@ -297,6 +324,29 @@ mod tests {
     }
   }
   #[test]
+  fn adaptive_schedule() {
+    let mut r = Request {
+      time: 1718971200000,
+      latitude: 0.,
+      longitude: 0.,
+      source: String::new(),
+      preview: false,
+      scheduled: true,
+    };
+    for (hour, minutes) in [(0, 15), (6, 1), (7, 3), (12, 10), (18, 1)] {
+      r.time = 1718971200000 + (hour - 12) * 3_600_000;
+      let alt = solar(&r, r.time).unwrap().0;
+      assert_eq!(next_frame(&r, alt).unwrap(), r.time + minutes * 60_000);
+    }
+    r.time = 1718971200000 - 410 * 60_000;
+    let alt = solar(&r, r.time).unwrap().0;
+    assert!(alt < -10.);
+    let next = next_frame(&r, alt).unwrap();
+    assert!(next < r.time + 15 * 60_000);
+    assert!(solar(&r, next).unwrap().0 >= -10.);
+  }
+
+  #[test]
   fn june_solstice() {
     let mut r = Request {
       time: 1718971200000,
@@ -304,13 +354,14 @@ mod tests {
       longitude: 0.,
       source: String::new(),
       preview: true,
+      scheduled: false,
     };
-    assert!((solar(&r).unwrap().0 - 66.55).abs() < 1.);
+    assert!((solar(&r, r.time).unwrap().0 - 66.55).abs() < 1.);
     r.longitude = 180.;
-    assert!(solar(&r).unwrap().0 < -65.);
+    assert!(solar(&r, r.time).unwrap().0 < -65.);
     r.latitude = 90.;
-    assert!(solar(&r).unwrap().0 > 23.);
+    assert!(solar(&r, r.time).unwrap().0 > 23.);
     r.latitude = 91.;
-    assert!(solar(&r).is_err());
+    assert!(solar(&r, r.time).is_err());
   }
 }

@@ -18,25 +18,36 @@ Scope {
   readonly property string scene: rules.daylight ? resolve(rules.daylight) : ""
   function daylightCommand(time, preview) {
     return ["timeout", "-k", "2", "15", studio, "daylight", JSON.stringify({
-      time, preview, latitude, longitude, source: scene
+      time, preview, scheduled: !preview, latitude, longitude, source: scene
     })]
   }
-  readonly property string daylightKey: JSON.stringify([folder, scene, latitude, longitude, Math.floor(now / 120000)])
+  readonly property string daylightKey: JSON.stringify([folder, scene, latitude, longitude])
   Process {
     id: daylight
     property string key
+    property double requestedAt: 0
+    property double nextFrame: 0
     stdout: StdioCollector { id: frame }
     stderr: StdioCollector { id: renderError }
     onExited: (code, status) => {
       if (library.mode !== "daylight" || key !== library.daylightKey || library.suspended
           || library.previewing || library.applying || library.busy) return
-      if (code || status || !frame.text.trim().startsWith("file:///")) {
+      let result
+      try { result = JSON.parse(frame.text) } catch (_) { result = null }
+      if (code || status || typeof result?.url !== "string" || !result.url.startsWith("file:///")
+          || !Number.isFinite(result.next) || result.next <= requestedAt) {
         library.error = renderError.text.trim() || "Could not render daylight wallpaper."
         library.retry("")
         return
       }
+      if (Date.now() >= result.next || Date.now() < requestedAt) {
+        library.lastRule = ""
+        Qt.callLater(library.checkRule)
+        return
+      }
+      nextFrame = result.next
       library.lastRule = key
-      library.setDefault(frame.text.trim())
+      library.setDefault(result.url)
     }
   }
   signal setDefault(string url)
@@ -269,8 +280,9 @@ Scope {
         if (!daylight.running) run("advanceDaylight")
         return
       }
-      if (!daylight.running && lastRule !== daylightKey) {
+      if (!daylight.running && (lastRule !== daylightKey || now >= daylight.nextFrame || now < daylight.requestedAt)) {
         daylight.key = daylightKey
+        daylight.requestedAt = now
         daylight.command = daylightCommand(now, false)
         daylight.running = true
       }
