@@ -273,7 +273,7 @@ impl Collection {
         state.favorites_only = flag()?;
         state.album.clear();
       }
-      "pauseBattery" | "pauseFullscreen" | "avoidRepeats" | "dynamicWeather" | "seasonalVariation" => {
+      "pauseBattery" | "pauseFullscreen" | "avoidRepeats" | "dynamicWeather" | "seasonalVariation" | "ambientTransitions" => {
         state.other.insert(action.into(), json!(flag()?));
       }
       "interval" => {

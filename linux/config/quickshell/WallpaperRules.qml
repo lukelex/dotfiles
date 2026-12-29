@@ -103,6 +103,21 @@ ColumnLayout {
     SettingsToggle {
       Layout.fillWidth: true
       controller: editor.controller
+      text: "Ambient transitions"
+      checked: !!editor.library.state.ambientTransitions
+      enabled: !editor.library.busy && !editor.library.applying
+      onClicked: editor.library.run("ambientTransitions", editor.library.state.ambientTransitions ? 0 : 1)
+    }
+    Detail {
+      visible: !!editor.library.state.ambientTransitions
+      text: editor.library.reduceMotion ? "Paused while Reduce motion is on."
+        : editor.library.onBattery ? "Paused on battery."
+        : daylight.selected < 0 ? "Ambient transitions apply to built-in landscapes only."
+        : "Clouds, mist, reflections and auroras shift gently between still images. Each fade lasts six seconds."
+    }
+    SettingsToggle {
+      Layout.fillWidth: true
+      controller: editor.controller
       text: "Seasonal variation"
       checked: !!editor.library.state.seasonalVariation
       enabled: !editor.library.busy && !editor.library.applying

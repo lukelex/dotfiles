@@ -4,6 +4,17 @@ use super::{
 };
 use std::{io::Read, os::unix::fs::MetadataExt};
 
+mod fade;
+
+#[derive(Clone, Copy, Default, PartialEq)]
+enum Transition {
+  #[default]
+  Normal,
+  Daylight,
+  Ambient,
+  Instant,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "lowercase")]
 enum Position {
@@ -142,7 +153,7 @@ impl Store {
       save(&layout, next)
     }
   }
-  fn restore(&self, layout: &Layout, selected: &str, fade: bool) -> io::Result<()> {
+  fn restore(&self, layout: &Layout, selected: &str, transition: Transition) -> io::Result<()> {
     let mut targets = vec![];
     if layout.outputs.is_empty() {
       if self.shared.is_file() {
@@ -177,11 +188,18 @@ impl Store {
           cmd.args(["--outputs", &name]);
         }
         cmd.args(["--resize", pos.flags().1, "--transition-type"]);
-        if fade {
-          cmd.args(["fade", "--transition-duration", "3"]);
-        } else {
-          cmd.arg("wipe");
-        }
+        match transition {
+          Transition::Normal => cmd.arg("wipe"),
+          Transition::Instant => cmd.arg("none"),
+          Transition::Daylight => cmd.args(["fade", "--transition-duration", "3"]),
+          Transition::Ambient => cmd.args([
+            "fade",
+            "--transition-duration",
+            "6",
+            "--transition-fps",
+            "12",
+          ]),
+        };
         checked(&mut cmd)?;
       } else {
         if !name.is_empty() {
@@ -190,7 +208,12 @@ impl Store {
         x.arg(pos.flags().0).arg(path);
       }
     }
-    if !wayland() {
+    if !wayland()
+      && (transition != Transition::Ambient
+        || fade::apply(&x)
+          .inspect_err(|e| eprintln!("X11 fade unavailable: {e}"))
+          .is_err())
+    {
       checked(&mut x)?;
     }
     Ok(())
@@ -342,6 +365,7 @@ struct Request<'a> {
   crop: Option<(&'a str, &'a str)>,
   remember: bool,
   scheduled: bool,
+  transition: Transition,
 }
 impl<'a> Request<'a> {
   fn parse(args: &[&'a str]) -> io::Result<Self> {
@@ -359,6 +383,8 @@ impl<'a> Request<'a> {
       match arg {
         "--remember" => r.remember = true,
         "--scheduled" => r.scheduled = true,
+        "--ambient" => r.transition = Transition::Ambient,
+        "--no-transition" => r.transition = Transition::Instant,
         "--skip-fullscreen" => (),
         "--position" => r.position = Some(serde_json::from_value(json!(next()?))?),
         "--frame" => r.frame = Some(serde_json::from_str(next()?)?),
@@ -605,7 +631,7 @@ pub fn apply(args: &[&str]) -> io::Result<String> {
   let c = Collection::load()?;
   let old = store.layout()?;
   if r.action == "restore" || r.action == "startup" && !c.random_login {
-    store.restore(&old, "", false)?;
+    store.restore(&old, "", Transition::Normal)?;
     return Ok(store.shared.display().to_string());
   }
   let mut history = store.history(&old)?;
@@ -702,11 +728,15 @@ pub fn apply(args: &[&str]) -> io::Result<String> {
   let file = store.dir.join("history.json");
   let commit = || -> io::Result<()> {
     store.publish(&directory, &next, &old)?;
-    store.restore(
-      &next,
-      r.output,
-      r.scheduled && selected.ends_with("qs-daylight/frame.png"),
-    )?;
+    let transition = if r.scheduled && selected.ends_with("qs-daylight/frame.png") {
+      match r.transition {
+        Transition::Normal => Transition::Daylight,
+        other => other,
+      }
+    } else {
+      Transition::Normal
+    };
+    store.restore(&next, r.output, transition)?;
     history.identity = store.identity(&next)?;
     history.previous = keep.then(|| Previous {
       directory: backup
@@ -729,7 +759,7 @@ pub fn apply(args: &[&str]) -> io::Result<String> {
       )));
     }
     if any {
-      let _ = store.restore(&old, "", false);
+      let _ = store.restore(&old, "", Transition::Normal);
     }
     if file.is_file() {
       let mut prior: History = read(&file)?;

@@ -520,6 +520,29 @@ function renderFixture(t) {
   return { ...f, image, frame, choose, color };
 }
 
+test('ambient transitions persist and apply only to scheduled daylight frames', t => {
+  const f = renderFixture(t);
+  assert.ok(!f.mirror('status').ambientTransitions);
+  f.mirror('ambientTransitions', '1');
+  assert.equal(f.mirror('status').ambientTransitions, true);
+  const frame = path.join(f.env.XDG_CACHE_HOME, 'qs-daylight', 'frame.png');
+  fs.mkdirSync(path.dirname(frame), { recursive: true });
+  fs.copyFileSync(f.image, frame);
+  f.env.XDG_SESSION_TYPE = 'wayland';
+  for (const [image, flag, expected] of [
+    [frame, '--ambient', /fade\n--transition-duration\n6\n--transition-fps\n12/],
+    [frame, '--no-transition', /--transition-type\nnone/],
+    [f.image, '--ambient', /--transition-type\nwipe/]
+  ]) {
+    const previous = f.actions();
+    const result = f.call('choose', image, '--scheduled', flag);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(f.actions().slice(previous.length), expected);
+  }
+  f.mirror('ambientTransitions', '0');
+  assert.equal(f.mirror('status').ambientTransitions, false);
+});
+
 test('framing is non-destructive and remembers zoom; both fit backgrounds render', t => {
   const f = renderFixture(t);
   const shared = path.join(f.root, 'wallpaper.png');

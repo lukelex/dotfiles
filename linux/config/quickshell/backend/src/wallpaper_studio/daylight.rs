@@ -116,6 +116,36 @@ struct Request {
   weather: String,
   #[serde(default, rename = "seasonDate")]
   season_date: String,
+  #[serde(default)]
+  ambient: bool,
+}
+
+// Sample slow, bounded changes only when producing a still. Each offset
+// stays fixed across the shorter twilight renders in the same time slot.
+#[derive(Default, Debug, PartialEq)]
+struct Ambient {
+  clouds: f64,
+  mist: f64,
+  water: f64,
+  aurora_ms: i64,
+}
+
+impl Ambient {
+  fn at(time: i64, enabled: bool) -> Self {
+    if !enabled {
+      return Self::default();
+    }
+    let wave = |minutes: i64, slots: i64| {
+      let slot = time.div_euclid(minutes * 60_000).rem_euclid(slots);
+      (std::f64::consts::TAU * slot as f64 / slots as f64).sin()
+    };
+    Self {
+      clouds: 0.012 * (1. + wave(10, 24)),
+      mist: 0.018 * (1. + wave(15, 16)),
+      water: 0.0012 * wave(10, 14),
+      aurora_ms: (wave(5, 18) * 900_000.) as i64,
+    }
+  }
 }
 
 #[derive(Default)]
@@ -294,7 +324,15 @@ fn next_frame(r: &Request, alt: f64) -> io::Result<i64> {
     a if a < 21. => 3,
     _ => 10,
   };
-  let minutes = interval(alt);
+  let mut minutes = interval(alt);
+  if r.ambient && SCENES.contains(&r.source.as_str()) {
+    let terrain = Terrain::new(&r.source);
+    if terrain == Terrain::Lofoten && alt < -4. {
+      minutes = minutes.min(5);
+    } else if terrain.shore() < 1. || terrain == Terrain::Iguazu {
+      minutes = minutes.min(10);
+    }
+  }
   for minute in 1..minutes {
     let time = r.time + minute * 60_000;
     if interval(solar(r, time)?.0) < minutes {
@@ -367,8 +405,8 @@ pub(super) fn gallery(request: &str, inspect: bool) -> io::Result<()> {
     let key = format!(
       "{:x}",
       Sha256::digest(format!(
-        "{version:?}:{id}:{}:{}:{}:{}:{}",
-        r.time, r.latitude, r.longitude, r.weather, r.season_date
+        "{version:?}:{id}:{}:{}:{}:{}:{}:{}",
+        r.time, r.latitude, r.longitude, r.weather, r.season_date, r.ambient
       ))
     );
     if i >= SCENES.len()
@@ -493,7 +531,8 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
   let snowline = terrain.snowline() + season.snow_shift;
   let snow_light = mix(highlight, ice, season.winter * daylight * 0.86);
   let base = mix([8., 16., 34.], season.base(terrain.base()), daylight);
-  let aurora = terrain.aurora(alt, direct, lunar, r.time, w);
+  let ambient = Ambient::at(r.time, r.ambient && photo.is_none());
+  let aurora = terrain.aurora(alt, direct, lunar, r.time + ambient.aurora_ms, w);
   // Rays travel upward through rows already painted. Reuse their actual
   // silhouettes, including the texture displacement and distant ridges.
   let mut sky = if pillars && alt > 0. {
@@ -515,11 +554,12 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
       let water = y > shore;
       let ripple = (noise(row as u32) - 0.5) * (y - shore) * 0.25;
       let v = if water { 2. * shore - y + ripple } else { y };
+      let cloud_x = x + ambient.clouds;
       let mut c = mix(top, horizon, smooth(v / 0.63));
       if v < 0.63 && !weather.clear {
-        let clouds = texture(x * 6., v * 19.) * 0.55
-          + texture(x * 15., v * 48.) * 0.30
-          + texture(x * 48., v * 120.) * 0.15;
+        let clouds = texture(cloud_x * 6., v * 19.) * 0.55
+          + texture(cloud_x * 15., v * 48.) * 0.30
+          + texture(cloud_x * 48., v * 120.) * 0.15;
         let veil = smooth((clouds - 0.48) / 0.36) * smooth(v / 0.24);
         c = mix(
           c,
@@ -562,7 +602,7 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
         }
       }
       if weather.cover > 0. {
-        let cloud = 0.68 * texture(x * 5., v * 11.) + 0.32 * texture(x * 20., v * 45.);
+        let cloud = 0.68 * texture(cloud_x * 5., v * 11.) + 0.32 * texture(cloud_x * 20., v * 45.);
         let opacity = smooth((cloud + weather.cover - 0.73) / 0.54);
         c = mix(c, air.map(|k| k * (0.69 + cloud * 0.47)), opacity);
       }
@@ -603,7 +643,7 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
           let leaves = 0.36 * slope + 0.64 * texture(x * 210., v * 125.);
           c = season.foliage(c, depth * (1. - snow), leaves, gain);
         }
-        c = terrain.detail(c, k, x, v, gain, gold * direct, season.bloom);
+        c = terrain.detail(c, k, x, v, gain, gold * direct, season.bloom, ambient.mist);
       }
       if terrain == Terrain::Fuji && season.winter > 0. {
         c = season.branches(c, x, v, gain);
@@ -613,7 +653,7 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
           mix(c, top, 0.28 + ripple * 4.),
           highlight,
           x - light_x,
-          y,
+          y + ambient.water,
           reflection,
         );
         c = terrain.water(lake, x, y, ripple, gain, aurora.get(col));
@@ -667,7 +707,7 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
               mix(foreground, top, 0.32),
               highlight,
               x - light_x,
-              y,
+              y + ambient.water,
               0.45 * reflection,
             );
           }
@@ -685,7 +725,7 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
           foreground = mix(
             foreground,
             horizon,
-            mist * density * texture(x * 8., y * 34.),
+            mist * density * texture((x + ambient.mist) * 8., y * 34.),
           );
         }
         let alpha = bytes[offset + 3];
@@ -895,6 +935,29 @@ mod tests {
   }
 
   #[test]
+  fn ambient_offsets_are_bounded_and_still_between_updates() {
+    assert_eq!(Ambient::at(123456789, false), Ambient::default());
+    let minute = 60_000;
+    let start = Ambient::at(0, true);
+    assert_eq!(Ambient::at(5 * minute - 1, true), start);
+    let five = Ambient::at(5 * minute, true);
+    assert_ne!(five.aurora_ms, start.aurora_ms);
+    assert_eq!(five.clouds, start.clouds);
+    assert_eq!(five.water, start.water);
+    let ten = Ambient::at(10 * minute, true);
+    assert_ne!(ten.clouds, start.clouds);
+    assert_ne!(ten.water, start.water);
+    assert_eq!(ten.mist, start.mist);
+    assert_ne!(Ambient::at(15 * minute, true).mist, start.mist);
+    for slot in -144..144 {
+      let a = Ambient::at(slot * 10 * minute, true);
+      let b = Ambient::at((slot + 1) * 10 * minute, true);
+      assert!((b.clouds - a.clouds).abs() < 0.0032);
+      assert!((b.water - a.water).abs() < 0.0006);
+    }
+  }
+
+  #[test]
   fn adaptive_schedule() {
     let mut r = Request {
       time: 1718971200000,
@@ -905,6 +968,7 @@ mod tests {
       scheduled: true,
       weather: String::new(),
       season_date: String::new(),
+      ambient: false,
     };
     for (hour, minutes) in [(0, 15), (6, 1), (7, 3), (12, 10), (18, 1)] {
       r.time = 1718971200000 + (hour - 12) * 3_600_000;
@@ -917,6 +981,14 @@ mod tests {
     let next = next_frame(&r, alt).unwrap();
     assert!(next < r.time + 15 * 60_000);
     assert!(solar(&r, next).unwrap().0 >= -10.);
+    r.ambient = true;
+    r.time = 1718928000000;
+    let night = solar(&r, r.time).unwrap().0;
+    assert_eq!(next_frame(&r, night).unwrap(), r.time + 600_000);
+    r.source = "scene:lofoten".into();
+    assert_eq!(next_frame(&r, night).unwrap(), r.time + 300_000);
+    r.source = "file:///photo.png".into();
+    assert_eq!(next_frame(&r, night).unwrap(), r.time + 900_000);
   }
 
   #[test]
@@ -930,6 +1002,7 @@ mod tests {
       scheduled: false,
       weather: String::new(),
       season_date: String::new(),
+      ambient: false,
     };
     assert!((solar(&r, r.time).unwrap().0 - 66.55).abs() < 1.);
     r.longitude = 180.;

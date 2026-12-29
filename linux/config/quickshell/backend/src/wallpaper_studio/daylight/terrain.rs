@@ -257,6 +257,7 @@ impl Terrain {
     gain: Color,
     gold: f64,
     bloom: f64,
+    mist_offset: f64,
   ) -> Color {
     match self {
       Fuji if k == 4 => {
@@ -277,7 +278,7 @@ impl Terrain {
         )
       }
       Milford => {
-        let mist = smooth(1. - (v - 0.49).abs() / 0.16) * texture(x * 7., v * 30.);
+        let mist = smooth(1. - (v - 0.49).abs() / 0.16) * texture((x + mist_offset) * 7., v * 30.);
         let c = mix(c, lit([194., 221., 226.], gain), 0.42 * mist);
         let x = x + 0.006 * texture(7., v * 11.) + 0.002 * texture(4., v * 47.);
         let dx = (x - 0.136)

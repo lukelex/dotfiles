@@ -35,6 +35,7 @@ ColumnLayout {
   readonly property string request: active ? JSON.stringify({
     time: instant.getTime(), latitude: library.latitude, longitude: library.longitude,
     seasonDate: seasonal ? Qt.formatDate(season, "yyyy-MM-dd") : "",
+    ambient: !!library.ambient,
     weather, preview: true, source: scenes.includes(library.scene) ? "" : library.scene
   }) : ""
   function command(action, request) {

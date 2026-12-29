@@ -11,6 +11,9 @@ Scope {
   required property bool applying
   property bool browseOriginal: false
   property bool onBattery: false
+  property bool reduceMotion: true
+  readonly property bool ambient: !!state.ambientTransitions && !reduceMotion && !onBattery
+    && (state.daylightScenes ?? []).includes(scene)
   property bool previewing: false
   property bool dark: true
   property real latitude: NaN
@@ -24,10 +27,10 @@ Scope {
   readonly property string seasonDate: state.seasonalVariation ? Qt.formatDate(new Date(now), "yyyy-MM-dd") : ""
   function daylightCommand(time, preview, weather = condition) {
     return ["timeout", "-k", "2", "15", studio, "daylight", JSON.stringify({
-      time, preview, scheduled: !preview, latitude, longitude, source: scene, weather, seasonDate
+      time, preview, scheduled: !preview, latitude, longitude, source: scene, weather, seasonDate, ambient
     })]
   }
-  readonly property string daylightKey: JSON.stringify([folder, scene, latitude, longitude, condition, seasonDate])
+  readonly property string daylightKey: JSON.stringify([folder, scene, latitude, longitude, condition, seasonDate, ambient])
   Process {
     id: daylight
     property string key

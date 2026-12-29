@@ -325,6 +325,7 @@ FloatingWindow {
       applying: wallpaperAction.busy
       browseOriginal: wallpaperAction.browseSource
       onBattery: window.controller.batteryState === "discharging"
+      reduceMotion: window.service?.reduceMotion ?? true
       previewing: browsing && (!!wallpaperAction.preview || wallpaperAction.enlarged)
       outputs: wallpaperAction.screens.map(screen => screen.name)
       dark: window.controller.darkMode ?? true
@@ -483,7 +484,13 @@ FloatingWindow {
           return
         }
         const args = [action].concat(path ? [path] : [])
-        if (action === "choose" && scheduled) args.push("--scheduled")
+        if (action === "choose" && scheduled) {
+          args.push("--scheduled")
+          if (library.mode === "daylight") {
+            if (library.reduceMotion || library.onBattery) args.push("--no-transition")
+            else if (library.ambient) args.push("--ambient")
+          }
+        }
         else if (action === "choose") {
           args.push("--position", positions[placement])
           if (framing) args.push("--frame", JSON.stringify(frame))
