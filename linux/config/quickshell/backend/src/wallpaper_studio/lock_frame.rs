@@ -48,9 +48,14 @@ fn accelerated(prefs: &Value, now: i64) -> Option<(Value, i64)> {
         .ok()?,
     );
   }
+  let season_date = if state.other.get("seasonalVariation") == Some(&Value::Bool(true)) {
+    daylight::today().ok()?
+  } else {
+    String::new()
+  };
   Some((
     json!({
-      "time":time, "preview":false, "source":source,
+      "time":time, "preview":false, "source":source, "seasonDate":season_date,
       "latitude":prefs["display"]["latitude"], "longitude":prefs["display"]["longitude"]
     }),
     now + 15 - (now - start) % 15,

@@ -2,6 +2,7 @@ use super::*;
 use chrono::{DateTime, Datelike, Timelike};
 use gdk_pixbuf::{prelude::PixbufLoaderExt, PixbufLoader};
 
+mod season;
 mod terrain;
 use terrain::Terrain;
 
@@ -113,6 +114,8 @@ struct Request {
   scheduled: bool,
   #[serde(default)]
   weather: String,
+  #[serde(default, rename = "seasonDate")]
+  season_date: String,
 }
 
 #[derive(Default)]
@@ -364,8 +367,8 @@ pub(super) fn gallery(request: &str, inspect: bool) -> io::Result<()> {
     let key = format!(
       "{:x}",
       Sha256::digest(format!(
-        "{version:?}:{id}:{}:{}:{}:{}",
-        r.time, r.latitude, r.longitude, r.weather
+        "{version:?}:{id}:{}:{}:{}:{}:{}",
+        r.time, r.latitude, r.longitude, r.weather, r.season_date
       ))
     );
     if i >= SCENES.len()
@@ -465,6 +468,7 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
   let layer = art(&r.source).map(|svg| landscape(svg, w, h)).transpose()?;
   let rgba = layer.as_ref().map(|p| p.read_pixel_bytes());
   let terrain = Terrain::new(&r.source);
+  let season = season::Season::new(terrain, &r.season_date)?;
   if !SCENES.contains(&r.source.as_str()) {
     let path = image(&r.source)?;
     let (width, height) =
@@ -486,6 +490,9 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
   );
   let gain = mix(gain, [1.04, 0.81, 0.66], gold);
   let shore = terrain.shore();
+  let snowline = terrain.snowline() + season.snow_shift;
+  let snow_light = mix(highlight, ice, season.winter * daylight * 0.86);
+  let base = mix([8., 16., 34.], season.base(terrain.base()), daylight);
   let aurora = terrain.aurora(alt, direct, lunar, r.time, w);
   // Rays travel upward through rows already painted. Reuse their actual
   // silhouettes, including the texture displacement and distant ridges.
@@ -560,20 +567,26 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
         c = mix(c, air.map(|k| k * (0.69 + cloud * 0.47)), opacity);
       }
       // Even the illustrated foregrounds sit in the same layered atmosphere.
-      let ridge = ridges[col].iter().rposition(|height| v >= *height);
+      let heights = &ridges[col];
+      let layers = if terrain == Terrain::Fuji && season.bare(x, v) {
+        &heights[..4]
+      } else {
+        &heights[..]
+      };
+      let ridge = layers.iter().rposition(|height| v >= *height);
       if let Some(k) = ridge {
         let height = ridges[col][k];
         let depth = k as f64 / 4.;
         c = mix(
-          mix([8., 16., 34.], terrain.base(), daylight),
+          base,
           horizon,
           (0.64 - 0.14 * k as f64 + (v - height) * 0.48) * (1. - depth * 0.3),
         );
         let slope = texture(x * 95., v * 30.);
-        let snow = smooth((terrain.snowline() - v + 0.09 * (slope - 0.5)) / 0.09);
+        let snow = smooth((snowline - v + 0.09 * (slope - 0.5)) / 0.09);
         c = mix(
           c,
-          highlight,
+          snow_light,
           snow * (0.04 + 0.15 * lunar * night + 0.64 * daylight),
         );
         if weather.snow {
@@ -586,7 +599,14 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
         let facing = ridges[(col + 8).min(w as usize - 1)][k] - ridges[col.saturating_sub(8)][k];
         let shade = ((moon.x - x) * facing * 100.).clamp(-1., 1.) * night * lunar;
         c = c.map(|channel| channel * (0.93 + 0.14 * slope + 0.18 * shade));
-        c = terrain.detail(c, k, x, v, gain, gold * direct);
+        if !r.season_date.is_empty() && depth > 0. {
+          let leaves = 0.36 * slope + 0.64 * texture(x * 210., v * 125.);
+          c = season.foliage(c, depth * (1. - snow), leaves, gain);
+        }
+        c = terrain.detail(c, k, x, v, gain, gold * direct, season.bloom);
+      }
+      if terrain == Terrain::Fuji && season.winter > 0. {
+        c = season.branches(c, x, v, gain);
       }
       if water {
         let lake = glint(
@@ -597,6 +617,7 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
           reflection,
         );
         c = terrain.water(lake, x, y, ripple, gain, aurora.get(col));
+        c = season.water(c, x, y, gain);
       }
       if let (Some(p), Some(bytes)) = (&layer, &rgba) {
         // Break up clean vector edges with the same low ridges and fine
@@ -631,8 +652,10 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
             - 0.16 * smooth((y - 0.78) / 0.22);
           foreground = foreground.map(|channel| channel * shade);
           let distance = smooth((0.92 - y) / 0.67);
-          let tint = mix([8., 16., 34.], terrain.base(), daylight);
-          foreground = mix(foreground, tint, if dunes { 0.22 } else { 0.16 });
+          foreground = mix(foreground, base, if dunes { 0.22 } else { 0.16 });
+          if !r.season_date.is_empty() && bytes[offset + 1] > red && red < 100 {
+            foreground = season.foliage(foreground, 1., texture(x * 128., y * 65.), gain);
+          }
           let haze = if terrain == Terrain::Seychelles {
             0.14
           } else {
@@ -881,6 +904,7 @@ mod tests {
       preview: false,
       scheduled: true,
       weather: String::new(),
+      season_date: String::new(),
     };
     for (hour, minutes) in [(0, 15), (6, 1), (7, 3), (12, 10), (18, 1)] {
       r.time = 1718971200000 + (hour - 12) * 3_600_000;
@@ -905,6 +929,7 @@ mod tests {
       preview: true,
       scheduled: false,
       weather: String::new(),
+      season_date: String::new(),
     };
     assert!((solar(&r, r.time).unwrap().0 - 66.55).abs() < 1.);
     r.longitude = 180.;

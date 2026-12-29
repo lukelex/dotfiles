@@ -103,6 +103,17 @@ ColumnLayout {
     SettingsToggle {
       Layout.fillWidth: true
       controller: editor.controller
+      text: "Seasonal variation"
+      checked: !!editor.library.state.seasonalVariation
+      enabled: !editor.library.busy && !editor.library.applying
+      onClicked: editor.library.run("seasonalVariation", editor.library.state.seasonalVariation ? 0 : 1)
+    }
+    Detail {
+      text: "Built-in landscapes follow the seasons of their own region. Weather is controlled separately."
+    }
+    SettingsToggle {
+      Layout.fillWidth: true
+      controller: editor.controller
       text: "Dynamic weather"
       checked: !!editor.library.state.dynamicWeather
       enabled: !editor.library.busy && !editor.library.applying

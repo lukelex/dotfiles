@@ -248,14 +248,23 @@ impl Terrain {
     })
   }
 
-  pub(super) fn detail(self, c: Color, k: usize, x: f64, v: f64, gain: Color, gold: f64) -> Color {
+  pub(super) fn detail(
+    self,
+    c: Color,
+    k: usize,
+    x: f64,
+    v: f64,
+    gain: Color,
+    gold: f64,
+    bloom: f64,
+  ) -> Color {
     match self {
       Fuji if k == 4 => {
         let buds = texture(x * 105., v * 60.) * 0.6 + texture(x * 340., v * 180.) * 0.4;
         mix(
           c,
           lit([255., 170. + buds * 59., 197. + buds * 42.], gain),
-          (0.25 + 0.75 * smooth((buds - 0.12) * 1.85)) * smooth((0.73 - v) / 0.16),
+          bloom * (0.25 + 0.75 * smooth((buds - 0.12) * 1.85)) * smooth((0.73 - v) / 0.16),
         )
       }
       Iceland if k >= 2 => c.map(|a| a * (0.72 + 0.36 * (x * 64.).fract())),

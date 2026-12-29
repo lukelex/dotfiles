@@ -21,12 +21,13 @@ Scope {
   onActiveWeatherChanged: activeWeather?.refresh()
   readonly property string condition: state.dynamicWeather && weatherService?.available && !weatherService.stale
     ? weatherService.conditionIcon : ""
+  readonly property string seasonDate: state.seasonalVariation ? Qt.formatDate(new Date(now), "yyyy-MM-dd") : ""
   function daylightCommand(time, preview, weather = condition) {
     return ["timeout", "-k", "2", "15", studio, "daylight", JSON.stringify({
-      time, preview, scheduled: !preview, latitude, longitude, source: scene, weather
+      time, preview, scheduled: !preview, latitude, longitude, source: scene, weather, seasonDate
     })]
   }
-  readonly property string daylightKey: JSON.stringify([folder, scene, latitude, longitude, condition])
+  readonly property string daylightKey: JSON.stringify([folder, scene, latitude, longitude, condition, seasonDate])
   Process {
     id: daylight
     property string key

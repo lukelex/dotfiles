@@ -17,6 +17,12 @@ ColumnLayout {
   readonly property bool active: visible && library.browsing && scenes.length > 0
   readonly property bool editable: !library.busy && !library.applying
   property int manual: -1
+  property int previewDay: -1
+  readonly property bool seasonal: !!library.state.seasonalVariation
+  onSeasonalChanged: previewDay = -1
+  readonly property int year: instant.getFullYear()
+  readonly property int today: (Date.UTC(year, instant.getMonth(), instant.getDate()) - Date.UTC(year, 0, 1)) / 86400000
+  readonly property date season: new Date(year, 0, 1 + (previewDay < 0 ? today : previewDay), 12)
   property var frames: []
   property string loaded: ""
   property string problem: ""
@@ -28,6 +34,7 @@ ColumnLayout {
   }
   readonly property string request: active ? JSON.stringify({
     time: instant.getTime(), latitude: library.latitude, longitude: library.longitude,
+    seasonDate: seasonal ? Qt.formatDate(season, "yyyy-MM-dd") : "",
     weather, preview: true, source: scenes.includes(library.scene) ? "" : library.scene
   }) : ""
   function command(action, request) {
@@ -44,6 +51,7 @@ ColumnLayout {
       debounce.stop()
       viewer.hide()
       manual = -1
+      previewDay = -1
       frames = []
       loaded = ""
     }
@@ -109,8 +117,33 @@ ColumnLayout {
     value: gallery.instant.getHours() * 60 + gallery.instant.getMinutes()
     onMoved: gallery.manual = Math.round(value)
   }
+  RowLayout {
+    Layout.fillWidth: true
+    visible: gallery.seasonal
+    Caption {
+      text: (gallery.previewDay < 0 ? "Season today · " : "Season preview · ") + Qt.formatDate(gallery.season, "d MMMM")
+    }
+    SettingsButton {
+      controller: gallery.controller
+      text: "Today"
+      enabled: gallery.previewDay >= 0
+      onClicked: gallery.previewDay = -1
+    }
+  }
+  LevelSlider {
+    Layout.fillWidth: true
+    visible: gallery.seasonal
+    controller: gallery.controller
+    Accessible.name: "Season preview date"
+    Accessible.description: Qt.formatDate(gallery.season, "d MMMM")
+    from: 0
+    to: (Date.UTC(gallery.year + 1, 0, 1) - Date.UTC(gallery.year, 0, 1)) / 86400000 - 1
+    stepSize: 1
+    value: gallery.previewDay < 0 ? gallery.today : gallery.previewDay
+    onMoved: gallery.previewDay = Math.round(value)
+  }
   Caption {
-    text: gallery.problem || "Open an image for fullscreen preview. Time and weather previews won’t change your desktop."
+    text: gallery.problem || "Open an image for fullscreen preview. Preview controls won’t change your desktop."
   }
   GridLayout {
     id: grid
