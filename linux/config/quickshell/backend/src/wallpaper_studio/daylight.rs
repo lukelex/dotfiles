@@ -99,6 +99,73 @@ fn solar(r: &Request, time: i64) -> io::Result<(f64, f64)> {
   Ok((elevation, angle))
 }
 
+struct Moon {
+  x: f64,
+  y: f64,
+  fraction: f64,
+  visible: f64,
+  direction: [f64; 3],
+}
+
+// Truncated Meeus lunar series, degrees from J2000. Accuracy is intended
+// for landscape lighting, not predicting occultations or exact rise times.
+fn moon(time: i64, latitude: f64, longitude: f64) -> Moon {
+  let d = time as f64 / 86400000. - 10957.5;
+  let rad = f64::to_radians;
+  let anomaly = rad(134.963 + 13.06499295 * d);
+  let elong = rad(297.85 + 12.19074912 * d);
+  let f = rad(93.272 + 13.22935024 * d);
+  let m = rad(357.529 + 0.98560028 * d);
+  let lon = rad(
+    218.316
+      + 13.17639648 * d
+      + 6.289 * anomaly.sin()
+      + 1.274 * (2. * elong - anomaly).sin()
+      + 0.658 * (2. * elong).sin()
+      + 0.214 * (2. * anomaly).sin()
+      - 0.186 * m.sin()
+      - 0.114 * (2. * f).sin(),
+  );
+  let lat = rad(
+    5.128 * f.sin()
+      + 0.28 * (anomaly + f).sin()
+      + 0.277 * (anomaly - f).sin()
+      + 0.173 * (2. * elong - f).sin(),
+  );
+  let sun = rad(280.466 + 0.98564736 * d + 1.915 * m.sin() + 0.02 * (2. * m).sin());
+  let (s, c) = rad(23.4393 - 0.000000356 * d).sin_cos();
+  let equatorial = |l: f64, b: f64| {
+    let y = l.sin() * b.cos() * c - b.sin() * s;
+    (
+      y.atan2(l.cos() * b.cos()),
+      (l.sin() * b.cos() * s + b.sin() * c).asin(),
+    )
+  };
+  let (ra, dec) = equatorial(lon, lat);
+  let (sun_ra, sun_dec) = equatorial(sun, 0.);
+  let h = rad(280.460618 + 360.985647366 * d + longitude) - ra;
+  let phi = rad(latitude);
+  let altitude = (phi.sin() * dec.sin() + phi.cos() * dec.cos() * h.cos())
+    .clamp(-1., 1.)
+    .asin();
+  let apparent = altitude.to_degrees() - 0.95 * altitude.cos();
+  // Rotate the bright limb from celestial north to the local vertical.
+  let delta = sun_ra - ra;
+  let limb = delta
+    .sin()
+    .atan2(sun_dec.tan() * dec.cos() - dec.sin() * delta.cos());
+  let tilt = h.sin().atan2(phi.tan() * dec.cos() - dec.sin() * h.cos());
+  let z = -(lon - sun).cos() * lat.cos();
+  let side = (1. - z * z).sqrt();
+  Moon {
+    x: 0.5 + 0.31 * h.sin() * dec.cos(),
+    y: 0.57 - 0.46 * (apparent / 55.).tanh(),
+    fraction: (1. + z) / 2.,
+    visible: smooth(apparent / 5.),
+    direction: [-side * (limb - tilt).sin(), -side * (limb - tilt).cos(), z],
+  }
+}
+
 // Look ahead so a long nighttime interval ends as soon as twilight begins.
 fn next_frame(r: &Request, alt: f64) -> io::Result<i64> {
   let interval = |angle: f64| match angle {
@@ -142,10 +209,10 @@ fn texture(x: f64, y: f64) -> f64 {
   a + (line(i + 8192) - a) * smooth(y.fract())
 }
 
-fn glint(base: Color, light: Color, dx: f64, y: f64, alt: f64) -> Color {
+fn glint(base: Color, light: Color, dx: f64, y: f64, intensity: f64) -> Color {
   let wave = texture((dx + 1.) * 85., y * 680.);
-  let reflection = smooth((wave - 0.38) / 0.55) * smooth(alt.abs() / 7.) / (1. + 220. * dx * dx);
-  mix(base, light, 0.86 * reflection + 0.08 * wave)
+  let reflection = smooth((wave - 0.38) / 0.55) / (1. + 220. * dx * dx);
+  mix(base, light, intensity * (0.86 * reflection + 0.08 * wave))
 }
 
 fn ridge(x: f64, layer: u32) -> f64 {
@@ -163,9 +230,20 @@ pub(super) fn render(request: &str) -> io::Result<()> {
   let (alt, hour) = solar(&r, r.time)?;
   let daylight = smooth((alt + 10.) / 26.);
   let gold = smooth((alt + 10.) / 10.) * smooth((21. - alt) / 21.);
-  let top = mix([8., 13., 38.], [56., 143., 206.], daylight);
+  let moon = moon(r.time, r.latitude, r.longitude);
+  let lunar = moon.visible * moon.fraction;
+  let night = 1. - daylight;
+  let top = mix(
+    mix([3., 5., 17.], [10., 17., 44.], lunar),
+    [56., 143., 206.],
+    daylight,
+  );
   let horizon = mix(
-    mix([57., 71., 111.], [225., 245., 244.], daylight),
+    mix(
+      mix([23., 32., 62.], [65., 81., 125.], lunar),
+      [225., 245., 244.],
+      daylight,
+    ),
     [255., if hour.sin() < 0. { 192. } else { 145. }, 97.],
     gold,
   );
@@ -174,7 +252,12 @@ pub(super) fn render(request: &str) -> io::Result<()> {
   let beach = r.source == "scene:anse";
   let falls = r.source == "scene:iguazu";
   let dunes = r.source == "scene:sossusvlei";
-  let light_x = 0.5 + 0.31 * hour.sin() * alt.signum();
+  let light_x = if alt > 0. {
+    0.5 + 0.31 * hour.sin()
+  } else {
+    moon.x
+  };
+  let reflection = smooth(alt.abs() / 7.) * if alt > 0. { 1. } else { lunar };
   let highlight = mix(
     [168., 207., 255.],
     [255., 247. - gold * 44., 198. - gold * 65.],
@@ -199,7 +282,11 @@ pub(super) fn render(request: &str) -> io::Result<()> {
   let ridges: Vec<[f64; 5]> = (0..w)
     .map(|x| std::array::from_fn(|k| ridge(x as f64 / w as f64, k as u32)))
     .collect();
-  let gain = mix([0.32, 0.41, 0.61], [1.03, 1.02, 1.], daylight);
+  let gain = mix(
+    mix([0.16, 0.22, 0.36], [0.37, 0.48, 0.69], lunar),
+    [1.03, 1.02, 1.],
+    daylight,
+  );
   let gain = mix(gain, [1.04, 0.81, 0.66], gold);
   for (i, out) in data.chunks_exact_mut(3).enumerate() {
     let col = i % w as usize;
@@ -219,27 +306,42 @@ pub(super) fn render(request: &str) -> io::Result<()> {
           + texture(x * 15., v * 48.) * 0.30
           + texture(x * 48., v * 120.) * 0.15;
         let veil = smooth((clouds - 0.48) / 0.36) * smooth(v / 0.24);
-        c = mix(c, highlight, veil * (0.09 + daylight * 0.42 + gold * 0.23));
-      }
-      if noise((x * 1600.) as u32 + 1600 * (v * 900.) as u32) > 0.99945 {
-        c = mix(c, [255.; 3], 0.78 * (1. - daylight));
-      }
-      // Stylized full moon opposite the sun, on a shallower arc.
-      for sign in [1., -1.] {
-        let dx = (x - 0.5 - 0.31 * sign * hour.sin()) * 16. / 9.;
-        let dy = v - 0.57 + 0.46 * (alt * sign / 55.).tanh();
-        let d = dx * dx + dy * dy;
-        let light = if sign > 0. {
-          [255., 246., 206.]
-        } else {
-          [203., 226., 255.]
-        };
         c = mix(
           c,
-          light,
-          smooth((alt * sign + 5.) / 12.)
-            * (0.55 / (1. + 180. * d) + 0.45 * smooth((0.0018 - d) / 0.0002)),
+          highlight,
+          veil * (0.03 + lunar * night * 0.08 + daylight * 0.48 + gold * 0.23),
         );
+      }
+      let star = noise((x * 1600.) as u32 + 1600 * (v * 900.) as u32);
+      if star > 0.9988 {
+        c = mix(
+          c,
+          [255.; 3],
+          night * (0.9 - 0.38 * lunar) * smooth((star - 0.9988) / 0.0012),
+        );
+      }
+      let d = ((x - sun_x) * 16. / 9.).powi(2) + (v - sun_y).powi(2);
+      c = mix(
+        c,
+        [255., 246., 206.],
+        smooth((alt + 5.) / 12.) * (0.55 / (1. + 180. * d) + 0.45 * smooth((0.0018 - d) / 0.0002)),
+      );
+      if moon.visible * night > 0. {
+        let dx = (x - moon.x) * 16. / 9. / 0.041;
+        let dy = (v - moon.y) / 0.041;
+        let d = dx * dx + dy * dy;
+        let light = [214., 232., 255.];
+        c = mix(c, light, 0.48 * lunar * night / (1. + 0.32 * d));
+        if d < 1. {
+          let [a, b, z] = moon.direction;
+          let lit = smooth(0.5 + 18. * (dx * a + dy * b + (1. - d).sqrt() * z));
+          let disk = mix(mix(top, horizon, smooth(v / 0.63)), light, lit);
+          c = mix(
+            c,
+            disk,
+            moon.visible * night * smooth((1. - d) * 10.) * smooth(moon.fraction * 100.),
+          );
+        }
       }
       if let (Some(p), Some(bytes)) = (&layer, &rgba) {
         let offset = row * p.rowstride() as usize + col * 4;
@@ -269,10 +371,21 @@ pub(super) fn render(request: &str) -> io::Result<()> {
             mist * density * texture(x * 8., y * 34.),
           );
           if beach && y >= 0.56 && green > red && blue > red {
-            foreground = glint(foreground, highlight, x - light_x, y, alt);
+            foreground = glint(foreground, highlight, x - light_x, y, reflection);
           }
         }
         c = mix(c, foreground, bytes[offset + 3] as f64 / 255.);
+        // Project nearby silhouettes into the mist toward the viewer.
+        if lunar * night > 0. && y > moon.y && bytes[offset + 3] < 255 {
+          let mut shadow = 0.;
+          for t in [0.015, 0.03, 0.045, 0.06] {
+            let sx = ((x + (moon.x - x) * t) * w as f64) as usize;
+            let sy = ((y + (moon.y - y) * t) * h as f64) as usize;
+            let alpha = bytes[sy * p.rowstride() as usize + sx * 4 + 3];
+            shadow += alpha.saturating_sub(bytes[offset + 3]) as f64 / 1020.;
+          }
+          c = c.map(|channel| channel * (1. - 0.35 * shadow * lunar * night));
+        }
         // Integrate sky visibility towards the moving sun through the mist.
         // Opaque foreground cliffs occlude both the glow and the shafts.
         if pillars && alt > 0. && y > sun_y && bytes[offset + 3] < 255 {
@@ -307,8 +420,15 @@ pub(super) fn render(request: &str) -> io::Result<()> {
             );
             let slope = texture(x * 95., v * 30.);
             let snow = smooth((0.41 - v + 0.09 * (slope - 0.5)) / 0.09);
-            c = mix(c, highlight, snow * (0.19 + 0.49 * daylight));
-            c = c.map(|channel| channel * (0.93 + 0.14 * slope));
+            c = mix(
+              c,
+              highlight,
+              snow * (0.04 + 0.15 * lunar * night + 0.64 * daylight),
+            );
+            let facing =
+              ridges[(col + 8).min(w as usize - 1)][k] - ridges[col.saturating_sub(8)][k];
+            let shade = ((moon.x - x) * facing * 100.).clamp(-1., 1.) * night * lunar;
+            c = c.map(|channel| channel * (0.93 + 0.14 * slope + 0.18 * shade));
           }
         }
       }
@@ -318,7 +438,7 @@ pub(super) fn render(request: &str) -> io::Result<()> {
           highlight,
           x - light_x,
           y,
-          alt,
+          reflection,
         )
       } else {
         c
@@ -399,8 +519,27 @@ mod tests {
         .map(|y| glint([0.; 3], [1.; 3], dx, y as f64 / 1000., alt)[0])
         .sum::<f64>()
     };
-    assert!(brightness(0., 40.) > brightness(0., 0.));
-    assert!(brightness(0., 40.) > brightness(0.6, 40.));
+    assert_eq!(brightness(0., 0.), 0.);
+    assert!(brightness(0., 1.) > brightness(0.6, 1.));
+  }
+
+  #[test]
+  fn april_2024_lunar_phases_and_local_horizon() {
+    let at = |date: &str, lon| {
+      moon(
+        DateTime::parse_from_rfc3339(date)
+          .unwrap()
+          .timestamp_millis(),
+        0.,
+        lon,
+      )
+    };
+    assert!(at("2024-04-08T18:21:00Z", 0.).fraction < 0.001);
+    assert!((at("2024-04-15T19:13:00Z", 0.).fraction - 0.5).abs() < 0.02);
+    let full = at("2024-04-23T23:49:00Z", 0.);
+    assert!(full.fraction > 0.997 && full.visible == 1.);
+    assert_eq!(at("2024-04-23T23:49:00Z", 180.).visible, 0.);
+    assert!(at("2024-04-23T19:00:00Z", 0.).x < full.x);
   }
 
   #[test]
