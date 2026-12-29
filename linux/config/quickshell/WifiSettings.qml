@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import Quickshell
 import Quickshell.Networking
 import QtQuick
+import "LevelIcons.js" as LevelIcons
 import QtQuick.Layouts
 import QtQuick.Controls.Basic as Controls
 
@@ -59,14 +60,6 @@ ColumnLayout {
     page.actionKey = page.networkKey(network)
     page.actionName = network.name || "Hidden network"
     page.service.clearErrors()
-  }
-
-  function signalIcon(network) {
-    if (!network) return "wifi-zero"
-    if (network.signalStrength <= 0) return "wifi-zero"
-    if (network.signalStrength < 0.25) return "wifi-low"
-    if (network.signalStrength < 0.75) return "wifi-high"
-    return "wifi"
   }
 
   function signalColor(network) {
@@ -143,7 +136,9 @@ ColumnLayout {
       Layout.fillWidth: true
       controller: page.controller
       title: row.details.name || "Hidden network"
-      iconName: page.signalIcon(row.network)
+      showCurrentCheck: false
+      iconName: row.network && page.service.connectingNetwork === row.network
+        ? "wifi-connecting" : LevelIcons.wifi(row.details.signalStrength)
       iconColor: page.signalColor(row.network)
       current: row.current
       locked: row.details.security !== WifiSecurityType.Open

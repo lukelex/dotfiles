@@ -5,6 +5,7 @@ import Quickshell.Io
 import QtCore
 import QtQuick
 import "DesignTokens.js" as Design
+import "LevelIcons.js" as LevelIcons
 import "StatePaths.js" as State
 import QtQuick.Controls as Controls
 
@@ -436,13 +437,7 @@ Scope {
   }
 
   function audioIcon() {
-    if (root.audioMuted)
-      return "volume-x"
-    if (root.audioVolume > 50)
-      return "volume-2"
-    if (root.audioVolume > 0)
-      return "volume-1"
-    return "volume"
+    return LevelIcons.volume(root.audioAvailable ? root.audioVolume : NaN, root.audioMuted)
   }
 
   function sensorTemperature(sensors, chipPattern) {
@@ -1748,10 +1743,7 @@ Scope {
           LucideIcon {
             anchors.fill: parent
             source: root.icon(!root.connectivity ? "info" : !root.connectivity.wifiConnected && root.connectivity.ethernetConnected ? "ethernet-port"
-              : !root.connectivity.wifiEnabled ? "wifi-off"
-              : !root.connectivity.wifiConnected ? "wifi-zero"
-              : root.connectivity.wifiStrength < 0.35 ? "wifi-low"
-              : root.connectivity.wifiStrength < 0.7 ? "wifi-high" : "wifi")
+              : LevelIcons.wifiStatus(root.connectivity))
             color: connectivityCenter.visible ? root.controlPrimaryText
               : root.connectivity && (root.connectivity.wifiConnected || root.connectivity.ethernetConnected) ? root.foreground : root.muted
           }
@@ -1866,18 +1858,35 @@ Scope {
 
         Item {
           id: volumeWidget
-          readonly property string deviceIcon: root.audioAvailable && !root.audioMuted && root.audioVolume > 0
+          readonly property string deviceIcon: root.audioAvailable && !root.audioMuted
             ? root.audioService.outputIcon(root.defaultAudioSink) : ""
+          readonly property bool showDevice: ["headphones", "bluetooth", "monitor"].includes(deviceIcon)
 
           height: root.barFontSize
           width: root.barFontSize
 
           LucideIcon {
-            anchors.fill: parent
-            source: root.icon(["headphones", "bluetooth", "monitor"].includes(volumeWidget.deviceIcon)
-              ? volumeWidget.deviceIcon : root.audioIcon())
+            id: outputIcon
+            anchors.horizontalCenter: parent.horizontalCenter
+            height: parent.height - (volumeWidget.showDevice ? 3 : 0)
+            width: height
+            source: root.icon(volumeWidget.showDevice ? volumeWidget.deviceIcon : root.audioIcon())
             color: hostPanel.audioOutputCenter?.visible && hostPanel.audioOutputCenter.trigger === volumeWidget
               ? root.controlPrimaryText : root.audioAvailable && !root.audioMuted ? root.foreground : root.muted
+          }
+          Item {
+            visible: volumeWidget.showDevice
+            anchors.bottom: parent.bottom
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: parent.width - 2
+            height: 2
+            Rectangle { anchors.fill: parent; radius: 1; color: outputIcon.color; opacity: 0.3 }
+            Rectangle {
+              height: parent.height
+              width: parent.width * Math.max(0, Math.min(1, root.audioVolume / 100))
+              radius: 1
+              color: outputIcon.color
+            }
           }
 
           PanelTrigger {
@@ -1885,6 +1894,8 @@ Scope {
             panelOpen: !!hostPanel.audioOutputCenter?.visible && hostPanel.audioOutputCenter.trigger === volumeWidget
             Accessible.role: Accessible.Button
             Accessible.name: "Select sound devices"
+            Accessible.description: !root.audioAvailable ? "Output unavailable" : root.audioMuted
+              ? "Muted" : "Volume " + Math.round(root.audioVolume) + "%"
             Accessible.onPressAction: hostPanel.openAudioOutput(true)
             onEntered: { if (root.preferences.value("desktop.hoverPreviews", true)) hostPanel.previewAfterPause(this, () => hostPanel.openAudioOutput()) }
             onExited: {

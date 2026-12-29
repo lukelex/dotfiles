@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "LevelIcons.js" as LevelIcons
 
 Row {
   id: level
@@ -24,7 +25,8 @@ Row {
     width: 34
     height: 34
     quiet: true
-    iconName: level.microphone ? (level.muted ? "mic-off" : "mic") : (level.muted ? "volume-x" : "volume-2")
+    iconName: level.microphone ? (level.muted ? "mic-off" : "mic")
+      : LevelIcons.volume(level.available ? level.node.audio.volume * 100 : NaN, level.muted)
     description: (level.muted ? "Unmute " : "Mute ") + level.title
     enabled: !level.microphone || !level.service.allMicrophonesMuteRequested
     property var captured: null

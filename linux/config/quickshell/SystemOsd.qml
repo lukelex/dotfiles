@@ -2,6 +2,7 @@ import Quickshell
 import QtQml
 import QtQuick
 import "DesignTokens.js" as Design
+import "LevelIcons.js" as LevelIcons
 
 PopupWindow {
   id: popup
@@ -15,7 +16,7 @@ PopupWindow {
   property var displayedOsd: null
   readonly property bool labeledOsd: displayedOsd && ["Layout", "Reload", "Monitor", "Quiet hours"].includes(displayedOsd.summary)
 
-  readonly property bool muted: displayedOsd && (displayedOsd.summary === "Volume" && displayedOsd.value === 0
+  readonly property bool muted: displayedOsd && (displayedOsd.summary === "Volume" && /volume-x|audio-volume-muted/.test(displayedOsd.appIcon)
     || displayedOsd.summary === "Microphone" && /mic-off/.test(displayedOsd.appIcon))
   readonly property real value: displayedOsd ? displayedOsd.value : 0
 
@@ -37,13 +38,7 @@ PopupWindow {
       return "sun"
     if (popup.displayedOsd.summary === "Microphone")
       return popup.muted ? "mic-off" : "mic"
-    if (popup.muted)
-      return "volume-x"
-    if (popup.value <= 25)
-      return "volume"
-    if (popup.value <= 50)
-      return "volume-1"
-    return "volume-2"
+    return LevelIcons.volume(popup.value, popup.muted)
   }
 
   function showOsd(record) {

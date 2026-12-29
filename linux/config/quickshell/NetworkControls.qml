@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "LevelIcons.js" as LevelIcons
 import Quickshell
 import Quickshell.Networking
 
@@ -21,7 +22,7 @@ Column {
     Accessible.name: controls.popup.service.wifiConnected ? "Wi-Fi · " + title : title
 
     showTraffic: controls.popup.service.wifiConnected
-    iconName: "wifi"
+    iconName: LevelIcons.wifiStatus(controls.popup.service)
     radioSwitch: true
     active: controls.popup.service.wifiEnabled
     enabled: controls.popup.service.wifiAvailable && (controls.popup.service.wifiEnabled || controls.popup.service.wifiHardwareEnabled)
@@ -124,7 +125,7 @@ Column {
       qualityColor: modelData && !connecting
         ? controls.popup.strengthColor(modelData.signalStrength) : controls.popup.controller.controlSecondaryText
       qualityText: modelData && !connecting ? controls.popup.strengthText(modelData.signalStrength) : ""
-      iconName: modelData && modelData.connected ? "circle-check" : "wifi"
+      iconName: connecting ? "wifi-connecting" : LevelIcons.wifi(modelData?.signalStrength)
       active: modelData && (modelData.connected || connecting)
       enabled: modelData !== null && controls.popup.service.wifiEnabled && controls.popup.service.wifiHardwareEnabled
         && !controls.popup.service.wifiConnecting && !modelData.connected

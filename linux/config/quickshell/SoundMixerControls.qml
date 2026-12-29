@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "LevelIcons.js" as LevelIcons
 import QtQuick.Layouts
 
 Column {
@@ -110,7 +111,8 @@ Column {
       LucideIcon {
         Layout.preferredWidth: 18
         Layout.preferredHeight: 18
-        source: view.controller.icon(targetRow.target.kind === "recording" || targetRow.target.kind === "input" ? "mic" : targetRow.target.muted ? "volume-x" : "volume-2")
+        source: view.controller.icon(targetRow.target.kind === "recording" || targetRow.target.kind === "input"
+          ? "mic" : LevelIcons.volume(targetRow.target.volume, targetRow.target.muted))
         color: view.controller.controlSecondaryText
       }
       Level {
