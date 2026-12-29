@@ -33,4 +33,10 @@
   <use xlink:href="#spire" transform="translate(1013 562) scale(1.63)"/>
   <use xlink:href="#spire" transform="translate(22 220) scale(2.14)"/>
   <use xlink:href="#spire" transform="translate(1500 355) skewX(-9) scale(2.8)"/>
+  <use xlink:href="#spire" opacity=".44" transform="translate(-536 284) scale(1.2)"/>
+  <use xlink:href="#spire" opacity=".44" transform="translate(2010 392) scale(.9)"/>
+  <use xlink:href="#spire" transform="translate(-308 395) scale(1.6)"/>
+  <use xlink:href="#spire" transform="translate(1784 198) scale(1.38)"/>
+  <use xlink:href="#spire" transform="translate(2190 319) scale(2.1)"/>
+  <use xlink:href="#spire" transform="translate(-745 157) scale(2.6)"/>
 </svg>

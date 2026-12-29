@@ -19,14 +19,19 @@
   <path fill="#65a6a0" d="M0 755H1600V900H0Z"/>
   <ellipse fill="url(#mist)" cx="744" cy="743" rx="831" ry="306"/>
   <ellipse fill="url(#mist)" cx="1023" cy="689" rx="476" ry="253"/>
-  <path fill="#16484a" d="M1600 454Q1347 469 1304 611L1186 792L821 900H1600Z"/>
+  <path fill="#195950" d="M-10000 460H-750Q-450 275 0 319V900H-10000ZM1470 400Q2040 276 2360 449H11600V900H1470Z"/>
+  <use xlink:href="#falls" transform="translate(-412 405) scale(2.1 1)"/>
+  <use xlink:href="#falls" transform="translate(1674 388) scale(1.8 1)"/>
+  <path fill="#16484a" d="M1600 454Q1347 469 1304 611L1186 792L821 900H11600V570H2210Q1910 773 1600 454Z"/>
   <g fill="#136052">
     <use xlink:href="#trees" x="1290" y="546"/><use xlink:href="#trees" x="1420" y="485"/>
     <use xlink:href="#trees" x="1197" y="693"/>
   </g>
-  <path fill="#0b383c" d="M0 573Q168 643 188 742Q418 765 536 900H0"/>
+  <path fill="#0b383c" d="M-10000 658H-830Q-456 873 0 573Q168 643 188 742Q418 765 536 900H-10000Z"/>
   <g fill="#092e37">
     <use xlink:href="#trees" transform="translate(0 747) scale(1.3 2)"/>
     <use xlink:href="#trees" transform="translate(1050 761) scale(2 2)"/>
   </g>
+  <use xlink:href="#trees" fill="#092e37" transform="translate(-330 764) scale(1.03 2)"/>
+  <use xlink:href="#trees" fill="#092e37" transform="translate(1600 719) scale(2 2.4)"/>
 </svg>

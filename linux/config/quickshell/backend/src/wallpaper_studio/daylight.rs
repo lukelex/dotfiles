@@ -92,15 +92,77 @@ pub(super) fn art(source: &str) -> Option<&'static [u8]> {
   }
 }
 
-fn landscape(svg: &[u8], w: i32, h: i32) -> io::Result<Pixbuf> {
+// Keep the original 1600×900 drawing in square pixels. Widen the view
+// on panoramas; on narrow screens balance a closer crop with extra sky.
+struct View {
+  left: f64,
+  span: f64,
+  height: f64,
+}
+impl View {
+  fn new(w: i32, h: i32, terrain: Terrain) -> Self {
+    let ratio = w as f64 * 9. / (h as f64 * 16.);
+    let span = ratio.max(0.68);
+    let focus = if span >= 1. {
+      0.5
+    } else {
+      match terrain {
+        Terrain::Seychelles => 0.12,
+        Terrain::Dunes | Terrain::Iceland => 0.32,
+        Terrain::Fuji => 0.63,
+        _ => 0.5,
+      }
+    };
+    Self {
+      left: (1. - span) * focus,
+      span,
+      height: span / ratio,
+    }
+  }
+  fn x(&self, x: f64) -> f64 {
+    self.left + x * self.span
+  }
+  fn y(&self, y: f64) -> f64 {
+    1. + (y - 1.) * self.height
+  }
+}
+
+fn landscape(svg: &[u8], w: i32, h: i32, view: &View) -> io::Result<Pixbuf> {
   let loader = PixbufLoader::with_type("svg").map_err(io::Error::other)?;
   loader.set_size(w, h);
-  loader.write(svg).map_err(io::Error::other)?;
+  let adapted;
+  let source = if view.span == 1. && view.height == 1. {
+    svg
+  } else {
+    let header = format!(
+      "width=\"{w}\" height=\"{h}\" viewBox=\"{} {} {} {}\"",
+      view.left * 1600.,
+      (1. - view.height) * 900.,
+      view.span * 1600.,
+      view.height * 900.
+    );
+    adapted = std::str::from_utf8(svg)
+      .map_err(io::Error::other)?
+      .replacen(
+        "width=\"1600\" height=\"900\" viewBox=\"0 0 1600 900\"",
+        &header,
+        1,
+      );
+    adapted.as_bytes()
+  };
+  loader.write(source).map_err(io::Error::other)?;
   loader.close().map_err(io::Error::other)?;
   loader
     .pixbuf()
     .filter(|p| p.width() == w && p.height() == h && p.n_channels() == 4)
     .ok_or_else(|| invalid("Invalid landscape layer"))
+}
+
+#[derive(Deserialize)]
+struct Output {
+  name: String,
+  width: u32,
+  height: u32,
 }
 
 #[derive(Deserialize)]
@@ -118,6 +180,45 @@ struct Request {
   season_date: String,
   #[serde(default)]
   ambient: bool,
+  #[serde(default)]
+  displays: Vec<Output>,
+}
+
+// Prefer the active physical mode: fractional scaling can round Qt's
+// logical screen size. Qt's pixel dimensions remain the fallback.
+fn resolutions(outputs: &[Output]) -> io::Result<Vec<((i32, i32), Vec<String>)>> {
+  if outputs.len() > 32 {
+    return Err(invalid("Too many daylight displays."));
+  }
+  let modes = display::native_sizes();
+  let mut groups = BTreeMap::<_, Vec<_>>::new();
+  let mut seen = HashSet::new();
+  let mut total = 0u64;
+  for output in outputs {
+    display::validate_output(&output.name)?;
+    if !seen.insert(&output.name) {
+      return Err(invalid("Duplicate daylight display."));
+    }
+    let (w, h) = modes
+      .get(&output.name)
+      .copied()
+      .unwrap_or((output.width, output.height));
+    size(w, h)?;
+    if w * h > 36_000_000 {
+      return Err(invalid("Unsupported daylight resolution."));
+    }
+    let group = groups.entry((w as i32, h as i32)).or_default();
+    if group.is_empty() {
+      total += u64::from(w) * u64::from(h);
+    }
+    if total > 100_000_000 {
+      return Err(invalid("Combined daylight resolution is too large."));
+    }
+    group.push(output.name.clone());
+  }
+  let mut groups: Vec<_> = groups.into_iter().collect();
+  groups.sort_by_key(|((w, h), _)| std::cmp::Reverse(w * h));
+  Ok(groups)
 }
 
 // Sample slow, bounded changes only when producing a still. Each offset
@@ -390,7 +491,12 @@ pub(super) fn gallery(request: &str, inspect: bool) -> io::Result<()> {
   let _guard = lock(&dir.join("gallery.lock"))?;
   if inspect {
     let path = dir.join("inspect.png");
-    paint(&r, &path, 1920, 1080)?;
+    let (w, h) = if r.displays.is_empty() {
+      (1920, 1080)
+    } else {
+      resolutions(&r.displays)?[0].0
+    };
+    paint(&r, &path, w, h)?;
     println!("{}", uri(&path));
     return Ok(());
   }
@@ -437,12 +543,26 @@ pub(super) fn render(request: &str) -> io::Result<()> {
   } else {
     "frame.png"
   });
-  let (w, h) = if r.preview { (640, 360) } else { (3200, 1800) };
+  let mut native = BTreeMap::new();
+  let (w, h) = if r.preview {
+    (640, 360)
+  } else if r.displays.is_empty() {
+    (3200, 1800)
+  } else {
+    let groups = resolutions(&r.displays)?;
+    for (slot, ((w, h), names)) in groups.iter().enumerate().skip(1) {
+      paint(&r, &dir.join(format!("frame-{slot}.png")), *w, *h)?;
+      for name in names {
+        native.insert(name.clone(), slot);
+      }
+    }
+    groups[0].0
+  };
   let alt = paint(&r, &path, w, h)?;
   if r.scheduled {
     println!(
       "{}",
-      json!({"url": uri(&path), "next": next_frame(&r, alt)?})
+      json!({"url": uri(&path), "native":native, "next": next_frame(&r, alt)?})
     );
   } else {
     println!("{}", uri(&path));
@@ -501,11 +621,16 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
     daylight,
   );
   let sun_x = 0.5 + 0.31 * hour.sin();
-  let sun_y = 0.57 - 0.46 * (alt / 55.).tanh();
-  let mut photo = None;
-  let layer = art(&r.source).map(|svg| landscape(svg, w, h)).transpose()?;
-  let rgba = layer.as_ref().map(|p| p.read_pixel_bytes());
   let terrain = Terrain::new(&r.source);
+  let view = View::new(w, h, terrain);
+  let aspect = w as f64 / h as f64;
+  let sky_scale = (1. - 0.43 / view.height) / 0.57;
+  let sun_y = (0.57 - 0.46 * (alt / 55.).tanh()) * sky_scale;
+  let mut photo = None;
+  let layer = art(&r.source)
+    .map(|svg| landscape(svg, w, h, &view))
+    .transpose()?;
+  let rgba = layer.as_ref().map(|p| p.read_pixel_bytes());
   let season = season::Season::new(terrain, &r.season_date)?;
   if !SCENES.contains(&r.source.as_str()) {
     let path = image(&r.source)?;
@@ -519,7 +644,14 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
   let pixels = photo.as_ref().map(|p| p.read_pixel_bytes());
   let mut data = vec![0; (w * h * 3) as usize];
   let ridges: Vec<[f64; 5]> = (0..w)
-    .map(|x| terrain.ridges(x as f64 / w as f64))
+    .map(|col| {
+      let x = col as f64 / w as f64;
+      let mut heights = terrain.ridges(view.x(x));
+      if terrain == Terrain::Fuji && view.span != 1. {
+        heights[4] = terrain.ridges(x)[4];
+      }
+      heights
+    })
     .collect();
   let gain = mix(
     mix([0.16, 0.22, 0.36], [0.37, 0.48, 0.69], lunar),
@@ -551,12 +683,22 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
       let offset = row * p.rowstride() as usize + col * p.n_channels() as usize;
       std::array::from_fn(|k| bytes[offset + k] as f64 * gain[k])
     } else {
-      let water = y > shore;
-      let ripple = (noise(row as u32) - 0.5) * (y - shore) * 0.25;
-      let v = if water { 2. * shore - y + ripple } else { y };
-      let cloud_x = x + ambient.clouds;
-      let mut c = mix(top, horizon, smooth(v / 0.63));
-      if v < 0.63 && !weather.clear {
+      let scene_y = view.y(y);
+      let water = scene_y > shore;
+      let ripple = (noise(row as u32) - 0.5) * (scene_y - shore) * 0.25;
+      let terrain_v = if water {
+        2. * shore - scene_y + ripple
+      } else {
+        scene_y
+      };
+      let v = if water {
+        1. - (1. - terrain_v) / view.height
+      } else {
+        y
+      };
+      let cloud_x = x * view.span + ambient.clouds;
+      let mut c = mix(top, horizon, smooth(v / (0.63 * sky_scale)));
+      if v < 0.63 * sky_scale && !weather.clear {
         let clouds = texture(cloud_x * 6., v * 19.) * 0.55
           + texture(cloud_x * 15., v * 48.) * 0.30
           + texture(cloud_x * 48., v * 120.) * 0.15;
@@ -570,7 +712,9 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
       if let Some(bands) = aurora.get(col) {
         c = bands.light(c, v);
       }
-      let star = noise((x * 1600.) as u32 + 1600 * (v * 900.) as u32);
+      let star = noise(
+        (x * 1600. * view.span) as u32 + (1600. * view.span).ceil() as u32 * (v * 900.) as u32,
+      );
       if star > 0.9988 {
         c = mix(
           c,
@@ -578,15 +722,15 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
           night * (0.9 - 0.38 * lunar) * smooth((star - 0.9988) / 0.0012),
         );
       }
-      let d = ((x - sun_x) * 16. / 9.).powi(2) + (v - sun_y).powi(2);
+      let d = ((x - sun_x) * aspect).powi(2) + (v - sun_y).powi(2);
       c = mix(
         c,
         [255., 246., 206.],
         smooth((alt + 5.) / 12.) * (0.55 / (1. + 180. * d) + 0.45 * smooth((0.0018 - d) / 0.0002)),
       );
       if moon.visible * night > 0. {
-        let dx = (x - moon.x) * 16. / 9. / 0.041;
-        let dy = (v - moon.y) / 0.041;
+        let dx = (x - moon.x) * aspect / 0.041;
+        let dy = (v - moon.y * sky_scale) / 0.041;
         let d = dx * dx + dy * dy;
         let light = [214., 232., 255.];
         c = mix(c, light, 0.48 * lunar * night / (1. + 0.32 * d));
@@ -607,6 +751,7 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
         c = mix(c, air.map(|k| k * (0.69 + cloud * 0.47)), opacity);
       }
       // Even the illustrated foregrounds sit in the same layered atmosphere.
+      let v = terrain_v;
       let heights = &ridges[col];
       let layers = if terrain == Terrain::Fuji && season.bare(x, v) {
         &heights[..4]
@@ -656,8 +801,8 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
           y + ambient.water,
           reflection,
         );
-        c = terrain.water(lake, x, y, ripple, gain, aurora.get(col));
-        c = season.water(c, x, y, gain);
+        c = terrain.water(lake, x, scene_y, ripple, gain, aurora.get(col));
+        c = season.water(c, x, scene_y, gain);
       }
       if let (Some(p), Some(bytes)) = (&layer, &rgba) {
         // Break up clean vector edges with the same low ridges and fine
@@ -671,10 +816,11 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
         };
         let dy = roughness
           * (texture(x * 109., y * 53.) - 0.5 + 0.45 * (texture(x * 444., y * 178.) - 0.5));
-        let sample_row = (((y + dy) * h as f64).round() as usize).min(h as usize - 1);
+        let sample_row = (((y + dy / view.height) * h as f64).round() as usize).min(h as usize - 1);
         let offset = sample_row * p.rowstride() as usize + col * 4;
         let mut foreground = std::array::from_fn(|k| bytes[offset + k] as f64 * gain[k]);
         if bytes[offset + 3] != 0 {
+          let y = scene_y.max(0.);
           let [red, blue] = [bytes[offset], bytes[offset + 2]];
           let pool = falls && blue > 115 && y >= 0.84;
           let detail = if pool {
@@ -770,8 +916,8 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
             let visible = sky[sy * w as usize + sx] as f64 / 255.;
             sum += visible;
           }
-          let distance = ((x - sun_x) * 1.78).hypot(y - sun_y);
-          let angle = ((x - sun_x) * 1.78).atan2(y - sun_y);
+          let distance = ((x - sun_x) * aspect).hypot(y - sun_y);
+          let angle = ((x - sun_x) * aspect).atan2(y - sun_y);
           let shafts = 0.55 + 0.3 * (17. * angle).cos() + 0.15 * (39. * angle).sin();
           let beam = smooth(alt / 9.)
             * (exposed / disc)
@@ -804,7 +950,13 @@ mod tests {
   use super::*;
   #[test]
   fn distant_pillars_block_direct_light_but_leave_gaps_open() {
-    let layer = landscape(art("scene:zhangjiajie").unwrap(), 1600, 900).unwrap();
+    let layer = landscape(
+      art("scene:zhangjiajie").unwrap(),
+      1600,
+      900,
+      &View::new(1600, 900, Terrain::Pillars),
+    )
+    .unwrap();
     let pixels = layer.read_pixel_bytes();
     let alpha = |x: usize| pixels[380 * layer.rowstride() as usize + x * 4 + 3];
     assert!(alpha(830) < 255);
@@ -885,7 +1037,13 @@ mod tests {
       "scene:iguazu",
       "scene:zhangjiajie",
     ] {
-      let p = landscape(art(id).unwrap(), 640, 360).unwrap();
+      let p = landscape(
+        art(id).unwrap(),
+        640,
+        360,
+        &View::new(640, 360, Terrain::new(id)),
+      )
+      .unwrap();
       let bytes = p.read_pixel_bytes();
       assert_eq!(bytes[320 * 4 + 3], 0);
       assert_eq!(bytes[359 * p.rowstride() as usize + 320 * 4 + 3], 255);
@@ -969,6 +1127,7 @@ mod tests {
       weather: String::new(),
       season_date: String::new(),
       ambient: false,
+      displays: vec![],
     };
     for (hour, minutes) in [(0, 15), (6, 1), (7, 3), (12, 10), (18, 1)] {
       r.time = 1718971200000 + (hour - 12) * 3_600_000;
@@ -1003,6 +1162,7 @@ mod tests {
       weather: String::new(),
       season_date: String::new(),
       ambient: false,
+      displays: vec![],
     };
     assert!((solar(&r, r.time).unwrap().0 - 66.55).abs() < 1.);
     r.longitude = 180.;

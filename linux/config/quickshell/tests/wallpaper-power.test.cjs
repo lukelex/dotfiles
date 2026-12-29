@@ -520,6 +520,43 @@ function renderFixture(t) {
   return { ...f, image, frame, choose, color };
 }
 
+test('daylight groups physical modes and restores native frames alongside overrides', t => {
+  const f = renderFixture(t);
+  f.env.XDG_SESSION_TYPE = 'wayland';
+  const displays = ['A','B','C','D'].map(name => ({name, width: 320, height: 90}));
+  const modes = displays.map(d => d.name === 'A' ? d : {...d, width: 160, transform: 1});
+  fs.writeFileSync(path.join(f.root, 'bin/hyprctl'), `#!/bin/sh\necho '${JSON.stringify(modes)}'\n`, {mode: 0o755});
+  const run = (...args) => {
+    const result = f.call(...args);
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  };
+  run('choose', f.image, '--output', 'D', '--position', 'center');
+  const result = JSON.parse(run('daylight', JSON.stringify({
+    time: 1718971200000, latitude: 55, longitude: 12, source: 'scene:anse',
+    scheduled: true, preview: false, displays: displays.slice(0, 3)
+  })));
+  assert.deepEqual(result.native, {B: 1, C: 1});
+  run('choose', result.url, '--scheduled', '--native-frames', JSON.stringify(result.native));
+  const layout = {position: 'fill', outputs: {D: 'center'}, native: result.native};
+  assert.deepEqual(f.mirror('status').layout, layout);
+  const variant = path.join(f.env.XDG_DATA_HOME, 'wallpaper-displays/daylight-1.png');
+  const dimensions = file => {
+    const png = fs.readFileSync(file);
+    return [png.readUInt32BE(16), png.readUInt32BE(20)];
+  };
+  assert.deepEqual(dimensions(variant), [90, 160]);
+  assert.deepEqual(dimensions(path.join(f.root, 'wallpaper.png')), [320, 90]);
+  const before = f.actions();
+  run('restore');
+  assert.match(f.actions().slice(before.length), /daylight-1\.png/);
+  run('choose', f.image, '--position', 'fit', '--remember');
+  assert.ok(!fs.existsSync(variant));
+  run('previous');
+  assert.deepEqual(f.mirror('status').layout, layout);
+  assert.deepEqual(dimensions(variant), [90, 160]);
+});
+
 test('ambient transitions persist and apply only to scheduled daylight frames', t => {
   const f = renderFixture(t);
   assert.ok(!f.mirror('status').ambientTransitions);

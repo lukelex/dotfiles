@@ -38,6 +38,9 @@ impl Position {
 struct Layout {
   position: Position,
   outputs: BTreeMap<String, Position>,
+  // Extra sizes of the shared wallpaper, never individual user overrides.
+  #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+  native: BTreeMap<String, u8>,
 }
 #[derive(Serialize, Deserialize)]
 struct Previous {
@@ -93,7 +96,13 @@ impl Store {
       validate_output(key)?;
       paths.insert(key.clone(), self.file(key)?);
     }
+    for &slot in layout.native.values() {
+      paths.insert(format!("@{slot}"), self.native_file(slot));
+    }
     Ok(paths)
+  }
+  fn native_file(&self, slot: u8) -> PathBuf {
+    self.dir.join(format!("daylight-{slot}.png"))
   }
   fn layout(&self) -> io::Result<Layout> {
     read(&self.dir.join("layout.json"))
@@ -129,7 +138,8 @@ impl Store {
   // Preserve the source snapshot until the compositor and history write both
   // succeed. Each rename takes place on the destination filesystem.
   fn publish(&self, dir: &Path, next: &Layout, old: &Layout) -> io::Result<()> {
-    for path in self.files(next)?.values() {
+    let files = self.files(next)?;
+    for path in files.values() {
       let saved = dir.join(path.file_name().unwrap());
       if saved.is_file() {
         let mut temp = tempfile::NamedTempFile::new_in(path.parent().unwrap())?;
@@ -139,12 +149,10 @@ impl Store {
         remove(path)?
       }
     }
-    for key in old
-      .outputs
-      .keys()
-      .filter(|k| !next.outputs.contains_key(*k))
-    {
-      remove(&self.file(key)?)?;
+    for (key, path) in self.files(old)? {
+      if !files.contains_key(&key) {
+        remove(&path)?;
+      }
     }
     let layout = self.dir.join("layout.json");
     if next == &Layout::default() {
@@ -155,7 +163,7 @@ impl Store {
   }
   fn restore(&self, layout: &Layout, selected: &str, transition: Transition) -> io::Result<()> {
     let mut targets = vec![];
-    if layout.outputs.is_empty() {
+    if layout.outputs.is_empty() && layout.native.is_empty() {
       if self.shared.is_file() {
         targets.push((String::new(), self.shared.clone(), &layout.position))
       }
@@ -168,6 +176,8 @@ impl Store {
         if let Some(pos) = layout.outputs.get(&screen.name) {
           let path = self.file(&screen.name)?;
           targets.push((screen.name, path, pos));
+        } else if let Some(&slot) = layout.native.get(&screen.name) {
+          targets.push((screen.name, self.native_file(slot), &layout.position))
         } else if self.shared.is_file() {
           targets.push((screen.name, self.shared.clone(), &layout.position))
         }
@@ -241,9 +251,12 @@ pub(super) fn report(result: &mut Value, policy: bool) -> io::Result<()> {
   result["canUndo"] = json!(history.previous.is_some());
   let mut previews = json!({});
   for (name, path) in store.files(&layout)? {
-    if path.is_file() {
+    if !name.starts_with('@') && path.is_file() {
       previews[name] = json!(uri(&path))
     }
+  }
+  for (name, slot) in &layout.native {
+    previews[name] = json!(uri(&store.native_file(*slot)));
   }
   result["previews"] = previews;
   Ok(())
@@ -292,6 +305,13 @@ struct Monitor {
   primary: bool,
   size: Option<(u32, u32)>,
 }
+pub(super) fn native_sizes() -> BTreeMap<String, (u32, u32)> {
+  monitors()
+    .unwrap_or_default()
+    .into_iter()
+    .filter_map(|m| Some((m.name, m.size?)))
+    .collect()
+}
 fn monitors() -> io::Result<Vec<Monitor>> {
   if wayland() {
     let data = hypr("monitors")?;
@@ -301,10 +321,13 @@ fn monitors() -> io::Result<Vec<Monitor>> {
         .ok_or_else(|| invalid("Invalid monitor data."))?
         .iter()
         .map(|s| {
-          let size = s["width"]
-            .as_u64()
-            .zip(s["height"].as_u64())
-            .map(|(w, h)| (w as u32, h as u32));
+          let size = s["width"].as_u64().zip(s["height"].as_u64()).map(|(w, h)| {
+            if s["transform"].as_u64().unwrap_or(0) % 2 == 1 {
+              (h as u32, w as u32)
+            } else {
+              (w as u32, h as u32)
+            }
+          });
           Monitor {
             name: s["name"].as_str().unwrap_or_default().to_owned(),
             primary: s["focused"] == true,
@@ -366,6 +389,7 @@ struct Request<'a> {
   remember: bool,
   scheduled: bool,
   transition: Transition,
+  native: BTreeMap<String, u8>,
 }
 impl<'a> Request<'a> {
   fn parse(args: &[&'a str]) -> io::Result<Self> {
@@ -383,6 +407,7 @@ impl<'a> Request<'a> {
       match arg {
         "--remember" => r.remember = true,
         "--scheduled" => r.scheduled = true,
+        "--native-frames" => r.native = serde_json::from_str(next()?)?,
         "--ambient" => r.transition = Transition::Ambient,
         "--no-transition" => r.transition = Transition::Instant,
         "--skip-fullscreen" => (),
@@ -694,6 +719,7 @@ pub fn apply(args: &[&str]) -> io::Result<String> {
         .collect();
     } else {
       if !r.output.is_empty() {
+        next.native.remove(r.output);
         next
           .outputs
           .insert(r.output.into(), r.position.clone().unwrap_or_default());
@@ -705,6 +731,9 @@ pub fn apply(args: &[&str]) -> io::Result<String> {
         history.sources.clear();
       }
       let current = store.file(r.output)?;
+      if r.output.is_empty() {
+        next.native.clear();
+      }
       for path in store.files(&next)?.values() {
         if path != &current && path.is_file() {
           fs::copy(path, directory.join(path.file_name().unwrap()))?;
@@ -717,6 +746,29 @@ pub fn apply(args: &[&str]) -> io::Result<String> {
         &directory.join(current.file_name().unwrap()),
         &current,
       )?;
+      if !r.native.is_empty() {
+        let cache = xdg("XDG_CACHE_HOME", ".cache")?.join("qs-daylight");
+        if !r.scheduled
+          || !r.output.is_empty()
+          || selected != cache.join("frame.png")
+          || r.native.len() > 32
+        {
+          return Err(invalid("Invalid daylight display assignment."));
+        }
+        for (name, &slot) in &r.native {
+          validate_output(name)?;
+          if slot == 0 || slot >= 32 || next.outputs.contains_key(name) {
+            return Err(invalid(
+              "Display settings changed. Refresh daylight wallpapers.",
+            ));
+          }
+          let dest = directory.join(store.native_file(slot).file_name().unwrap());
+          if !dest.exists() {
+            fs::copy(cache.join(format!("frame-{slot}.png")), dest)?;
+          }
+        }
+        next.native = r.native.clone();
+      }
       history.sources.insert(r.output.into(), uri(&selected));
     }
     let url = uri(&selected);

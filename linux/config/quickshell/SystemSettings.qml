@@ -329,7 +329,7 @@ FloatingWindow {
       previewing: browsing && (!!wallpaperAction.preview || wallpaperAction.enlarged)
       outputs: wallpaperAction.screens.map(screen => screen.name)
       dark: window.controller.darkMode ?? true
-      onSetDefault: url => wallpaperAction.run("choose", url, "", true)
+      onSetDefault: (url, nativeFrames) => wallpaperAction.run("choose", url, "", true, nativeFrames)
       onRotate: (folderUrl, output) => wallpaperAction.run("random", folderUrl, output, true)
     }
     QtObject {
@@ -471,7 +471,7 @@ FloatingWindow {
         library.refresh()
         applied()
       }
-      function run(action, path = "", target = output, scheduled = false) {
+      function run(action, path = "", target = output, scheduled = false, nativeFrames = "") {
         if (busy) return
         error = ""
         pending = action
@@ -487,6 +487,7 @@ FloatingWindow {
         if (action === "choose" && scheduled) {
           args.push("--scheduled")
           if (library.mode === "daylight") {
+            if (nativeFrames) args.push("--native-frames", nativeFrames)
             if (library.reduceMotion || library.onBattery) args.push("--no-transition")
             else if (library.ambient) args.push("--ambient")
           }

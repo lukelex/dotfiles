@@ -86,6 +86,24 @@ impl Terrain {
   }
 
   pub(super) fn ridges(self, x: f64) -> [f64; 5] {
+    // Continue the silhouettes beyond the original canvas. Match the
+    // elevation at each edge, then introduce new ridges, never mirrored tiles.
+    if !(0. ..=1.).contains(&x) {
+      let edge = x.clamp(0., 1.);
+      let heights = self.ridges(edge);
+      let distance = (x - edge).abs();
+      return std::array::from_fn(|k| {
+        let layer = k as u32;
+        let start = 1. + edge * 2.;
+        let relief = ridge(start + distance, layer) - ridge(start, layer) + 0.42 * distance;
+        let wing = match self {
+          Iceland if edge == 0. => heights[k] + 0.06 * distance,
+          Iceland | Lagoon | Seychelles => 0.49 + 0.052 * k as f64,
+          _ => 0.22 + 0.085 * k as f64,
+        };
+        (heights[k] + (wing - heights[k]) * smooth(distance / 0.36) + relief * 0.65).max(0.055)
+      });
+    }
     let edge = (2. * x - 1.).abs();
     std::array::from_fn(|k| {
       let h = ridge(x, k as u32);

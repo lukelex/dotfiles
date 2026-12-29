@@ -25,12 +25,17 @@ Scope {
   readonly property string condition: state.dynamicWeather && weatherService?.available && !weatherService.stale
     ? weatherService.conditionIcon : ""
   readonly property string seasonDate: state.seasonalVariation ? Qt.formatDate(new Date(now), "yyyy-MM-dd") : ""
+  readonly property var daylightDisplays: Quickshell.screens.filter(s => s.name && s.width > 0 && s.height > 0
+    && !state.layout?.outputs?.[s.name]).map(s => ({
+      name: s.name, width: Math.round(s.width * s.devicePixelRatio), height: Math.round(s.height * s.devicePixelRatio)
+    }))
   function daylightCommand(time, preview, weather = condition) {
-    return ["timeout", "-k", "2", "15", studio, "daylight", JSON.stringify({
-      time, preview, scheduled: !preview, latitude, longitude, source: scene, weather, seasonDate, ambient
+    return ["timeout", "-k", "2", preview ? "15" : "50", studio, "daylight", JSON.stringify({
+      time, preview, scheduled: !preview, latitude, longitude, source: scene, weather, seasonDate, ambient,
+      displays: preview ? [] : daylightDisplays
     })]
   }
-  readonly property string daylightKey: JSON.stringify([folder, scene, latitude, longitude, condition, seasonDate, ambient])
+  readonly property string daylightKey: JSON.stringify([folder, scene, latitude, longitude, condition, seasonDate, ambient, daylightDisplays])
   Process {
     id: daylight
     property string key
@@ -56,10 +61,10 @@ Scope {
       }
       nextFrame = result.next
       library.lastRule = key
-      library.setDefault(result.url)
+      library.setDefault(result.url, JSON.stringify(result.native ?? {}))
     }
   }
-  signal setDefault(string url)
+  signal setDefault(string url, string nativeFrames)
   property var outputs: []
   signal rotate(string folderUrl, string output)
   property var state: ({})
@@ -303,7 +308,7 @@ Scope {
     if (lastRule === key) return
     lastRule = key
     const prefix = state.source + "/"
-    setDefault(cached && url.startsWith(prefix) ? state.mirror + "/" + url.slice(prefix.length) : url)
+    setDefault(cached && url.startsWith(prefix) ? state.mirror + "/" + url.slice(prefix.length) : url, "")
   }
   onModeChanged: { lastRule = ""; retryAfter = 0 }
   onDarkChanged: if (mode === "appearance") Qt.callLater(library.checkRule)

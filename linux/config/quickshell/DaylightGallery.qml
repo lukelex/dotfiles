@@ -230,6 +230,11 @@ ColumnLayout {
     function inspect(index) {
       const data = JSON.parse(gallery.loaded)
       data.source = gallery.items[index]
+      if (gallery.Screen.width && gallery.Screen.height) {
+        data.displays = [{ name: gallery.Screen.name,
+          width: Math.round(gallery.Screen.width * gallery.Screen.devicePixelRatio),
+          height: Math.round(gallery.Screen.height * gallery.Screen.devicePixelRatio) }]
+      }
       request = JSON.stringify(data)
       failed = false
       full.source = gallery.frames[index]
