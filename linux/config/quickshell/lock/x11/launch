@@ -12,6 +12,7 @@ export XSECURELOCK_DISCARD_FIRST_KEYPRESS=0
 export XSECURELOCK_KEY_XF86AudioRaiseVolume_COMMAND='/usr/local/bin/u_audio vol inc'
 export XSECURELOCK_KEY_XF86AudioLowerVolume_COMMAND='/usr/local/bin/u_audio vol dec'
 export XSECURELOCK_KEY_XF86AudioMute_COMMAND='/usr/local/bin/u_audio vol toggle'
+export XSECURELOCK_KEY_XF86AudioMicMute_COMMAND='/usr/local/bin/u_audio mic toggle'
 export XSECURELOCK_KEY_XF86MonBrightnessUp_COMMAND='/usr/local/bin/u_backlight inc'
 export XSECURELOCK_KEY_XF86MonBrightnessDown_COMMAND='/usr/local/bin/u_backlight dec'
 export QT_QPA_PLATFORM=xcb QT_QUICK_BACKEND=software

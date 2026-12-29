@@ -15,6 +15,23 @@ TestCase {
     promptHost: true
   }
 
+  function test_levelDuringPrompt() {
+    const label = findChild(scene, "lockLevel")
+    scene.message = "Password"
+    scene.showCount(2)
+    scene.showLevel("Brightness", 0, false, 1500)
+    verify(label.visible)
+    compare(label.text, "Brightness  0%")
+    scene.showLevel("Volume", 55, false, 1500)
+    compare(label.text, "Volume  55%")
+    scene.showLevel("Microphone", 0, true, 80)
+    scene.showLevel("Notification", 10, false, 1500)
+    compare(label.text, "Microphone  Muted")
+    tryCompare(label, "visible", false, 500)
+    compare(scene.dotCount, 2)
+    scene.dismissPrompt()
+  }
+
   function test_firstDotAndBurst() {
     const field = findChild(scene, "passwordField")
     const first = findChild(field, "maskDot0")

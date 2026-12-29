@@ -58,9 +58,11 @@ int main(int argc, char **argv) {
     QDir::home().filePath("dotfiles/linux/config/system-settings/preferences.json")));
   QVariantMap initial;
   QJsonObject options;
+  int osdDuration = 1500;
   if (preferences.open(QIODevice::ReadOnly)) {
     const auto prefs = QJsonDocument::fromJson(preferences.read(1024 * 1024)).object();
     options = prefs.value("lockScreen").toObject();
+    osdDuration = qBound(500, prefs["display"].toObject()["osdDurationMs"].toInt(1500), 10000);
     for (auto key : {"showClock", "showDate", "showInstructions", "showFingerprintHint"})
       initial.insert(key, options.value(key).toBool(true));
     preferences.close();
@@ -69,6 +71,27 @@ int main(int argc, char **argv) {
   view.setSource(QUrl("qrc:/lock/LockScreen.qml"));
   auto scene = view.rootObject();
   if (!scene) return 1;
+  // Watch the directory across atomic replacements. Preserve the original
+  // expiry when the prompt replaces the saver.
+  QFileSystemWatcher levels;
+  const auto runtime = qEnvironmentVariable("XDG_RUNTIME_DIR");
+  const auto epoch = qEnvironmentVariable("QS_LOCK_EPOCH");
+  const auto directory = runtime + "/qs-lock-osd";
+  auto showLevel = [&] {
+    QFile file(directory + "/current");
+    if (!file.open(QIODevice::ReadOnly)) return;
+    const auto reading = QJsonDocument::fromJson(file.read(512)).object();
+    const auto age = file.fileTime(QFileDevice::FileModificationTime).msecsTo(QDateTime::currentDateTime());
+    if (reading["epoch"].toString() != epoch || age < 0 || age >= osdDuration) return;
+    QMetaObject::invokeMethod(scene, "showLevel", Q_ARG(QString, reading["kind"].toString()),
+      Q_ARG(int, reading["level"].toInt(-1)), Q_ARG(bool, reading["muted"].toBool()),
+      Q_ARG(int, int(osdDuration - age)));
+  };
+  if (!epoch.isEmpty() && QDir::isAbsolutePath(runtime) && QDir().mkpath(directory)) {
+    QObject::connect(&levels, &QFileSystemWatcher::directoryChanged, &view, showLevel);
+    levels.addPath(directory);
+    showLevel();
+  }
   // Only subscribe to lock and group changes. No key events or grabs.
   const bool caps = options["showCapsLock"].toBool(true);
   const bool layout = options["showLayout"].toBool(true);

@@ -3,7 +3,48 @@ import "../DesignTokens.js" as Design
 
 Rectangle {
   id: scene
+  function showLevel(kind: string, level: int, muted: bool, duration: int): void {
+    if (!["Brightness", "Volume", "Microphone"].includes(kind) || level < 0 || level > 999)
+      return
+    const silent = muted && kind !== "Brightness"
+    levelText.text = kind + "  " + (silent ? "Muted" : level + "%")
+    fill.width = trackLevel.width * (silent ? 0 : Math.min(level, 100) / 100)
+    expiry.interval = duration
+    expiry.restart()
+  }
+  Timer { id: expiry }
+  Rectangle {
+    z: 10
+    anchors.horizontalCenter: parent.horizontalCenter
+    y: Math.min(Design.osd.offset, scene.height * 0.05)
+    width: Math.min(Design.osd.width, scene.width)
+    height: 62
+    radius: 16
+    color: "#ec252b35"
+    visible: expiry.running
+    Caption {
+      id: levelText
+      objectName: "lockLevel"
+      y: 10
+    }
+    Rectangle {
+      id: trackLevel
+      x: Design.osd.padding
+      y: 40
+      width: parent.width - 2 * x
+      height: Design.osd.track
+      radius: height / 2
+      color: "#40ffffff"
+      Rectangle {
+        id: fill
+        height: parent.height
+        radius: parent.radius
+        color: "#8caed8"
+      }
+    }
+  }
   property string message: ""
+  property string idleHint: qsTr("Start typing to unlock")
   property string fingerprint: ""
   onFingerprintChanged: {
     if (fingerprint === "retry")

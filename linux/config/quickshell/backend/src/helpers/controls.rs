@@ -21,7 +21,40 @@ fn line(value: impl std::fmt::Display) -> io::Result<()> {
 fn number(raw: &str) -> io::Result<i64> {
   raw.trim().parse().map_err(|_| invalid())
 }
+fn lock_reading(epoch: &str, label: &str, icon: &str, value: i64) -> String {
+  json!({
+    "epoch": epoch, "kind": label, "level": value,
+    "muted": matches!(icon, "volume-x" | "mic-off")
+  })
+  .to_string()
+}
+
+#[test]
+fn lock_levels_distinguish_zero_from_mute() {
+  for (kind, icon, muted) in [
+    ("Volume", "volume", false),
+    ("Volume", "volume-x", true),
+    ("Microphone", "mic-off", true),
+    ("Brightness", "sun-dim", false),
+  ] {
+    let data = lock_reading("42", kind, icon, 0);
+    assert_eq!(
+      serde_json::from_str::<serde_json::Value>(&data).unwrap(),
+      json!({"epoch": "42", "kind": kind, "level": 0, "muted": muted})
+    );
+  }
+}
+
 fn osd(label: &str, icon: &str, value: i64) {
+  // XSecureLock key commands inherit the launch epoch. Keep the last
+  // reading available across the saver-to-prompt handoff.
+  if let (Ok(epoch), Some(dir)) = (env::var("QS_LOCK_EPOCH"), env::var_os("XDG_RUNTIME_DIR")) {
+    let dir = PathBuf::from(dir);
+    if dir.is_absolute() && !epoch.is_empty() {
+      let reading = lock_reading(&epoch, label, icon, value);
+      let _ = qs_backend::atomic(&dir.join("qs-lock-osd/current"), &reading);
+    }
+  }
   let mut notice = qs_backend::notify::Notice::new("System", label);
   notice.hint("value", value as i32);
   let _ = notify(notice, icon, "system");
