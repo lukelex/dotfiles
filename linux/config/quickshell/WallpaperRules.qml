@@ -69,7 +69,8 @@ ColumnLayout {
       if (!visible || !editor.library.browsing) return ""
       const date = new Date()
       date.setHours(Math.floor(hour.value / 60), hour.value % 60, 0, 0)
-      return JSON.stringify(editor.library.daylightCommand(date.getTime(), true))
+      const weather = editor.library.state.dynamicWeather ? weatherPreview.icons[weatherPreview.currentIndex] : ""
+      return JSON.stringify(editor.library.daylightCommand(date.getTime(), true, weather || editor.library.condition))
     }
     onRequestChanged: debounce.restart()
     Timer {
@@ -118,6 +119,31 @@ ColumnLayout {
       text: daylight.selected < 0 && !!editor.library.rules.daylight
         ? "Adjusts the colors of " + decodeURIComponent(editor.library.rules.daylight.slice(7)) + " with local daylight."
         : "Sunlight, stars and moonlight follow the location in Displays."
+    }
+    SettingsToggle {
+      Layout.fillWidth: true
+      controller: editor.controller
+      text: "Dynamic weather"
+      checked: !!editor.library.state.dynamicWeather
+      enabled: !editor.library.busy && !editor.library.applying
+      onClicked: editor.library.run("dynamicWeather", editor.library.state.dynamicWeather ? 0 : 1)
+    }
+    Detail {
+      visible: !!editor.library.state.dynamicWeather
+      text: editor.library.condition
+        ? "Using Clock & weather: " + editor.library.weatherService.city + " · " + editor.library.weatherService.description
+        : "Current weather unavailable. Using daylight and moonlight only."
+    }
+    SettingsChoice {
+      id: weatherPreview
+      Layout.fillWidth: true
+      visible: !!editor.library.state.dynamicWeather
+      onVisibleChanged: if (!visible) currentIndex = 0
+      controller: editor.controller
+      Accessible.name: "Weather preview only"
+      readonly property var icons: ["", "sun", "cloud-sun", "cloud", "cloud-fog", "cloud-rain", "cloud-snow"]
+      model: ["Preview: current", "Preview: clear", "Preview: scattered clouds", "Preview: overcast",
+        "Preview: fog", "Preview: rain", "Preview: snow"]
     }
     Image {
       id: picture

@@ -16,12 +16,17 @@ Scope {
   property real latitude: NaN
   property real longitude: NaN
   readonly property string scene: rules.daylight ? resolve(rules.daylight) : ""
-  function daylightCommand(time, preview) {
+  property var weatherService: null
+  readonly property var activeWeather: state.dynamicWeather && mode === "daylight" ? weatherService : null
+  onActiveWeatherChanged: activeWeather?.refresh()
+  readonly property string condition: state.dynamicWeather && weatherService?.available && !weatherService.stale
+    ? weatherService.conditionIcon : ""
+  function daylightCommand(time, preview, weather = condition) {
     return ["timeout", "-k", "2", "15", studio, "daylight", JSON.stringify({
-      time, preview, scheduled: !preview, latitude, longitude, source: scene
+      time, preview, scheduled: !preview, latitude, longitude, source: scene, weather
     })]
   }
-  readonly property string daylightKey: JSON.stringify([folder, scene, latitude, longitude])
+  readonly property string daylightKey: JSON.stringify([folder, scene, latitude, longitude, condition])
   Process {
     id: daylight
     property string key

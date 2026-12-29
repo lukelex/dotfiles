@@ -70,6 +70,82 @@ struct Request {
   preview: bool,
   #[serde(default)]
   scheduled: bool,
+  #[serde(default)]
+  weather: String,
+}
+
+#[derive(Default)]
+struct Weather {
+  cover: f64,
+  fog: f64,
+  rain: f64,
+  snow: bool,
+  clear: bool,
+}
+
+impl Weather {
+  fn from_icon(icon: &str) -> Self {
+    let mut w = Self::default();
+    w.cover = match icon {
+      "sun" | "moon" => {
+        w.clear = true;
+        0.
+      }
+      "cloud-sun" | "cloud-moon" => 0.38,
+      "cloud" => 0.88,
+      "cloud-fog" => {
+        w.fog = 0.8;
+        0.75
+      }
+      "cloud-snow" => {
+        w.snow = true;
+        w.fog = 0.32;
+        0.84
+      }
+      "cloud-drizzle" | "cloud-rain" | "cloud-lightning" => {
+        w.rain = match icon {
+          "cloud-drizzle" => 0.32,
+          "cloud-rain" => 0.72,
+          _ => 1.,
+        };
+        w.fog = 0.25 * w.rain;
+        0.7 + 0.3 * w.rain
+      }
+      _ => 0.,
+    };
+    w
+  }
+
+  fn surface(&self, mut color: Color, x: f64, y: f64, air: Color, ice: Color) -> Color {
+    if self.cover == 0. {
+      return color;
+    }
+    let gray = color[0] * 0.25 + color[1] * 0.65 + color[2] * 0.1;
+    color = mix(color, [gray * 0.78, gray * 0.87, gray], self.cover * 0.53);
+    if self.fog > 0. {
+      let haze =
+        self.fog * (0.72 + 0.28 * texture(x * 5., y * 23.)) * (1. - 0.72 * smooth((y - 0.5) / 0.5));
+      color = mix(color, air, haze);
+    }
+    if self.rain > 0. {
+      let wet = self.rain * smooth((y - 0.65) / 0.35);
+      let streak = texture((x + y * 0.12) * 1100., y * 46.);
+      color = color.map(|v| v * (1. - 0.22 * wet));
+      let sheen = smooth((texture(x * 27., y * 340.) - 0.6) / 0.4);
+      color = mix(
+        color,
+        ice,
+        0.12 * wet * sheen + self.rain * 0.32 * smooth((streak - 0.76) / 0.24),
+      );
+    }
+    if self.snow {
+      let drift = texture(x * 19., y * 43.);
+      let settled = smooth((y - 0.78 + 0.09 * drift) / 0.23);
+      let flakes = smooth((texture(x * 390., y * 220.) - 0.895) / 0.105);
+      color = mix(color, ice, 0.5 * settled + 0.5 * flakes);
+    }
+    color
+  }
 }
 
 // NOAA fractional-year approximation. UTC plus east-positive longitude
@@ -228,10 +304,14 @@ fn ridge(x: f64, layer: u32) -> f64 {
 pub(super) fn render(request: &str) -> io::Result<()> {
   let r: Request = serde_json::from_str(request)?;
   let (alt, hour) = solar(&r, r.time)?;
+  let weather = Weather::from_icon(&r.weather);
+  let direct = 1. - weather.cover;
   let daylight = smooth((alt + 10.) / 26.);
   let gold = smooth((alt + 10.) / 10.) * smooth((21. - alt) / 21.);
   let moon = moon(r.time, r.latitude, r.longitude);
-  let lunar = moon.visible * moon.fraction;
+  let lunar = moon.visible * moon.fraction * direct;
+  let air = mix([32., 43., 66.], [195., 209., 220.], daylight);
+  let ice = mix([89., 110., 145.], [244., 249., 255.], daylight);
   let night = 1. - daylight;
   let top = mix(
     mix([3., 5., 17.], [10., 17., 44.], lunar),
@@ -257,7 +337,7 @@ pub(super) fn render(request: &str) -> io::Result<()> {
   } else {
     moon.x
   };
-  let reflection = smooth(alt.abs() / 7.) * if alt > 0. { 1. } else { lunar };
+  let reflection = smooth(alt.abs() / 7.) * if alt > 0. { direct } else { lunar };
   let highlight = mix(
     [168., 207., 255.],
     [255., 247. - gold * 44., 198. - gold * 65.],
@@ -301,7 +381,7 @@ pub(super) fn render(request: &str) -> io::Result<()> {
       let ripple = (noise(row as u32) - 0.5) * (y - 0.79) * 0.25;
       let v = if water { 1.58 - y + ripple } else { y };
       let mut c = mix(top, horizon, smooth(v / 0.63));
-      if v < 0.63 {
+      if v < 0.63 && !weather.clear {
         let clouds = texture(x * 6., v * 19.) * 0.55
           + texture(x * 15., v * 48.) * 0.30
           + texture(x * 48., v * 120.) * 0.15;
@@ -343,6 +423,11 @@ pub(super) fn render(request: &str) -> io::Result<()> {
           );
         }
       }
+      if weather.cover > 0. {
+        let cloud = 0.68 * texture(x * 5., v * 11.) + 0.32 * texture(x * 20., v * 45.);
+        let opacity = smooth((cloud + weather.cover - 0.73) / 0.54);
+        c = mix(c, air.map(|k| k * (0.69 + cloud * 0.47)), opacity);
+      }
       if let (Some(p), Some(bytes)) = (&layer, &rgba) {
         let offset = row * p.rowstride() as usize + col * 4;
         let mut foreground = std::array::from_fn(|k| bytes[offset + k] as f64 * gain[k]);
@@ -359,6 +444,11 @@ pub(super) fn render(request: &str) -> io::Result<()> {
           };
           let shade = 0.94 + detail * 0.19 + 0.12 * smooth(y) - 0.16 * smooth((y - 0.78) / 0.22);
           foreground = foreground.map(|channel| channel * shade);
+          if weather.snow && row > 0 {
+            let above = row.saturating_sub((h / 100) as usize);
+            let exposed = 1. - bytes[above * p.rowstride() as usize + col * 4 + 3] as f64 / 255.;
+            foreground = mix(foreground, ice, 0.75 * exposed);
+          }
           let mist = if falls {
             smooth((y - 0.55) / 0.28) * smooth((0.96 - y) / 0.15)
           } else {
@@ -404,6 +494,7 @@ pub(super) fn render(request: &str) -> io::Result<()> {
           let shafts = 0.55 + 0.3 * (17. * angle).cos() + 0.15 * (39. * angle).sin();
           let beam = smooth(alt / 9.)
             * shafts
+            * direct
             * smooth((y - sun_y) / 0.15)
             * (1. - smooth(distance / 1.15))
             * (1. - smooth(bytes[offset + 3] as f64 / 255.));
@@ -425,6 +516,13 @@ pub(super) fn render(request: &str) -> io::Result<()> {
               highlight,
               snow * (0.04 + 0.15 * lunar * night + 0.64 * daylight),
             );
+            if weather.snow {
+              c = mix(
+                c,
+                ice,
+                0.68 * smooth(1. - (v - height) / (0.012 + 0.06 * slope)),
+              );
+            }
             let facing =
               ridges[(col + 8).min(w as usize - 1)][k] - ridges[col.saturating_sub(8)][k];
             let shade = ((moon.x - x) * facing * 100.).clamp(-1., 1.) * night * lunar;
@@ -444,6 +542,7 @@ pub(super) fn render(request: &str) -> io::Result<()> {
         c
       }
     };
+    color = weather.surface(color, x, y, air, ice);
     let grain = (noise(i as u32) - 0.5) * 2.;
     for (dst, channel) in out.iter_mut().zip(color.iter_mut()) {
       *dst = (*channel + grain) as u8;
@@ -543,6 +642,19 @@ mod tests {
   }
 
   #[test]
+  fn weather_fallback_preserves_the_original_and_conditions_are_distinct() {
+    let sample =
+      |icon| Weather::from_icon(icon).surface([60., 80., 100.], 0.5, 0.95, [150.; 3], [250.; 3]);
+    assert_eq!(sample(""), [60., 80., 100.]);
+    assert_eq!(sample("unknown"), sample(""));
+    assert!(Weather::from_icon("moon").clear);
+    assert!(Weather::from_icon("cloud-moon").cover < Weather::from_icon("cloud").cover);
+    assert!(Weather::from_icon("cloud-drizzle").rain < Weather::from_icon("cloud-rain").rain);
+    assert!(sample("cloud-snow")[0] > sample("cloud-rain")[0]);
+    assert!(sample("cloud-fog")[0] > sample("cloud")[0]);
+  }
+
+  #[test]
   fn adaptive_schedule() {
     let mut r = Request {
       time: 1718971200000,
@@ -551,6 +663,7 @@ mod tests {
       source: String::new(),
       preview: false,
       scheduled: true,
+      weather: String::new(),
     };
     for (hour, minutes) in [(0, 15), (6, 1), (7, 3), (12, 10), (18, 1)] {
       r.time = 1718971200000 + (hour - 12) * 3_600_000;
@@ -574,6 +687,7 @@ mod tests {
       source: String::new(),
       preview: true,
       scheduled: false,
+      weather: String::new(),
     };
     assert!((solar(&r, r.time).unwrap().0 - 66.55).abs() < 1.);
     r.longitude = 180.;

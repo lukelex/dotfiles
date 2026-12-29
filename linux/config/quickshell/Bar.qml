@@ -76,6 +76,7 @@ Scope {
   property var panelsByScreen: ({})
   readonly property bool resizeMode: root.wm?.resizeMode ?? false
 
+  readonly property var weatherService: weatherLoader.item
   OptionalModule {
     id: weatherLoader
     module: "WeatherService.qml"
