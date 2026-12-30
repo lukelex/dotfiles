@@ -15,6 +15,46 @@ TestCase {
     promptHost: true
   }
 
+  function ink(item, value) {
+    if (!item.visible) return 0
+    let amount = item.text === value && item.color !== undefined ? 1 : 0
+    for (const child of item.children)
+      amount += ink(child, value)
+    return amount * item.opacity
+  }
+
+  Component {
+    id: prompt
+    Lock.LockScreen { width: 640; height: 480; promptHost: true }
+  }
+
+  function test_repeatedEscape() {
+    for (let i = 0; i < 3; ++i) {
+      const host = createTemporaryObject(prompt, this)
+      host.widgets = { battery: "80%" }
+      host.dismissPrompt()
+      wait(16)
+      compare(ink(host, "80%"), 1)
+      host.destroy()
+    }
+  }
+
+  function test_resume() {
+    scene.dismissPrompt()
+    scene.liveClock = false
+    scene.now = new Date(2026, 1, 1, 9, 15)
+    scene.widgets = { battery: "80%" }
+    tryCompare(scene, "reveal", 1)
+    tryVerify(() => ink(scene, "09:15") === 1 && ink(scene, "80%") === 1)
+    scene.now = new Date(2026, 1, 1, 12, 30)
+    scene.widgets = { battery: "72%" }
+    tryVerify(() => ink(scene, "09:15") > 0 && ink(scene, "12:30") > 0
+      && ink(scene, "80%") > 0 && ink(scene, "72%") > 0, 400)
+    tryVerify(() => ink(scene, "12:30") === 1 && ink(scene, "72%") === 1)
+    scene.widgets = {}
+    scene.liveClock = true
+  }
+
   function test_levelDuringPrompt() {
     const label = findChild(scene, "lockLevel")
     scene.message = "Password"

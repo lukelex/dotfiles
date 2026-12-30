@@ -160,6 +160,54 @@ Rectangle {
     elide: Text.ElideRight
     maximumLineCount: 1
   }
+  component Reading: Item {
+    id: reading
+    property string text: ""
+    property alias font: current.font
+    property alias horizontalAlignment: current.horizontalAlignment
+    property bool hasReading: false
+    width: parent.width
+    implicitHeight: Math.max(current.implicitHeight, outgoing.implicitHeight)
+    readonly property bool occupied: text.length > 0 || outgoing.text.length > 0
+    visible: occupied
+    Component.onCompleted: {
+      current.text = text
+      hasReading = !scene.promptHost || text.length > 0
+    }
+    onTextChanged: {
+      // Escape can create and dismiss a prompt over an identical saver.
+      // Its first asynchronous readings must match the saver immediately.
+      if (!hasReading) {
+        current.text = text
+        hasReading = text.length > 0
+        return
+      }
+      // Keep the stronger layer when another snapshot arrives mid-fade.
+      fade.stop()
+      if (current.opacity >= outgoing.opacity) {
+        outgoing.text = current.text
+        current.opacity = 0
+      }
+      current.text = text
+      fade.restart()
+    }
+    Status {
+      id: outgoing
+      font: current.font
+      horizontalAlignment: current.horizontalAlignment
+      opacity: 1 - current.opacity
+    }
+    Status { id: current }
+    NumberAnimation {
+      id: fade
+      target: current
+      property: "opacity"
+      to: 1
+      duration: 240
+      easing.type: Easing.InOutQuad
+      onFinished: outgoing.text = ""
+    }
+  }
   Item {
     id: margins
     anchors.fill: parent
@@ -170,27 +218,27 @@ Rectangle {
     Column {
       width: margins.width * 0.48
       spacing: Design.spacing.small
-      Status {
+      Reading {
         text: scene.widgets.greeting ?? ""
         font.pixelSize: Design.typography.heading
         font.bold: true
       }
-      Status { text: scene.widgets.weather ?? "" }
-      Status { text: scene.widgets.security ?? "" }
+      Reading { text: scene.widgets.weather ?? "" }
+      Reading { text: scene.widgets.security ?? "" }
     }
     Column {
       anchors.right: parent.right
       width: margins.width * 0.48
       spacing: Design.spacing.small
-      Status {
+      Reading {
         horizontalAlignment: Text.AlignRight
         text: scene.widgets.battery ?? ""
       }
-      Status {
+      Reading {
         horizontalAlignment: Text.AlignRight
         text: scene.widgets.network ?? ""
       }
-      Status {
+      Reading {
         horizontalAlignment: Text.AlignRight
         text: [scene.widgets.vpn, scene.widgets.audio].filter(Boolean).join("  ·  ")
       }
@@ -199,7 +247,7 @@ Rectangle {
       anchors.bottom: parent.bottom
       width: parent.width
       spacing: Design.spacing.section
-      Status {
+      Reading {
         horizontalAlignment: Text.AlignHCenter
         text: margins.height >= 560 ? scene.widgets.quote ?? "" : ""
         font.italic: true
@@ -207,12 +255,12 @@ Rectangle {
       Item {
         width: parent.width
         height: Math.max(player.implicitHeight, inbox.implicitHeight)
-        visible: track.text.length > 0 || alerts.text.length > 0 || (scene.widgets.previews?.length ?? 0) > 0
+        visible: track.occupied || alerts.occupied || (scene.widgets.previews?.length ?? 0) > 0
         Row {
           id: player
           anchors.bottom: parent.bottom
           width: inbox.visible ? parent.width * 0.48 : parent.width
-          visible: track.text.length > 0
+          visible: track.occupied
           spacing: Design.spacing.related
           Image {
             id: cover
@@ -229,7 +277,7 @@ Rectangle {
             width: player.width - (cover.visible ? cover.width + player.spacing : 0)
             anchors.verticalCenter: parent.verticalCenter
             spacing: Design.spacing.tight
-            Status {
+            Reading {
               id: track
               text: scene.widgets.media ?? ""
             }
@@ -244,9 +292,9 @@ Rectangle {
           anchors.right: parent.right
           anchors.bottom: parent.bottom
           spacing: Design.spacing.tight
-          visible: alerts.text.length > 0 || (scene.widgets.previews?.length ?? 0) > 0
+          visible: alerts.occupied || (scene.widgets.previews?.length ?? 0) > 0
           width: player.visible ? parent.width * 0.48 : parent.width
-          Status {
+          Reading {
             id: alerts
             horizontalAlignment: Text.AlignRight
             text: [scene.widgets.dnd, scene.widgets.notifications].filter(Boolean).join("  ·  ")
@@ -269,14 +317,17 @@ Rectangle {
     anchors.verticalCenterOffset: (1 - scene.reveal) * (scene.unlocking ? -12 : 16)
     width: Math.min(520, parent.width - 32)
     spacing: Design.spacing.section
-    Caption {
+    Reading {
       objectName: "lockClock"
+      horizontalAlignment: Text.AlignHCenter
       visible: scene.enabledWidget("showClock")
       text: Qt.formatTime(scene.now, "HH:mm")
       font.pixelSize: Math.min(104, scene.height / 7, width / 4)
     }
-    Caption {
+    Reading {
       objectName: "lockDate"
+      horizontalAlignment: Text.AlignHCenter
+      font.pixelSize: Design.typography.heading
       visible: scene.enabledWidget("showDate")
       text: Qt.formatDate(scene.now, "dddd, d MMMM")
     }
