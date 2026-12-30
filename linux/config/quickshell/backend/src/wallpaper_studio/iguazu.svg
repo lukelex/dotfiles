@@ -1,37 +1,100 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1600" height="900" viewBox="0 0 1600 900">
   <defs>
-    <linearGradient id="foam" x2="0" y2="1"><stop stop-color="#88c5be"/><stop offset=".16" stop-color="#fcfff2"/><stop offset=".72" stop-color="#a8d6d6"/><stop offset="1" stop-color="#edf8e8"/></linearGradient>
+    <linearGradient id="foam" x2="0" y2="1">
+      <stop stop-color="#9bcac1"/><stop offset=".08" stop-color="#fffef0"/>
+      <stop offset=".37" stop-color="#dceee5"/><stop offset=".73" stop-color="#a5cfce"/><stop offset="1" stop-color="#ebf6ed"/>
+    </linearGradient>
+    <linearGradient id="basalt" x2=".08" y2="1">
+      <stop stop-color="#74624d"/><stop offset=".13" stop-color="#413c37"/><stop offset=".62" stop-color="#172f36"/><stop offset="1" stop-color="#538188"/>
+    </linearGradient>
+    <linearGradient id="river" x2="0" y2="1">
+      <stop stop-color="#c9e4d7"/><stop offset=".38" stop-color="#78b6ac"/><stop offset="1" stop-color="#418881"/>
+    </linearGradient>
     <radialGradient id="mist"><stop stop-color="#f4fff5"/><stop offset="1" stop-color="#ebfff9" stop-opacity="0"/></radialGradient>
-    <g id="falls">
-      <path fill="url(#foam)" d="M0 0Q15 -6 125 0Q141 20 144 75L185 444H-35L8 89Q12 30 0 0"/>
-      <path fill="#fff" opacity=".67" d="M35 3L22 323L51 15L60 340L64 5M90 6L115 367L111 72L148 371L115 8"/>
+    <path id="canopy" d="M0 49l8 -11 11 2 2 -10 12 -1 6 -9 19 5 9 -8 4 -12 12 2 7 -6 18 4 9 8 -3 5 16 -1 11 11 5 -6 14 1 4 -7 22 6 5 11 11 -2 6 6 22 6 6 19 -191 15Z"/>
+    <g id="crown">
+      <path d="M0 0l-4 -45 -23 -15 23 9 7 -11 -3 16 4 46Z"/>
+      <path d="M-43 -61l4 -7 9 1 10 -6 10 1 5 -6 21 2 4 6 10 -1 7 8 -2 5 -21 2 -12 -3 -12 5 -29 -2Z"/>
     </g>
-    <path id="trees" d="M0 80V38Q17 4 51 24Q94 -19 127 24Q164 14 170 46Q218 4 240 40Q285 9 320 35V80Z"/>
+    <path id="palm" d="M0 0Q22 -90 119 -126Q37 -87 0 0M10 -29Q3 -59 19 -80L14 -44Q11 -87 38 -105L27 -59Q28 -102 56 -113L44 -79Q51 -115 81 -123L63 -96Q79 -129 118 -129L90 -113Q123 -124 151 -109L86 -108Q126 -106 136 -79L67 -94Q113 -88 118 -59L49 -78Q96 -60 95 -36L35 -58Q76 -39 69 -18L22 -44Q51 -24 43 -1Z"/>
+    <g id="cascade">
+      <path fill="url(#foam)" d="M0 0Q36 -7 96 -1Q112 2 112 47L130 192H-14L6 58Q10 14 0 0"/>
+      <path fill="#fffff2" fill-opacity=".68" d="M6 1Q18 0 17 41L1 168L11 43M28 5L36 136L41 32L55 178L50 4M73 4L68 107L82 16L95 183L92 28L104 121L96 7Z"/>
+    </g>
   </defs>
-  <path fill="#204450" d="M0 380H1600V900H0Z"/>
-  <use xlink:href="#falls" transform="translate(518 376) scale(1.7 1)"/>
-  <use xlink:href="#falls" transform="translate(770 377) scale(.45 1)"/>
-  <use xlink:href="#falls" transform="translate(891 376) scale(2 1)"/>
-  <use xlink:href="#falls" transform="translate(1220 377) scale(.7 1)"/>
-  <path fill="#195950" d="M0 319Q350 343 532 453L594 782H0Z"/>
-  <use xlink:href="#falls" transform="translate(260 425) scale(1.92 1)"/>
-  <use xlink:href="#falls" transform="translate(128 424) scale(.6 1)"/>
-  <path fill="#65a6a0" d="M0 755H1600V900H0Z"/>
-  <ellipse fill="url(#mist)" cx="744" cy="743" rx="831" ry="306"/>
-  <ellipse fill="url(#mist)" cx="1023" cy="689" rx="476" ry="253"/>
-  <path fill="#195950" d="M-10000 460H-750Q-450 275 0 319V900H-10000ZM1470 400Q2040 276 2360 449H11600V900H1470Z"/>
-  <use xlink:href="#falls" transform="translate(-412 405) scale(2.1 1)"/>
-  <use xlink:href="#falls" transform="translate(1674 388) scale(1.8 1)"/>
-  <path fill="#16484a" d="M1600 454Q1347 469 1304 611L1186 792L821 900H11600V570H2210Q1910 773 1600 454Z"/>
-  <g fill="#136052">
-    <use xlink:href="#trees" x="1290" y="546"/><use xlink:href="#trees" x="1420" y="485"/>
-    <use xlink:href="#trees" x="1197" y="693"/>
+  <!-- Upper river and the distant rim, seen from the Brazilian bank. -->
+  <path fill="#416d60" d="M-10000 354H-815L-622 305 -534 319 -344 288 -165 340 29 312 143 331 274 324 397 338 496 324 625 331 703 312 812 310 928 333 1101 324 1190 312 1270 326 1435 307 1573 325 1750 273 2011 332 2220 298 2445 354H11600V900H-10000Z"/>
+  <path fill="#355457" d="M-860 380L-201 345 337 362 845 344 1611 358 2280 330 2610 418V797H-860Z"/>
+  <use xlink:href="#cascade" transform="translate(-600 363) scale(3 1.3)"/>
+  <use xlink:href="#cascade" transform="translate(30 353) scale(1.1 1.35)"/>
+  <use xlink:href="#cascade" transform="translate(167 356) scale(2.1 1.43)"/>
+  <use xlink:href="#cascade" transform="translate(437 357) scale(.48 1.28)"/>
+  <use xlink:href="#cascade" transform="translate(844 345) scale(2.47 .87)"/>
+  <use xlink:href="#cascade" transform="translate(1143 350) scale(.61 1)"/>
+  <use xlink:href="#cascade" transform="translate(1348 348) scale(1.66 1.2)"/>
+  <use xlink:href="#cascade" transform="translate(1944 338) scale(2.67 1.68)"/>
+  <path fill="#a1ccc5" d="M-188 349l29 1 14 43 -6 94 -20 -7 3 -76M-121 351l12 3 7 64 -6 57 -7 -90M402 357l12 3 -3 67 -8 35M1232 349l32 1 6 49 -12 75 -16 -117M1288 350l14 -1 1 37 -7 80M1593 351l76 -3 19 127 -93 3 6 -73Z"/>
+  <path fill="#a7cdc1" d="M-450 575L780 489 1098 461 1392 477 2094 461V780H-450Z"/>
+  <path fill="#e6f0da" d="M803 502l256 -26 -59 13 214 4 -131 7 -50 -4 -141 19M1116 471l124 -3 89 8 -117 1M1285 505l242 -14 -80 21Z"/>
+  <path fill="#304645" d="M988 489l11 -10 26 -3 16 8M1101 501l15 -11 25 4 8 6M1162 502l49 -16 11 2 8 10M1281 481l34 -12 27 8Z"/>
+
+  <!-- A wooded island breaks the arc of the falls into two levels. -->
+  <path fill="url(#basalt)" d="M-803 455L-385 426 -55 504 156 522 336 483 479 468 591 481 733 512 889 534 1062 524 1135 534 1255 516 1372 523 1563 485 1871 479 2052 520 2488 463V797H-803Z"/>
+  <path fill="#273939" d="M295 508l72 -15 37 11 -11 66 -7 -22 -14 54 1 67 -40 28 8 -82 -19 -39M651 519l94 13 7 48 -17 28 -11 -45 -18 83 -9 -72 -37 28M990 549l77 -8 17 20 -12 63 -4 -54 -22 99 -10 -73 -13 57 -30 -17M1284 533l63 8 -20 127 -7 -69 -29 93Z"/>
+  <path fill="#987957" fill-opacity=".55" d="M341 502l95 -14 -36 13 -13 47 -3 -39M1016 546l45 -13 47 8 -51 7 -14 52 1 -51 -21 15M1154 544l31 -11 -12 74 -4 -52M1269 534l97 -9 -58 13 -10 19Z"/>
+  <path fill="#194a40" d="M294 472L406 429 441 402 526 377 616 380 669 338 771 340 812 368 858 373 839 425 890 455 874 484 913 506 883 543 828 540 792 581 760 553 686 518 632 562 595 524 529 502 502 553 420 512 339 527Z"/>
+  <g fill="#316841">
+    <use xlink:href="#canopy" x="396" y="372"/>
+    <use xlink:href="#canopy" transform="translate(571 307) scale(1.17 1.43)"/>
+    <use xlink:href="#canopy" transform="translate(881 386) scale(-.73 1)"/>
+    <use xlink:href="#canopy" transform="translate(280 430) scale(.83 .7)"/>
+    <use xlink:href="#crown" transform="translate(726 340) scale(.72 .68)"/>
+    <use xlink:href="#crown" transform="translate(569 395) scale(.47 .56)"/>
   </g>
-  <path fill="#0b383c" d="M-10000 658H-830Q-456 873 0 573Q168 643 188 742Q418 765 536 900H-10000Z"/>
-  <g fill="#092e37">
-    <use xlink:href="#trees" transform="translate(0 747) scale(1.3 2)"/>
-    <use xlink:href="#trees" transform="translate(1050 761) scale(2 2)"/>
+  <path fill="#578243" d="M453 401l25 -20 41 6 -28 6 -8 12M604 350l26 -12 11 1 4 -14 25 -9 24 6 -26 9 -6 11 -23 1 -7 7M790 410l15 -15 32 5 -24 13M354 442l40 -11 47 15 -50 -4 -32 11Z"/>
+  <g fill="#245a3a">
+    <use xlink:href="#canopy" transform="translate(493 415) scale(1.35 1.2)"/>
+    <use xlink:href="#canopy" x="681" y="457"/>
+    <use xlink:href="#canopy" transform="translate(1070 478) scale(.56 .65)"/>
+    <use xlink:href="#canopy" transform="translate(1386 395) scale(2.1 1.6)"/>
   </g>
-  <use xlink:href="#trees" fill="#092e37" transform="translate(-330 764) scale(1.03 2)"/>
-  <use xlink:href="#trees" fill="#092e37" transform="translate(1600 719) scale(2 2.4)"/>
+  <use xlink:href="#cascade" transform="translate(-337 463) scale(2.5 1.7)"/>
+  <use xlink:href="#cascade" transform="translate(123 516) scale(1.36 1.29)"/>
+  <use xlink:href="#cascade" transform="translate(422 491) scale(.52 1.43)"/>
+  <path fill="url(#foam)" d="M535 493q14 -4 21 6l7 69 -9 44 8 23 -34 110 11 -104 10 -54ZM618 525q25 -12 31 1l-8 60 10 20 -12 57 -37 79 21 -119 -2 -24 13 -48ZM776 539q29 -7 26 9l-7 54 17 17 -8 110 -26 -52 3 -67 6 -16Z"/>
+  <path fill="#193f32" d="M284 528l40 -25 32 10 4 26 21 10 -17 40 -30 -9 -3 56 -23 -21M485 566l18 -26 34 8 -15 34 12 38 -32 3M659 559l31 -37 47 10 -9 43 -20 -6 -8 58 -24 -19 -12 48 -16 -52Z"/>
+  <ellipse fill="url(#mist)" cx="281" cy="614" rx="318" ry="279"/>
+
+  <!-- The near sheet curls over the lip, then splits around basalt ribs. -->
+  <path fill="url(#foam)" d="M866 530Q915 517 951 527L973 523 1018 527Q1038 544 1034 612L1051 743 1037 784H837L868 622Q883 547 866 530M1093 528L1128 527Q1142 553 1136 584L1161 760H1072L1097 607Q1101 547 1093 528M1201 516L1252 514Q1271 519 1278 559L1305 748H1181L1213 602Q1221 538 1201 516Z"/>
+  <path fill="#78b1af" fill-opacity=".7" d="M877 537Q906 539 890 635L864 727 883 613M929 529Q947 546 928 703L933 588M992 535L1003 577 1009 711 990 657 985 590M1104 534L1118 564 1104 719 1110 576M1238 522L1258 565 1267 704 1244 604Z"/>
+  <path fill="#fffff5" d="M867 532Q880 521 922 529L903 534Q921 560 900 651L907 579 889 543M947 533Q957 536 964 581L966 693 950 602 944 651M972 550L977 581 982 700 970 637M997 528Q1032 525 1028 574L1024 632 1014 556M1123 532L1132 591 1132 677 1120 603M1208 524Q1232 532 1231 585L1216 706 1222 576M1251 524Q1274 529 1271 583L1283 675 1263 593Z"/>
+  <use xlink:href="#cascade" transform="translate(1352 510) scale(1.35 1.32)"/>
+  <use xlink:href="#cascade" transform="translate(1733 475) scale(2.1 1.6)"/>
+  <path fill="#f3fff2" fill-opacity=".75" d="M413 504l3 1 -6 136 -5 22M525 519l6 7 3 75 -19 70 12 -69M563 528l4 3 -2 69M653 532l4 20 -6 30M772 550l4 9 -2 41M856 542l9 19 -7 89 -10 35 11 -95M921 548l4 16 -13 118M1040 568l7 8 2 82M1082 534l5 6 -6 96M1143 535l4 17 4 70 -3 34M1190 519l6 6 8 57 -9 61M1283 550l3 4 11 104Z"/>
+  <path fill="url(#river)" d="M-10000 756H11600V900H-10000Z"/>
+  <path fill="#e3f4df" fill-opacity=".76" d="M208 763l278 -38 117 9 121 -15 131 10 91 -24 82 18 32 -8 118 20 97 -31 112 25 84 31 -262 11 -140 -5 -100 19 -248 -18 -197 7M615 790l182 -9 84 16 -96 -4M841 818l220 -32 105 2 -213 15M338 829l223 8 117 19 -175 -14M704 872l84 5 112 -10 -125 18Z"/>
+  <ellipse fill="url(#mist)" cx="594" cy="713" rx="459" ry="161"/>
+  <ellipse fill="url(#mist)" cx="1012" cy="719" rx="339" ry="174"/>
+  <ellipse fill="url(#mist)" cx="1440" cy="713" rx="315" ry="216"/>
+
+  <path fill="#164842" d="M-10000 422H-825L-698 416 -591 483 -534 581 -411 589 -345 658 -142 621 29 640 117 698 269 781 424 900H-10000ZM11600 394H2280L2185 439 2084 645 1929 651 1774 564 1629 589 1518 669 1464 744 1275 842 1103 900H11600Z"/>
+  <g fill="#206142">
+    <use xlink:href="#canopy" transform="translate(-242 528) scale(1.53 2.4)"/>
+    <use xlink:href="#canopy" x="-19" y="638"/>
+    <use xlink:href="#canopy" transform="translate(1439 552) scale(1.82 1.63)"/>
+    <use xlink:href="#canopy" transform="translate(1307 704) scale(1.27 1.35)"/>
+  </g>
+  <path fill="#0b3433" d="M-10000 625H-735L-390 731 -166 604 0 665 41 720 91 700 205 766 212 796 322 808 413 858 528 900H-10000ZM11600 659H2167L1945 770 1720 651 1666 686 1599 663 1505 753 1403 767 1372 813 1271 827 1182 877 1024 900H11600Z"/>
+  <g fill="#0b3433">
+    <use xlink:href="#canopy" x="125" y="760"/>
+    <use xlink:href="#palm" transform="translate(109 752) rotate(-24) scale(1.5 1.62)"/>
+    <use xlink:href="#palm" transform="translate(110 753) rotate(34) scale(1.2)"/>
+    <use xlink:href="#palm" transform="translate(1464 839) scale(-1.52 1.13) rotate(-18)"/>
+  </g>
+  <g fill="#175140">
+    <use xlink:href="#palm" transform="translate(-32 940) rotate(22) scale(1.8 1.6)"/>
+    <use xlink:href="#palm" transform="translate(297 903) rotate(17)"/>
+    <use xlink:href="#palm" transform="translate(1564 945) scale(-2 1.55) rotate(-9)"/>
+  </g>
 </svg>

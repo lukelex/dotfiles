@@ -4,11 +4,16 @@ use gdk_pixbuf::{prelude::PixbufLoaderExt, PixbufLoader};
 
 #[cfg(test)]
 mod bench;
+mod canyon;
+mod fuji;
 mod illustration;
+mod relief;
 mod season;
+mod shore;
 mod snow;
 mod sunlight;
 mod terrain;
+mod tuscany;
 use terrain::Terrain;
 
 pub(super) const SCENES: [&str; 19] = [
@@ -418,58 +423,56 @@ impl Weather {
     w
   }
 
-  fn surface(
-    &self,
-    mut color: Color,
-    x: f64,
-    y: f64,
-    air: Color,
-    ice: Color,
-    ground: bool,
-    fog_bank: f64,
-  ) -> Color {
-    if self.cover == 0. {
-      return color;
+  fn row(&self, y: f64, air: Color, ice: Color) -> impl FnMut(Color, f64, bool, f64) -> Color + '_ {
+    let mut fog = texture_line(y * 23.);
+    let mut streaks = texture_line(y * 46.);
+    let mut sheen = texture_line(y * 340.);
+    let mut drift = texture_line(y * 43.);
+    let mut flakes = texture_line(y * 220.);
+    move |mut color, x, ground, fog_bank| {
+      if self.cover == 0. {
+        return color;
+      }
+      let gray = color[0] * 0.25 + color[1] * 0.65 + color[2] * 0.1;
+      color = mix(color, [gray * 0.78, gray * 0.87, gray], self.cover * 0.53);
+      if self.fog > 0. {
+        let haze = self.fog
+          * (0.65 + 0.35 * fog(x * 5.))
+          * (0.32 + 0.8 * fog_bank)
+          * (1. - 0.72 * smooth((y - 0.5) / 0.5));
+        color = mix(color, air, haze);
+      }
+      if self.rain > 0. {
+        let wet = if ground {
+          self.rain * smooth((y - 0.29) / 0.57)
+        } else {
+          0.
+        };
+        let streak = streaks((x + y * 0.12) * 1100.);
+        color = color.map(|v| v * (1. - 0.22 * wet));
+        let sheen = if wet > 0. {
+          smooth((sheen(x * 27.) - 0.6) / 0.4)
+        } else {
+          0.
+        };
+        color = mix(
+          color,
+          ice,
+          0.24 * wet * sheen + self.rain * 0.32 * smooth((streak - 0.76) / 0.24),
+        );
+      }
+      if self.snow {
+        let settled = if ground && y > 0.69 {
+          let drift = drift(x * 19.);
+          smooth((y - 0.78 + 0.09 * drift) / 0.23)
+        } else {
+          0.
+        };
+        let flakes = smooth((flakes(x * 390.) - 0.895) / 0.105);
+        color = mix(color, ice, 0.5 * self.settled * settled + 0.5 * flakes);
+      }
+      color
     }
-    let gray = color[0] * 0.25 + color[1] * 0.65 + color[2] * 0.1;
-    color = mix(color, [gray * 0.78, gray * 0.87, gray], self.cover * 0.53);
-    if self.fog > 0. {
-      let haze = self.fog
-        * (0.65 + 0.35 * texture(x * 5., y * 23.))
-        * (0.32 + 0.8 * fog_bank)
-        * (1. - 0.72 * smooth((y - 0.5) / 0.5));
-      color = mix(color, air, haze);
-    }
-    if self.rain > 0. {
-      let wet = if ground {
-        self.rain * smooth((y - 0.29) / 0.57)
-      } else {
-        0.
-      };
-      let streak = texture((x + y * 0.12) * 1100., y * 46.);
-      color = color.map(|v| v * (1. - 0.22 * wet));
-      let sheen = if wet > 0. {
-        smooth((texture(x * 27., y * 340.) - 0.6) / 0.4)
-      } else {
-        0.
-      };
-      color = mix(
-        color,
-        ice,
-        0.24 * wet * sheen + self.rain * 0.32 * smooth((streak - 0.76) / 0.24),
-      );
-    }
-    if self.snow {
-      let settled = if ground {
-        let drift = texture(x * 19., y * 43.);
-        smooth((y - 0.78 + 0.09 * drift) / 0.23)
-      } else {
-        0.
-      };
-      let flakes = smooth((texture(x * 390., y * 220.) - 0.895) / 0.105);
-      color = mix(color, ice, 0.5 * self.settled * settled + 0.5 * flakes);
-    }
-    color
   }
 }
 
@@ -639,6 +642,45 @@ fn texture_line(y: f64) -> impl FnMut(f64) -> f64 {
     let a = cell[0] * (1. - t) + cell[1] * t;
     let b = cell[2] * (1. - t) + cell[3] * t;
     a + (b - a) * ty
+  }
+}
+
+// The smallest cloud spans 1/48 of the canvas. Sample its density at
+// least eight times across that distance and interpolate visible spans.
+fn cloud_line(
+  v: f64,
+  offset: f64,
+  span: f64,
+  width: usize,
+  exact: bool,
+) -> impl FnMut(usize, f64) -> f64 {
+  let mut large = texture_line(v * 19.);
+  let mut medium = texture_line(v * 48.);
+  let mut small = texture_line(v * 120.);
+  let mut sample = move |u| large(u * 6.) * 0.55 + medium(u * 15.) * 0.30 + small(u * 48.) * 0.15;
+  let stride = if exact {
+    1
+  } else {
+    ((width as f64 / span / 384.) as usize).max(1)
+  };
+  let inv = 1. / stride as f64;
+  let mut end = None;
+  let mut right = 0.;
+  let mut slope = 0.;
+  move |col, x| {
+    if stride == 1 {
+      return sample(x);
+    }
+    if let Some(last) = end {
+      if col < last {
+        return right - (last - col) as f64 * slope;
+      }
+    }
+    let left = if end == Some(col) { right } else { sample(x) };
+    end = Some(col + stride);
+    right = sample((col + stride) as f64 / width as f64 * span + offset);
+    slope = (right - left) * inv;
+    left
   }
 }
 
@@ -855,9 +897,9 @@ fn twilight(alt: f64) -> f64 {
   smooth((alt + 13.) / 8.) * smooth((6. - alt) / 11.)
 }
 
-// Sample across the lunar disc to soften the reflection as it passes a
+// Sample across the disc to soften the reflection as it passes a
 // ridge. Ambient sky light remains even when the disc is hidden.
-fn moon_clearance(ridges: &[[f64; 5]], view: &View, x: f64, y: f64, aspect: f64) -> f64 {
+fn disc_clearance(ridges: &[[f64; 5]], view: &View, x: f64, y: f64, aspect: f64) -> f64 {
   let radius = 0.041;
   let mut visible = 0.;
   for i in -8..=8 {
@@ -902,15 +944,6 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
     gold * (1. - 0.65 * weather.cover),
   );
   let horizon = mix(horizon, [242., 132., 141.], blue * 0.52);
-  let haze = mix(air, [148., 169., 213.], daylight);
-  let distance_tint: [Color; 5] = std::array::from_fn(|k| {
-    let distance = 1. - k as f64 / 4.;
-    mix(
-      horizon,
-      haze,
-      distance * distance * daylight * (0.45 + 0.22 * weather.cover),
-    )
-  });
   let pillars = r.source == "scene:zhangjiajie";
   let falls = r.source == "scene:iguazu";
   let dunes = r.source == "scene:sossusvlei";
@@ -952,14 +985,7 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
     .map(|(bytes, p)| (bytes, p.rowstride() as usize, p.n_channels() as usize));
   let mut data = vec![0; (w * h * 3) as usize];
   let ridges: Vec<[f64; 5]> = (0..w)
-    .map(|col| {
-      let x = col as f64 / w as f64;
-      let mut heights = terrain.ridges(view.x(x));
-      if terrain == Terrain::Fuji && view.span != 1. {
-        heights[4] = terrain.ridges(x)[4];
-      }
-      heights
-    })
+    .map(|col| terrain.ridges(view.x(col as f64 / w as f64)))
     .collect();
   let gain = mix(
     mix([0.16, 0.22, 0.36], [0.37, 0.48, 0.69], lunar),
@@ -970,11 +996,11 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
   let shore = terrain.shore();
   let moonlight = lunar * night;
   let reflection = if alt > 0. {
-    smooth(alt / 7.) * direct
+    smooth(alt / 7.) * direct * disc_clearance(&ridges, &view, sun_x, sun_y, aspect)
   } else if moonlight > 0. {
     smooth(-alt / 7.)
       * moonlight
-      * (0.08 + 0.92 * moon_clearance(&ridges, &view, moon.x, moon.y * sky_scale, aspect))
+      * (0.08 + 0.92 * disc_clearance(&ridges, &view, moon.x, moon.y * sky_scale, aspect))
   } else {
     0.
   };
@@ -984,7 +1010,6 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
     [200., 222., 251.]
   };
   let sample_radius = (0.005 * w as f64 / view.span).round().max(1.) as usize;
-  let snowline = terrain.snowline() + season.snow_shift;
   // A ridge's exposure is shared by every row, including its reflection.
   let sunlight = sunlight::Sunlight::new(&ridges, rgba, h as usize, &view, alt, hour, direct);
   let snow_cover: Vec<[(f32, f32); 5]> = if snowy && photo.is_none() {
@@ -1010,7 +1035,6 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
   } else {
     vec![]
   };
-  let snow_light = mix(highlight, ice, season.winter * daylight * 0.86);
   let base = mix([8., 16., 34.], season.base(terrain.base()), daylight);
   let ambient = Ambient::at(r.time, r.ambient && photo.is_none());
   let aurora = terrain.aurora(alt, direct, lunar, r.time + ambient.aurora_ms, w);
@@ -1032,6 +1056,26 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
   } else {
     vec![]
   };
+  let side = hour.sin() * daylight * direct + (moon.x - 0.5) * moonlight;
+  let shore_art = shore::Shore::new(terrain, &view, width, gain, daylight, side);
+  let relief = relief::Relief::new(terrain, &season, gain, horizon, side, gold * direct);
+  let tuscany =
+    (terrain == Terrain::Tuscany).then(|| tuscany::Scene::new(&season, gain, horizon, side));
+  let canyon =
+    (terrain == Terrain::Canyon).then(|| canyon::Scene::new(gain, horizon, side, season.winter));
+  let fuji = (terrain == Terrain::Fuji).then(|| {
+    fuji::Scene::new(
+      width,
+      rows,
+      &season,
+      gain,
+      horizon,
+      gold * direct,
+      side,
+      daylight,
+      r.pack.map_or(weather.settled, |p| p.sheltered),
+    )
+  });
   // Compute visibility before shading so ray sampling is independent of
   // the order in which worker threads paint the rows.
   let mut sky = Vec::new();
@@ -1068,14 +1112,26 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
     vec![]
   };
   let transmission: [f64; 256] = std::array::from_fn(|a| a as f64 / 255.);
-  let paint_rows = |start_row: usize, chunk: &mut [u8]| {
+  // Reflect the completed land and sky in place. With precipitation or fog
+  // the last pass includes effects between the camera and the landscape;
+  // in that case shade the reflected rows directly. Fuji has a near branch
+  // and the SVGs have foregrounds which must also stay out of the water.
+  let mirror =
+    shore < 1. && pixels.is_none() && rgba.is_none() && fuji.is_none() && weather.cover == 0.;
+  let bank = if mirror {
+    (0..rows)
+      .find(|&row| view.y(row as f64 / h as f64) > shore)
+      .unwrap_or(rows)
+  } else {
+    rows
+  };
+  let paint_rows = |start_row: usize, chunk: &mut [u8], reflected: &[u8]| {
     for (local, line) in chunk.chunks_exact_mut(width * 3).enumerate() {
       let row = start_row + local;
       let y = row as f64 / h as f64;
       let scene_y = view.y(y);
       let water = scene_y > shore;
       let damp = 0.22 * r.damp * smooth((y - 0.29) / 0.57);
-      let ridge_brightness = if water { 0.93 } else { 0.93 - damp };
       let (depth, phase, ripple) = water_row(scene_y, shore);
       let edge = smooth(depth / 0.055);
       let tint = terrain.water_tint(top, gain, depth);
@@ -1103,16 +1159,62 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
       } else {
         aspect / (0.68 + 0.94 * smooth(depth))
       };
+      let lake_color = |c, col, x, wave| {
+        let lake = glint(
+          mix(c, tint, opacity),
+          reflected_light,
+          x - light_x,
+          wave,
+          reflection * edge,
+          glint_scale,
+        );
+        let lake = terrain.water(lake, view.x(x), scene_y, ripple, gain, aurora.get(col));
+        season.water(lake, x, scene_y, gain)
+      };
+      if !reflected.is_empty() {
+        let scale = h as f64 / view.height;
+        let center = h as f64 - (1. - terrain_v) * scale;
+        let amplitude = (0.004 + 0.038 * depth) * scale;
+        for (col, out) in line.chunks_exact_mut(3).enumerate() {
+          let x = col as f64 / w as f64;
+          let wave = waves((x + 1.) * frequency);
+          let sy = ((center + (wave - 0.5) * amplitude + 0.5) as usize).min(bank - 1);
+          let offset = (sy * width + col) * 3;
+          let image = std::array::from_fn(|i| reflected[offset + i] as f64);
+          let c = lake_color(image, col, x, wave);
+          for (dst, channel) in out.iter_mut().zip(c) {
+            *dst = (channel + 0.5) as u8;
+          }
+        }
+        continue;
+      }
       let background = mix(
         background,
         [133., 110., 183.],
         blue * 0.56 * smooth(1. - (sky_y - 0.51).abs() / 0.46),
       );
       let blush = (0.25 * gold * direct + 0.36 * blue) * smooth(sky_y);
-      let mut large = texture_line(v * 19.);
-      let mut medium = texture_line(v * 48.);
-      let mut small = texture_line(v * 120.);
-      let mut rock = texture_line(terrain_v * 30.);
+      let mut clouds = cloud_line(v, ambient.clouds, view.span, width, fuji.is_some());
+      let mut veil = texture_line(v * 11.);
+      let mut billows = texture_line(v * 45.);
+      let mut weather_row = weather.row(y, air, ice);
+      let mut mountain = fuji.as_ref().map(|scene| scene.row(terrain_v));
+      let mut fields = tuscany.as_ref().map(|scene| scene.row(terrain_v));
+      let mut mesas = canyon.as_ref().map(|scene| {
+        let mut rocks = scene.row(terrain_v);
+        let tree = scene.tree(terrain_v);
+        let mut scan = relief::scanline(&view, &ridges, move |x, k, d, _| rocks(x, k, d));
+        move |col, x, k| tree(x).unwrap_or_else(|| scan(col, k, terrain_v))
+      });
+      let mut landscape = relief::scanline(&view, &ridges, relief.row(terrain_v));
+      let snow_light = if fuji.is_some() {
+        0.
+      } else {
+        relief.snow(terrain_v)
+      };
+      let mut samples = illustration::samples(terrain, y, h, &view);
+      let mut mist_line = texture_line(scene_y * 34.);
+      let branch = fuji.as_ref().map(|scene| scene.branch(row));
       let rays = exposed > 0. && y > sun_y + 0.043;
       let ray_rows = if rays {
         ray_axis(row, rows, sun_y).map(|sy| sy * width)
@@ -1123,7 +1225,10 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
         let i = row * w as usize + col;
         let x = col as f64 / w as f64;
         let mut ground = pixels.is_some();
-        let mut color = if let Some((bytes, stride, channels)) = &pixels {
+        let mut color = if let Some(ink) = branch.as_ref().and_then(|sample| sample(col)) {
+          ground = true;
+          ink
+        } else if let Some((bytes, stride, channels)) = &pixels {
           let offset = row * stride + col * channels;
           std::array::from_fn(|k| bytes[offset + k] as f64 * gain[k])
         } else {
@@ -1131,12 +1236,17 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
           let opaque =
             rgba.is_some_and(|bytes| bytes[offset + 3] >= if pillars { 112 } else { 255 });
           let heights = &ridges[col];
-          let layers = if terrain == Terrain::Fuji && season.bare(x, terrain_v) {
-            &heights[..4]
+          let wave = if water && !opaque {
+            waves((x + 1.) * frequency)
           } else {
-            &heights[..]
+            0.
           };
-          let ridge = layers.iter().rposition(|height| terrain_v >= *height);
+          let surface = if water {
+            terrain_v + (wave - 0.5) * (0.004 + 0.038 * depth)
+          } else {
+            terrain_v
+          };
+          let ridge = heights.iter().rposition(|height| surface >= *height);
           ground = !water && ridge.is_some();
           let mut c = background;
           if !opaque {
@@ -1150,9 +1260,7 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
                 );
               }
               if v < 0.63 * sky_scale && !weather.clear {
-                let clouds = large(cloud_x * 6.) * 0.55
-                  + medium(cloud_x * 15.) * 0.30
-                  + small(cloud_x * 48.) * 0.15;
+                let clouds = clouds(col, cloud_x);
                 let veil = smooth((clouds - 0.48) / 0.36) * smooth(v / 0.24);
                 c = mix(
                   c,
@@ -1211,132 +1319,87 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
                 }
               }
               if weather.cover > 0. {
-                let cloud =
-                  0.68 * texture(cloud_x * 5., v * 11.) + 0.32 * texture(cloud_x * 20., v * 45.);
+                let cloud = 0.68 * veil(cloud_x * 5.) + 0.32 * billows(cloud_x * 20.);
                 let opacity = smooth((cloud + weather.cover - 0.73) / 0.54);
                 c = mix(c, air.map(|k| k * (0.69 + cloud * 0.47)), opacity);
               }
             }
             // Even the illustrated foregrounds sit in the same layered atmosphere.
-            let v = terrain_v;
             if let Some(k) = ridge {
-              let height = ridges[col][k];
-              let depth = k as f64 / 4.;
-              c = mix(
-                base,
-                distance_tint[k],
-                (0.64 - 0.14 * k as f64 + (v - height) * 0.48) * (1. - depth * 0.3),
-              );
-              let slope = rock(x * 95.);
-              let snow = smooth((snowline - v + 0.09 * (slope - 0.5)) / 0.09);
-              c = mix(
-                c,
-                snow_light,
-                snow * (0.04 + 0.15 * lunar * night + 0.64 * daylight),
-              );
-              if snowy && v - height < 0.039 {
-                let (cover, falloff) = snow_cover[col][k];
-                c = mix(
-                  c,
-                  ice,
-                  f64::from(cover) * smooth(1. - (v - height) * f64::from(falloff)),
-                );
-              }
-              let shade = if moonlight > 0. {
-                let facing = ridges[(col + sample_radius).min(width - 1)][k]
-                  - ridges[col.saturating_sub(sample_radius)][k];
-                ((moon.x - x) * facing * 100.).clamp(-1., 1.) * moonlight
+              let depth = surface - heights[k];
+              let world_x = view.x(x);
+              c = if let Some(shade) = &mut mountain {
+                shade(world_x, k, depth, surface)
+              } else if let Some(shade) = &mut fields {
+                shade(world_x, k, depth)
+              } else if let Some(shade) = &mut mesas {
+                shade(col, world_x, k)
               } else {
-                0.
+                let color = landscape(col, k, surface);
+                terrain.mist(color, k, world_x, surface, gain, ambient.mist)
               };
-              c = c.map(|channel| channel * (ridge_brightness + 0.14 * slope + 0.18 * shade));
-              if !r.season_date.is_empty() && depth > 0. {
-                let leaves = 0.36 * slope + 0.64 * texture(x * 210., v * 125.);
-                c = season.foliage(c, depth * (1. - snow), leaves, gain);
+              if k > 0 || terrain != Terrain::Fuji {
+                if fields.is_none() && mesas.is_none() {
+                  c = sunlight.light(c, col, k, depth, snow_light);
+                }
+                if snowy && depth < 0.039 {
+                  let (cover, falloff) = snow_cover[col][k];
+                  c = mix(
+                    c,
+                    ice,
+                    f64::from(cover) * smooth(1. - depth * f64::from(falloff)),
+                  );
+                }
               }
-              let detail_x = match terrain {
-                Terrain::Tuscany
-                | Terrain::Highlands
-                | Terrain::Patagonia
-                | Terrain::Algonquin
-                | Terrain::Fjord
-                | Terrain::Canyon
-                | Terrain::Glacier => view.x(x),
-                _ => x,
-              };
-              c = terrain.detail(
-                c,
-                k,
-                detail_x,
-                v,
-                gain,
-                gold * direct,
-                season.bloom,
-                ambient.mist,
-              );
-              c = sunlight.light(c, col, k, v - height, snow);
-              if moonlight > 0. {
-                let rim = smooth(1. - (v - height) / 0.08);
-                c = mix(
-                  c,
-                  [152., 192., 238.],
-                  rim * (0.065 * moonlight + 0.13 * shade.max(0.)),
-                );
+              if ground && damp > 0. {
+                c = c.map(|value| value * (1. - damp));
               }
             }
-            if terrain == Terrain::Fuji && season.winter > 0. {
-              c = season.branches(c, x, v, gain);
+            if let Some(ink) = shore_art.as_ref().and_then(|art| art.sample(col, surface)) {
+              c = ink;
+              ground = !water;
             }
             if water {
-              let lake = glint(
-                mix(c, tint, opacity),
-                reflected_light,
-                x - light_x,
-                waves((x + 1.) * frequency),
-                reflection * edge,
-                glint_scale,
-              );
-              c = terrain.water(lake, x, scene_y, ripple, gain, aurora.get(col));
-              c = season.water(c, x, scene_y, gain);
+              c = lake_color(c, col, x, wave);
             }
           }
           if let Some(bytes) = rgba {
             let mut foreground = std::array::from_fn(|k| bytes[offset + k] as f64 * gain[k]);
             if bytes[offset + 3] != 0 {
               let y = scene_y.max(0.);
+              let u = view.x(x) + 12.;
               let [red, blue] = [bytes[offset], bytes[offset + 2]];
               let pool = falls && blue > 115 && y >= 0.84;
               if bytes[offset + 3] >= 96 {
                 ground = !pool && !(falls && red > 145 && blue > 160);
               }
               let detail = if pool {
-                texture(x * 62., y * 630.) - 0.5
+                texture(u * 62., y * 630.) - 0.5
               } else if falls && red > 145 && blue > 160 {
-                texture(x * 620., y * 9.) - 0.65
+                texture(u * 620., y * 9.) - 0.65
               } else if dunes {
-                texture(x * 48., y * 420. + x * 32.) - 0.5
+                texture(u * 48., y * 420. + u * 32.) - 0.5
               } else if pillars {
-                texture(x * 410., y * 54.) - 0.5
+                texture(u * 410., y * 54.) - 0.5
               } else {
-                texture(x * 260., y * 145.) - 0.5
+                0.
               };
-              let shade = 0.90 - if ground { damp } else { 0. }
-                + detail * 0.12
-                + 0.07 * texture(x * 95., y * 30.)
+              let shade = 0.965 - if ground { damp } else { 0. } + detail * 0.085
                 - 0.16 * smooth((y - 0.78) / 0.22);
               foreground = foreground.map(|channel| channel * shade);
               if !pool {
                 foreground = sunlight.foreground(foreground, col, y);
               }
               let distance = smooth((0.92 - y) / 0.67);
-              foreground = mix(foreground, base, if dunes { 0.22 } else { 0.16 });
-              if !r.season_date.is_empty() && bytes[offset + 1] > red && red < 100 {
-                foreground = season.foliage(foreground, 1., texture(x * 128., y * 65.), gain);
+              foreground = mix(foreground, base, if dunes { 0.11 } else { 0.08 });
+              let green = bytes[offset + 1];
+              if !r.season_date.is_empty() && green > red && green > blue && red < 100 {
+                foreground = season.foliage(foreground, 0.66, green as f64 / 200., gain);
               }
               let haze = if terrain == Terrain::Seychelles {
                 0.14
               } else {
-                0.39
+                0.26
               };
               foreground = mix(foreground, horizon, haze * distance);
               if pool {
@@ -1350,7 +1413,7 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
                 );
               }
               if weather.settled > 0. && row > 0 && ground {
-                let sample_row = illustration::sample_row(terrain, x, y, h, &view);
+                let sample_row = samples(x);
                 let above = sample_row.saturating_sub((h / 100) as usize);
                 let exposed = 1. - bytes[width * rows * 4 + above * width + col] as f64 / 255.;
                 foreground = mix(foreground, ice, 0.75 * weather.settled * exposed);
@@ -1364,7 +1427,7 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
               foreground = mix(
                 foreground,
                 horizon,
-                mist * density * texture((x + ambient.mist) * 8., y * 34.),
+                mist * density * mist_line((u + ambient.mist) * 8.),
               );
             }
             let alpha = bytes[offset + 3];
@@ -1416,16 +1479,33 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
           let bank = fog_centers
             .get(col)
             .map_or(0.5, |center| smooth(1. - (scene_y - center).abs() / 0.23));
-          color = weather.surface(color, x, y, air, ice, ground, bank);
+          color = weather_row(color, x, ground, bank);
         }
-        let grain = (noise(i as u32) - 0.5) * 2.;
+        // A small ordered dither keeps smooth gradients free of bands and
+        // lets the PNG sub filter compress large areas of quiet sky.
+        let grain = if fuji.is_some() || pixels.is_some() {
+          (noise(i as u32) - 0.5) * 2.
+        } else {
+          const DITHER: [u8; 16] = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+          DITHER[(row & 3) * 4 + (col & 3)] as f64 / 16. - 0.46875
+        };
         for (dst, channel) in out.iter_mut().zip(color.iter_mut()) {
           *dst = (*channel + grain) as u8;
         }
       }
     }
   };
-  render_rows(&mut data, width * 3, paint_rows);
+  let (land, water) = data.split_at_mut(bank * width * 3);
+  render_rows(land, width * 3, |start, chunk| {
+    paint_rows(start, chunk, &[])
+  });
+  if !water.is_empty() {
+    render_rows(water, width * 3, |start, chunk| {
+      paint_rows(start + bank, chunk, land)
+    });
+  }
+  drop(fuji);
+  drop(shore_art);
   drop(layer);
   drop(sky);
   let tmp = tempfile::NamedTempFile::new_in(path.parent().unwrap())?;
@@ -1446,7 +1526,7 @@ mod tests {
   #[test]
   fn ridge_eclipses_moon_reflection_gradually() {
     let view = View::new(160, 90, Terrain::Alpine);
-    let at = |y| moon_clearance(&[[0.4; 5]; 160], &view, 0.5, y, 16. / 9.);
+    let at = |y| disc_clearance(&[[0.4; 5]; 160], &view, 0.5, y, 16. / 9.);
     assert_eq!(at(0.3), 1.);
     assert!((at(0.4) - 0.5).abs() < 1e-8);
     assert_eq!(at(0.5), 0.);
@@ -1466,6 +1546,51 @@ mod tests {
         let x = col as f64 / 31.;
         assert_eq!(line(x), texture(x, y));
       }
+    }
+  }
+
+  #[test]
+  fn clouds_stay_close_to_the_full_sample_across_sky_gaps() {
+    for (width, span) in [(1920, 1.), (3840, 1.), (5120, 2.)] {
+      for v in [0.1, 0.3, 0.52] {
+        let mut full = cloud_line(v, 0.04, span, width, true);
+        let mut sampled = cloud_line(v, 0.04, span, width, false);
+        for col in (0..width).filter(|i| i % 85 < 54) {
+          let x = col as f64 / width as f64 * span + 0.04;
+          assert!((full(col, x) - sampled(col, x)).abs() < 0.003);
+        }
+      }
+    }
+  }
+
+  #[test]
+  fn fishing_village_and_reflection_survive_a_portrait_crop() {
+    let request: Request = serde_json::from_value(json!({
+      "time":1782043200000_i64,"latitude":45,"longitude":0,
+      "source":"scene:lofoten","preview":true
+    }))
+    .unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("reine.png");
+    for (w, h) in [(640, 360), (360, 640), (1024, 288)] {
+      paint(&request, &path, w, h).unwrap();
+      let view = View::new(w, h, Terrain::Lofoten);
+      let image = Pixbuf::from_file(&path).unwrap();
+      let bytes = image.read_pixel_bytes();
+      let mut red = [0; 2];
+      for row in 0..h {
+        let y = view.y(row as f64 / h as f64);
+        if (y - 0.69).abs() > 0.075 {
+          continue;
+        }
+        for col in 0..w {
+          let i = (image.rowstride() * row + col * image.n_channels()) as usize;
+          if bytes[i] > bytes[i + 1].saturating_add(42) {
+            red[usize::from(y > 0.69)] += 1;
+          }
+        }
+      }
+      assert!(red[0] > 50 && red[1] > 50, "{w}×{h}: {red:?}");
     }
   }
 
@@ -1661,7 +1786,7 @@ mod tests {
   #[test]
   fn fog_pools_and_snow_settles_only_on_land() {
     let render = |icon, land, bank| {
-      Weather::from_icon(icon).surface([40.; 3], 0.5, 0.95, [160.; 3], [245.; 3], land, bank)[0]
+      Weather::from_icon(icon).row(0.95, [160.; 3], [245.; 3])([40.; 3], 0.5, land, bank)[0]
     };
     assert!(render("cloud-fog", false, 1.) > render("cloud-fog", false, 0.));
     assert!(render("cloud-snow", true, 0.) > render("cloud-snow", false, 0.));
@@ -1696,7 +1821,7 @@ mod tests {
   #[test]
   fn weather_fallback_preserves_the_original_and_conditions_are_distinct() {
     let sample = |icon| {
-      Weather::from_icon(icon).surface([60., 80., 100.], 0.5, 0.95, [150.; 3], [250.; 3], true, 0.5)
+      Weather::from_icon(icon).row(0.95, [150.; 3], [250.; 3])([60., 80., 100.], 0.5, true, 0.5)
     };
     assert_eq!(sample(""), [60., 80., 100.]);
     assert_eq!(sample("unknown"), sample(""));

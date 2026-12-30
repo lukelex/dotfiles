@@ -89,3 +89,84 @@ fn scheduled_frames() {
     }
   }
 }
+
+// Unlike scheduled_frames, compare costs across changes to the artwork.
+// Alternate the order of each pair to reduce CPU frequency bias.
+#[test]
+#[ignore = "paired Fuji CPU, wall time and peak RSS benchmark"]
+fn fuji_frames() {
+  compare(
+    &["scene:fuji"],
+    4,
+    &[
+      ("", "", 0),
+      ("2026-04-11", "sun", 6),
+      ("2026-01-21", "cloud-snow", 1),
+      ("2026-07-20", "cloud-sun", 3),
+      ("2026-10-20", "moon", 11),
+    ],
+  );
+}
+
+#[test]
+#[ignore = "paired gallery CPU, wall time and peak RSS benchmark"]
+fn landscape_frames() {
+  let selected = env::var("DAYLIGHT_SCENES").ok();
+  let scenes: Vec<_> = super::SCENES
+    .into_iter()
+    .filter(|source| {
+      let label = source.strip_prefix("scene:").unwrap_or("alpine");
+      selected
+        .as_ref()
+        .map_or(true, |ids| ids.split(',').any(|id| id == label))
+    })
+    .collect();
+  assert!(!scenes.is_empty());
+  let samples = if env::var_os("DAYLIGHT_WEATHER").is_some() {
+    [
+      ("2026-07-21", "cloud-sun", 0),
+      ("2026-01-21", "cloud-snow", 1),
+    ]
+  } else {
+    [("", "", 0), ("2026-10-17", "sun", -6)]
+  };
+  compare(&scenes, 2, &samples);
+}
+
+fn compare(scenes: &[&str], runs: usize, samples: &[(&str, &str, i64)]) {
+  let root = tempfile::tempdir().unwrap();
+  let baseline = env::var_os("DAYLIGHT_BASELINE").expect("set DAYLIGHT_BASELINE to the old binary");
+  let current = env::var_os("DAYLIGHT_BIN").unwrap_or_else(|| "target/release/qs-wallpaper".into());
+  println!("width,scene,pass,season,build,wall_ms,cpu_ms,rss_kib");
+  for (width, height) in [(1920, 1080), (3840, 2160), (5120, 1440)] {
+    for source in scenes {
+      let scene = source.strip_prefix("scene:").unwrap_or("alpine");
+      let mut builds = [("base", &baseline), ("current", &current)];
+      for pass in 0..runs {
+        for &(date, weather, hour) in samples {
+          let mut request = json!({
+            "time":1782043200000_i64 + hour * 3600000, "latitude":45, "longitude":0,
+            "source":source, "preview":false, "scheduled":true,
+            "displays":[{"name":"TEST","width":width,"height":height}]
+          });
+          if !date.is_empty() {
+            request["seasonDate"] = json!(date);
+          }
+          if !weather.is_empty() {
+            request["weather"] = json!(weather);
+          }
+          let req = request.to_string();
+          for (name, bin) in builds {
+            run(
+              Path::new(bin),
+              &root.path().join(name),
+              &req,
+              &format!("{width},{scene},{pass},{date},{name}"),
+            );
+          }
+        }
+        builds.reverse();
+      }
+    }
+  }
+}

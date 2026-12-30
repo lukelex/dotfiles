@@ -1,16 +1,26 @@
 use super::*;
 use std::io::Read;
 
-pub(super) fn sample_row(terrain: Terrain, x: f64, y: f64, h: i32, view: &View) -> usize {
+// Keep the edge treatment in scene coordinates. Strong displacement tears
+// the thin branches and railing strokes on the illustrated foregrounds.
+pub(super) fn samples(
+  terrain: Terrain,
+  y: f64,
+  h: i32,
+  view: &View,
+) -> impl FnMut(f64) -> usize + '_ {
   let roughness = match terrain {
-    Terrain::Bamboo => 0.004,
-    Terrain::Dunes => 0.006,
-    Terrain::Iguazu => 0.024,
-    _ => 0.012,
+    Terrain::Bamboo | Terrain::Dunes => 0.0014,
+    Terrain::Iguazu => 0.012,
+    _ => 0.004,
   };
-  let dy =
-    roughness * (texture(x * 109., y * 53.) - 0.5 + 0.45 * (texture(x * 444., y * 178.) - 0.5));
-  (((y + dy / view.height) * h as f64).round() as usize).min(h as usize - 1)
+  let mut edge = texture_line(view.y(y) * 53.);
+  let mut grain = texture_line(view.y(y) * 178.);
+  move |x| {
+    let u = view.x(x) + 12.;
+    let dy = roughness * (edge(u * 109.) - 0.5 + 0.45 * (grain(u * 444.) - 0.5));
+    (((y + dy / view.height) * h as f64).round() as usize).min(h as usize - 1)
+  }
 }
 
 // Only the SVG scenes have expensive static layers. Keep displaced
@@ -34,7 +44,7 @@ pub(super) fn load(
     );
   let file = path.with_extension("layer");
   let mut hash = Sha256::new();
-  hash.update(b"warped-rgba-alpha-v1");
+  hash.update(b"warped-rgba-alpha-v2");
   hash.update(svg);
   hash.update(w.to_le_bytes());
   hash.update(h.to_le_bytes());
@@ -64,9 +74,10 @@ pub(super) fn load(
     for (local, line) in chunk.chunks_exact_mut(w as usize * 4).enumerate() {
       let row = start + local;
       let y = row as f64 / h as f64;
+      let mut sample = samples(terrain, y, h, view);
       for (col, pixel) in line.chunks_exact_mut(4).enumerate() {
-        let sample = sample_row(terrain, col as f64 / w as f64, y, h, view) * stride + col * 4;
-        pixel.copy_from_slice(&bytes[sample..sample + 4]);
+        let offset = sample(col as f64 / w as f64) * stride + col * 4;
+        pixel.copy_from_slice(&bytes[offset..offset + 4]);
       }
     }
   });

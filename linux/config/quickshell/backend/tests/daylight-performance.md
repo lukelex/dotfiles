@@ -25,6 +25,95 @@ happens outside the timer. These measurements include monitor fallback,
 rendering, encoding and atomic publication of the cache file. They exclude
 applying the image, compositor work and the optional six-second fade.
 
+## Comparing intentional artwork changes
+
+Use `landscape_frames` when a new illustration is expected to change pixels:
+
+```sh
+DAYLIGHT_BASELINE=/tmp/opencode/daylight-before cargo test --lib landscape_frames -- --ignored --nocapture
+```
+
+Set `DAYLIGHT_SCENES=alpine,lofoten` to narrow the comparison to specific
+gallery entries. The test runs each scene at default noon and in low October
+sun with seasonal colors, twice per resolution, reversing build order on
+the second pass. The binaries have separate caches. Pass 0 at noon includes
+initial SVG rasterization, so compare it separately from warm frames when
+investigating an illustration. Set `DAYLIGHT_WEATHER=1` to run July clouds
+and January snow instead. Keep both builds fixed throughout each run.
+
+### Landscape collection
+
+The baseline was a saved release build with the new Fuji scene and the
+previous artwork for the other 18 scenes. The second build also includes
+the snow accumulation changes in `c6938c6b`. A small `wait4` runner used
+the requests and ordering above to avoid inheriting the test process's
+peak memory at 1080p. The table gives the mean per frame for the 18 changed
+scenes, with two passes per build and condition (864 processes total).
+Each scene has equal weight. The October sample uses the same June solar
+clock as the default, shifted six hours earlier, with `seasonDate` set to
+October 17 to exercise foliage changes.
+
+| Resolution | Condition | Wall ms, before → after | CPU ms, before → after | Peak MiB, before → after |
+| --- | --- | ---: | ---: | ---: |
+| 1920×1080 | Default | 92.7 → 83.3 | 208.0 → 180.1 | 25.8 → 25.9 |
+| 1920×1080 | October | 69.7 → 62.0 | 168.9 → 141.4 | 24.6 → 24.6 |
+| 1920×1080 | Clouds | 92.9 → 84.4 | 231.2 → 198.9 | 25.7 → 25.8 |
+| 1920×1080 | Snow | 153.3 → 86.1 | 310.5 → 238.3 | 24.6 → 24.7 |
+| 3840×2160 | Default | 242.0 → 217.0 | 782.1 → 627.2 | 58.1 → 57.8 |
+| 3840×2160 | October | 188.3 → 162.4 | 627.3 → 482.4 | 56.4 → 55.7 |
+| 3840×2160 | Clouds | 219.5 → 187.4 | 791.6 → 627.1 | 58.1 → 58.0 |
+| 3840×2160 | Snow | 251.3 → 197.8 | 1107.9 → 796.3 | 56.7 → 56.6 |
+| 5120×1440 | Default | 204.4 → 192.8 | 636.2 → 544.7 | 53.3 → 53.1 |
+| 5120×1440 | October | 167.9 → 150.4 | 540.7 → 445.8 | 51.5 → 51.1 |
+| 5120×1440 | Clouds | 215.9 → 186.4 | 747.5 → 615.7 | 53.2 → 53.2 |
+| 5120×1440 | Snow | 250.1 → 198.7 | 1064.5 → 780.2 | 52.0 → 52.1 |
+
+One 1932 ms baseline render of Jökulsárlón inflates the 1080p snow wall
+time above. Four extra paired passes for that scene averaged 72.9 → 67.7 ms.
+The review thresholds were exceeded by Alpine and Sossusvlei at 5120×1440
+and Jökulsárlón at 1080p. None repeated in four additional paired passes.
+
+Clear water reuses the RGB rows above the shore, keeping the extra pass
+within the output buffer. Fog and precipitation need separate shading so
+the weather in front of the camera does not appear in the reflection.
+Broad terrain colors and clouds are interpolated along each scanline;
+silhouettes and foreground masks retain the output resolution. Worker
+limits and the adaptive scheduler are unchanged. With a meadow replacing
+the lake, the Dolomites scene now qualifies for the ordinary 15-minute
+night interval even with ambient effects enabled. These timings measure
+rendering cost and do not measure battery discharge.
+
+## Fuji illustration
+
+For an intentional change to Fuji's artwork, use the paired benchmark
+instead of the pixel equality check:
+
+```sh
+DAYLIGHT_BASELINE=/tmp/opencode/daylight-before cargo test --lib fuji_frames -- --ignored --nocapture
+```
+
+Each release binary renders the default midday scene, spring sun, winter
+snow, summer clouds and an autumn night four times per resolution. The
+benchmark alternates which binary runs first. These are equally weighted
+samples, not an estimate of daily battery use.
+
+Compared with `e5aa9717`, a separate small `wait4` runner using the same
+requests measured these means across 20 frames per build and resolution.
+Using a small parent avoids counting the Rust test runner's pre-exec memory
+in the 1080p peak RSS.
+
+| Resolution | Wall ms, before → after | CPU ms, before → after | Peak MiB, before → after |
+| --- | ---: | ---: | ---: |
+| 1920×1080 | 64.7 → 58.0 | 173.8 → 137.4 | 22.2 → 22.7 |
+| 3840×2160 | 190.0 → 165.0 | 730.3 → 559.5 | 47.3 → 48.4 |
+| 5120×1440 | 192.6 → 154.6 | 710.0 → 507.4 | 43.3 → 43.7 |
+
+Most savings came from replacing per-pixel seasonal foliage and branch work.
+With seasons disabled at midday, 1080p CPU time went from 110 to 114 ms
+and 4K from 439 to 445 ms. The cherry uses a temporary indexed image in
+one corner and is released before PNG encoding. Refresh intervals and worker
+limits are unchanged.
+
 ## Results against the renderer from `60a039a8`
 
 One paired run per scene, resolution and pass, averaged across 15 scenes.

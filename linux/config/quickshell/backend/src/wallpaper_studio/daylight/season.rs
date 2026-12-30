@@ -143,50 +143,6 @@ impl Season {
     let ice = std::array::from_fn(|i| [164., 201., 221.][i] * gain[i] * (0.8 + 0.2 * sheet));
     mix(water, ice, 0.88 * frozen)
   }
-
-  pub fn bare(&self, x: f64, y: f64) -> bool {
-    self.winter > 0. && self.winter > texture(x * 105., y * 60.)
-  }
-
-  pub fn branches(&self, c: Color, x: f64, y: f64, gain: Color) -> Color {
-    let u = x.min(1. - x);
-    if u > 0.2 || y < 0.43 || y > 0.72 {
-      return c;
-    }
-    let bark = std::array::from_fn(|i| [54., 45., 55.][i] * gain[i]);
-    let bend = 0.005 * (texture(y * 42., 0.) - 0.5);
-    let mut opacity: f64 = 0.;
-    for (root, top, lean) in [
-      (0.035, 0.44, 0.08),
-      (0.112, 0.54, -0.11),
-      (0.165, 0.625, 0.06),
-    ] {
-      let top = if x > 0.5 { top + 0.065 } else { top };
-      if y < top {
-        continue;
-      }
-      let dx = u - root - bend - lean * (0.72 - y);
-      let width = 0.001 + 0.023 * (y - top);
-      opacity = opacity.max(smooth(1. - dx.abs() / width));
-      for (fork, angle) in [
-        (0.76, 0.49),
-        (0.64, -0.57),
-        (0.52, 0.64),
-        (0.37, -0.38),
-        (0.24, 0.35),
-      ] {
-        let rise = top + fork * (0.72 - top) - y;
-        if rise < 0. {
-          continue;
-        }
-        let length = (0.72 - top) * 0.47;
-        let taper = smooth(1. - rise / length);
-        let branch = (dx - angle * rise).abs();
-        opacity = opacity.max(smooth(1. - branch / (0.001 + 0.003 * taper)) * taper);
-      }
-    }
-    mix(c, bark, opacity * self.winter)
-  }
 }
 
 #[cfg(test)]

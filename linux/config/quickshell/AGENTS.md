@@ -52,6 +52,7 @@ Hyprland/Wayland; platform-specific behavior must be verified independently.
 
 ## State And Backend Contracts
 
+- Before changing daylight wallpaper scenes, their artwork or rendering behavior, follow [the scene guidelines](backend/src/wallpaper_studio/AGENTS.md). Save a release baseline before editing.
 - Extend `backend/src/lib.rs` and its Rust modules for new backend behavior. Do not introduce Python workers or scripts. Reuse existing IPC and bounded command helpers, and benchmark changes against the previous implementation with isolated data.
 
 - `shell.qml` composes the shell; `DesignTokens.js` owns shared visual values; `Bar.qml` binds them to preferences and owns per-screen wiring. Presentation components consume shared services rather than duplicating backend state or polling.
