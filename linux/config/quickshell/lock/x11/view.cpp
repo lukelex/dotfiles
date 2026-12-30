@@ -71,7 +71,8 @@ int main(int argc, char **argv) {
       initial.insert(key, options.value(key).toBool(true));
     preferences.close();
   }
-  view.setInitialProperties({{"promptHost", prompt}, {"widgets", initial}});
+  view.setInitialProperties({{"promptHost", prompt}, {"widgets", initial},
+    {"motion", options.value("motion").toString("normal")}});
   view.setSource(QUrl("qrc:/lock/LockScreen.qml"));
   auto scene = view.rootObject();
   if (!scene) return 1;

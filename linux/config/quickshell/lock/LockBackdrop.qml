@@ -1,20 +1,30 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 
 Item {
   id: backdrop
+  property string motion: "normal"
   property bool editing: false
   property var current: null
   property var pending: null
   readonly property real dim: current?.item?.dim ?? 0
   property real focusAmount: editing ? 1 : 0
   Behavior on focusAmount {
-    NumberAnimation { duration: backdrop.editing ? 320 : 480; easing.type: Easing.InOutQuad }
+    NumberAnimation { duration: backdrop.motion === "off" ? 0 : backdrop.motion === "reduced" ? 100 : backdrop.editing ? 320 : 480; easing.type: Easing.InOutQuad }
   }
 
   // Only the incoming layer fades. The old image stays fully opaque until
   // its replacement is decoded and the transition has finished.
   function present(frame) {
-    if (!frame?.sharp) return
+    if (!frame?.sharp) {
+      if (frame?.solid) {
+        transition.stop()
+        pending = null
+        current = null
+        first.active = second.active = false
+      }
+      return
+    }
     if (transition.running) {
       pending = frame
       return
@@ -23,16 +33,16 @@ Item {
     target.active = false
     target.frame = frame
     target.z = 1
-    target.progress = 0
+    target.blend = 0
     target.active = true
   }
   function show(target) {
-    if (current && target.frame.options?.smoothWallpaper !== false) {
+    if (motion === "normal" && current && target.frame.options?.smoothWallpaper !== false) {
       transition.target = target
       transition.started = Date.now()
       transition.start()
     } else {
-      target.progress = 1
+      target.blend = 1
       finish(target)
     }
   }
@@ -58,10 +68,10 @@ Item {
       const t = (Date.now() - started) / 3500
       if (t >= 1 || t < 0) {
         stop()
-        target.progress = 1
+        target.blend = 1
         backdrop.finish(target)
       } else {
-        target.progress = t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t)
+        target.blend = t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t)
       }
     }
   }
@@ -69,8 +79,8 @@ Item {
     id: slot
     // The software renderer blends in 8 bits. Avoid invalidating the
     // whole display when successive eased values quantize identically.
-    property real progress: 0
-    opacity: Math.round(progress * 255) / 255
+    property real blend: 0
+    opacity: Math.round(blend * 255) / 255
     anchors.fill: parent
     active: false
     property var frame

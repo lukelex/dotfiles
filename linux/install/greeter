@@ -2,11 +2,31 @@
 set -euo pipefail
 
 source_dir="$(cd "$(dirname "$0")/../config/quickshell/greeter" && pwd)"
+# Kitty can exit successfully even when its child failed or sudo was cancelled.
+if [[ ${1:-} == --terminal && ${2:-} == --settings ]]; then
+  shift
+  result_dir=$(mktemp -d)
+  trap 'rm -rf -- "$result_dir"' EXIT
+  /usr/bin/kitty --title "Apply login settings" /usr/bin/bash -c '
+    marker=$1
+    shift
+    if "$@"; then
+      touch "$marker"
+    else
+      read -rp "Apply failed. Press Enter to close."
+    fi
+  ' bash "$result_dir/done" "$0" "$@"
+  test -f "$result_dir/done"
+  exit 0
+fi
 dest=/usr/share/dotfiles/greeter
 config=/etc/greetd/config.toml
 wallpaper=""
 refresh=false
 daylight=false
+settings=false
+solid=false
+scene=fuji
 account="$(id -un)"
 fingerprint=keep
 pam=/etc/pam.d/greetd
@@ -30,6 +50,19 @@ while (( $# )); do
     wallpaper="$(realpath -- "$2")"
     shift ;;
   --daylight) daylight=true ;;
+  --settings)
+    [[ $# -ge 2 && -f "$dest/greeter.qml" ]] && grep -Fq "$dest/greeter.qml" "$config" || {
+      echo "Install the dotfiles greeter first." >&2; exit 1
+    }
+    settings=true
+    draft=$2
+    shift ;;
+  --solid) solid=true ;;
+  --scene)
+    [[ ${2:-} =~ ^[a-z][a-z-]{0,39}$ ]] || exit 2
+    scene=$2
+    daylight=true
+    shift ;;
   --manual-user) account="" ;;
   --fingerprint) fingerprint=enable ;;
   --password-only) fingerprint=disable ;;
@@ -47,7 +80,7 @@ if (( EUID == 0 )); then
   exit 1
 fi
 
-if ! $refresh; then
+if ! $refresh && ! $settings; then
   extra=()
   if [[ $fingerprint == enable ]]; then extra+=(fprintd); fi
   if ! command -v cargo >/dev/null; then extra+=(rust); fi
@@ -67,7 +100,19 @@ if [[ -n "$wallpaper" ]]; then
   cp -- "$wallpaper" "$stage/public-image"
   wallpaper="$stage/public-image"
 fi
-make -s -C "$source_dir" "${targets[@]}" DESTDIR="$stage" WALLPAPER="$wallpaper"
+make -s -C "$source_dir" "${targets[@]}" DESTDIR="$stage" WALLPAPER="$wallpaper" SCENE="$scene"
+if $settings; then
+  jq -e -n --argjson draft "$draft" --slurpfile defaults "$source_dir/widgets.json" '
+    $draft | select(type == "object" and (keys - ($defaults[0] | keys) - ["motion"] | length == 0)
+      and (del(.motion) | all(.[]; type == "boolean"))
+      and (.motion == "normal" or .motion == "reduced" or .motion == "off"))
+  ' > "$stage$dest/greeter/widgets.json" || { echo "Invalid public login settings." >&2; exit 2; }
+  if [[ $fingerprint == enable && ! -f /usr/lib/security/pam_fprintd.so ]]; then
+    echo "Install fprintd before enabling fingerprint login." >&2; exit 1
+  fi
+elif [[ -r "$dest/greeter/widgets.json" ]] && grep -q '"motion"' "$dest/greeter/widgets.json"; then
+  cp "$dest/greeter/widgets.json" "$stage$dest/greeter/widgets.json"
+fi
 sessions=()
 if [[ -x /usr/bin/i3 && -x /usr/bin/startx ]]; then
   sessions+=('"i3"')
@@ -98,10 +143,15 @@ if [[ -n "$account" ]]; then
 fi
 if $daylight; then
   files+=({dawn,day,dusk,night}-{sharp,blur}.jpg)
+elif $solid; then
+  sed -i 's|/usr/bin/env |&GREETER_WALLPAPER=solid |' "$stage$config"
 elif [[ -n "$wallpaper" ]]; then
   files+=(sharp.jpg blur.jpg)
 elif [[ -r "$dest/day-sharp.jpg" ]] && grep -Fq 'GREETER_WALLPAPER=daylight ' "$config"; then
-  sed -i 's|/usr/bin/env |&GREETER_WALLPAPER=daylight |' "$stage$config"
+  previous=$(sed -nE 's/.*GREETER_SCENE=([a-z-]+) .*/\1/p' "$config")
+  sed -i "s|/usr/bin/env |&GREETER_WALLPAPER=daylight GREETER_SCENE=${previous:-fuji} |" "$stage$config"
+elif grep -Fq 'GREETER_WALLPAPER=solid ' "$config"; then
+  sed -i 's|/usr/bin/env |&GREETER_WALLPAPER=solid |' "$stage$config"
 elif [[ -r "$dest/sharp.jpg" && -r "$dest/blur.jpg" ]]; then
   # Keep the public pair already installed on this machine.
   sed -i 's|/usr/bin/env |&GREETER_WALLPAPER=1 |' "$stage$config"
@@ -143,6 +193,10 @@ for file in "${files[@]}"; do
   sudo install -Dm"$(stat -c %a "$stage$dest/$file")" "$stage$dest/$file" "$dest/$file"
 done
 sudo install -Dm644 "$stage$config" "$config"
+if $settings; then
+  echo "Login settings applied for the next greeter session."
+  exit 0
+fi
 sudo systemctl enable --force greetd.service
 systemctl is-enabled --quiet greetd.service
 echo "greetd selected for next boot. The current session is unchanged."

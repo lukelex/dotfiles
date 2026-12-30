@@ -6,6 +6,7 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
 import "lock" as Lock
+import "greeter" as Greeter
 import "DesignTokens.js" as Design
 
 SettingsSection {
@@ -13,13 +14,21 @@ SettingsSection {
   required property url wallpaper
   required property var daylightLibrary
   readonly property bool x11: Quickshell.env("XDG_SESSION_TYPE") === "x11"
-  readonly property bool daylight: x11 && daylightLibrary.mode === "daylight"
+  readonly property bool daylight: !loginMode && x11 && daylightLibrary.mode === "daylight"
   readonly property date sampleTime: {
     const d = new Date()
     d.setHours(Math.floor(hour.value / 60), hour.value % 60, 0, 0)
     return d
   }
-  readonly property string request: daylight ? JSON.stringify(daylightLibrary.daylightCommand(sampleTime.getTime(), true)) : ""
+  readonly property string request: {
+    if (daylight) return JSON.stringify(daylightLibrary.daylightCommand(sampleTime.getTime(), true))
+    if (!loginMode || !["Match", "Fuji"].includes(background)) return ""
+    const command = daylightLibrary.daylightCommand(sampleTime.getTime(), true)
+    command[command.length - 1] = JSON.stringify({ preview: true, latitude: 35, longitude: 0,
+      time: sampleTime.getTime() - sampleTime.getTimezoneOffset() * 60000,
+      source: "scene:" + (background === "Match" ? landscape : "fuji") })
+    return JSON.stringify(command)
+  }
   onRequestChanged: debounce.restart()
   Timer {
     id: debounce
@@ -42,13 +51,60 @@ SettingsSection {
       if (!code && !status) result = output.text.trim()
     }
   }
-  title: "Lock screen sample"
+  title: loginMode ? "Login screen sample" : "Lock screen sample"
+  property bool loginMode: false
+  onLoginModeChanged: sampleStep = 0
+  readonly property string publicPath: "/usr/share/dotfiles/greeter/"
+  FileView { id: config; path: "/etc/greetd/config.toml"; printErrors: false; watchChanges: true; onFileChanged: reload() }
+  FileView { id: installed; path: preview.publicPath + "greeter/widgets.json"; printErrors: false; watchChanges: true; onFileChanged: reload() }
+  readonly property bool managed: config.text().includes(publicPath + "greeter.qml")
+  readonly property string user: Quickshell.env("USER") || ""
+  readonly property string currentUser: /GREETER_USER=([^ ]+)/.exec(config.text())?.[1] ?? ""
+  readonly property string landscape: /^scene:[a-z][a-z-]*$/.test(daylightLibrary.scene ?? "") ? daylightLibrary.scene.slice(6) : ""
+  readonly property var saved: {
+    try { return JSON.parse(installed.text()) ?? ({}) } catch (_) { return {} }
+  }
+  property var edits: ({})
+  readonly property var draft: Object.assign({ motion: "normal" }, saved, edits)
+  property string account: "Keep"
+  property string reader: "Keep"
+  property string background: "Keep"
+  readonly property bool dirty: Object.keys(edits).length > 0 || account !== "Keep" || reader !== "Keep" || background !== "Keep"
+  function discard() {
+    edits = {}
+    account = reader = background = "Keep"
+  }
+  function applyDraft() {
+    if (!managed || !dirty || apply.running) return
+    const args = ["--settings", JSON.stringify(draft)]
+    if (account === "Manual" || (account === "Keep" && !currentUser)) args.push("--manual-user")
+    if (account === "Keep" && currentUser && currentUser !== user) return
+    if (reader !== "Keep") args.push(reader === "Scan first" ? "--fingerprint" : "--password-only")
+    if (background === "Solid") args.push("--solid")
+    if (background === "Fuji") args.push("--daylight")
+    if (background === "Match") args.push("--scene", landscape)
+    apply.command = [Quickshell.env("HOME") + "/dotfiles/linux/install/greeter", "--terminal", ...args]
+    apply.result = ""
+    apply.running = true
+  }
+  Process {
+    id: apply
+    property string result: ""
+    property bool failed: false
+    onExited: (code, status) => {
+      failed = code !== 0 || status !== 0
+      config.reload()
+      installed.reload()
+      if (code === 0 && status === 0) preview.discard()
+      result = code === 0 && status === 0 ? "Applied for the next login." : "Apply failed or was cancelled."
+    }
+  }
   property int sampleStep: 0
   Timer {
     interval: 850
     running: preview.sampleStep > 0
     repeat: true
-    onTriggered: preview.sampleStep = (preview.sampleStep + 1) % 4
+    onTriggered: preview.sampleStep = preview.loginMode ? 0 : (preview.sampleStep + 1) % 4
   }
   onVisibleChanged: if (!visible) sampleStep = 0
   iconName: "lock"
@@ -63,6 +119,21 @@ SettingsSection {
     font.pixelSize: Design.typography.body
     color: "white"
     textFormat: Text.PlainText
+  }
+  RowLayout {
+    Layout.fillWidth: true
+    SettingsButton {
+      controller: preview.controller
+      text: "Lock"
+      primary: !preview.loginMode
+      onClicked: preview.loginMode = false
+    }
+    SettingsButton {
+      controller: preview.controller
+      text: "Login"
+      primary: preview.loginMode
+      onClicked: preview.loginMode = true
+    }
   }
   RowLayout {
     Layout.fillWidth: true
@@ -88,8 +159,46 @@ SettingsSection {
     implicitHeight: width / aspect
     clip: true
     color: "black"
+    Loader {
+      active: preview.loginMode
+      width: 1100
+      height: width / frame.aspect
+      anchors.centerIn: parent
+      scale: frame.width / width
+      enabled: false
+      sourceComponent: Greeter.Login {
+        available: true
+        focus: false
+        show: preview.draft
+        battery: "82% · Charging"
+        network: "Wi-Fi"
+        audio: "Volume 42%"
+        quotes: ["Every day is a new beginning."]
+        actions: show.power === false ? [] : ["Suspend", "Reboot", "PowerOff"]
+        keyboardLayout: show.layout === false ? "" : "US Mac"
+        capsLock: show.capsLock !== false
+        account: preview.account === "Manual" ? "" : preview.account === "Keep" ? preview.currentUser : preview.user
+        question: account ? "Password:" : ""
+        secret: !!account
+        rejected: preview.sampleStep === 1
+        notice: rejected ? "Login failed. Try again." : ""
+        wallpaper: {
+          const mode = preview.background
+          const options = { hideInstructions: false }
+          if (mode === "Match" || mode === "Fuji")
+            return render.key === preview.request && render.result.toString() ? { options, sharp: render.result } : { options, solid: true }
+          if (mode === "Solid") return { options, solid: true }
+          const value = /GREETER_WALLPAPER=([^ ]+)/.exec(config.text())?.[1]
+          if (!["1", "daylight"].includes(value)) return { options, solid: true }
+          const h = now.getHours()
+          const phase = h < 5 || h >= 20 ? "night-" : h < 8 ? "dawn-" : h < 17 ? "day-" : "dusk-"
+          return { options, sharp: "file://" + preview.publicPath + (value === "1" ? "" : phase) + "sharp.jpg" }
+        }
+      }
+    }
     Lock.LockScreen {
-      visible: preview.x11 || preview.sampleStep > 0
+      visible: !preview.loginMode && (preview.x11 || preview.sampleStep > 0)
+      motion: preview.setting("motion", "normal")
       width: 1100
       height: width / frame.aspect
       anchors.centerIn: parent
@@ -134,7 +243,7 @@ SettingsSection {
       })
     }
     Image {
-      visible: !preview.x11 && !preview.sampleStep
+      visible: !preview.loginMode && !preview.x11 && !preview.sampleStep
       anchors.fill: parent
       source: preview.wallpaper
       sourceSize.width: 768
@@ -149,7 +258,7 @@ SettingsSection {
     }
     ColumnLayout {
       id: contents
-      visible: !preview.x11 && !preview.sampleStep
+      visible: !preview.loginMode && !preview.x11 && !preview.sampleStep
       anchors.centerIn: parent
       scale: Math.min(1, parent.height / (implicitHeight + 24))
       width: parent.width - 24
@@ -177,19 +286,116 @@ SettingsSection {
   SettingsButton {
     controller: preview.controller
     Layout.alignment: Qt.AlignHCenter
-    text: preview.sampleStep ? "Stop preview" : "Preview authentication feedback"
-    description: "Simulate a failed password, fingerprint retry and accepted scan"
+    text: preview.sampleStep ? "Stop preview" : preview.loginMode ? "Preview failed login" : "Preview authentication feedback"
+    description: preview.loginMode ? text : "Simulate a failed password, fingerprint retry and accepted scan"
     onClicked: preview.sampleStep = preview.sampleStep ? 0 : 1
   }
+  component Choice: ColumnLayout {
+    id: choice
+    required property string label
+    required property string key
+    required property var options
+    Layout.fillWidth: true
+    Text {
+      Layout.fillWidth: true
+      wrapMode: Text.Wrap
+      font.family: preview.controller.fontFamily
+      font.pixelSize: Design.typography.body
+      text: choice.label
+      color: preview.controller.controlPrimaryText
+      horizontalAlignment: Text.AlignLeft
+    }
+    Flow {
+      Layout.fillWidth: true
+      spacing: Design.spacing.tight
+      Repeater {
+        model: choice.options
+        delegate: SettingsButton {
+          required property string modelData
+          controller: preview.controller
+          text: modelData
+          description: choice.label + ": " + text
+          primary: (choice.key === "motion" ? preview.draft.motion : preview[choice.key]) === text
+          onClicked: {
+            if (choice.key === "motion") preview.edits = Object.assign({}, preview.edits, {motion: text})
+            else preview[choice.key] = text
+          }
+        }
+      }
+    }
+  }
+  ColumnLayout {
+    visible: preview.loginMode
+    enabled: !apply.running
+    Layout.fillWidth: true
+    spacing: Design.spacing.related
+    Choice {
+      label: "Public account · " + (preview.currentUser || "Manual")
+      key: "account"
+      options: ["Keep", "Manual", preview.user]
+    }
+    Choice {
+      label: "Fingerprint · one five-second scan before password entry"
+      key: "reader"
+      options: ["Keep", "Scan first", "Password only"]
+    }
+    Choice {
+      label: "Background" + (preview.landscape ? " · Match uses " + preview.landscape + " at local time" : "")
+      key: "background"
+      options: preview.landscape ? ["Keep", "Solid", "Fuji", "Match"] : ["Keep", "Solid", "Fuji"]
+    }
+    Choice { label: "Login motion"; key: "motion"; options: ["normal", "reduced", "off"] }
+    GridLayout {
+      Layout.fillWidth: true
+      columns: width < 340 ? 1 : 2
+      Repeater {
+        model: ["clock", "date", "greeting", "quote", "battery", "network", "audio", "layout", "capsLock", "power"]
+        delegate: SettingsToggle {
+          required property string modelData
+          required property int index
+          Layout.fillWidth: true
+          controller: preview.controller
+          text: ["Clock", "Date", "Greeting", "Daily quote", "Battery", "Network", "Audio", "Layout", "Caps Lock", "Power actions"][index]
+          checked: preview.draft[modelData] !== false
+          onToggled: preview.edits = Object.assign({}, preview.edits, { [modelData]: checked })
+        }
+      }
+    }
+    Caption {
+      color: preview.controller.controlSecondaryText
+      text: !preview.managed ? "Install the Quickshell greeter first to apply login settings."
+        : preview.account === "Keep" && preview.currentUser && preview.currentUser !== preview.user
+          ? "Choose Manual or your account before applying."
+        : apply.running ? "Complete authorization in the terminal."
+        : (!preview.dirty || apply.failed) && apply.result ? apply.result
+        : "Apply updates public login files in a terminal. Changing fingerprint login also updates greetd PAM."
+    }
+    RowLayout {
+      SettingsButton {
+        controller: preview.controller
+        text: "Discard"
+        enabled: preview.dirty
+        onClicked: preview.discard()
+      }
+      SettingsButton {
+        controller: preview.controller
+        text: "Apply login settings"
+        primary: true
+        enabled: preview.managed && preview.dirty && (preview.background !== "Match" || !!preview.landscape)
+          && !(preview.account === "Keep" && preview.currentUser && preview.currentUser !== preview.user)
+        onClicked: preview.applyDraft()
+      }
+    }
+  }
   Caption {
-    visible: preview.daylight
+    visible: !!preview.request
     text: render.running ? "Rendering daylight…" : render.result.toString()
       ? "Daylight preview at " + Qt.formatTime(preview.sampleTime, "HH:mm")
-      : "Daylight preview unavailable. Showing the desktop wallpaper."
+      : "Daylight preview unavailable."
   }
   LevelSlider {
     id: hour
-    visible: preview.daylight
+    visible: !!preview.request
     Layout.fillWidth: true
     controller: preview.controller
     Accessible.name: "Lock screen preview time in minutes after midnight"

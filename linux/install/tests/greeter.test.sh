@@ -34,6 +34,7 @@ fixture=$stage
 make() {
   local dir=${5#DESTDIR=}
   command make -s -C "$3" stage "DESTDIR=$dir"
+  sed -i "s|/usr/share/dotfiles/greeter/greeter.qml|$dest/greeter.qml|" "$dir/etc/greetd/config.toml"
   install -Dm755 /bin/true "$dir/usr/share/dotfiles/greeter/qs-greeter"
   install -Dm755 /bin/true "$dir/usr/share/dotfiles/greeter/greeter/native/libkeyboard.so"
 }
@@ -90,6 +91,12 @@ grep -qF 'auth       include      system-local-login' "$stage/greetd.pam"
 deploy --manual-user --password-only
 ! grep -q GREETER_USER "$stage/etc/greetd/config.toml"
 cmp "$stock" "$stage/greetd.pam"
+deploy --settings '{"motion":"reduced","clock":false}' --manual-user --solid
+grep -qF 'GREETER_WALLPAPER=solid ' "$stage/etc/greetd/config.toml"
+jq -e '.motion == "reduced" and .clock == false' "$dest/greeter/widgets.json"
+if deploy --settings '{"motion":"off","notifications":true}'; then exit 1; fi
+refresh
+jq -e '.motion == "reduced" and .clock == false' "$dest/greeter/widgets.json"
 echo custom > "$stage/greetd.pam"
 if deploy --fingerprint; then exit 1; fi
 grep -qx custom "$stage/greetd.pam"

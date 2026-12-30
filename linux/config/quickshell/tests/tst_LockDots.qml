@@ -82,6 +82,17 @@ TestCase {
     }
   }
 
+  function test_motionLevels() {
+    const host = createTemporaryObject(prompt, this, {motion: "off"})
+    compare(host.timing(380), 0)
+    host.motion = "reduced"
+    compare(host.timing(380), 100)
+    verify(!host.travel)
+    host.rejected = true
+    wait(60)
+    compare(findChild(host, "passwordField").anchors.horizontalCenterOffset, 0)
+  }
+
   function test_authFeedback() {
     const host = createTemporaryObject(prompt, this)
     const field = findChild(host, "passwordField")

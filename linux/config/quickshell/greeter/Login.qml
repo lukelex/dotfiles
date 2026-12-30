@@ -169,6 +169,7 @@ FocusScope {
     footerHeight: footer.height + 2 * Design.spacing.section
     showLayoutWhileIdle: true
     widgets: ({
+      motion: login.show.motion ?? "normal",
       showClock: login.show.clock !== false,
       showDate: login.show.date !== false,
       network: login.show.network !== false ? login.network : "",
@@ -200,7 +201,7 @@ FocusScope {
     background: Rectangle {
       color: Design.actionFill(Design.palette(true, ""), false, button.hovered, button.down, "#66000000")
       radius: Design.radius.control
-      Behavior on color { ColorAnimation { duration: Design.motion.hover } }
+      Behavior on color { ColorAnimation { duration: scene.timing(Design.motion.hover) } }
     }
     contentItem: Text {
       id: label
@@ -221,16 +222,16 @@ FocusScope {
     width: parent.width - 32
     spacing: Design.spacing.small
     opacity: scene.widgetReveal(0.3) * (scene.unlocking ? scene.reveal : 1)
-    transform: Translate { y: 8 * (1 - footer.opacity) }
+    transform: Translate { y: !scene.travel ? 0 : 8 * (1 - footer.opacity) }
     // Actions arrive after logind responds. Ease the hint and quote up to
     // make room instead of jumping by a full row.
     height: implicitHeight
     Behavior on height {
       enabled: !login.confirmation
-      NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
+      NumberAnimation { duration: scene.timing(180); easing.type: Easing.OutCubic }
     }
     add: Transition {
-      NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Design.motion.enter }
+      NumberAnimation { property: "opacity"; from: 0; to: 1; duration: scene.timing(Design.motion.enter) }
     }
     enabled: !login.launchRequested && !login.cancelling && !login.powerPending
     Text {
