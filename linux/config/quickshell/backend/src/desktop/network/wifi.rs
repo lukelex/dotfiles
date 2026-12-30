@@ -124,19 +124,17 @@ fn rows(nm: &Manager) -> Result<Vec<Value>> {
 }
 
 pub(in crate::desktop) fn handle(action: &str, args: &Value) -> Result<Value> {
-  let nm = Manager::open()?;
+  let mut nm = Manager::open()?;
   if action == "join" {
     let uuid = glib::uuid_string_random();
     let data = profile(args, &uuid)?;
-    nm.call(SETTINGS, API, "AddConnection", Some(&(data,).to_variant()))
-      .map_err(|_| "Could not save the network. Check permissions and security settings.")?;
+    let path = nm
+      .call(SETTINGS, API, "AddConnection", Some(&(data,).to_variant()))
+      .map_err(|_| "Could not save the network. Check permissions and security settings.")?
+      .get::<ObjectPath>()
+      .ok_or("Invalid saved profile path.")?;
     // Activation is separate: a failed join still leaves an editable saved profile.
-    let connected = super::super::run(
-      &["nmcli", "--wait", "35", "connection", "up", "uuid", &uuid],
-      40,
-      &[0],
-    )
-    .is_ok();
+    let connected = switch_profile(&mut nm, path, &json!({"uuid":uuid.as_str()})).is_ok();
     return Ok(
       json!({"saved":true,"notice":if connected {"Connected."} else {"Saved, but connection failed. Check the credentials and signal before reconnecting."}}),
     );

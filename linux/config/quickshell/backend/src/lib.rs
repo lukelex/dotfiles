@@ -4,6 +4,7 @@ pub mod gamepads;
 pub mod greeter;
 pub mod hypr;
 pub mod i3;
+pub mod network_agent;
 pub mod notify;
 pub mod opencode;
 pub mod picker;

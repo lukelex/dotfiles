@@ -5,6 +5,31 @@ const vm = require('node:vm');
 const { test } = require('node:test');
 const read = name => fs.readFileSync(path.resolve(__dirname, '..', name), 'utf8');
 
+test('one shell agent replaces the login applet; replies clear and dismiss the password once', () => {
+  assert.doesNotMatch(read('../autostart'), /nm-applet/);
+  assert.doesNotMatch(read('../../packages.yaml'), /network-manager-applet|nm-connection-editor/);
+  assert.equal(read('Bar.qml').match(/module: "NetworkAgent.qml"/g)?.length, 1);
+  const ui = read('NetworkAgent.qml');
+  assert.match(ui, /echoMode: TextInput.Password/);
+  assert.doesNotMatch(ui, /command:.*password|console\.|preferences\./);
+  const sent = [];
+  const context = vm.createContext({
+    request: {id: 'one'}, visible: true,
+    agent: {running: true, write: text => sent.push(JSON.parse(text))},
+    password: {text: 'test only', clear() { this.text = ''; }}
+  });
+  vm.runInContext(ui.slice(ui.indexOf('function dismiss'), ui.indexOf('onVisibleChanged:')), context);
+  context.answer(true);
+  context.answer(false);
+  assert.equal(context.password.text, '');
+  assert.equal(context.visible, false);
+  context.request = {id: 'two'};
+  context.password.text = 'discard';
+  context.answer(false);
+  assert.deepEqual(sent, [{id: 'one', secret: 'test only'}, {id: 'two', secret: null}]);
+  assert.equal(context.password.text, '');
+});
+
 test('System Settings exposes Wi-Fi management and scans only while that page is shown', () => {
   const settings = read('SystemSettings.qml');
   const bar = read('Bar.qml');

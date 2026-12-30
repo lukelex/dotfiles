@@ -7,7 +7,6 @@ startup_app() {
 }
 
 /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 &
-startup_app nm-applet
 
 "$HOME/dotfiles/linux/config/quickshell/scripts/backend" run session-idle start
 

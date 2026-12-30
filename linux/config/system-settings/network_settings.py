@@ -1,7 +1,6 @@
 """NetworkManager profiles and GNOME application proxy settings."""
 from ipaddress import ip_address
 import re
-import shutil
 from urllib.parse import urlsplit
 from desktop_page import command, serve
 
@@ -129,7 +128,7 @@ def save_proxy(settings, args):
 
 
 def handle(action, args):
-  result = {'editor': bool(shutil.which('nm-connection-editor')), 'profiles': [], 'proxy': None}
+  result = {'profiles': [], 'proxy': None}
   try:
     result['profiles'] = profiles()
   except (ValueError, OSError, ImportError):

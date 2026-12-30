@@ -158,7 +158,6 @@ fn clock_cli() -> Result<Value> {
 fn startup(action: &str, args: &Value) -> Result<Value> {
   let dir = config()?.join("system-settings/startup-disabled");
   let mut apps = vec![
-    ("nm-applet", "NetworkManager applet"),
     ("1password", "1Password"),
     ("dropbox", "Dropbox"),
     ("playerctld", "Media player controls"),

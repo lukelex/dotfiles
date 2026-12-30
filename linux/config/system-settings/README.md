@@ -94,10 +94,17 @@ reconnects. Device IDs remain runtime-only. Without Quickshell, run
   add nearby open or personal-security networks (passwords go directly to
   NetworkManager and are not logged), and forget disconnected saved profiles.
   Wi-Fi power is explicit. Disabling Wi-Fi stops scans and cancels in-flight
-  connection attempts through the existing timeout/state handler. Hidden networks,
-  enterprise authentication, certificates and advanced IP settings are delegated
-  to NetworkManager's connection editor. Discovery uses native NetworkManager data;
-  suggestions and bar-panel scans retain their existing policies.
+  connection attempts through the existing timeout/state handler. Add hidden
+  networks, configure PEAP/TTLS with MSCHAPv2 or EAP-TLS, and edit automatic
+  connection, hidden status and IPv4 settings here. NetworkManager owns the
+  connections and system credentials. Discovery uses native NetworkManager data.
+- **Network authentication:** Quickshell starts `qs-backend network-agent` with a
+  private reply pipe. NetworkManager can request a personal Wi-Fi password,
+  802.1X password, private key password or password for OpenVPN, PPTP, L2TP
+  and SSTP. Plugin-specific challenges and browser-based VPN logins require
+  the provider's client. Agent-owned credentials use `secret-tool` and require
+  an unlocked Secret Service provider. The shell does not store network
+  credentials in preferences. Cancel or Escape declines a prompt.
 - **Audio behavior:** separate volume and microphone key increments (1–25%, both
   defaulting to 2%). These affect `u_audio` increment/decrement commands, retain
   the 100% cap, and leave explicit levels, mute and device routing unchanged.

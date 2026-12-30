@@ -54,6 +54,7 @@ fn main() -> io::Result<()> {
     }
     [command, rest @ ..] if command == "x11-screen" => qs_backend::x11_screen::worker(rest),
     [command] if command == "serve" => server::serve(),
+    [command] if command == "network-agent" => qs_backend::network_agent::run(),
     [command, rest @ ..] if command == "helper" => helpers::run(rest),
     [command, rest @ ..] if command == "wallpaper" => wallpaper::run(rest),
     [command, op] if command == "weather" && op == "snapshot" => weather::snapshot(false),

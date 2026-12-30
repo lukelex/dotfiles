@@ -113,6 +113,10 @@ Scope {
   readonly property var connectivity: networkLoader.item
   readonly property var bluetooth: bluetoothLoader.item
   OptionalModule {
+    module: "NetworkAgent.qml"
+    initialProperties: () => ({ controller: root })
+  }
+  OptionalModule {
     id: networkLoader
     module: "ConnectivityService.qml"
     initialProperties: () => ({

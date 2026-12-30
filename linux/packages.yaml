@@ -365,9 +365,9 @@ profiles:
             user:
               - kmonad-device-manager.service
         kvantum:
+        libsecret:
         light:
         mpv:
-        network-manager-applet:
         nordvpn-bin:
           groups:
             - nordvpn
@@ -651,4 +651,4 @@ resources:
       scope: user
       profiles:
         - desktop
-    # linux/install/greeter enables greetd only after staging its login UI.
+      # linux/install/greeter enables greetd only after staging its login UI.

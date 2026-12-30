@@ -472,6 +472,9 @@ fn legacy() -> bool {
   std::env::var_os("QS_NETWORK_NMCLI").as_deref() == Some(std::ffi::OsStr::new("1"))
 }
 fn vpn(nm: &mut Manager, target: Target, row: &Value) -> Result<()> {
+  switch_profile(nm, target.path, row)
+}
+fn switch_profile(nm: &mut Manager, profile: ObjectPath, row: &Value) -> Result<()> {
   nm.deadline = Instant::now() + Duration::from_secs(35);
   let down = row["active"] == true;
   let activation = if down {
@@ -491,11 +494,13 @@ fn vpn(nm: &mut Manager, target: Target, row: &Value) -> Result<()> {
       ROOT,
       NM,
       "ActivateConnection",
-      Some(&(target.path.clone(), any.clone(), any).to_variant()),
+      Some(&(profile.clone(), any.clone(), any).to_variant()),
     )?
     .get::<ObjectPath>()
     .ok_or("Invalid activation reply")?
   };
+  // Activation returns before authentication. Check only during the bounded
+  // operation (five reads/sec, zero idle work), including the exact profile.
   loop {
     if down {
       if !nm
@@ -516,15 +521,15 @@ fn vpn(nm: &mut Manager, target: Target, row: &Value) -> Result<()> {
         )?
         .get::<Props>()
         .ok_or("Invalid activation")?;
-      if string(&fields, "Connection")? != target.path.as_str()
+      if string(&fields, "Connection")? != profile.as_str()
         || string(&fields, "Uuid")? != text(row, "uuid")?
       {
-        return Err("VPN target changed.".into());
+        return Err("Connection target changed.".into());
       }
       match fields.get("State").and_then(Variant::get::<u32>) {
         Some(2) => return Ok(()),
         Some(1) => (),
-        _ => return Err("VPN activation failed.".into()),
+        _ => return Err("Connection activation failed.".into()),
       }
     }
     std::thread::sleep(Duration::from_millis(200));
