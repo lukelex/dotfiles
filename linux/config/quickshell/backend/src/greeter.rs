@@ -38,6 +38,14 @@ fn panel(root: &Path, steps: i32) -> io::Result<(String, u32, u32)> {
 }
 
 pub fn run(args: &[String]) -> io::Result<String> {
+  match args {
+    [cmd] if cmd == "shade" => return crate::wallpaper_studio::greeter_frame(None),
+    [cmd, stamp] if cmd == "daylight" => {
+      let time = stamp.parse::<i64>().map_err(|_| invalid())?;
+      return crate::wallpaper_studio::greeter_frame(Some(time));
+    }
+    _ => (),
+  }
   let bus = Connection::new_system().map_err(io::Error::other)?;
   let manager = bus.with_proxy(LOGIN, "/org/freedesktop/login1", TIMEOUT);
   let allowed = |action: &str| {

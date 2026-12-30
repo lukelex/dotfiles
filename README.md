@@ -177,7 +177,8 @@ for a shared machine. Cage uses the US Mac layout and the last connected display
 - F8 suspends, F9 restarts and F10 shuts down, where permitted by logind.
   Confirm with Enter or cancel with Escape. Brightness keys adjust a single
   laptop backlight in 5% steps.
-- `--daylight` installs four public Fuji backgrounds that change by local time.
+- `--daylight` follows local time with a public Fuji scene updated every five
+  minutes. Four packaged backgrounds cover startup and renderer failure.
   Alternatively, `--wallpaper ~/Pictures/landscape.jpg` publishes a static image.
 - `--fingerprint` opts into a single scan of up to five seconds **before**
   password entry. This changes the stock Arch greetd PAM policy. Enroll first;

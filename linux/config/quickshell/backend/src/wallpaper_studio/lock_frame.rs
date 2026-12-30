@@ -75,6 +75,52 @@ fn shade(pix: &Pixbuf) -> f64 {
   (light / (16. * 255.) * 0.54).clamp(0.05, 0.52)
 }
 
+// The greeter never opens an account's preferences or wallpaper collection.
+// Use the installed public pair, or render a fixed scene in its own runtime.
+pub fn greeter_frame(local_time: Option<i64>) -> io::Result<String> {
+  let (source, blur) = if let Some(time) = local_time {
+    let dir = env::var_os("XDG_RUNTIME_DIR")
+      .map(PathBuf::from)
+      .filter(|p| p.is_absolute())
+      .ok_or_else(|| invalid("Missing runtime directory"))?
+      .join("qs-greeter");
+    ensure(&dir)?;
+    let source = dir.join("sharp.png");
+    let scene = env::var("GREETER_SCENE").unwrap_or_else(|_| "fuji".into());
+    let source_id = format!("scene:{scene}");
+    if !daylight::SCENES.contains(&source_id.as_str()) {
+      return Err(invalid("Invalid public landscape"));
+    }
+    daylight::showcase(
+      json!({"source":source_id,"time":time,"preview":false,"latitude":35,"longitude":0}),
+      &source,
+    )?;
+    (source, dir.join("blur.jpg"))
+  } else {
+    let exe = env::current_exe()?;
+    (exe.with_file_name("sharp.jpg"), exe.with_file_name("blur.jpg"))
+  };
+  let pix = Pixbuf::from_file_at_scale(&source, 640, 640, true).map_err(io::Error::other)?;
+  if local_time.is_some() {
+    let small = pix.scale_simple(32, 18, InterpType::Bilinear)
+      .and_then(|p| p.scale_simple(640, 360, InterpType::Bilinear))
+      .ok_or_else(|| invalid("Cannot scale greeter image"))?;
+    let tmp = tempfile::NamedTempFile::new_in(blur.parent().unwrap())?;
+    small.savev(tmp.path(), "jpeg", &[("quality", "92")]).map_err(io::Error::other)?;
+    tmp.persist(&blur)?;
+  }
+  Ok(json!({"sharp": uri(&source), "blur": uri(&blur), "shade": shade(&pix)}).to_string())
+}
+
+#[test]
+fn contrast_tracks_the_center_of_the_image() {
+  let pix = Pixbuf::new(gdk_pixbuf::Colorspace::Rgb, false, 8, 10, 10).unwrap();
+  pix.fill(0x000000ff);
+  assert_eq!(shade(&pix), 0.05);
+  pix.fill(0xffffffff);
+  assert_eq!(shade(&pix), 0.52);
+}
+
 pub(super) fn publish() -> io::Result<()> {
   let prefs: Value = read(
     &env::var_os("DOTFILES_PREFERENCES")

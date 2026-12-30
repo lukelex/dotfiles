@@ -52,6 +52,30 @@ ShellRoot {
     readonly property string frame: mode === "daylight"
       ? (hour < 5 || hour >= 20 ? "night-" : hour < 8 ? "dawn-" : hour < 17 ? "day-" : "dusk-")
       : ""
+    property var landscape: null
+    // Reuse the scene clock. Five-minute slots keep the renderer asleep
+    // between updates and provide a retry after a failed render.
+    readonly property int slot: Math.floor(login.now.getTime() / 300000)
+    onSlotChanged: if (mode === "daylight" && landscapeProbe) landscapeProbe.render()
+    StatusProbe {
+      id: landscapeProbe
+      property double stamp: 0
+      function render(): void {
+        if (running) return
+        stamp = window.slot * 300000 - login.now.getTimezoneOffset() * 60000
+        running = true
+      }
+      probeCommand: window.mode === "daylight" ? [window.helper, "daylight", String(stamp)] : [window.helper, "shade"]
+      Component.onCompleted: {
+        if (window.mode === "1" || window.mode === "daylight") render()
+      }
+      onSampled: text => {
+        if (!text) return
+        const data = JSON.parse(text)
+        if (data.sharp && data.blur)
+          window.landscape = { sharp: data.sharp, blur: data.blur, shade: data.shade, options: { hideInstructions: false } }
+      }
+    }
     // Keep one input owner across Cage output changes. A failed optional
     // keyboard adapter must never prevent authentication.
     Loader { id: keyboard; source: "file://" + Quickshell.shellPath("greeter/Keyboard.qml") }
@@ -116,11 +140,11 @@ ShellRoot {
           + (window.device.state === UPowerDeviceState.Charging ? qsTr("Charging")
             : window.device.state === UPowerDeviceState.FullyCharged ? qsTr("Fully charged")
             : UPower.onBattery ? qsTr("On battery") : qsTr("Plugged in"))
-      wallpaper: window.mode === "1" || window.mode === "daylight" ? {
+      wallpaper: window.landscape ?? (window.mode === "1" || window.mode === "daylight" ? {
         sharp: "file://" + Quickshell.shellPath(window.frame + "sharp.jpg"),
         blur: "file://" + Quickshell.shellPath(window.frame + "blur.jpg"),
         options: { hideInstructions: false }
-      } : { options: { hideInstructions: false } }
+      } : { options: { hideInstructions: false } })
       onIdentify: user => Greetd.createSession(user)
       onAnswer: response => Greetd.respond(response)
       onCancel: Greetd.cancelSession()

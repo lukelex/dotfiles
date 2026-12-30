@@ -1,5 +1,6 @@
 # Stage only the public login UI. Keep activation separate.
 dest := $(DESTDIR)/usr/share/dotfiles/greeter
+SCENE ?= fuji
 
 .PHONY: stage native daylight
 stage:
@@ -25,14 +26,14 @@ native: stage
 	$(CXX) -std=c++17 -O2 -fPIC -shared -I"$(DESTDIR)" native/keyboard.cpp \
 		-o "$(dest)/greeter/native/libkeyboard.so" $$(pkg-config --libs --cflags Qt6Qml Qt6Gui wayland-client xkbcommon)
 
-# Bake public landscape frames once; no personal location, cache or runtime renderer.
+# Public fallback frames while the runtime landscape is rendering.
 daylight: stage
 	cargo build --quiet --locked --release --manifest-path ../backend/Cargo.toml --bin qs-wallpaper
 	set -eu; for phase in dawn:06:30 day:12:00 dusk:17:50 night:23:00; do \
 		stamp=$$(date -u -d "2026-03-20 $${phase#*:}" +%s000); \
 		XDG_CACHE_HOME="$(DESTDIR)/cache" ../backend/target/release/qs-wallpaper daylight \
-		  "{\"source\":\"scene:fuji\",\"time\":$$stamp,\"preview\":false,\"latitude\":35,\"longitude\":0}" >/dev/null; \
+		  "{\"source\":\"scene:$(SCENE)\",\"time\":$$stamp,\"preview\":false,\"latitude\":35,\"longitude\":0}" >/dev/null; \
 		magick "$(DESTDIR)/cache/qs-daylight/frame.png" -strip "$(dest)/$${phase%%:*}-sharp.jpg"; \
 		magick "$(dest)/$${phase%%:*}-sharp.jpg" -resize '960x540>' -blur 0x12 "$(dest)/$${phase%%:*}-blur.jpg"; \
 	done
-	sed -i 's|/usr/bin/env |&GREETER_WALLPAPER=daylight |' "$(DESTDIR)/etc/greetd/config.toml"
+	sed -i 's|/usr/bin/env |&GREETER_WALLPAPER=daylight GREETER_SCENE=$(SCENE) |' "$(DESTDIR)/etc/greetd/config.toml"

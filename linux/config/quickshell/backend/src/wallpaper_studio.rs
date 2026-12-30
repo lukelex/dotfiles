@@ -3,6 +3,7 @@ mod collection;
 mod daylight;
 mod display;
 mod lock_frame;
+pub use lock_frame::greeter_frame;
 mod mirror;
 mod raster;
 use crate::query;
