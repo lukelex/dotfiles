@@ -6,6 +6,7 @@ use gdk_pixbuf::{prelude::PixbufLoaderExt, PixbufLoader};
 mod bench;
 mod illustration;
 mod season;
+mod snow;
 mod sunlight;
 mod terrain;
 use terrain::Terrain;
@@ -248,6 +249,10 @@ struct Request {
   weather: String,
   #[serde(default)]
   observation: Option<(i64, String)>,
+  #[serde(default, rename = "temperatureC")]
+  temperature: Option<f64>,
+  #[serde(skip)]
+  pack: Option<snow::Pack>,
   #[serde(skip)]
   damp: f64,
   #[serde(default, rename = "seasonDate")]
@@ -375,6 +380,7 @@ struct Weather {
   fog: f64,
   rain: f64,
   snow: bool,
+  settled: f64,
   clear: bool,
 }
 
@@ -394,6 +400,7 @@ impl Weather {
       }
       "cloud-snow" => {
         w.snow = true;
+        w.settled = 1.;
         w.fog = 0.32;
         0.84
       }
@@ -460,7 +467,7 @@ impl Weather {
         0.
       };
       let flakes = smooth((texture(x * 390., y * 220.) - 0.895) / 0.105);
-      color = mix(color, ice, 0.5 * settled + 0.5 * flakes);
+      color = mix(color, ice, 0.5 * self.settled * settled + 0.5 * flakes);
     }
     color
   }
@@ -761,6 +768,10 @@ pub(super) fn render(request: &str) -> io::Result<()> {
   let dir = xdg("XDG_CACHE_HOME", ".cache")?.join("qs-daylight");
   ensure(&dir)?;
   r.damp = dampness(&r, &dir);
+  r.pack = snow::load(&r, &dir);
+  if let Some(pack) = r.pack {
+    r.damp = r.damp.max(pack.wet);
+  }
   let path = dir.join(if r.preview {
     "preview.png"
   } else {
@@ -861,7 +872,11 @@ fn moon_clearance(ridges: &[[f64; 5]], view: &View, x: f64, y: f64, aspect: f64)
 
 fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
   let (alt, hour) = solar(r, r.time)?;
-  let weather = Weather::from_icon(&r.weather);
+  let mut weather = Weather::from_icon(&r.weather);
+  if let Some(pack) = r.pack {
+    weather.settled = pack.open;
+  }
+  let snowy = weather.snow || r.pack.is_some_and(|p| p.sheltered > 0.);
   let direct = 1. - weather.cover;
   let daylight = smooth((alt + 10.) / 26.);
   let gold = smooth((alt + 10.) / 10.) * smooth((21. - alt) / 21.);
@@ -971,14 +986,24 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
   let sample_radius = (0.005 * w as f64 / view.span).round().max(1.) as usize;
   let snowline = terrain.snowline() + season.snow_shift;
   // A ridge's exposure is shared by every row, including its reflection.
-  let snow_cover: Vec<[f64; 5]> = if weather.snow && photo.is_none() {
+  let sunlight = sunlight::Sunlight::new(&ridges, rgba, h as usize, &view, alt, hour, direct);
+  let snow_cover: Vec<[(f32, f32); 5]> = if snowy && photo.is_none() {
     (0..ridges.len())
       .map(|col| {
         let left = ridges[col.saturating_sub(sample_radius)];
         let right = ridges[(col + sample_radius).min(ridges.len() - 1)];
         std::array::from_fn(|k| {
           let rise = (right[k] - left[k]).abs();
-          0.89 * (1. - 0.75 * smooth(rise / 0.055)) * (1. - 0.105 * k as f64)
+          let amount = r
+            .pack
+            .map_or(1., |p| p.cover(ridges[col][k], sunlight.shade(col, k)));
+          let x = view.x(col as f64 / w as f64) + 12.;
+          let drift = 0.66 * texture(x * 92., k as f64) + 0.34 * texture(x * 381., k as f64);
+          let cover = amount
+            * (0.28 + 0.61 * drift)
+            * (1. - 0.75 * smooth(rise / 0.055))
+            * (1. - 0.105 * k as f64);
+          (cover as f32, (1. / (0.005 + 0.034 * drift * amount)) as f32)
         })
       })
       .collect()
@@ -1007,7 +1032,6 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
   } else {
     vec![]
   };
-  let sunlight = sunlight::Sunlight::new(&ridges, rgba, rows, &view, alt, hour, direct);
   // Compute visibility before shading so ray sampling is independent of
   // the order in which worker threads paint the rows.
   let mut sky = Vec::new();
@@ -1210,12 +1234,12 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
                 snow_light,
                 snow * (0.04 + 0.15 * lunar * night + 0.64 * daylight),
               );
-              if weather.snow {
-                let retention = snow_cover[col][k] * (0.45 + 0.55 * slope);
+              if snowy && v - height < 0.039 {
+                let (cover, falloff) = snow_cover[col][k];
                 c = mix(
                   c,
                   ice,
-                  retention * smooth(1. - (v - height) / (0.012 + 0.16 * slope * slope)),
+                  f64::from(cover) * smooth(1. - (v - height) * f64::from(falloff)),
                 );
               }
               let shade = if moonlight > 0. {
@@ -1325,11 +1349,11 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
                   glint_scale,
                 );
               }
-              if weather.snow && row > 0 {
+              if weather.settled > 0. && row > 0 && ground {
                 let sample_row = illustration::sample_row(terrain, x, y, h, &view);
                 let above = sample_row.saturating_sub((h / 100) as usize);
                 let exposed = 1. - bytes[width * rows * 4 + above * width + col] as f64 / 255.;
-                foreground = mix(foreground, ice, 0.75 * exposed);
+                foreground = mix(foreground, ice, 0.75 * weather.settled * exposed);
               }
               let mist = if falls {
                 smooth((y - 0.55) / 0.28) * smooth((0.96 - y) / 0.15)
@@ -1729,6 +1753,8 @@ mod tests {
       scheduled: true,
       weather: String::new(),
       observation: None,
+      temperature: None,
+      pack: None,
       damp: 0.,
       season_date: String::new(),
       ambient: false,
@@ -1766,6 +1792,8 @@ mod tests {
       scheduled: false,
       weather: String::new(),
       observation: None,
+      temperature: None,
+      pack: None,
       damp: 0.,
       season_date: String::new(),
       ambient: false,

@@ -12,6 +12,13 @@ pub(super) struct Sunlight {
 }
 
 impl Sunlight {
+  pub(super) fn shade(&self, col: usize, k: usize) -> f64 {
+    self
+      .faces
+      .get(col)
+      .map_or(0., |faces| (-faces[k].contrast / 0.18).clamp(0., 1.))
+  }
+
   // The five ridge profiles and optional illustrated silhouette use scene
   // coordinates, with smaller y values representing higher summits.
   pub(super) fn new(

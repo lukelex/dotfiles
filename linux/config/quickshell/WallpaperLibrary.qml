@@ -32,6 +32,9 @@ Scope {
     return ["timeout", "-k", "2", preview ? "15" : "50", studio, "daylight", JSON.stringify({
       time, preview, scheduled: !preview, source: scene, weather, seasonDate, ambient,
       observation: !preview && condition ? [weatherService.updatedAt, weatherService.city] : null,
+      temperatureC: !preview && condition && Number.isFinite(weatherService.temperature)
+        ? (weatherService.units === "imperial" ? (weatherService.temperature - 32) / 1.8
+          : weatherService.units === "metric" ? weatherService.temperature : null) : null,
       displays: preview ? [] : daylightDisplays
     })]
   }
