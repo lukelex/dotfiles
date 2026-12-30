@@ -37,12 +37,22 @@ test('build before activation and never switch services to Python', t => {
   fs.copyFileSync(path.join(path.dirname(launcher), 'backend'), helper);
   const lock = path.join(root, 'quickshell', 'lock', 'x11');
   fs.mkdirSync(lock, { recursive: true });
-  fs.writeFileSync(path.join(lock, 'build'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  for (const file of ['wayland-lock.qml', 'lock/LockScreen.qml', 'lock/LockBackdrop.qml'])
+    fs.writeFileSync(path.join(root, 'quickshell', file), 'fixture');
+  fs.writeFileSync(path.join(lock, 'build'), `#!/bin/sh
+set -eu
+cd "$HOME/quickshell/backend/target/release"
+mkdir -p lock-pam
+for service in qs-fingerprint system-local-login system-login system-auth; do
+  echo fixture > "lock-pam/$service"
+done
+if [ "$FAIL" != pam ]; then cp auth_qs qs-lock-pam; fi
+`, { mode: 0o755 });
   fs.writeFileSync(path.join(root, 'systemctl'), '#!/bin/sh\necho "$*" >> "$HOME/calls"\n', { mode: 0o755 });
   fs.writeFileSync(path.join(root, 'cargo'), `#!/bin/sh
 set -eu
 [ "$1 $2 $3" = 'build --locked --release' ]
-[ -z "$FAIL" ] || exit 1
+[ "$FAIL" != yes ] || exit 1
 mkdir -p "$HOME/quickshell/backend/target/release"
 for binary in qs-backend qs-audio qs-desktop qs-picker qs-lookup qs-share qs-opencode qs-clipboard qs-wallpaper network-monitor auth_qs; do
   printf '%s\\n' '#!/bin/sh' 'echo "$(basename "$0") $*"' > "$HOME/quickshell/backend/target/release/$binary"
@@ -53,6 +63,9 @@ done
     env: { HOME: root, PATH: `${root}:/usr/bin:/bin`, FAIL: fail }, encoding: 'utf8',
   });
   assert.equal(run('rust', 'yes').status, 1);
+  const incomplete = run('build', 'pam');
+  assert.equal(incomplete.status, 1);
+  assert.match(incomplete.stderr, /Missing Wayland authentication helper/);
   assert.equal(run('status').stdout.trim(), 'rust');
   assert.equal(fs.existsSync(path.join(root, 'calls')), false);
   const owner = (...args) => spawnSync('/usr/bin/bash', [helper, 'run', ...args], {

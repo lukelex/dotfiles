@@ -317,6 +317,7 @@ profiles:
               - gammastep.service
               - night-mode-sunset.timer
         gcc:
+        gdk-pixbuf2:
         google-chrome:
           configs:
             - linux/config/google-chrome/chrome-flags.conf:$XDG_CONFIG_HOME/chrome-flags.conf
@@ -331,6 +332,7 @@ profiles:
         libpulse:
         libsndfile:
         libunistring:
+        libx11:
         kitty:
           configs:
             - linux/config/kitty:$XDG_CONFIG_HOME/kitty
@@ -382,6 +384,8 @@ profiles:
           sha256: e5e59645631380f545449118c5dbb069a45d4c7a98a996e62b7ce42bfb661eb2
         pantheon-calculator:
         papirus-icon-theme:
+        pam:
+        pambase:
         pavucontrol:
         pcmanfm:
         pipewire-alsa:
@@ -394,6 +398,7 @@ profiles:
         postbird-bin:
         qt5-wayland:
         qt5ct:
+        qt6-base:
         qt6-declarative:
         qt6-multimedia-ffmpeg:
         qt6-svg:
@@ -450,6 +455,7 @@ profiles:
         hyprland:
           configs:
             - linux/config/hypr:$XDG_CONFIG_HOME/hypr
+        # Emergency fallback if the Quickshell session lock cannot start.
         hyprlock:
         kanshi:
         kooha:

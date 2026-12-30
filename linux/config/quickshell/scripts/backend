@@ -19,6 +19,20 @@ build() {
   test -x "$root/backend/target/release/network-monitor"
   test -x "$root/backend/target/release/auth_qs"
   "$root/lock/x11/build"
+  # The native build also installs the Wayland PAM adapter and its private
+  # scanner policy. Verify the same paths used by the session locker.
+  local release="$root/backend/target/release" file
+  for file in "$root/wayland-lock.qml" "$root/lock/LockScreen.qml" "$root/lock/LockBackdrop.qml" \
+    "$release/lock-pam/qs-fingerprint" "$release/lock-pam/"{system-local-login,system-login,system-auth}; do
+    if [[ ! -s "$file" || ! -r "$file" ]]; then
+      echo "Missing lock resource: $file" >&2
+      return 1
+    fi
+  done
+  if [[ ! -x "$release/qs-lock-pam" ]]; then
+    echo "Missing Wayland authentication helper: $release/qs-lock-pam" >&2
+    return 1
+  fi
 }
 
 restart_shell() {

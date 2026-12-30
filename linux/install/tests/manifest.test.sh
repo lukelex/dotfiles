@@ -31,6 +31,11 @@ assert_equal "$(readlink "$repo_root/icons/x11/Bibata-Modern-Amber/cursors/up_ar
 "$repo_root/linux/install/yq" -e '.profiles.desktop.packages.dotfiles.configs | map(select(. == "linux/xinitrc:$HOME/.xinitrc")) | length == 0' "$repo_root/linux/packages.yaml" >/dev/null
 "$repo_root/linux/install/yq" -e '.profiles.desktop.packages.hyprland.hyprland.configs | map(select(. == "linux/config/hypr:$XDG_CONFIG_HOME/hypr")) | length > 0' "$repo_root/linux/packages.yaml" >/dev/null
 "$repo_root/linux/install/yq" -e '.profiles.desktop.packages.hyprland | has("nwg-hello")' "$repo_root/linux/packages.yaml" >/dev/null
+"$repo_root/linux/install/yq" -e '.profiles.desktop.packages.hyprland | (has("hypridle") and has("hyprlock"))' "$repo_root/linux/packages.yaml" >/dev/null
+"$repo_root/linux/install/yq" -e '.profiles.desktop.packages.desktop |
+  (has("pam") and has("pambase") and has("fprintd") and has("libx11") and
+  has("qt6-base") and has("qt6-wayland") and has("quickshell"))' "$repo_root/linux/packages.yaml" >/dev/null
+"$repo_root/linux/install/yq" -e '.resources.configs[] | select(.source == "linux/config/session/dotfiles-lock.service")' "$repo_root/linux/packages.yaml" >/dev/null
 "$repo_root/linux/install/yq" -e '.profiles.desktop.packages.hyprland | (has("kanshi") and has("wl-clipboard") and has("xwaylandvideobridge"))' "$repo_root/linux/packages.yaml" >/dev/null
 "$repo_root/linux/install/yq" -e '.profiles.desktop.packages.desktop | has("sox")' "$repo_root/linux/packages.yaml" >/dev/null
 "$repo_root/linux/install/yq" -e '.profiles.desktop.packages.desktop | (has("alsa-utils") and has("bzip2") and has("pipewire-alsa"))' "$repo_root/linux/packages.yaml" >/dev/null
