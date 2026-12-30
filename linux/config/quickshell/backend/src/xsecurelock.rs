@@ -1,5 +1,6 @@
 //! Concurrent password and fingerprint PAM conversations. The renderer
 //! receives presentation states and never authorizes an unlock.
+mod history;
 mod sleep;
 use std::{
   io::{self, Read, Write},
@@ -200,7 +201,11 @@ fn respond(mut pam: impl Write, view: &mut Child, retry: bool) -> io::Result<Res
   }
   let mut len = 0;
   let mut input = std::fs::File::from(io::stdin().as_fd().try_clone_to_owned()?);
+  let mut history = history::History::default();
   let mut sleep = sleep::Sleep::subscribe().ok();
+  if sleep.is_none() {
+    history.event("sleep_watch_unavailable");
+  }
   let mut suspended = false;
   let mut start = true;
   let mut reader: Option<Helper> = None;
@@ -225,16 +230,20 @@ fn respond(mut pam: impl Write, view: &mut Child, retry: bool) -> io::Result<Res
           drop(reader.take());
           prompted = false;
           watch.released();
+          history.finish("interrupted");
+          history.event("suspended");
           view.stdin.as_mut().unwrap().write_all(b"D")?;
           continue;
         }
         Ok(Some(false)) => {
+          history.begin("resuming");
           watch.resume();
           suspended = false;
           start = true;
           continue;
         }
         Err(()) => {
+          history.event("sleep_watch_lost");
           sleep = None;
           suspended = false;
           start = reader.is_none();
@@ -246,11 +255,21 @@ fn respond(mut pam: impl Write, view: &mut Child, retry: bool) -> io::Result<Res
       start = true;
     }
     if start && !suspended {
-      retry_at = None;
       if let Some(mut request) = recovery.take() {
-        let _ = request.0.try_wait();
+        history.event(match request.0.try_wait() {
+          Ok(Some(status)) if status.success() => "service_request_accepted",
+          Ok(None) => "service_request_timeout",
+          _ => "service_request_failed",
+        });
+      }
+      if retry_at.take().is_some() {
+        history.retry();
       }
       reader = fingerprint();
+      if reader.is_none() {
+        history.begin("helper_unavailable");
+        history.finish("failed");
+      }
       prompted = false;
       start = false;
       deadline.get_or_insert_with(|| Instant::now() + idle);
@@ -302,6 +321,9 @@ fn respond(mut pam: impl Write, view: &mut Child, retry: bool) -> io::Result<Res
       let mut event = [0];
       match worker.0.stdout.as_mut().unwrap().read(&mut event) {
         Ok(1) if matches!(event[0], b'F' | b'N') => {
+          if event[0] == b'F' {
+            history.finish("ready");
+          }
           prompted |= event[0] == b'F';
           view.stdin.as_mut().unwrap().write_all(&event)?;
           reader = Some(worker);
@@ -310,12 +332,24 @@ fn respond(mut pam: impl Write, view: &mut Child, retry: bool) -> io::Result<Res
           let code = worker.0.wait().ok().and_then(|status| status.code());
           if !prompted || code != Some(0) {
             view.stdin.as_mut().unwrap().write_all(b"D")?;
+            if code == Some(2) {
+              history.begin("unavailable");
+            } else if code.is_none() || code == Some(0) {
+              history.begin("helper_error");
+            }
             if let Some(delay) = retry_delay(code, failures) {
               failures += 1;
               if failures == 3 {
                 recovery = request_recovery();
+                history.event(if recovery.is_some() {
+                  "service_requested"
+                } else {
+                  "service_request_failed"
+                });
               }
               retry_at = Some(Instant::now() + delay);
+            } else {
+              history.finish(if code == Some(2) { "exhausted" } else { "failed" });
             }
             deadline.get_or_insert_with(|| Instant::now() + idle);
             continue;
@@ -333,6 +367,8 @@ fn respond(mut pam: impl Write, view: &mut Child, retry: bool) -> io::Result<Res
           });
         }
         _ => {
+          history.begin("helper_io_error");
+          history.finish("failed");
           view.stdin.as_mut().unwrap().write_all(b"D")?;
           deadline.get_or_insert_with(|| Instant::now() + idle);
         }

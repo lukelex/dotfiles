@@ -53,6 +53,7 @@ if [[ ${1:-} == --fingerprint || ${1:-} == --orphan ]]; then
   mkfifo "$lab/pam/fixture-idle"
 fi
 if [[ ${1:-} == --no-reader ]]; then touch "$lab/pam/fixture-unavailable"; fi
+if [[ ${1:-} == --exhausted ]]; then touch "$lab/exhausted" "$lab/pam/fixture-unavailable"; fi
 if [[ ${1:-} == --resize ]]; then touch "$lab/resize" "$lab/pam/fixture-unavailable"; fi
 if [[ ${1:-} == --blank ]]; then
   touch "$lab/blank" "$lab/pam/fixture-unavailable"
@@ -256,6 +257,14 @@ sleep .5
 ./check desktop &
 desktop=$!
 trap 'kill "$desktop" 2>/dev/null || :' EXIT
+# Keep synthetic incidents out of the host journal.
+journal=/dev/null
+if [[ -f pam/fixture-recovery || -x login || -f exhausted ]]; then
+  journal="$PWD/journal.sock"
+  socat -u "UNIX-RECV:$journal" STDOUT >events &
+  collector=$!
+  trap 'kill "$desktop" "$collector" 2>/dev/null || :' EXIT
+fi
 sleep .5
 mkfifo readiness
 (cat readiness >/dev/null && ./check && touch ready) &
@@ -283,6 +292,7 @@ fi
 bwrap --die-with-parent --ro-bind / / \
   --dev /dev --proc /proc --bind "$PWD" "$PWD" \
   "${camera[@]}" \
+  --ro-bind "$journal" /run/systemd/journal/socket \
   --ro-bind "$PWD/systemctl" /usr/bin/systemctl \
   --ro-bind "$PWD/reader.so" /usr/lib/security/pam_fprintd.so \
   --ro-bind "$PWD/pam" /etc/pam.d --ro-bind "$PWD/passwd" /etc/passwd \
@@ -476,9 +486,23 @@ if [[ -d home && ! -f entrance ]]; then
   done
   echo 'Two atomic wallpaper replacements displayed while locked'
 fi
+if [[ -f exhausted ]]; then
+  timeout 12 grep -m1 '^READER_EVENT=exhausted$' < <(tail --pid="$$" -n +1 -f events) >/dev/null
+  [[ $(grep -c '^READER_EVENT=retry$' events) == 4 ]]
+  [[ $(grep -c '^READER_EVENT=exhausted$' events) == 1 ]]
+  xdotool type sample
+  xdotool key Return
+  wait "$locker"
+  echo 'Exhausted reader retries logged; password unlocked'
+  exit 0
+fi
 if [[ -f pam/fixture-recovery ]]; then
   wait "$locker"
   [[ $(cat recovery.log) == requested ]]
+  [[ $(grep -c '^READER_EVENT=retry$' events) == 3 ]]
+  grep -qx 'READER_EVENT=service_request_accepted' events
+  grep -Eq '^MESSAGE=Fingerprint reader: ready \(retries=3, elapsed=[1-9][0-9]{3,}ms\)$' events
+  [[ $(grep -c '^READER_EVENT=ready$' events) == 1 ]]
   echo 'Scanner recovered after one bounded service request'
   exit 0
 fi
@@ -512,6 +536,9 @@ if [[ -f pam/fixture-match ]]; then
     pgrep -P "$auth" -x qs-fingerprint >/dev/null
     echo match >pam/fixture-idle
     wait "$locker"
+    grep -qx 'READER_EVENT=suspended' events
+    grep -qx 'READER_EVENT=resuming' events
+    grep -q '^MESSAGE=Fingerprint reader: ready (retries=0,' events
     echo 'Scanner released on sleep and unlocked after resume'
     exit 0
   fi
