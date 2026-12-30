@@ -18,7 +18,7 @@
   nav (tap-hold 150 spc (layer-toggle navigation))
   utl (layer-toggle utilities)
 
-  csc (tap-next esc lctl)
+  csc (tap-hold-next 150 esc lctl)
 
   ply (tap-macro KeyPlayPause)
   nxt (tap-macro KeyNextSong)
