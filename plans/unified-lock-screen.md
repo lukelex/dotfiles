@@ -34,6 +34,16 @@ password and PAM policy. It checks rejection, retry, Escape, output addition,
 scanner account denial and simulated fingerprint success. Physical Hyprland
 readiness, crash recovery, reader hardware and suspend remain to be tested.
 
+Nested Hyprland 0.57.2 under Niri and Weston, launched by start-hyprland
+with a disposable PAM identity, reported Hypridle GetActive false before
+locking, true while locked and after rejection, then false after success.
+Killing Quickshell left the compositor locked. The default policy refused
+Hyprlock's replacement surface. Setting `misc.allow_session_lock_restore`
+to true in the test compositor allowed Hyprlock to take over and verify
+the password. This permits other clients to claim an abandoned lock too,
+so the desktop keeps the stricter default. A crash after acquisition may
+require ending the session from another VT, losing unsaved work.
+
 `--bench` measures Quickshell plus completed child commands in CPU ticks
 and Quickshell alone in KiB PSS. `BENCH_VIEW` optionally selects another
 host file. In two paired software-rendered runs, 15 notification replacements
