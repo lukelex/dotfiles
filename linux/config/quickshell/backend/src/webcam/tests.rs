@@ -2,6 +2,14 @@ use super::*;
 use std::os::unix::fs::symlink;
 
 #[test]
+fn lock_only_extends_idle_wait_with_complete_event_coverage() {
+  assert_eq!(lock_delay(true, false), Duration::from_secs(4));
+  for (covered, active) in [(false, false), (true, true), (false, true)] {
+    assert_eq!(lock_delay(covered, active), Duration::from_secs(1));
+  }
+}
+
+#[test]
 fn longer_descriptor_targets_do_not_match_camera_prefixes() -> io::Result<()> {
   let root = tempfile::tempdir()?;
   let fd = root.path().join("123/fd");

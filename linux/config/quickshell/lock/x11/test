@@ -32,6 +32,10 @@ cc -shared -fPIC "$lab/reader.c" -lpam -o "$lab/reader.so"
 if [[ ${1:-} == --fingerprint ]]; then touch "$lab/pam/fixture-match"; fi
 if [[ ${1:-} == --no-reader ]]; then touch "$lab/pam/fixture-unavailable"; fi
 if [[ ${1:-} == --resize ]]; then touch "$lab/resize" "$lab/pam/fixture-unavailable"; fi
+if [[ ${1:-} == --blank ]]; then
+  touch "$lab/blank" "$lab/pam/fixture-unavailable"
+  export XSECURELOCK_BLANK_TIMEOUT=2 XSECURELOCK_BLANK_DPMS_STATE=on
+fi
 if [[ ${1:-} == --keyboard ]]; then touch "$lab/keyboard" "$lab/pam/fixture-unavailable"; fi
 cat >"$lab/check.c" <<'EOF'
 #include <X11/Xlib.h>
@@ -56,7 +60,8 @@ int main(int argc, char **argv) {
     int wallpaper = !access("entrance", F_OK), previous = 0, steps = 0, jump = 0;
     for (int i = 0; i < 550; ++i) {
       if (wallpaper) {
-        XImage *sample = XGetImage(d, root, 40, 40, 1, 1, AllPlanes, ZPixmap);
+        // Keep clear of the top-left greeting and weather labels.
+        XImage *sample = XGetImage(d, root, 40, 260, 1, 1, AllPlanes, ZPixmap);
         unsigned long rgb = XGetPixel(sample, 0, 0);
         XDestroyImage(sample);
         int green = (rgb >> 8 & 255) - (rgb & 255);
@@ -140,7 +145,7 @@ unset WAYLAND_DISPLAY SESSION_MANAGER DBUS_SESSION_BUS_ADDRESS I3SOCK
 export XDG_SESSION_TYPE=x11 QT_QPA_PLATFORM=xcb QT_QUICK_BACKEND=software
 export XDG_CACHE_HOME="$lab/cache"
 export TMPDIR="$lab"
-if [[ ${1:-} == --widgets ]]; then
+if [[ ${1:-} == --widgets || ${1:-} == --feed ]]; then
   export XDG_STATE_HOME="$lab/state" DOTFILES_PREFERENCES="$lab/preferences.json"
   mkdir -p cache/weather state/dotfiles
   jq '.lockScreen.showNetwork=false | .lockScreen.showMedia=false |
@@ -152,14 +157,27 @@ if [[ ${1:-} == --widgets ]]; then
     preferences.json >minimal.json
   DOTFILES_PREFERENCES="$lab/minimal.json" "$qs/backend/target/release/qs-backend" session-lock widgets |
     jq -e 'all(.[]; . == false)' >/dev/null
-  touch pam/fixture-match
+  if [[ $1 == --feed ]]; then
+    touch feed pam/fixture-unavailable
+  else
+    touch pam/fixture-match
+  fi
 fi
-if [[ ${1:-} == --wallpaper || ${1:-} == --entrance ]]; then
+if [[ ${1:-} == --wallpaper || ${1:-} == --entrance || ${1:-} == --bench ]]; then
   mkdir home
   ln -s "$HOME/dotfiles" home/dotfiles
   ln -s "$HOME/.local" home/.local
   magick -size 1280x720 xc:green home/wallpaper.png
-  if [[ $1 == --entrance ]]; then
+  if [[ $1 == --bench ]]; then
+    export XSECURELOCK_BLANK_TIMEOUT=-1
+    mkdir -p cameras/video0
+    echo 0 >cameras/video0/index
+    echo Fixture >cameras/video0/name
+    touch video0
+    cp "$HOME/wallpaper.png" home/wallpaper.png
+    magick home/wallpaper.png -modulate 95 home/next.png
+    touch bench pam/fixture-unavailable
+  elif [[ $1 == --entrance ]]; then
     magick -size 3200x1800 xc:lime -depth 8 PNG24:home/wallpaper.png
     touch entrance pam/fixture-match
   else
@@ -180,7 +198,9 @@ if [[ ${1:-} == --denied ]]; then
   echo 'Account denial blocked a fingerprint match'
   exit 0
 fi
-timeout -k 2 35 xvfb-run -a -s '-screen 0 1280x720x24' bash -eu <<'SESSION'
+limit=35
+if [[ ${BENCH_LONG:-} == 1 ]]; then limit=110; fi
+timeout -k 2 "$limit" xvfb-run -a -s '-screen 0 1280x720x24' bash -eu <<'SESSION'
 i3 -c "$PWD/i3config" >i3.log 2>&1 &
 wm=$!
 sleep .5
@@ -195,8 +215,16 @@ mkfifo readiness
 (cat readiness >/dev/null && ./check && touch ready) &
 ./check enter &
 entrance=$!
+camera=()
+if [[ -f bench ]]; then
+  camera=(--ro-bind "$PWD/cameras" /sys/class/video4linux --ro-bind "$PWD/video0" /dev/video0)
+  if [[ -n ${BENCH_VIEW:-} ]]; then
+    camera+=(--ro-bind "$BENCH_VIEW" "$HOME/dotfiles/linux/config/quickshell/backend/target/release/saver_qs")
+  fi
+fi
 bwrap --die-with-parent --ro-bind / / \
   --dev /dev --proc /proc --bind "$PWD" "$PWD" \
+  "${camera[@]}" \
   --ro-bind "$PWD/reader.so" /usr/lib/security/pam_fprintd.so \
   --ro-bind "$PWD/pam" /etc/pam.d --ro-bind "$PWD/passwd" /etc/passwd \
   --ro-bind /dev/null /etc/shadow bash -ec '
@@ -214,6 +242,80 @@ snap() {
   magick import -window root "$CAPTURE_DIR/$1.png"
 }
 snap saver
+if [[ -f bench ]]; then
+  # Measure only this locker's process tree. Include reaped child CPU.
+  tree() {
+    local child
+    [[ -r /proc/$1/task/$1/children ]] || return 0
+    echo "$1"
+    for child in $(cat "/proc/$1/task/$1/children" 2>/dev/null); do tree "$child"; done
+  }
+  measure() {
+    local files=() pid
+    for pid in $(tree "$locker"); do
+      files+=("/proc/$pid/stat" "/proc/$pid/smaps_rollup" "/proc/$pid/status")
+    done
+    gawk '
+      BEGINFILE { if (ERRNO != "") nextfile }
+      FILENAME ~ /\/stat$/ { label=$1 $2; ticks=$14+$15+$16+$17; cpu += ticks; n++ }
+      /^Pss:/ { kb=$2; pss += kb }
+      /^voluntary_ctxt_switches:/ {
+        switches += $2
+        if (ENVIRON["BENCH_DETAIL"]) print label,ticks,kb,$2 > "/dev/stderr"
+      }
+      END {print cpu,pss,switches,n}
+    ' "${files[@]}"
+  }
+  start=$SECONDS
+  read -r cpu mem switches count < <(measure)
+  echo "startup: $cpu CPU ticks, $mem KiB PSS, $count processes"
+  sleep 5
+  read -r idle mem after count < <(measure)
+  echo "idle 5s: $((idle-cpu)) CPU ticks, $((after-switches)) voluntary switches, $mem KiB PSS"
+  mv home/next.png home/wallpaper.png
+  sleep 2
+  read -r mid peak _ _ < <(measure)
+  sleep 2.5
+  read -r end mem _ _ < <(measure)
+  if (( SECONDS - start > 12 )) || ! pgrep -P "$(pgrep -P "$locker" -x xsecurelock)" -x auth_qs >/dev/null; then
+    echo 'Discard sample: benchmark interrupted or prompt expired' >&2
+    exit 1
+  fi
+  echo "crossfade: $((end-idle)) CPU ticks, $peak KiB PSS midway, $mem KiB settled"
+  ./check
+  if [[ ${BENCH_LONG:-} == 1 ]]; then
+    # Let the auth window time out and sample a full clock refresh.
+    sleep 6
+    read -r first mem before count < <(measure)
+    sleep 61
+    read -r last mem after count < <(measure)
+    echo "idle 61s: $((last-first)) CPU ticks, $((after-before)) voluntary switches, $mem KiB PSS, $count processes"
+    ./check
+  fi
+  xdotool type sample
+  xdotool key Return
+  wait "$locker"
+  exit 0
+fi
+if [[ -f blank ]]; then
+  owner=$(pgrep -P "$locker" -x xsecurelock)
+  mux=$(pgrep -P "$owner" -x saver_multiplex)
+  saver=$(pgrep -P "$mux" -x saver_qs)
+  xdotool key Escape
+  sleep 4
+  ./check
+  if kill -0 "$saver" 2>/dev/null || pgrep -P "$owner" -x 'saver_multiplex|auth_qs' >/dev/null; then
+    echo "Saver still running after blank" >&2
+    exit 1
+  fi
+  xdotool type sample
+  sleep .8
+  snap resumed
+  xdotool key Return
+  wait "$locker"
+  echo 'Blank stopped rendering; direct typing unlocked after wake'
+  exit 0
+fi
 if [[ -f keyboard ]]; then
   xdotool key Caps_Lock
   sleep .4
@@ -235,6 +337,34 @@ if [[ -f preferences.json ]]; then
     magick "$CAPTURE_DIR/saver.png" -crop "$area" +repage -channel R -separate \
       -format '%[fx:maxima>0.95]' info: | grep -qx 1
   done
+fi
+if [[ -f feed ]]; then
+  # Update the notification count in the saver and observe it in the
+  # overlaid prompt. The prompt must recover if the saver dies.
+  owner=$(pgrep -P "$locker" -x xsecurelock)
+  saver=$(pgrep -P "$(pgrep -P "$owner" -x saver_multiplex)" -x saver_qs)
+  prompt=$(pgrep -P "$(pgrep -P "$owner" -x auth_qs)" -x saver_qs)
+  if pgrep -P "$prompt" -x qs-backend >/dev/null; then exit 1; fi
+  echo 'historyJson="[]"' >state/dotfiles/next
+  mv state/dotfiles/next state/dotfiles/notifications.conf
+  sleep .7
+  snap cleared
+  magick "$CAPTURE_DIR/cleared.png" -crop 300x60+950+630 +repage -channel R -separate \
+    -format '%[fx:maxima<0.95]' info: | grep -qx 1
+  kill -KILL "$saver"
+  sleep .8
+  ./check
+  kill -0 "$prompt"
+  echo 'doNotDisturb=true' >state/dotfiles/notifications.conf
+  sleep .7
+  snap recovered
+  magick "$CAPTURE_DIR/recovered.png" -crop 300x60+950+630 +repage -channel R -separate \
+    -format '%[fx:maxima>0.95]' info: | grep -qx 1
+  xdotool type sample
+  xdotool key Return
+  wait "$locker"
+  echo 'Shared status updates and collector failover passed'
+  exit 0
 fi
 if [[ -f resize ]]; then
   xrandr --newmode compact 48 1024 1064 1168 1312 600 603 613 624

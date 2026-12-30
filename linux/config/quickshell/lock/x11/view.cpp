@@ -1,10 +1,11 @@
 // Presentation only. XSecureLock owns grabs; the auth helper owns input.
 #include <QGuiApplication>
+#include <malloc.h>
+#include "status-feed.h"
 #include <QDateTime>
 #include <QDir>
 #include <QFileSystemWatcher>
 #include <QJsonDocument>
-#include <QJsonArray>
 #include <QJsonObject>
 #include <QProcess>
 #include <QQmlProperty>
@@ -20,6 +21,8 @@
 #include <signal.h>
 
 int main(int argc, char **argv) {
+  // Release large temporary decode buffers when the incoming frame settles.
+  mallopt(M_MMAP_THRESHOLD, 512 * 1024);
   QGuiApplication app(argc, argv);
   const auto id = qgetenv("XSCREENSAVER_WINDOW").toULongLong(nullptr, 0);
   if (!id || app.platformName() != "xcb") return 1;
@@ -134,6 +137,7 @@ int main(int argc, char **argv) {
     refreshKeyboard();
   }
   const auto backend = app.applicationDirPath() + "/qs-backend";
+  StatusFeed feed(scene);
   QProcess webcam, audioEvents, microphone;
   QTimer sample;
   sample.setSingleShot(true);
@@ -144,12 +148,11 @@ int main(int argc, char **argv) {
   if (options["showCamera"].toBool(true)) {
     QObject::connect(&webcam, &QProcess::readyReadStandardOutput, [&] {
       while (webcam.canReadLine())
-        scene->setProperty("cameraActive", !QJsonDocument::fromJson(webcam.readLine()).array().isEmpty());
+        feed.publish("cameraActive", webcam.readLine().trimmed() == "true");
     });
-    QObject::connect(&webcam, &QProcess::finished, [&] { scene->setProperty("cameraActive", false); });
+    QObject::connect(&webcam, &QProcess::finished, [&] { feed.publish("cameraActive", false); });
     webcam.setProgram(backend);
-    webcam.setArguments({"webcam"});
-    webcam.start();
+    webcam.setArguments({"session-lock", "camera-activity"});
   }
   if (options["showMicrophone"].toBool(true)) {
     auto env = QProcessEnvironment::systemEnvironment();
@@ -165,15 +168,13 @@ int main(int argc, char **argv) {
     });
     QObject::connect(&microphone, &QProcess::finished, [&](int code, QProcess::ExitStatus exit) {
       const auto result = microphone.readAllStandardOutput().trimmed();
-      scene->setProperty("microphoneActive", !code && exit == QProcess::NormalExit && result == "true");
+      feed.publish("microphoneActive", !code && exit == QProcess::NormalExit && result == "true");
     });
     QObject::connect(&audioEvents, &QProcess::finished, [&] {
-      scene->setProperty("microphoneActive", false);
+      feed.publish("microphoneActive", false);
     });
     audioEvents.setProgram("/usr/bin/pactl");
     audioEvents.setArguments({"subscribe"});
-    audioEvents.start();
-    sample.start();
   }
   // Refresh mixed desktop sources on the existing minute tick. No separate
   // idle timer; coalesce notification bursts and never block input on IPC.
@@ -182,10 +183,25 @@ int main(int argc, char **argv) {
   update.setSingleShot(true);
   update.setInterval(200);
   QFileSystemWatcher alerts;
+  QTimer alertUpdate;
+  alertUpdate.setSingleShot(true);
+  alertUpdate.setInterval(200);
+  const bool watchAlerts = options["showDnd"].toBool(true) || options["showNotificationCount"].toBool(true);
   const auto state = qEnvironmentVariable("XDG_STATE_HOME", QDir::home().filePath(".local/state"));
   const auto history = state + "/dotfiles/notifications.conf";
-  QQmlProperty(scene, "now").connectNotifySignal(&update, SLOT(start()));
-  QObject::connect(&alerts, &QFileSystemWatcher::fileChanged, [&] { update.start(); });
+  QObject::connect(&alerts, &QFileSystemWatcher::fileChanged, [&] { alertUpdate.start(); });
+  bool partial = false;
+  auto collect = [&](bool alertsOnly) {
+    if (widgets.state() != QProcess::NotRunning) {
+      (alertsOnly ? alertUpdate : update).start();
+      return;
+    }
+    if (watchAlerts && alerts.files().isEmpty()) alerts.addPath(history);
+    partial = alertsOnly;
+    widgets.start("/usr/bin/timeout", {"-k", "1", "5", backend, "session-lock",
+                                       partial ? "alerts" : "widgets"});
+  };
+  QObject::connect(&alertUpdate, &QTimer::timeout, [&] { collect(true); });
   QObject::connect(&update, &QTimer::timeout, [&] {
     // Recover after a session audio restart without a tight respawn loop.
     if (!audioEvents.program().isEmpty() && audioEvents.state() == QProcess::NotRunning) {
@@ -193,17 +209,24 @@ int main(int argc, char **argv) {
       sample.start();
     }
     if (!webcam.program().isEmpty() && webcam.state() == QProcess::NotRunning) webcam.start();
-    if (alerts.files().isEmpty()) alerts.addPath(history);
-    if (widgets.state() != QProcess::NotRunning) return;
-    widgets.start("/usr/bin/timeout", {"-k", "1", "5", app.applicationDirPath() + "/qs-backend",
-                                       "session-lock", "widgets"});
+    alertUpdate.stop();
+    collect(false);
   });
+  auto snapshot = QJsonObject::fromVariantMap(initial);
   QObject::connect(&widgets, &QProcess::finished, [&](int code, QProcess::ExitStatus exit) {
     auto data = QJsonDocument::fromJson(widgets.readAllStandardOutput()).object();
     if (code || exit != QProcess::NormalExit) data = QJsonObject::fromVariantMap(initial);
-    scene->setProperty("widgets", data.toVariantMap());
+    if (partial) {
+      for (auto key : {"notifications", "dnd"}) snapshot.insert(key, data.value(key));
+    } else {
+      snapshot = data;
+    }
+    feed.publish("widgets", snapshot.toVariantMap());
   });
-  update.start();
+  feed.start([&] {
+    QQmlProperty(scene, "now").connectNotifySignal(&update, SLOT(start()));
+    update.start();
+  });
   // Desktop publication replaces the inode. Re-arm after every rename and
   // watch the directory only while the file is absent.
   const auto source = QDir::home().filePath("wallpaper.png");
@@ -308,8 +331,11 @@ int main(int argc, char **argv) {
     QQmlProperty(scene, "wallpaperReady").connectNotifySignal(parent.get(), SLOT(show()));
     QObject::connect(&fallback, &QTimer::timeout, parent.get(), &QWindow::show);
     fallback.start(350);
-    if (write(STDOUT_FILENO, "R", 1) != 1) return 1;
   }
-  app.exec();
+  if (!prompt || write(STDOUT_FILENO, "R", 1) == 1) app.exec();
+  // QProcess can emit finished during destruction, after its callback's
+  // captured frame or widget state has already gone out of scope.
+  for (auto *child : {&worker, &widgets, &webcam, &audioEvents, &microphone})
+    child->disconnect();
   return 1;
 }

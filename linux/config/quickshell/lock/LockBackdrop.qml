@@ -5,6 +5,7 @@ Item {
   property bool editing: false
   property var current: null
   property var pending: null
+  readonly property real dim: current?.item?.dim ?? 0
   property real focusAmount: editing ? 1 : 0
   Behavior on focusAmount {
     NumberAnimation { duration: backdrop.editing ? 320 : 480; easing.type: Easing.InOutQuad }
@@ -22,15 +23,16 @@ Item {
     target.active = false
     target.frame = frame
     target.z = 1
-    target.opacity = 0
+    target.progress = 0
     target.active = true
   }
   function show(target) {
     if (current && target.frame.options?.smoothWallpaper !== false) {
       transition.target = target
+      transition.started = Date.now()
       transition.start()
     } else {
-      target.opacity = 1
+      target.progress = 1
       finish(target)
     }
   }
@@ -44,16 +46,31 @@ Item {
       present(frame)
     }
   }
-  NumberAnimation {
+  // Only slow wallpaper changes use this cadence. Keep the clock, focus
+  // and password feedback on Qt's normal animation driver.
+  Timer {
     id: transition
-    property: "opacity"
-    to: 1
-    duration: 3500
-    easing.type: Easing.InOutQuad
-    onFinished: backdrop.finish(target)
+    property var target
+    property double started
+    interval: 32
+    repeat: true
+    onTriggered: {
+      const t = (Date.now() - started) / 3500
+      if (t >= 1 || t < 0) {
+        stop()
+        target.progress = 1
+        backdrop.finish(target)
+      } else {
+        target.progress = t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t)
+      }
+    }
   }
   component Layer: Loader {
     id: slot
+    // The software renderer blends in 8 bits. Avoid invalidating the
+    // whole display when successive eased values quantize identically.
+    property real progress: 0
+    opacity: Math.round(progress * 255) / 255
     anchors.fill: parent
     active: false
     property var frame
@@ -62,6 +79,7 @@ Item {
       readonly property real amount: settings.sharpIdle === false ? 1 : backdrop.focusAmount
       readonly property real shade: settings.adaptiveContrast === false ? 0 : (slot.frame.shade ?? 0.12)
       readonly property real brightness: (settings.wallpaperBrightness ?? 78) / 100
+      readonly property real dim: 1 - brightness * (1 - shade) * (1 - 0.32 * amount)
       Image {
         anchors.fill: parent
         source: slot.frame.sharp
@@ -79,13 +97,19 @@ Item {
         fillMode: Image.PreserveAspectCrop
         opacity: parent.amount
       }
-      Rectangle {
-        anchors.fill: parent
-        color: "black"
-        opacity: 1 - parent.brightness * (1 - parent.shade) * (1 - 0.32 * parent.amount)
-      }
     }
   }
   Layer { id: first }
   Layer { id: second }
+  // Apply contrast once. Stacking two translucent shades during a fade
+  // otherwise darkens the midpoint even between identical landscapes.
+  Rectangle {
+    objectName: "wallpaperShade"
+    anchors.fill: parent
+    z: 2
+    color: "black"
+    opacity: transition.running && transition.target?.item
+      ? backdrop.dim + (transition.target.item.dim - backdrop.dim) * transition.target.opacity
+      : backdrop.dim
+  }
 }

@@ -19,6 +19,7 @@ export QT_QPA_PLATFORM=xcb QT_QUICK_BACKEND=software
 if [[ -x $release/saver_qs && -x $release/auth_qs ]]; then
   export XSECURELOCK_SAVER="$release/saver_qs" XSECURELOCK_AUTH="$release/auth_qs"
   export QS_LOCK_EPOCH="$EPOCHSECONDS"
+  export QS_LOCK_FEED="$$-$EPOCHSECONDS-$RANDOM"
   export XSECURELOCK_SAVER_STOP_ON_BLANK=1
   # The fingerprint prompt replaces the saver at full opacity. Let the
   # 300 ms entrance render first. Only the post-grab hook waits; keyboard

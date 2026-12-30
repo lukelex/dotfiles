@@ -520,7 +520,7 @@ fn status_text(name: &str) -> Option<String> {
 }
 // Keep the renderer independent of desktop services and never pass it
 // notification bodies, markup, or arbitrary image URLs.
-pub(super) fn snapshot() -> io::Result<()> {
+pub(super) fn snapshot(alerts_only: bool) -> io::Result<()> {
   let prefs = load()?;
   let mut result = serde_json::json!({});
   for key in ["showClock", "showDate", "showInstructions", "showFingerprintHint"] {
@@ -535,7 +535,7 @@ pub(super) fn snapshot() -> io::Result<()> {
     ("dnd", "showDnd"),
     ("media", "showMedia"),
   ] {
-    if prefs["lockScreen"][key] != true {
+    if (alerts_only && name != "dnd") || prefs["lockScreen"][key] != true {
       continue;
     }
     if let Some(text) = status_text(name) {

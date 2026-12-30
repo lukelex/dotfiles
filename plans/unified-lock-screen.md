@@ -42,6 +42,7 @@ Qt 6 Quick development tools and the existing Rust backend build dependencies:
 ```sh
 linux/config/quickshell/lock/x11/test
 linux/config/quickshell/lock/x11/test --fingerprint
+linux/config/quickshell/lock/x11/test --blank
 linux/config/quickshell/lock/x11/test --resize
 linux/config/quickshell/lock/x11/test --no-reader
 linux/config/quickshell/lock/x11/test --denied
@@ -174,23 +175,67 @@ and brightness restoration. Never restart a locker after successful unlock.
 ## 5. Widgets and settings
 
 `lock/x11/test --keyboard` exercises Caps Lock and the active XKB group
-under the real input grabs. Each X11 renderer subscribes to XKB state,
-the existing webcam monitor and PulseAudio source changes when enabled.
-The camera stream reuses the one-second heartbeat (about 15 MiB peak RSS
-and 30 ms CPU over a three-second startup sample); an audio snapshot took
-20 ms and 17 MiB peak RSS. The normal widget refresh retries exited monitors.
+under the real input grabs. Each X11 renderer subscribes to XKB state.
+The first renderer collects widgets, camera activity and PulseAudio changes.
+Other renderers read only those presentation values over a per-lock abstract
+Unix socket with same-UID peer checks. A disconnected reader falls back to
+local collection. Authentication, input, grabs and wallpaper loading stay
+independent, so losing the collector cannot authorize or prevent unlock.
+Fingerprint unlock was manually verified by the user. `--blank` verified
+that X11 blanking stops the saver and prompt while retaining both input grabs,
+and direct password entry wakes and unlocks the virtual display.
+
+The lock camera monitor sends initial activity and changes only. Device
+opens, closes and hotplug wake it via inotify. Reconcile every four seconds
+while idle to catch missed changes, or every second when active or coverage
+is incomplete. The desktop webcam watchdog still receives its heartbeat.
+In separate 20-second idle samples of one release monitor, voluntary context
+switches fell from 20 to 5, messages from 20 to 0 and CPU from 2.05 to
+1.23 ms. RSS was similar (15,796 vs 15,932 KiB). These exclude startup
+and are not whole-locker measurements. An audio snapshot took 20 ms and
+17 MiB peak RSS. The normal widget refresh retries exited monitors.
 No camera or microphone is opened by the indicators. A running non-monitor
 audio source indicates activity, including virtual inputs.
 
-X11 now reads `qs-backend session-lock widgets` asynchronously in each
-renderer. Greeting, cached weather, battery, network, daily quote, DND,
+X11 reads `qs-backend session-lock widgets` asynchronously. Greeting,
+cached weather, battery, network, daily quote, DND,
 notification count and media metadata fade out during authentication.
 Only counts leave the backend for `show` and `redact`; other policies
 omit notifications. The renderer watches notification state and uses the
 existing clock tick for mixed sources without a common subscription.
-This costs one bounded snapshot per minute per mapped renderer plus
-notification changes. Run `linux/config/quickshell/lock/x11/test --widgets`
+This costs one bounded snapshot per minute. Notification changes refresh
+only DND and count (30 calls: 0.25 s elapsed vs 0.45 s for full snapshots).
+Run `linux/config/quickshell/lock/x11/test --widgets`
 with the X11 test dependencies to exercise the layout and fingerprint flow.
+
+### X11 performance checks
+
+Use `linux/config/quickshell/lock/x11/test --bench` with the integration
+dependencies. `BENCH_VIEW` selects an absolute renderer path in the private
+mount namespace. `BENCH_DETAIL=1` logs process measurements; `BENCH_LONG=1`
+adds a minute after the prompt times out. The fixture uses Xvfb at 1280×720,
+the current wallpaper and a synthetic camera node. It sums process CPU ticks
+(including reaped children), proportional memory and voluntary context switches
+from `/proc` for the locker's tree. Xvfb and Picom are outside that tree.
+The 5-second interval includes the idle hint fading. Compare like-for-like
+runs; shared memory accounting depends on other running applications.
+
+The first renderer shares status to avoid duplicate camera and audio
+subscriptions and widget commands while the prompt covers the saver. Run
+`--feed` to exercise a notification update, kill the owner in the sandbox,
+observe the prompt resume collecting DND and verify password unlock.
+The 3.5 s landscape crossfade draws at most once per 32 ms, skipping equal
+8-bit opacity steps and applying one interpolated shade. Password, focus
+and entrance animations retain Qt's default timing. The renderer maps large
+allocations separately so old decode buffers are returned after a change.
+
+At 100 ticks/s, three baseline runs had a median of 208 CPU ticks for the
+4.5-second wallpaper-change window and 82,276 KiB PSS afterwards. With the
+512 KiB mapping threshold, two runs took 102 and 104 ticks and settled at
+61,199 and 61,638 KiB respectively. The prompt-open process count fell from
+14 to 12. After the prompt timed out, a 61-second sample used 20 CPU ticks
+and 36,191 KiB PSS. This includes XSecureLock's existing wakeups. Synthetic
+X11 results do not establish laptop battery savings or physical DPMS behavior.
 
 - Reuse `backend/src/lock/` for backdrop, theme, policy and event-driven data.
   Port battery, DND, privacy activity, weather, quote, MPRIS and album art.

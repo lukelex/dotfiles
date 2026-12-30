@@ -26,10 +26,17 @@ TestCase {
     background.present({ sharp: image, blur: image })
     tryVerify(() => original.opacity > 0 && original.opacity < 1, 1500)
     compare(previous.opacity, 1)
+    // Equal shades must not compound while the two images overlap.
+    const shade = findChild(background, "wallpaperShade")
+    const idle = shade.opacity
+    tryVerify(() => original.opacity >= 0.45, 2600)
+    fuzzyCompare(shade.opacity, idle, 0.001)
     tryVerify(() => background.current === original, 4500)
     compare(previous.active, false)
+    fuzzyCompare(shade.opacity, idle, 0.001)
     background.editing = true
     tryCompare(background, "focusAmount", 1, 1000)
+    verify(shade.opacity > idle)
     background.editing = false
     tryCompare(background, "focusAmount", 0, 1000)
   }

@@ -245,6 +245,39 @@ pub fn observe(sys: &Path, proc: &Path) -> io::Result<()> {
   stream(sys, proc, &io::stdout(), crate::server::Output::default())
 }
 
+// The locker needs only activity changes. The desktop service still needs
+// its one-second watchdog heartbeat and detailed application list.
+pub fn lock_activity(sys: &Path, proc: &Path) -> io::Result<()> {
+  use io::Write;
+  let mut monitor = Monitor::new();
+  let mut changed = true;
+  let mut previous = None;
+  let stdout = io::stdout();
+  // New nodes can appear before their sysfs metadata is populated. Keep
+  // the normal reconciliation deadline even with a working hotplug watch.
+  let hotplug = monitor.fd.as_ref().is_some_and(|fd| {
+    inotify::add_watch(fd, "/dev", WatchFlags::CREATE | WatchFlags::MOVED_TO).is_ok()
+  });
+  loop {
+    let (devices, complete) = inventory(sys)?;
+    monitor.sample(sys, &devices, proc, changed)?;
+    let active = !monitor.users.is_empty();
+    if previous != Some(active) {
+      writeln!(stdout.lock(), "{active}")?;
+      previous = Some(active);
+    }
+    let delay = lock_delay(hotplug && complete && monitor.watches.len() == devices.len(), active);
+    let Some(event) = monitor.wait(delay, &stdout)? else {
+      return Ok(());
+    };
+    changed = event;
+  }
+}
+
+fn lock_delay(covered: bool, active: bool) -> Duration {
+  Duration::from_secs(if covered && !active { 4 } else { 1 })
+}
+
 pub fn stream(
   sys: &Path,
   proc: &Path,
