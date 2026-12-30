@@ -583,8 +583,21 @@ fn texture_line(y: f64) -> impl FnMut(f64) -> f64 {
   }
 }
 
-fn glint(base: Color, light: Color, dx: f64, y: f64, intensity: f64, scale: f64) -> Color {
-  let wave = texture((dx + 1.) * 85., y * 680.);
+// Compress distant waves toward the shore. Anchor the pattern to the
+// landscape so changing display resolution doesn't change the reflection.
+fn water_row(y: f64, shore: f64) -> (f64, f64, f64) {
+  let distance = (y - shore).max(0.);
+  let depth = (distance / (1. - shore).max(0.01)).min(1.);
+  let phase = distance * (940. - 310. * depth);
+  let wave = 0.68 * texture(17., phase) + 0.32 * texture(5., phase * 0.29);
+  (
+    depth,
+    phase,
+    (wave - 0.5) * distance * (0.12 + 0.21 * depth),
+  )
+}
+
+fn glint(base: Color, light: Color, dx: f64, wave: f64, intensity: f64, scale: f64) -> Color {
   let reflection = smooth((wave - 0.38) / 0.55) / (1. + 220. * dx * dx * scale * scale);
   mix(base, light, intensity * (0.86 * reflection + 0.08 * wave))
 }
@@ -942,7 +955,16 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
       let y = row as f64 / h as f64;
       let scene_y = view.y(y);
       let water = scene_y > shore;
-      let ripple = (noise(row as u32) - 0.5) * (scene_y - shore) * 0.25;
+      let (depth, phase, ripple) = water_row(scene_y, shore);
+      let edge = smooth(depth / 0.055);
+      let tint = terrain.water_tint(top, gain, depth);
+      let opacity = edge * (0.21 + 0.16 * depth + ripple * 3.).clamp(0., 0.55);
+      let mut waves = texture_line(if water {
+        phase + ambient.water * 680.
+      } else {
+        (y + ambient.water) * 680.
+      });
+      let frequency = 106. - 48. * depth;
       let terrain_v = if water {
         2. * shore - scene_y + ripple
       } else {
@@ -958,7 +980,7 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
       let glint_scale = if alt > 0. {
         1.
       } else {
-        aspect / (0.68 + 0.94 * smooth((scene_y - shore) / (1. - shore).max(0.01)))
+        aspect / (0.68 + 0.94 * smooth(depth))
       };
       let background = mix(
         background,
@@ -1146,11 +1168,11 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
             }
             if water {
               let lake = glint(
-                mix(c, top, 0.28 + ripple * 4.),
+                mix(c, tint, opacity),
                 reflected_light,
                 x - light_x,
-                y + ambient.water,
-                reflection,
+                waves((x + 1.) * frequency),
+                reflection * edge,
                 glint_scale,
               );
               c = terrain.water(lake, x, scene_y, ripple, gain, aurora.get(col));
@@ -1199,7 +1221,7 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
                   mix(foreground, top, 0.32),
                   reflected_light,
                   x - light_x,
-                  y + ambient.water,
+                  waves((x - light_x + 1.) * 85.),
                   0.45 * reflection,
                   glint_scale,
                 );
@@ -1468,6 +1490,21 @@ mod tests {
       assert_eq!(bytes[359 * p.rowstride() as usize + 320 * 4 + 3], 255);
     }
   }
+  #[test]
+  fn ripples_start_at_the_shore_and_stay_below_it() {
+    for id in SCENES {
+      let shore = Terrain::new(id).shore();
+      assert_eq!(water_row(shore, shore), (0., 0., 0.));
+      let mut previous = 0.;
+      for i in 1..=100 {
+        let y = shore + (1. - shore) * i as f64 / 100.;
+        let (_, phase, ripple) = water_row(y, shore);
+        assert!(phase >= previous && ripple.abs() <= (y - shore) * 0.17);
+        previous = phase;
+      }
+    }
+  }
+
   #[test]
   fn reflections_fade_at_horizon_and_away_from_light() {
     let brightness = |dx, alt| {

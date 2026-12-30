@@ -521,6 +521,18 @@ impl Terrain {
     }
   }
 
+  pub(super) fn water_tint(self, sky: Color, gain: Color, depth: f64) -> Color {
+    let pigment = match self {
+      Glacier => [54., 165., 190.],
+      Lagoon | Seychelles => [47., 204., 180.],
+      Fjord | Milford | Lofoten => [16., 81., 98.],
+      Highlands | Algonquin => [38., 80., 77.],
+      Iceland => [48., 76., 99.],
+      _ => [29., 103., 129.],
+    };
+    mix(sky, lit(pigment, gain), 0.62 * depth)
+  }
+
   pub(super) fn water(
     self,
     lake: Color,
@@ -541,7 +553,7 @@ impl Terrain {
         mix(
           lake,
           lit(shallows, gain),
-          if self == Lagoon { 0.55 } else { 0.38 },
+          smooth((y - self.shore()) / 0.025) * if self == Lagoon { 0.55 } else { 0.38 },
         )
       }
       Iceland => {
@@ -559,9 +571,17 @@ impl Terrain {
         };
         mix(sea, lit([225., 243., 249.], gain), foam * 0.88)
       }
-      Fjord => mix(lake, lit([29., 132., 142.], gain), 0.23),
+      Fjord => mix(
+        lake,
+        lit([29., 132., 142.], gain),
+        0.23 * smooth((y - 0.72) / 0.018),
+      ),
       Glacier => {
-        let sea = mix(lake, lit([25., 115., 157.], gain), 0.24);
+        let sea = mix(
+          lake,
+          lit([25., 115., 157.], gain),
+          0.24 * smooth((y - 0.64) / 0.018),
+        );
         band.map_or(sea, |b| {
           mix(sea, b.light(sea, 0.55 - (y - 0.64) + ripple), 0.33)
         })
