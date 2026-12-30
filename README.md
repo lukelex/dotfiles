@@ -164,7 +164,8 @@ version of Bibata Modern Amber and links `~/.xprofile`. The default size is
 Run `./linux/install/greeter` as your normal user after desktop setup.
 This selects greetd for **next boot** and leaves the running desktop alone.
 The installer makes your username public and preselects it. Use `--manual-user`
-for a shared machine. Cage uses the US Mac layout and the last connected display.
+for a shared machine. Cage uses the US Mac layout. Only the primary display
+shows the login form. Other displays show the public background and clock.
 
 - Type at the password prompt. Escape cancels and returns to username entry.
   Press Enter to retry the selected account after failure or a 60-second timeout.

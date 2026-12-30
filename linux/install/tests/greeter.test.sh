@@ -9,7 +9,7 @@ dest="$stage/usr/share/dotfiles/greeter"
 test -x "$dest/i3-session"
 grep -qF '/usr/share/dotfiles/greeter/greeter.qml' "$stage/etc/greetd/config.toml"
 grep -qF '/usr/share/dotfiles/greeter/i3-session' "$dest/greeter/Sessions.js"
-grep -qF 'XKB_DEFAULT_LAYOUT=us XKB_DEFAULT_VARIANT=mac /usr/bin/cage -s -m last' "$stage/etc/greetd/config.toml"
+grep -qF 'XKB_DEFAULT_LAYOUT=us XKB_DEFAULT_VARIANT=mac /usr/bin/cage -s -m extend' "$stage/etc/greetd/config.toml"
 cmp linux/config/hypr/lock-quotes.txt "$dest/quotes.txt"
 for file in greeter.qml greeter/Login.qml greeter/Keyboard.qml StatusProbe.qml DesignTokens.js lock/LockScreen.qml lock/LockBackdrop.qml; do
   cmp "linux/config/quickshell/$file" "$dest/$file"

@@ -4,19 +4,24 @@ The [greeter](../linux/config/quickshell/greeter.qml) hosts the shared
 lock scene. [Login.qml](../linux/config/quickshell/greeter/Login.qml)
 handles keyboard input and forwards one answer per prompt to Quickshell.
 The installer preselects its caller unless given `--manual-user`. Escape
-cancels and clears input. F2 switches between regular and debug i3 before
+cancels and clears input. F2 cycles through installed i3 and Hyprland entries before
 manual username submission or the first answer for the default user.
 Failure retains the account for an explicit retry; after 60 seconds of
 inactivity the form clears and only the configured default remains.
 
 The Qt adapter reads the active XKB group and Caps Lock LED on the focused
-Wayland connection. Cage uses `-m last` to keep the form on one display.
+Wayland connection. Cage uses `-m extend` with one persistent form sized to
+the first output. Secondary outputs omit account and authentication details.
+`-m last` crashed Cage 0.3.1 on teardown with two virtual displays, including
+when the only client was `/bin/true`. Earlier explicit `-m last` installs
+need a fresh installer run; sync preserves the administrator's config.
 UPower supplies battery state. The unprivileged `qs-greeter` helper checks
 logind permissions before presenting and again before invoking power actions.
 It uses the caller's logind session for brightness. No extra grants are installed.
 There is no idle polling: the existing minute tick drives the public greeting,
-offline quote and optional pre-rendered daylight frames at 05:00, 08:00,
-17:00 and 20:00 local time. The greeter fades after launch acknowledgement.
+offline quote and optional public landscape every five minutes. Four baked
+frames cover startup. Three isolated 1600×900 Fuji renders took 0.16–0.53 s
+and peaked below 25 MiB RSS each. The greeter fades after launch acknowledgement.
 
 ## Staging and VM results
 

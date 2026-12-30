@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -6,6 +7,7 @@ import Quickshell.Services.UPower
 import Quickshell.Services.Pipewire
 import Quickshell.Networking
 import "greeter"
+import "lock" as Lock
 import "greeter/Sessions.js" as Sessions
 
 ShellRoot {
@@ -117,9 +119,34 @@ ShellRoot {
       }
     }
 
+    // Cage spans one window across the output layout. Keep a single
+    // persistent login controller when displays are added or removed.
+    readonly property var outputs: Quickshell.screens
+    readonly property var primary: outputs[0] ?? null
+    Repeater {
+      model: window.outputs.slice(1)
+      delegate: Lock.LockScreen {
+        required property var modelData
+        x: modelData.x
+        y: modelData.y
+        width: modelData.width
+        height: modelData.height
+        clip: true
+        wallpaper: login.wallpaper
+        liveClock: false
+        now: login.now
+        unlocking: login.launching
+        widgets: ({ showClock: window.show.clock !== false, showDate: window.show.date !== false })
+        idleHint: qsTr("Sign in on the primary display")
+      }
+    }
     Login {
       id: login
-      anchors.fill: parent
+      x: window.primary?.x ?? 0
+      y: window.primary?.y ?? 0
+      width: Math.min(window.width, window.primary?.width ?? window.width)
+      height: Math.min(window.height, window.primary?.height ?? window.height)
+      clip: true
       available: Greetd.available
       defaultUser: Quickshell.env("GREETER_USER") || ""
       Component.onCompleted: Qt.callLater(() => login.begin(login.defaultUser))

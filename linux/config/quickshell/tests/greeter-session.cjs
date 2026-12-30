@@ -9,6 +9,7 @@ const path = require('node:path');
 const lab = fs.mkdtempSync('/tmp/qs-login-');
 const socket = path.join(lab, 'greetd.sock');
 const directory = path.join(lab, 'greeter');
+const cage = process.argv[3] === '--cage';
 assert.ok(process.env.XAUTHORITY && process.env.XAUTHORITY.includes('xvfb-run'),
   'Use a private xvfb-run display');
 fs.cpSync(process.argv[2], directory, { recursive: true });
@@ -19,6 +20,7 @@ const env = {
   HOME: lab, XDG_RUNTIME_DIR: lab, GREETD_SOCK: socket, GREETER_WALLPAPER: 'daylight',
   DISPLAY: process.env.DISPLAY, XAUTHORITY: process.env.XAUTHORITY, PATH: process.env.PATH,
   LD_LIBRARY_PATH: process.env.LD_LIBRARY_PATH || '', QT_QPA_PLATFORM: 'xcb',
+  LANG: 'C.UTF-8', WLR_XWAYLAND: process.env.WLR_XWAYLAND || '/usr/bin/Xwayland',
   QT_QUICK_BACKEND: 'software', DBUS_SYSTEM_BUS_ADDRESS: 'unix:path=/nonexistent',
 };
 let child;
@@ -75,12 +77,34 @@ process.on('exit', () => {
   fs.rmSync(lab, { recursive: true, force: true });
 });
 server.listen(socket, () => {
-  child = spawn('qs', ['-p', path.join(directory, 'greeter.qml')], { env, stdio: 'inherit' });
-  child.on('exit', code => {
-    assert.equal(code, 0);
+  const command = ['qs', '-p', path.join(directory, 'greeter.qml')];
+  if (cage) {
+    Object.assign(env, {
+      QT_QPA_PLATFORM: 'wayland', WLR_BACKENDS: 'x11', WLR_RENDERER: 'pixman',
+      WLR_X11_OUTPUTS: '2', XKB_DEFAULT_LAYOUT: 'us', XKB_DEFAULT_VARIANT: 'mac',
+    });
+    command.unshift('cage', '-s', '-m', 'extend', '--');
+  }
+  child = spawn(command.shift(), command, { env, stdio: 'inherit' });
+  child.on('exit', (code, signal) => {
+    assert.equal(code, 0, `Unexpected exit: ${signal || code}`);
     assert.equal(step, 3);
     console.log('Greeter cancellation, rejection, retry and Hyprland launch request passed');
   });
-  setTimeout(() => keys('d', 'e', 'm', 'o', 'Return'), 1000);
+  setTimeout(() => {
+    if (cage) {
+      const windows = execFileSync('xdotool', ['search', '--onlyvisible', '--name', '.*'], { env, encoding: 'utf8' });
+      const outputs = windows.trim().split('\n').slice(-2);
+      assert.equal(outputs.length, 2);
+      const target = outputs.at(-1);
+      execFileSync('xdotool', ['windowfocus', '--sync', target], { env, timeout: 1000 });
+      if (process.env.CAPTURE_DIR) outputs.forEach((id, index) => {
+        execFileSync('xdotool', ['windowraise', id, 'windowsize', id, '1024', '768', 'sleep', '0.5'], { env });
+        execFileSync('magick', ['import', '-window', id,
+          path.join(process.env.CAPTURE_DIR, `greeter-wayland-${index}.png`)], { env });
+      });
+    }
+    keys('d', 'e', 'm', 'o', 'Return');
+  }, 1800);
   setTimeout(() => process.exit(1), 10000).unref();
 });
