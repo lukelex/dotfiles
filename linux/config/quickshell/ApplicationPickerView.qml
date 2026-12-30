@@ -67,12 +67,12 @@ FocusScope {
   readonly property var current: choices[selected] ?? null
   readonly property bool expanded: searching || !!actionApp || !!error
   readonly property int header: Design.panel.headerHeight + 2 * Design.panel.padding
-  readonly property int rowHeight: 42
-  readonly property int selectedHeight: 64
+  readonly property int rowHeight: 46
+  readonly property int footerHeight: 32
   readonly property int shelfHeight: 80
   readonly property bool hasShelf: shelfApps.length > 0
   function heightForRows(count) {
-    return selectedHeight + Math.min(5, Math.max(0, count - 1)) * rowHeight
+    return footerHeight + Math.min(6, Math.max(1, count)) * rowHeight
   }
   readonly property real resultsHeight: heightForRows(answer ? 6 : error ? 1 : choices.length)
   readonly property real shelfWidth: Math.min(width - 24, Math.max(128, shelfApps.length * 64 + 32))
@@ -81,7 +81,7 @@ FocusScope {
   signal dismiss()
 
   implicitWidth: 520
-  implicitHeight: header + selectedHeight + 5 * rowHeight + Design.panel.padding
+  implicitHeight: header + heightForRows(6) + Design.panel.padding
 
   function prepare(catalog) {
     recall = null
@@ -110,18 +110,39 @@ FocusScope {
   }
 
   function navigate(step) {
-    select(selected + step)
+    select(selected + step, true)
     if (!expanded) shelfHintIndex = selected
   }
 
-  function select(index) {
+  function select(index, navigating = false) {
     error = ""
     selected = Math.max(0, Math.min(index, choices.length - 1))
     selectedTarget = current
+    // Snap interrupted keyboard scrolls to the nearest row on reversal.
+    const viewportTop = scroll.running
+      ? list.originY + Math.round((list.contentY - list.originY) / rowHeight) * rowHeight
+      : list.contentY
+    scroll.stop()
     if (expanded && choices.length) {
       list.forceLayout()
-      list.positionViewAtIndex(selected, ListView.Contain)
+      if (!navigating || reducedMotion || list.height < rowHeight) {
+        list.positionViewAtIndex(selected, ListView.Contain)
+        return
+      }
+      list.cancelFlick()
+      const top = list.originY + selected * rowHeight
+      const target = Math.min(top, Math.max(viewportTop, top + rowHeight - list.height))
+      if (target !== list.contentY) {
+        scroll.to = target
+        scroll.start()
+      }
     }
+  }
+
+  function detailFor(choice, chosen) {
+    if (!actionApp && registry.prefix === "clip:" && chosen && choice)
+      return "Ctrl+P " + (choice.pinned ? "unpin" : "pin") + " · Ctrl+Del delete · " + choice.detail
+    return [choice?.provider?.name, choice?.detail].filter(Boolean).join(" · ")
   }
 
   function showActions(index) {
@@ -452,7 +473,15 @@ FocusScope {
       anchors.horizontalCenter: parent.horizontalCenter
       width: Math.max(0, picker.width - 2 * (Design.panel.padding + surface.resultInset))
       height: Math.max(0, Math.min(picker.heightForRows(displayedChoices.length),
-        picker.height - picker.header - Design.panel.padding))
+        picker.height - picker.header - Design.panel.padding) - picker.footerHeight)
+      onMovementStarted: scroll.stop()
+      NumberAnimation {
+        id: scroll
+        target: list
+        property: "contentY"
+        duration: Design.motion.hover
+        easing.type: Easing.OutCubic
+      }
       enabled: picker.expanded
       visible: (picker.expanded || opacity > 0) && !picker.error && !picker.answer
       // Keep the outgoing rows during the morph, then release their data.
@@ -479,16 +508,48 @@ FocusScope {
       Controls.ScrollBar.vertical: Controls.ScrollBar {}
       delegate: Choice {
         width: list.width
-        height: chosen ? picker.selectedHeight : picker.rowHeight
+        height: picker.rowHeight
         ListView.onPooled: pooled = true
         ListView.onReused: pooled = false
+      }
+    }
+    Item {
+      parent: viewport
+      anchors.horizontalCenter: parent.horizontalCenter
+      y: list.height
+      width: list.width
+      height: picker.footerHeight
+      visible: list.visible && picker.expanded && !!footer.text
+      opacity: list.opacity
+      Rectangle {
+        width: parent.width
+        height: Design.stroke.outline
+        color: picker.controller.controlBorder
+      }
+      Text {
+        id: footer
+        objectName: "pickerDetail"
+        anchors.centerIn: parent
+        width: Math.max(0, parent.width - 2 * Design.spacing.section)
+        text: picker.detailFor(picker.current, true)
+        textFormat: Text.PlainText
+        elide: Text.ElideRight
+        font.family: picker.controller.fontFamily
+        font.pixelSize: Design.typography.caption
+        color: picker.controller.controlSecondaryText
+      }
+      HoverHandler { id: footerHover }
+      SettingsHint {
+        controller: picker.controller
+        requested: footerHover.hovered && footer.truncated && !["file:", "clip:"].includes(picker.registry.prefix)
+        text: footer.text
       }
     }
     Text {
       x: Design.panel.padding + surface.resultInset
       y: picker.header
       width: picker.width - 2 * x
-      height: picker.selectedHeight
+      height: picker.heightForRows(1)
       visible: !!picker.error || (picker.searching && !picker.current)
       text: picker.error || (picker.registry.prefix ? picker.registry.message : picker.registry.pendingGlobal ? "Searching…" : "No results")
       textFormat: Text.PlainText
@@ -513,9 +574,7 @@ FocusScope {
     readonly property var choice: pooled ? null : compact ? picker.shelfApps[position] : list.displayedChoices[position]
     onChoiceChanged: area.target = null
     readonly property string name: choice?.name ?? ""
-    readonly property string detail: !picker.actionApp && picker.registry.prefix === "clip:" && chosen && choice
-      ? "Ctrl+P " + (choice.pinned ? "unpin" : "pin") + " · Ctrl+Del delete · " + choice.detail
-      : [choice?.provider?.name, choice?.detail].filter(Boolean).join(" · ")
+    readonly property string detail: picker.detailFor(choice, chosen)
     Accessible.role: Accessible.ListItem
     Accessible.name: name
     Accessible.description: (shortcut ? shortcut + ". " : "") + detail
@@ -526,15 +585,19 @@ FocusScope {
       anchors.fill: parent
       anchors.leftMargin: row.compact ? 3 : 0
       anchors.rightMargin: anchors.leftMargin
-      radius: row.chosen && !row.compact ? Design.radius.card : Design.radius.menu
+      radius: row.compact ? Design.radius.menu : Design.radius.card
       color: Design.actionFill(picker.controller, row.chosen, area.containsMouse, area.pressed, "transparent")
+      Behavior on color {
+        enabled: surface.animate && !row.compact && !row.pooled
+        ColorAnimation { duration: Design.motion.morphExit }
+      }
       border.width: row.compact && row.chosen ? Design.stroke.focus : 0
       border.color: picker.controller.controlActiveIcon
     }
     Item {
       x: row.compact ? (row.width - width) / 2 : (60 - width) / 2
       anchors.verticalCenter: parent.verticalCenter
-      width: row.compact ? Math.min(32, row.width - 8) : row.chosen ? 36 : 24
+      width: row.compact ? Math.min(32, row.width - 8) : 28
       height: width
       PickerDocumentIcon {
         id: documentIcon
@@ -604,43 +667,25 @@ FocusScope {
       font.pixelSize: Design.typography.caption
       color: picker.controller.controlSecondaryText
     }
-    Column {
+    Text {
+      id: title
       visible: !row.compact
       x: 60
       anchors.verticalCenter: parent.verticalCenter
-      width: Math.max(0, (enterHint.visible ? enterHint.x - Design.spacing.row
-        : row.width - Design.spacing.section) - x)
-      spacing: Design.spacing.tight
-      Text {
-        id: title
-        width: parent.width
-        text: row.name
-        textFormat: Text.PlainText
-        maximumLineCount: row.chosen && ["define:", "tr:"].includes(picker.registry.prefix) ? 2 : 1
-        wrapMode: maximumLineCount > 1 ? Text.Wrap : Text.NoWrap
-        elide: Text.ElideRight
-        font.family: picker.controller.fontFamily
-        font.pixelSize: row.chosen ? Design.typography.section : Design.typography.body
-        font.bold: row.chosen
-        color: picker.controller.controlPrimaryText
-      }
-      Text {
-        id: subtitle
-        objectName: "pickerSubtitle"
-        visible: row.chosen && !!text
-        width: parent.width
-        text: row.detail
-        textFormat: Text.PlainText
-        elide: Text.ElideRight
-        font.family: picker.controller.fontFamily
-        font.pixelSize: Design.typography.caption
-        color: picker.controller.controlSecondaryText
-      }
+      width: Math.max(0, enterHint.x - Design.spacing.row - x)
+      text: row.name
+      textFormat: Text.PlainText
+      maximumLineCount: ["define:", "tr:"].includes(picker.registry.prefix) ? 2 : 1
+      wrapMode: maximumLineCount > 1 ? Text.Wrap : Text.NoWrap
+      elide: Text.ElideRight
+      font.family: picker.controller.fontFamily
+      font.pixelSize: Design.typography.body
+      color: picker.controller.controlPrimaryText
     }
     Text {
       id: enterHint
       anchors.right: parent.right
-      anchors.rightMargin: actionsButton.visible ? 52 : Design.spacing.section
+      anchors.rightMargin: actionsButton.available ? 52 : Design.spacing.section
       anchors.verticalCenter: parent.verticalCenter
       visible: row.chosen && !row.compact
       text: "↵"
@@ -675,7 +720,8 @@ FocusScope {
     }
     NotificationButton {
       id: actionsButton
-      visible: !picker.actionApp && !picker.confirmation && !picker.registry.discovering && !row.compact && row.chosen && !!row.choice
+      readonly property bool available: !picker.actionApp && !picker.confirmation && !picker.registry.discovering && !row.compact && !!row.choice
+      visible: available && row.chosen
       anchors.right: parent.right
       anchors.rightMargin: Design.spacing.small
       anchors.verticalCenter: parent.verticalCenter
@@ -690,9 +736,8 @@ FocusScope {
       controller: picker.controller
       requested: row.compact ? picker.shelfHintIndex === row.position
         : !["file:", "clip:"].includes(picker.registry.prefix) && (area.containsMouse || row.chosen)
-          && (title.truncated || (subtitle.visible && subtitle.truncated))
+          && title.truncated
       text: row.name + (shortcutLabel.visible && shortcutLabel.text !== row.shortcut ? " (" + row.shortcut + ")" : "")
-        + (subtitle.visible && subtitle.truncated ? "\n" + row.detail : "")
     }
   }
 }

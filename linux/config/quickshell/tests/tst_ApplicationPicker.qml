@@ -186,7 +186,7 @@ TestCase {
     compare(launched.signalArguments[1][0].action, "suspend")
   }
 
-  function test_providerOnlyInSelectedSubtitle() {
+  function test_selectionUpdatesFooterWithoutMovingRows() {
     lookup.globalSearch = true
     lookup.name = "System Settings"
     input.text = "fire"
@@ -195,17 +195,43 @@ TestCase {
     picker.select(0)
     const list = findChild(picker, "pickerResults")
     tryVerify(() => !!list.itemAtIndex(2))
-    const first = findChild(list.itemAtIndex(0), "pickerSubtitle")
-    const second = findChild(list.itemAtIndex(1), "pickerSubtitle")
-    compare(first.text, "System Settings · Connectivity")
-    verify(first.visible && !second.visible)
+    const footer = findChild(picker, "pickerDetail")
+    const second = list.itemAtIndex(1)
+    const y = second.y
+    compare(footer.text, "System Settings · Connectivity")
+    verify(footer.visible)
     keyClick(Qt.Key_Down)
-    compare(second.text, "System Settings")
-    verify(!first.visible && second.visible)
+    compare(footer.text, "System Settings")
+    compare(second.y, y)
+    compare(second.height, list.itemAtIndex(0).height)
     keyClick(Qt.Key_Down)
-    verify(!second.visible)
-    compare(findChild(list.itemAtIndex(2), "pickerSubtitle").text, "Example")
+    compare(footer.text, "Example")
     lookup.name = "Lookup"
+  }
+
+  function test_arrowScrollAndReversal() {
+    const list = findChild(picker, "pickerResults")
+    picker.height = picker.header + picker.heightForRows(3) + Design.panel.padding
+    keyClick(Qt.Key_F)
+    tryVerify(() => !!list.itemAtIndex(2))
+    picker.reducedMotion = false
+    const start = list.originY
+    keyClick(Qt.Key_Down)
+    keyClick(Qt.Key_Down)
+    compare(list.contentY, start)
+    keyClick(Qt.Key_Down)
+    compare(picker.selected, 3)
+    verify(list.contentY < start + picker.rowHeight)
+    keyClick(Qt.Key_Down)
+    keyClick(Qt.Key_Up)
+    compare(picker.selected, 3)
+    tryCompare(list, "contentY", start + picker.rowHeight)
+    for (let i = 0; i < 5; ++i) keyClick(Qt.Key_Down)
+    compare(picker.selected, 7)
+    tryCompare(list, "contentY", start + picker.rowHeight * 5)
+    picker.reducedMotion = true
+    for (let i = 0; i < 7; ++i) keyClick(Qt.Key_Up)
+    compare(list.contentY, start)
   }
 
   function test_unifiedLateResults() {
@@ -807,7 +833,7 @@ TestCase {
     keyClick(Qt.Key_F)
     waitForRendering(picker)
     const list = findChild(picker, "pickerResults")
-    mouseClick(list, list.width - 24, picker.selectedHeight / 2)
+    mouseClick(list, list.width - 24, picker.rowHeight / 2)
     compare(picker.current.action, "private")
     keyClick(Qt.Key_Escape)
     compare(picker.current.id, "Firefox")
