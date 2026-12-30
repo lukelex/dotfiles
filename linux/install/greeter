@@ -5,58 +5,127 @@ source_dir="$(cd "$(dirname "$0")/../config/quickshell/greeter" && pwd)"
 dest=/usr/share/dotfiles/greeter
 config=/etc/greetd/config.toml
 wallpaper=""
-case "${1:-}" in
+refresh=false
+daylight=false
+account="$(id -un)"
+fingerprint=keep
+pam=/etc/pam.d/greetd
+argc=$#
+while (( $# )); do
+  case "$1" in
   --help|-h)
-    echo "Usage: ./linux/install/greeter [--wallpaper PUBLIC_IMAGE | --refresh]"
+    echo "Usage: ./linux/install/greeter [--wallpaper PUBLIC_IMAGE | --daylight] [--manual-user] [--fingerprint | --password-only]"
+    echo "By default preselect the installing user and leave PAM unchanged."
+    echo "--fingerprint enables one 5-second scan before the password prompt on stock Arch."
     echo "--refresh updates only an existing dotfiles greeter."
     echo "Install the Arch i3 greeter and select it for next boot. Run as your normal user."
     exit 0 ;;
   --refresh)
+    (( argc == 1 )) || exit 2
+    refresh=true
     [[ -f "$dest/greeter.qml" ]] || exit 0
     grep -Fq "$dest/greeter.qml" "$config" || exit 0 ;;
   --wallpaper)
-    [[ $# == 2 && -f "$2" && -r "$2" ]] || { echo "Expected a readable image" >&2; exit 2; }
-    wallpaper="$(realpath -- "$2")" ;;
-  "") ;;
+    [[ $# -ge 2 && -f "$2" && -r "$2" ]] || { echo "Expected a readable image" >&2; exit 2; }
+    wallpaper="$(realpath -- "$2")"
+    shift ;;
+  --daylight) daylight=true ;;
+  --manual-user) account="" ;;
+  --fingerprint) fingerprint=enable ;;
+  --password-only) fingerprint=disable ;;
   *) echo "Unknown option: $1" >&2; exit 2 ;;
-esac
+  esac
+  shift
+done
+if $daylight && [[ -n "$wallpaper" ]]; then exit 2; fi
+if ! $refresh && [[ -n "$account" && ! "$account" =~ ^[a-z_][a-z0-9_-]*$ ]]; then
+  echo "Cannot preselect this username; use --manual-user." >&2
+  exit 2
+fi
 if (( EUID == 0 )); then
   echo "Run without sudo; only package installation and deployment need root." >&2
   exit 1
 fi
 
-if [[ ${1:-} != --refresh ]]; then
+if ! $refresh; then
+  extra=()
+  if [[ $fingerprint == enable ]]; then extra+=(fprintd); fi
+  if ! command -v cargo >/dev/null; then extra+=(rust); fi
   sudo pacman -S --needed greetd cage quickshell polkit i3-wm xorg-server \
-    xorg-xinit xorg-xrdb make imagemagick ttf-dejavu
+    xorg-xinit xorg-xrdb make imagemagick ttf-dejavu upower gcc pkgconf "${extra[@]}"
   getent passwd greeter >/dev/null
 fi
 stage="$(mktemp -d)"
 trap 'rm -rf -- "$stage"' EXIT
-make -s -C "$source_dir" stage DESTDIR="$stage" WALLPAPER="$wallpaper"
-files=(greeter.qml DesignTokens.js greeter/Login.qml lock/LockScreen.qml lock/LockBackdrop.qml)
-if [[ ${1:-} == --refresh ]]; then
-  for file in i3-session "${files[@]}"; do
-    if ! cmp -s "$stage$dest/$file" "$dest/$file" || [[ $file == i3-session && ! -x "$dest/$file" ]]; then
+umask 022
+targets=(native)
+if $daylight; then targets+=(daylight); fi
+if [[ -n "$wallpaper" ]]; then
+  cp -- "$wallpaper" "$stage/public-image"
+  wallpaper="$stage/public-image"
+fi
+make -s -C "$source_dir" "${targets[@]}" DESTDIR="$stage" WALLPAPER="$wallpaper"
+files=(i3-session qs-greeter DesignTokens.js StatusProbe.qml quotes.txt greeter/native/qmldir
+  greeter/native/keyboard.qmltypes greeter/native/libkeyboard.so greeter/Keyboard.qml
+  lock/LockScreen.qml lock/LockBackdrop.qml greeter/Login.qml greeter.qml)
+if $refresh; then
+  for file in "${files[@]}"; do
+    if ! cmp -s "$stage$dest/$file" "$dest/$file" || [[ -x "$stage$dest/$file" && ! -x "$dest/$file" ]]; then
       echo "Refreshing greeter: $file"
       sudo install -DC -m "$(stat -c %a "$stage$dest/$file")" "$stage$dest/$file" "$dest/$file"
     fi
   done
   exit 0
 fi
-if [[ -n "$wallpaper" ]]; then
+if [[ -n "$account" ]]; then
+  sed -i "s|/usr/bin/env |&GREETER_USER=$account |" "$stage$config"
+fi
+if $daylight; then
+  files+=({dawn,day,dusk,night}-{sharp,blur}.jpg)
+elif [[ -n "$wallpaper" ]]; then
   files+=(sharp.jpg blur.jpg)
+elif [[ -r "$dest/day-sharp.jpg" ]] && grep -Fq 'GREETER_WALLPAPER=daylight ' "$config"; then
+  sed -i 's|/usr/bin/env |&GREETER_WALLPAPER=daylight |' "$stage$config"
 elif [[ -r "$dest/sharp.jpg" && -r "$dest/blur.jpg" ]]; then
   # Keep the public pair already installed on this machine.
-  sed -i 's|command = "|command = "/usr/bin/env GREETER_WALLPAPER=1 |' "$stage$config"
+  sed -i 's|/usr/bin/env |&GREETER_WALLPAPER=1 |' "$stage$config"
 fi
 
+if [[ $fingerprint != keep ]]; then
+  # Only change the reviewed Arch stack. Keep securetty, nologin, shell,
+  # lockout and account checks in front of, or common to, both methods.
+  stock="$source_dir/greetd.pam"
+  scan="$stage/scan.pam"
+  sed '/^auth .*include .*system-local-login/i\
+auth       requisite    pam_shells.so\
+auth       requisite    pam_faillock.so preauth silent\
+auth       sufficient   pam_fprintd.so max-tries=1 timeout=5' "$stock" > "$scan"
+  if ! cmp -s "$pam" "$stock" && ! cmp -s "$pam" "$scan"; then
+    echo "Custom greetd PAM policy; refusing to replace it." >&2
+    exit 1
+  fi
+  policy=$stock
+  if [[ $fingerprint == enable ]]; then
+    info="$(LC_ALL=C pacman -Qii pambase)"
+    for name in system-auth system-login system-local-login; do
+      grep -Fq "/etc/pam.d/$name [unmodified]" <<< "$info" || {
+        echo "Custom $name policy; cannot enable fingerprint login." >&2
+        exit 1
+      }
+    done
+    policy=$scan
+  fi
+  if ! cmp -s "$pam" "$policy"; then
+    sudo install -m644 "$policy" "$pam.dotfiles-new"
+    sudo mv -T "$pam.dotfiles-new" "$pam"
+  fi
+fi
 if sudo test -f "$config" && ! sudo test -e "$config.original"; then
   sudo cp -p -- "$config" "$config.original"
 fi
 for file in "${files[@]}"; do
-  sudo install -Dm644 "$stage$dest/$file" "$dest/$file"
+  sudo install -Dm"$(stat -c %a "$stage$dest/$file")" "$stage$dest/$file" "$dest/$file"
 done
-sudo install -Dm755 "$stage$dest/i3-session" "$dest/i3-session"
 sudo install -Dm644 "$stage$config" "$config"
 sudo systemctl enable --force greetd.service
 systemctl is-enabled --quiet greetd.service

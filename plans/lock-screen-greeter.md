@@ -3,9 +3,20 @@
 The [greeter](../linux/config/quickshell/greeter.qml) hosts the shared
 lock scene. [Login.qml](../linux/config/quickshell/greeter/Login.qml)
 handles keyboard input and forwards one answer per prompt to Quickshell.
-Type a username, press Enter, then follow PAM prompts. Escape cancels.
-F2 switches between regular i3 and i3 with shared-memory logging before
-username submission. Inactivity clears the form after 60 seconds.
+The installer preselects its caller unless given `--manual-user`. Escape
+cancels and clears input. F2 switches between regular and debug i3 before
+manual username submission or the first answer for the default user.
+Failure retains the account for an explicit retry; after 60 seconds of
+inactivity the form clears and only the configured default remains.
+
+The Qt adapter reads the active XKB group and Caps Lock LED on the focused
+Wayland connection. Cage uses `-m last` to keep the form on one display.
+UPower supplies battery state. The unprivileged `qs-greeter` helper checks
+logind permissions before presenting and again before invoking power actions.
+It uses the caller's logind session for brightness. No extra grants are installed.
+There is no idle polling: the existing minute tick drives the public greeting,
+offline quote and optional pre-rendered daylight frames at 05:00, 08:00,
+17:00 and 20:00 local time. The greeter fades after launch acknowledgement.
 
 ## Staging and VM results
 
@@ -13,16 +24,18 @@ From the repository root, stage a private copy for transfer into a test VM:
 
 ```sh
 stage=$(mktemp -d)
-make -C linux/config/quickshell/greeter stage DESTDIR="$stage"
+make -C linux/config/quickshell/greeter native daylight DESTDIR="$stage"
 ```
 
-Optionally add `WALLPAPER=/absolute/path/to/public.jpg` to the make command
-to generate a stripped sharp/blur pair using ImageMagick. Without it the
+Replace `daylight` with `WALLPAPER=/absolute/path/to/public.jpg` to
+generate a stripped sharp/blur pair using ImageMagick. Without either the
 scene uses its opaque fallback. Review the staged files before copying
 `usr/` and `etc/` as root into a disposable guest; this replaces the guest's
 greetd configuration. Install `greetd cage quickshell i3-wm xorg-server
 xorg-xinit ttf-dejavu` and start `greetd.service` there. Use a separate
-recovery console. The staging target never enables a service or edits PAM.
+recovery console. Staging never enables a service or edits PAM. `stage`
+alone copies the UI for installer tests without building the native components.
+The installer additionally sets `GREETER_USER` when preselection is enabled.
 
 Tested in an Arch QEMU/KVM guest with greetd 0.10.3, Cage 0.3.1 and
 Quickshell 0.3.2 on one virtual display:
@@ -34,7 +47,15 @@ Quickshell 0.3.2 on one virtual display:
   password entry returned to username entry. Killing Cage led to a new
   greeter, which accepted another login.
 - A VM-only `pam_fprintd` trial with no reader started fprintd and fell
-  back to password login successfully. No fingerprint policy is shipped.
+  back to password login successfully. This predates the optional installer policy.
+
+The updated UI was exercised under Cage on Xvfb with one and two virtual
+outputs and a mock greetd socket. The default account, Caps Lock and US Mac
+layout, Escape, failure, explicit retry and debug launch worked. The mock
+does not test PAM or physical hardware. An offscreen 15-second idle sample
+without a wallpaper or login daemon measured zero CPU ticks for both UIs;
+RSS was 109,024 KiB before and 124,328 KiB after. Main-thread voluntary
+context switches were zero and one respectively. These are single samples.
 
 The guest used stock i3. Hardware scans, keyrings, multiple outputs,
 the dotfiles session hooks, suspend/resume and physical VT recovery remain
@@ -73,13 +94,8 @@ locker, its PAM helpers and its supervision out of the greeter.
 ## Greeter lifecycle
 
 Use [greetd default_session](https://man.archlinux.org/man/greetd.5.en)
-with a dedicated unprivileged greeter account. Candidate command for the VM:
-
-```toml
-[default_session]
-command = "/usr/bin/cage -s -- /usr/bin/qs -p /usr/share/dotfiles/greeter/greeter.qml"
-user = "greeter"
-```
+with a dedicated unprivileged greeter account. See the staged
+[configuration](../linux/config/quickshell/greeter/config.toml).
 
 Check the package account and paths first. [Cage](https://man.archlinux.org/man/cage.1.en)
 runs one maximized application; `-s` allows switching to a rescue VT. Start
@@ -113,7 +129,9 @@ exposes one session under configuration with no method selector or way to
 accept an external match. Running the lock helper alongside greetd cannot
 authorize a login. Never launch a session based on its result.
 
-Start password-only. Then test a bounded fingerprint-first PAM policy with
+`--fingerprint` adds a bounded fingerprint-first PAM policy to the reviewed
+Arch stack only. The password path remains in place. `--password-only` reverts
+the managed policy. Test on hardware with
 password fallback, including absent hardware, no enrollment, timeout and
 failed scans. This delays typing while the reader is active. Show PAM text;
 the protocol has no structured reader state, so avoid inferring a match from

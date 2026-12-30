@@ -16,9 +16,17 @@ TestCase {
   SignalSpy { id: identified; target: login; signalName: "identify" }
   SignalSpy { id: answered; target: login; signalName: "answer" }
   SignalSpy { id: cancelled; target: login; signalName: "cancel" }
+  SignalSpy { id: power; target: login; signalName: "power" }
+  SignalSpy { id: brightness; target: login; signalName: "brightness" }
 
   function init() {
     login.reset("")
+    login.defaultUser = ""
+    login.actions = []
+    login.capsLock = false
+    login.keyboardLayout = ""
+    power.clear()
+    brightness.clear()
     login.forceActiveFocus()
     identified.clear()
     answered.clear()
@@ -27,6 +35,94 @@ TestCase {
     keyClick(Qt.Key_Return)
     compare(identified.count, 1)
     compare(identified.signalArguments[0][0], "a")
+  }
+  function test_preselected() {
+    login.reset("")
+    login.defaultUser = "demo"
+    login.begin(login.defaultUser)
+    login.begin(login.defaultUser)
+    compare(identified.count, 2)
+    login.prompt("Touch reader", false, false)
+    keyClick(Qt.Key_B)
+    compare(findChild(login, "loginInput").text, "")
+    login.prompt("Password", true, false)
+    keyClick(Qt.Key_F2)
+    verify(login.debugSession)
+    keyClick(Qt.Key_B)
+    keyClick(Qt.Key_Return)
+    login.failed("Failed")
+    compare(login.selected, "demo")
+    compare(findChild(login, "loginInput").text, "")
+    compare(identified.count, 2)
+    keyClick(Qt.Key_Return)
+    compare(identified.count, 3)
+    compare(login.account, "demo")
+    verify(login.debugSession)
+    compare(answered.count, 1)
+    keyClick(Qt.Key_Escape)
+    login.cancelled()
+    compare(login.account, "")
+    compare(login.selected, "")
+  }
+  function test_footerEntrance() {
+    const footer = findChild(login, "loginFooter")
+    tryCompare(footer, "opacity", 1)
+    const before = footer.height
+    login.actions = ["Suspend", "Reboot", "PowerOff"]
+    tryVerify(() => footer.height > before && footer.height < footer.implicitHeight)
+    tryVerify(() => footer.height === footer.implicitHeight)
+    login.prompt("Password", true, false)
+    keyClick(Qt.Key_B)
+    compare(footer.opacity, 1)
+    compare(findChild(login, "loginInput").text, "b")
+  }
+  function test_expiry() {
+    login.defaultUser = "demo"
+    login.prompt("Password", true, false)
+    keyClick(Qt.Key_B)
+    const expiry = findChild(login, "expiry")
+    compare(expiry.interval, 60000)
+    expiry.triggered()
+    compare(cancelled.count, 1)
+    login.cancelled()
+    compare(findChild(login, "loginInput").text, "")
+    compare(login.selected, "demo")
+    compare(answered.count, 0)
+  }
+  function test_power() {
+    login.actions = ["Reboot", "Suspend"]
+    login.prompt("Password", true, false)
+    keyClick(Qt.Key_B)
+    keyClick(Qt.Key_F10)
+    compare(cancelled.count, 0)
+    keyClick(Qt.Key_F9)
+    compare(cancelled.count, 1)
+    compare(findChild(login, "loginInput").text, "")
+    keyClick(Qt.Key_Return)
+    compare(power.count, 0)
+    login.cancelled()
+    compare(login.confirmation, "Reboot")
+    keyClick(Qt.Key_Escape)
+    compare(login.confirmation, "")
+    keyClick(Qt.Key_F8)
+    keyClick(Qt.Key_Return)
+    keyClick(Qt.Key_Return)
+    compare(power.count, 1)
+    compare(power.signalArguments[0][0], "Suspend")
+    compare(answered.count, 0)
+  }
+  function test_keyboard() {
+    login.capsLock = true
+    login.keyboardLayout = "US Mac"
+    login.prompt("Password", true, false)
+    compare(findChild(login, "keyboardStatus").text, "Caps Lock  ·  US Mac")
+    keyClick(Qt.Key_B)
+    keyClick(Qt.Key_MonBrightnessUp)
+    compare(brightness.count, 1)
+    compare(brightness.signalArguments[0][0], 1)
+    login.level(45)
+    compare(findChild(login, "lockLevel").text, "Brightness  45%")
+    compare(findChild(login, "loginInput").text, "b")
   }
   function test_prompts() {
     const field = findChild(login, "loginInput")

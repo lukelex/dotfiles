@@ -161,14 +161,28 @@ version of Bibata Modern Amber and links `~/.xprofile`. The default size is
 
 ### Quickshell login for Arch/i3
 
-Run `./linux/install/greeter` as your normal user after desktop setup, or
-`./linux/install/greeter --wallpaper ~/Pictures/landscape.jpg` to use a
-public background. This selects greetd for **next boot** and leaves the
-running desktop alone. Type your username and press Enter. Before submitting
-the username, F2 switches between i3 and i3 with debug logging. Escape
-cancels and restores regular i3. Keep your previous display
-manager installed for recovery. A regular sync leaves activation to this
-command so a fresh host never enables greetd before its UI is installed.
+Run `./linux/install/greeter` as your normal user after desktop setup.
+This selects greetd for **next boot** and leaves the running desktop alone.
+The installer makes your username public and preselects it. Use `--manual-user`
+for a shared machine. Cage uses the US Mac layout and the last connected display.
+
+- Type at the password prompt. Escape cancels and returns to username entry.
+  Press Enter to retry the selected account after failure or a 60-second timeout.
+  F2 switches between i3 and i3 with debug logging while the hint is visible.
+- F8 suspends, F9 restarts and F10 shuts down, where permitted by logind.
+  Confirm with Enter or cancel with Escape. Brightness keys adjust a single
+  laptop backlight in 5% steps.
+- `--daylight` installs four public Fuji backgrounds that change by local time.
+  Alternatively, `--wallpaper ~/Pictures/landscape.jpg` publishes a static image.
+- `--fingerprint` opts into a single scan of up to five seconds **before**
+  password entry. This changes the stock Arch greetd PAM policy. Enroll first;
+  fingerprint login may leave password-backed keyrings locked. Use
+  `--password-only` to restore the stock policy. Omitting both flags preserves PAM.
+
+For example, `./linux/install/greeter --daylight --fingerprint` enables both.
+Keep your previous display manager installed for recovery. A regular sync
+leaves activation to the installer so a fresh host never enables greetd
+before its UI is installed.
 
 After setup, `./linux/install/sync` refreshes changed greeter files on
 desktop resource syncs, using sudo only for files that need updating.

@@ -2,5 +2,5 @@
 vt = 1
 
 [default_session]
-command = "/usr/bin/cage -s -- /usr/bin/qs -p /usr/share/dotfiles/greeter/greeter.qml"
+command = "/usr/bin/env XKB_DEFAULT_LAYOUT=us XKB_DEFAULT_VARIANT=mac /usr/bin/cage -s -m last -- /usr/bin/qs -p /usr/share/dotfiles/greeter/greeter.qml"
 user = "greeter"

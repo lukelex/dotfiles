@@ -4,12 +4,14 @@ set -euo pipefail
 cd "$(dirname "$0")/../../.."
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
-make -s -C linux/config/quickshell/greeter stage DESTDIR="$stage"
+env make -s -C linux/config/quickshell/greeter stage DESTDIR="$stage"
 dest="$stage/usr/share/dotfiles/greeter"
 test -x "$dest/i3-session"
 grep -qF '/usr/share/dotfiles/greeter/greeter.qml' "$stage/etc/greetd/config.toml"
 grep -qF '/usr/share/dotfiles/greeter/i3-session' "$dest/greeter.qml"
-for file in greeter.qml greeter/Login.qml DesignTokens.js lock/LockScreen.qml lock/LockBackdrop.qml; do
+grep -qF 'XKB_DEFAULT_LAYOUT=us XKB_DEFAULT_VARIANT=mac /usr/bin/cage -s -m last' "$stage/etc/greetd/config.toml"
+cmp linux/config/hypr/lock-quotes.txt "$dest/quotes.txt"
+for file in greeter.qml greeter/Login.qml greeter/Keyboard.qml StatusProbe.qml DesignTokens.js lock/LockScreen.qml lock/LockBackdrop.qml; do
   cmp "linux/config/quickshell/$file" "$dest/$file"
 done
 test -z "$(find "$stage" -type l -print -quit)"
@@ -18,9 +20,21 @@ test ! -e "$dest/sharp.jpg"
 mkdir -p "$stage/linux/install" "$stage/linux/config"
 ln -s "$PWD/linux/config/quickshell" "$stage/linux/config/quickshell"
 sed -e "s|^dest=.*|dest=$dest|" -e "s|^config=.*|config=$stage/etc/greetd/config.toml|" \
+  -e "s|^pam=.*|pam=$stage/greetd.pam|" \
   -e 's|\$stage\$dest|$stage/usr/share/dotfiles/greeter|g' \
+  -e 's|\$stage\$config|$stage/etc/greetd/config.toml|g' \
   -e 's/if (( EUID == 0 )); then/if false; then/' linux/install/greeter > "$stage/linux/install/greeter"
 fixture=$stage
+# Installer CI has no Qt development headers. Stage the real UI and stand
+# in for the two separately compiled native artifacts.
+make() {
+  local dir=${5#DESTDIR=}
+  command make -s -C "$3" stage "DESTDIR=$dir"
+  install -Dm755 /bin/true "$dir/usr/share/dotfiles/greeter/qs-greeter"
+  install -Dm755 /bin/true "$dir/usr/share/dotfiles/greeter/greeter/native/libkeyboard.so"
+}
+install -Dm755 /bin/true "$dest/qs-greeter"
+install -Dm755 /bin/true "$dest/greeter/native/libkeyboard.so"
 sudo() {
   [[ $1 == install && ${!#} == "$dest/"* ]] || exit 1
   echo "$1" >> "$fixture/calls"
@@ -38,4 +52,35 @@ refresh
 cmp linux/config/quickshell/greeter/Login.qml "$dest/greeter/Login.qml"
 cmp <(echo install) "$stage/calls"
 grep -qx public "$dest/sharp.jpg"
+sudo() {
+  case "$1" in
+    install|cp|mv|test)
+      [[ ${!#} == "$fixture/"* ]] || exit 1
+      "$@" ;;
+    pacman|systemctl) ;;
+    *) exit 1 ;;
+  esac
+}
+id() { echo demo; }
+getent() { return 0; }
+systemctl() { return 0; }
+pacman() {
+  for name in system-auth system-login system-local-login; do
+    echo "/etc/pam.d/$name [unmodified]"
+  done
+}
+deploy() ( BASH_ARGV0="$fixture/linux/install/greeter"; source "$fixture/linux/install/greeter" "$@" )
+stock=linux/config/quickshell/greeter/greetd.pam
+cp "$stock" "$stage/greetd.pam"
+deploy --fingerprint
+grep -qF 'GREETER_USER=demo ' "$stage/etc/greetd/config.toml"
+grep -qF 'pam_fprintd.so max-tries=1 timeout=5' "$stage/greetd.pam"
+grep -qF 'pam_faillock.so preauth' "$stage/greetd.pam"
+grep -qF 'auth       include      system-local-login' "$stage/greetd.pam"
+deploy --manual-user --password-only
+! grep -q GREETER_USER "$stage/etc/greetd/config.toml"
+cmp "$stock" "$stage/greetd.pam"
+echo custom > "$stage/greetd.pam"
+if deploy --fingerprint; then exit 1; fi
+grep -qx custom "$stage/greetd.pam"
 echo "Greeter staging passed"

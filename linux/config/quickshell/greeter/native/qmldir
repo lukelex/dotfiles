@@ -1,0 +1,3 @@
+module GreeterKeyboard
+plugin keyboard
+typeinfo keyboard.qmltypes

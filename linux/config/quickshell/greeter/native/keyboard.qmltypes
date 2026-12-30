@@ -1,0 +1,12 @@
+import QtQuick.tooling 1.2
+Module {
+  Component {
+    name: "KeyboardState"
+    accessSemantics: "reference"
+    prototype: "QObject"
+    exports: ["GreeterKeyboard/KeyboardState 1.0"]
+    Property { name: "layout"; type: "QString"; notify: "changed" }
+    Property { name: "capsLock"; type: "bool"; notify: "changed" }
+    Signal { name: "changed" }
+  }
+}
