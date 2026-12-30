@@ -9,6 +9,7 @@ import Quickshell.Networking
 QtObject {
   id: service
   property var openWifiSettings: null
+  property bool addHiddenRequested: false
 
   // NetworkManager's connectivity is system-wide, not a per-interface link test.
   readonly property string internetStatus: service.internetStatusText(
@@ -531,7 +532,7 @@ QtObject {
     return true
   }
 
-  function connectNetwork(network: WifiNetwork): bool {
+  function connectNetwork(network: WifiNetwork, replacement = ""): bool {
     if (service._state.pending)
       return false
     service._state.wifiError = ""
@@ -546,13 +547,19 @@ QtObject {
     }
     if (network.connected)
       return true
+    if (replacement && (!service.wifiCanConnectDiscovered(network) || !service.wifiNeedsPassphrase(network)
+        || Array.from(network.nmSettings).length !== 1 || replacement.length < 8 || replacement.length > 63)) {
+      service._state.wifiError = "Check the password and select a network with one saved personal profile."
+      return false
+    }
     service._state.requestedNetwork = network
     service._state.sawConnecting = network.state === ConnectionState.Connecting
     service._state.pending = true
     service._connectionTimeout.restart()
     try {
-      // NM connect() activates the active/last-successful saved profile, not a new PSK profile.
-      if (!service._state.sawConnecting)
+      if (replacement)
+        network.connectWithPsk(replacement)
+      else if (!service._state.sawConnecting)
         network.connect()
     } catch (error) {
       service._finishConnection(String(error))
@@ -575,7 +582,7 @@ QtObject {
       return false
     }
     if (!service.wifiCanConnectDiscovered(network)) {
-      service._state.wifiError = "This security method needs NetworkManager's connection editor."
+      service._state.wifiError = "This network cannot use personal Wi-Fi authentication."
       return false
     }
     const secured = service.wifiNeedsPassphrase(network)
@@ -588,7 +595,8 @@ QtObject {
     service._state.pending = true
     service._connectionTimeout.restart()
     try {
-      network.connectWithPsk(secured ? passphrase : "")
+      if (secured) network.connectWithPsk(passphrase)
+      else network.connect()
       service._state.wifiError = ""
       return true
     } catch (error) {

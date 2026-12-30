@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Layouts
-import Quickshell
 
 DesktopPage {
   id: page
@@ -158,12 +157,6 @@ DesktopPage {
           }
         }
       }
-    }
-    SettingsButton {
-      controller: page.controller
-      visible: !!page.snapshot?.editor
-      text: "Advanced connection editor"
-      onClicked: Quickshell.execDetached(["nm-connection-editor"])
     }
   }
   SettingsSection {

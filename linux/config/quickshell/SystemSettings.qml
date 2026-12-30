@@ -1301,6 +1301,7 @@ FloatingWindow {
           initialProperties: () => ({ controller: window.controller, service: Qt.binding(() => window.connectivity) })
           Connections {
             target: wifiSettingsLoader.item
+            function onSetupOpened() { preferenceScroll.resetPosition() }
             function onDisclosureToggled() { preferenceScroll.preservePosition() }
           }
         }

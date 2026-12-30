@@ -1,6 +1,7 @@
 //! Observe NetworkManager over the system bus, never request secrets. Match
 //! the saved family or activation path again immediately before mutation.
-use super::{available, boolean, command, interface, text, Result};
+use super::{boolean, command, interface, text, Result};
+pub(super) mod wifi;
 use gio::{
   glib::{self, variant::ObjectPath, Uri, UriFlags, Variant},
   prelude::*,
@@ -530,7 +531,7 @@ fn vpn(nm: &mut Manager, target: Target, row: &Value) -> Result<()> {
   }
 }
 pub fn handle(action: &str, args: &Value) -> Result<Value> {
-  let mut result = json!({"editor":available("nm-connection-editor"),"profiles":[],"proxy":null});
+  let mut result = json!({"profiles":[],"proxy":null});
   let mut selected = None;
   if let Ok((nm, rows, target)) = Manager::open().and_then(|nm| {
     let (rows, target) = profiles(&nm, args, action)?;

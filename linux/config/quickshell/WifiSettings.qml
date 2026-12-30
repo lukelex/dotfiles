@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 
-import Quickshell
 import Quickshell.Networking
 import QtQuick
 import "LevelIcons.js" as LevelIcons
@@ -16,6 +15,29 @@ ColumnLayout {
   property string actionKey: ""
   property string actionName: ""
   property bool unavailableExpanded: false
+  property string setup: ""
+  property string setupName: ""
+  property string setupNotice: ""
+  signal setupOpened()
+  function configure(kind, name = "") {
+    if (setup) return
+    pendingPassphraseNetwork = null
+    setupNotice = ""
+    setupName = name
+    setup = kind
+    setupOpened()
+  }
+  function consumeRequest() {
+    if (service.addHiddenRequested) {
+      service.addHiddenRequested = false
+      configure("hidden")
+    }
+  }
+  Component.onCompleted: consumeRequest()
+  Connections {
+    target: page.service
+    function onAddHiddenRequestedChanged() { page.consumeRequest() }
+  }
   signal disclosureToggled()
   readonly property bool radioReady: service.wifiAvailable && service.wifiEnabled && service.wifiHardwareEnabled
   readonly property bool multipleAdapters: service._wifiDevices.length > 1
@@ -125,6 +147,7 @@ ColumnLayout {
     property bool expanded: false
     readonly property bool busy: details.stateChanging || (network !== null && page.service.connectingNetwork === network)
     readonly property bool narrow: width < 370
+    readonly property bool enterprise: [WifiSecurityType.WpaEap, WifiSecurityType.Wpa2Eap].includes(details.security)
     readonly property string identity: page.networkKey(network)
     spacing: 8
     enabled: network !== null
@@ -168,15 +191,16 @@ ColumnLayout {
           spacing: 4
           Button {
             visible: !row.offline
-            text: row.busy ? "Connecting…" : row.details.known || page.service.wifiCanConnectDiscovered(row.details) ? "Connect" : "Configure…"
+            text: row.busy ? "Connecting…" : row.details.known || page.service.wifiCanConnectDiscovered(row.details) ? "Connect" : row.enterprise ? "Configure…" : "Unsupported"
             description: text + " " + (row.details.name || "hidden Wi-Fi")
-            enabled: page.radioReady && !page.service.wifiConnecting
+            enabled: !page.setup && page.radioReady && !page.service.wifiConnecting
+              && (row.details.known || row.enterprise || page.service.wifiCanConnectDiscovered(row.details))
             onClicked: {
               page.beginAction(row.network)
               if (row.network.known)
                 page.service.connectNetwork(row.network)
-              else if (!page.service.wifiCanConnectDiscovered(row.network))
-                Quickshell.execDetached(["nm-connection-editor"])
+              else if (row.enterprise)
+                page.configure("enterprise", row.network.name)
               else if (page.service.wifiNeedsPassphrase(row.network)) {
                 page.pendingPassphraseNetwork = row.network
                 Qt.callLater(credentials.focusPassword)
@@ -199,7 +223,7 @@ ColumnLayout {
           implicitWidth: 36
           quiet: true
           description: "Manage " + row.details.name
-          enabled: !row.busy && !page.service.wifiConnecting
+          enabled: !page.setup && !row.busy && !page.service.wifiConnecting
           onClicked: manageMenu.popup()
           Controls.Menu {
             id: manageMenu
@@ -219,6 +243,20 @@ ColumnLayout {
               }
               contentItem: Label { text: activateItem.text; color: page.controller.controlPrimaryText }
               background: Rectangle { color: activateItem.highlighted ? page.controller.controlHover : "transparent"; radius: 8 }
+            }
+            Controls.MenuItem {
+              id: passwordItem
+              text: "Change password…"
+              visible: !row.details.connected && row.network?.nmSettings?.length === 1
+                && page.service.wifiCanConnectDiscovered(row.details) && page.service.wifiNeedsPassphrase(row.details)
+              height: visible ? implicitHeight : 0
+              enabled: visible && page.radioReady
+              onTriggered: {
+                page.pendingPassphraseNetwork = row.network
+                Qt.callLater(credentials.focusPassword)
+              }
+              contentItem: Label { text: passwordItem.text; color: page.controller.controlPrimaryText }
+              background: Rectangle { color: passwordItem.highlighted ? page.controller.controlHover : "transparent"; radius: 8 }
             }
             Controls.MenuItem {
               id: forgetItem
@@ -287,7 +325,7 @@ ColumnLayout {
           }
           Button {
             id: connectButton
-            text: "Connect"
+            text: row.details.known ? "Save and connect" : "Connect"
             description: "Connect to " + row.details.name
             enabled: page.radioReady && !page.service.wifiConnecting && passphrase.text.length >= 8 && passphrase.text.length <= 63
             onClicked: {
@@ -295,7 +333,8 @@ ColumnLayout {
               passphrase.clear()
               page.pendingPassphraseNetwork = null
               page.beginAction(row.network)
-              page.service.connectDiscoveredNetwork(row.network, secret)
+              if (row.details.known) page.service.connectNetwork(row.network, secret)
+              else page.service.connectDiscoveredNetwork(row.network, secret)
             }
           }
         }
@@ -375,7 +414,31 @@ ColumnLayout {
   SettingsSection {
     Layout.fillWidth: true
     controller: page.controller
+    visible: !!page.setup || !!page.setupNotice
+    title: page.setup === "edit" ? "Saved Wi-Fi profiles" : page.setup === "enterprise" ? "Enterprise Wi-Fi" : page.setup ? "Hidden network" : "Wi-Fi"
+    iconName: "wifi"
+    Loader {
+      Layout.fillWidth: true
+      active: !!page.setup
+      visible: active
+      sourceComponent: WifiProfileEditor {
+        controller: page.controller
+        editing: page.setup === "edit"
+        networkName: page.setupName
+        canJoin: page.radioReady && !page.service.wifiConnecting
+        onDismissed: notice => {
+          page.setupNotice = notice
+          page.setup = ""
+        }
+      }
+    }
+    PageText { controller: page.controller; visible: !!text; text: page.setupNotice }
+  }
+  SettingsSection {
+    Layout.fillWidth: true
+    controller: page.controller
     title: "Wi-Fi connection"
+    enabled: !page.setup
     iconName: "wifi"
   RowLayout {
     Layout.fillWidth: true
@@ -433,6 +496,7 @@ ColumnLayout {
     Layout.fillWidth: true
     controller: page.controller
     title: "Saved networks"
+    enabled: !page.setup
     visible: page.radioReady && page.availableSaved.length > 0
     iconName: "wifi"
     NetworkGroup { Layout.fillWidth: true; entries: page.availableSaved }
@@ -441,6 +505,7 @@ ColumnLayout {
     Layout.fillWidth: true
     controller: page.controller
     title: "Other nearby networks"
+    enabled: !page.setup
     visible: page.radioReady
     iconName: "search"
     NetworkGroup { Layout.fillWidth: true; entries: page.service.discoveredNetworks }
@@ -455,6 +520,7 @@ ColumnLayout {
     visible: page.unavailableSaved.length > 0
     controller: page.controller
     title: "Unavailable saved networks (" + page.unavailableSaved.length + ")"
+    enabled: !page.setup
     iconName: "wifi-off"
     collapsible: true
     expanded: page.unavailableExpanded
@@ -479,16 +545,16 @@ ColumnLayout {
       quiet: true
       iconName: "wifi"
       text: "Add hidden network…"
-      description: "Add a hidden Wi-Fi network in NetworkManager's connection editor."
-      onClicked: Quickshell.execDetached(["nm-connection-editor", "--create", "--type=802-11-wireless"])
+      enabled: !page.setup && page.radioReady
+      onClicked: page.configure("hidden")
     }
     Button {
       Layout.fillWidth: true
       quiet: true
       iconName: "settings"
-      text: "Advanced network settings"
-      description: "Edit saved profiles, enterprise authentication, certificates and IP settings in NetworkManager."
-      onClicked: Quickshell.execDetached(["nm-connection-editor"])
+      text: "Edit saved Wi-Fi profiles…"
+      enabled: !page.setup
+      onClicked: page.configure("edit")
     }
   }
 }

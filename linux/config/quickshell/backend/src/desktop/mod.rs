@@ -281,6 +281,7 @@ fn dispatch(args: &[&str], payload: &Value) -> Result<String> {
     "appearance" => interface::appearance(action, payload)?,
     "default_apps" => interface::defaults(action, payload)?,
     "network_settings" => network::handle(action, payload)?,
+    "wifi_profiles" => network::wifi::handle(action, payload)?,
     _ => return Err("Unknown desktop page".into()),
   };
   Ok(result.to_string())

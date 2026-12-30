@@ -320,14 +320,30 @@ test('discovered Wi-Fi uses native PSK connection and validates security/passphr
   service._finishConnection('');
   network.security = WifiSecurityType.Open;
   assert.equal(service.connectDiscoveredNetwork(network, ''), true);
-  assert.equal(calls.psk, '');
+  assert.equal(calls.psk, 'correct horse');
+  assert.equal(calls.connect, 1);
+  service._finishConnection('');
+  network.security = WifiSecurityType.Owe;
+  assert.equal(service.connectDiscoveredNetwork(network, ''), true);
+  assert.equal(calls.connect, 2);
   service._finishConnection('');
   service.discoveredNetworks = [];
   assert.equal(service.connectDiscoveredNetwork(network, 'correct horse'), false);
   assert.match(service._state.wifiError, /no longer available/);
 });
 
-test('discovered WPA personal modes are supported but enterprise authentication is delegated', () => {
+test('replacement passwords only update an unambiguous saved personal profile', () => {
+  const { service, network, calls } = serviceForTest();
+  network.security = WifiSecurityType.Wpa2Psk;
+  network.nmSettings = [{}, {}];
+  assert.equal(service.connectNetwork(network, 'new password'), false);
+  network.nmSettings.pop();
+  assert.equal(service.connectNetwork(network, 'new password'), true);
+  assert.equal(calls.psk, 'new password');
+  assert.equal(calls.connect, 0);
+});
+
+test('discovered enterprise networks reject personal authentication', () => {
   const { service, network } = serviceForTest();
   for (const security of [WifiSecurityType.Open, WifiSecurityType.Owe, WifiSecurityType.WpaPsk,
     WifiSecurityType.Wpa2Psk, WifiSecurityType.Sae]) {
@@ -340,7 +356,7 @@ test('discovered WPA personal modes are supported but enterprise authentication 
   service.knownNetworks = [];
   service.discoveredNetworks = [network];
   assert.equal(service.connectDiscoveredNetwork(network, 'password123'), false);
-  assert.match(service._state.wifiError, /connection editor/);
+  assert.match(service._state.wifiError, /personal Wi-Fi authentication/);
 });
 
 test('rescan explicitly restarts the scanner only while discovery page and radio are active', () => {

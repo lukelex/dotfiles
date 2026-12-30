@@ -48,8 +48,12 @@ test('new personal networks use native credentials; credentials never enter shel
   const service = read('ConnectivityService.qml');
   assert.match(ui, /echoMode: TextInput\.Password/);
   assert.match(ui, /const secret = passphrase\.text[\s\S]*?passphrase\.clear\(\)[\s\S]*?connectDiscoveredNetwork\(row\.network, secret\)/);
-  assert.match(service, /network\.connectWithPsk\(secured \? passphrase : ""\)/);
-  assert.match(ui, /text: "Add hidden network…"[\s\S]*?nm-connection-editor/);
+  assert.match(service, /if \(secured\) network\.connectWithPsk\(passphrase\)/);
+  assert.match(ui, /text: "Add hidden network…"[\s\S]*?page.configure\("hidden"\)/);
+  const editor = read('WifiProfileEditor.qml');
+  assert.doesNotMatch(ui + editor + read('NetworkControls.qml') + read('NetworkSettings.qml'), /nm-connection-editor/);
+  assert.match(editor, /write\(form.payload \+ "\\n"\)/);
+  assert.doesNotMatch(editor, /command = .*password/);
   assert.doesNotMatch(ui, /Process\s*\{|command:\s*\[[^\]]*passphrase/);
   assert.doesNotMatch(service, /execDetached\([^\n]*passphrase|preferences\.setValue\([^\n]*passphrase/);
 });
@@ -64,12 +68,12 @@ test('forget is explicitly confirmed and cannot remove a connected or changing p
   assert.match(service, /network\.forget\(\)/);
 });
 
-test('unsupported enterprise/certificate security is delegated instead of shown as a PSK password flow', () => {
+test('enterprise networks use the certificate form instead of the PSK password flow', () => {
   const ui = read('WifiSettings.qml');
   const service = read('ConnectivityService.qml');
   assert.match(service, /function wifiCanConnectDiscovered/);
-  assert.match(ui, /wifiCanConnectDiscovered\(row\.details\) \? "Connect" : "Configure…"/);
-  assert.match(ui, /if \(!page\.service\.wifiCanConnectDiscovered\(row\.network\)\)\s*Quickshell\.execDetached\(\["nm-connection-editor"\]\)/);
+  assert.match(ui, /row.enterprise \? "Configure…" : "Unsupported"/);
+  assert.match(ui, /WifiSecurityType.Wpa2Eap[^]*?page.configure\("enterprise", row.network.name\)/);
 });
 
 function loadFunction(name, context) {

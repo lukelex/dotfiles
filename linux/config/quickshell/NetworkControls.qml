@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import "LevelIcons.js" as LevelIcons
-import Quickshell
 import Quickshell.Networking
 
 Column {
@@ -148,14 +147,16 @@ Column {
   SettingsButton {
     controller: controls.popup.controller
     width: parent.width
-    text: "+ Add network"
-    description: "Add a Wi-Fi network in NetworkManager connection settings"
+    text: "+ Add hidden network"
+    description: "Enter the network name and security settings"
     quiet: true
     focusPolicy: controls.popup.pinned ? Qt.StrongFocus : Qt.NoFocus
     visible: controls.popup.service.wifiAvailable
     onClicked: {
+      const service = controls.popup.service
       controls.popup.requestClose(true)
-      Quickshell.execDetached(["nm-connection-editor", "--create", "--type=802-11-wireless"])
+      service.addHiddenRequested = true
+      service.openWifiSettings?.()
     }
   }
 
