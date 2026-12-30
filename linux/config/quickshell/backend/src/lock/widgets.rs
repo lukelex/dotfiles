@@ -518,12 +518,24 @@ fn status_text(name: &str) -> Option<String> {
     _ => return None,
   })
 }
+pub(super) fn playback(action: &str) -> io::Result<()> {
+  if load()?["lockScreen"]["allowMediaKeys"] == true {
+    query::run(Command::new("/usr/bin/playerctl").arg(action), 2, None)?;
+  }
+  Ok(())
+}
+
 // Keep the renderer independent of desktop services and never pass it
 // notification bodies, markup, or arbitrary image URLs.
 pub(super) fn snapshot(alerts_only: bool) -> io::Result<()> {
   let prefs = load()?;
   let mut result = serde_json::json!({});
-  for key in ["showClock", "showDate", "showInstructions", "showFingerprintHint"] {
+  for key in [
+    "showClock",
+    "showDate",
+    "showInstructions",
+    "showFingerprintHint",
+  ] {
     result[key] = prefs["lockScreen"][key].clone();
   }
   for (name, key) in [
@@ -532,6 +544,9 @@ pub(super) fn snapshot(alerts_only: bool) -> io::Result<()> {
     ("weather", "showWeather"),
     ("battery", "showBattery"),
     ("network", "showNetwork"),
+    ("vpn", "showVpn"),
+    ("audio", "showAudio"),
+    ("security", "showSecurity"),
     ("dnd", "showDnd"),
     ("media", "showMedia"),
   ] {
@@ -539,15 +554,44 @@ pub(super) fn snapshot(alerts_only: bool) -> io::Result<()> {
       continue;
     }
     if let Some(text) = status_text(name) {
+      let text = if name == "security" {
+        text.replace("failed unlock", "failed login")
+      } else {
+        text
+      };
       let label: String = text.chars().filter(|c| !c.is_control()).take(160).collect();
       result[name] = Value::String(label);
     }
   }
-  let policy = prefs["notifications"]["lockScreenPrivacy"].as_str().unwrap_or("hide");
-  if prefs["lockScreen"]["showNotificationCount"] == true && matches!(policy, "show" | "redact") {
+  let policy = prefs["notifications"]["lockScreenPrivacy"]
+    .as_str()
+    .unwrap_or("hide");
+  let count = prefs["lockScreen"]["showNotificationCount"] == true;
+  let previews = prefs["lockScreen"]["showNotificationPreviews"] == true;
+  if (count || previews) && matches!(policy, "show" | "redact") {
     if let Ok(conf) = fs::read_to_string(state()?.join("notifications.conf")) {
-      if let Some(label) = super::notifications::summary(&conf, policy) {
-        result["notifications"] = Value::String(label);
+      if count {
+        if let Some(label) = super::notifications::summary(&conf, policy) {
+          result["notifications"] = Value::String(label);
+        }
+      }
+      if previews {
+        result["previews"] = serde_json::json!(super::notifications::previews(&conf, policy));
+      }
+    }
+  }
+  if !alerts_only && result["media"].is_string() {
+    result["mediaKeys"] = prefs["lockScreen"]["allowMediaKeys"].clone();
+    if prefs["lockScreen"]["showMediaArtwork"] == true {
+      let dir = env::var_os("XDG_CACHE_HOME")
+        .map(PathBuf::from)
+        .unwrap_or(home()?.join(".cache"))
+        .join("dotfiles");
+      if let Ok(path) = fs::create_dir_all(&dir).and_then(|_| art(&dir, true)) {
+        if let Ok(modified) = path.metadata().and_then(|m| m.modified()) {
+          result["art"] = serde_json::json!(path);
+          result["artRevision"] = Value::String(format!("{modified:?}"));
+        }
       }
     }
   }
@@ -565,7 +609,7 @@ pub(super) fn status(name: &str) -> io::Result<()> {
     let path = if name == "battery-ring" {
       ring(&dir)?
     } else {
-      art(&dir)?
+      art(&dir, false)?
     };
     println!("{}", path.display());
     return Ok(());
@@ -631,7 +675,7 @@ fn ring(dir: &Path) -> io::Result<PathBuf> {
   }
   Ok(path)
 }
-fn art(dir: &Path) -> io::Result<PathBuf> {
+fn art(dir: &Path, require_current: bool) -> io::Result<PathBuf> {
   use std::os::unix::fs::MetadataExt;
   let path = dir.join("lock-media-art.png");
   let stamp = dir.join("lock-media-art.source");
@@ -658,6 +702,9 @@ fn art(dir: &Path) -> io::Result<PathBuf> {
     ]);
     key
   } else {
+    if require_current {
+      return Err(io::ErrorKind::NotFound.into());
+    }
     if path.is_file() {
       return Ok(path);
     }

@@ -39,6 +39,8 @@
     "showCamera": true,
     "showMicrophone": true,
     "showNotificationCount": true,
+    "showNotificationPreviews": false,
+    "allowMediaKeys": false,
     "showGreeting": true,
     "showQuote": true,
     "showBattery": true,

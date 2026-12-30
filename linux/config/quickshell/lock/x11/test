@@ -145,7 +145,7 @@ unset WAYLAND_DISPLAY SESSION_MANAGER DBUS_SESSION_BUS_ADDRESS I3SOCK
 export XDG_SESSION_TYPE=x11 QT_QPA_PLATFORM=xcb QT_QUICK_BACKEND=software
 export XDG_CACHE_HOME="$lab/cache"
 export TMPDIR="$lab"
-if [[ ${1:-} == --widgets || ${1:-} == --feed ]]; then
+if [[ ${1:-} == --widgets || ${1:-} == --feed || ${1:-} == --media ]]; then
   export XDG_STATE_HOME="$lab/state" DOTFILES_PREFERENCES="$lab/preferences.json"
   mkdir -p cache/weather state/dotfiles
   jq '.lockScreen.showNetwork=false | .lockScreen.showMedia=false |
@@ -157,7 +157,23 @@ if [[ ${1:-} == --widgets || ${1:-} == --feed ]]; then
     preferences.json >minimal.json
   DOTFILES_PREFERENCES="$lab/minimal.json" "$qs/backend/target/release/qs-backend" session-lock widgets |
     jq -e 'all(.[]; . == false)' >/dev/null
-  if [[ $1 == --feed ]]; then
+  if [[ $1 == --media ]]; then
+    jq '.lockScreen |= (.showMedia=true | .showMediaArtwork=true | .allowMediaKeys=true |
+      .showNotificationPreviews=true)' preferences.json >next
+    mv next preferences.json
+    touch media pam/fixture-unavailable
+    echo 'historyJson="[{\"appName\":\"Calendar\",\"summary\":\"private\"}]"' >state/dotfiles/notifications.conf
+    magick "$HOME/wallpaper.png" -thumbnail 160x160 cover.png
+    cat >playerctl <<'PLAYER'
+#!/usr/bin/bash
+case "$1 $2" in
+  'metadata mpris:artUrl') echo "file://$TMPDIR/cover.png" ;;
+  'metadata --format') printf 'Playing\037Morning light\037Fixture\n' ;;
+  *) echo "$1" >>"$TMPDIR/actions" ;;
+esac
+PLAYER
+    chmod +x playerctl
+  elif [[ $1 == --feed ]]; then
     touch feed pam/fixture-unavailable
   else
     touch pam/fixture-match
@@ -216,6 +232,9 @@ mkfifo readiness
 ./check enter &
 entrance=$!
 camera=()
+if [[ -f media ]]; then
+  camera=(--ro-bind "$PWD/playerctl" /usr/bin/playerctl)
+fi
 if [[ -f bench ]]; then
   camera=(--ro-bind "$PWD/cameras" /sys/class/video4linux --ro-bind "$PWD/video0" /dev/video0)
   if [[ -n ${BENCH_VIEW:-} ]]; then
@@ -337,6 +356,25 @@ if [[ -f preferences.json ]]; then
     magick "$CAPTURE_DIR/saver.png" -crop "$area" +repage -channel R -separate \
       -format '%[fx:maxima>0.95]' info: | grep -qx 1
   done
+fi
+if [[ -f media ]]; then
+  test -s cache/dotfiles/lock-media-art.png
+  xdotool type sam
+  for key in XF86AudioPlay XF86AudioPause XF86AudioNext XF86AudioPrev; do
+    xdotool key "$key"
+    sleep .2
+  done
+  diff -u <(printf '%s\n' play-pause pause next previous) actions
+  jq '.lockScreen.allowMediaKeys=false' preferences.json >next
+  mv next preferences.json
+  xdotool key XF86AudioPlay
+  sleep .3
+  test "$(wc -l <actions)" = 4
+  xdotool type ple
+  xdotool key Return
+  wait "$locker"
+  echo 'Media keys obeyed opt-in and preserved password input'
+  exit 0
 fi
 if [[ -f feed ]]; then
   # Update the notification count in the saver and observe it in the

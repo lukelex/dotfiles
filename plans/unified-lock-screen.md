@@ -200,13 +200,23 @@ audio source indicates activity, including virtual inputs.
 X11 reads `qs-backend session-lock widgets` asynchronously. Greeting,
 cached weather, battery, network, daily quote, DND,
 notification count and media metadata fade out during authentication.
-Only counts leave the backend for `show` and `redact`; other policies
-omit notifications. The renderer watches notification state and uses the
+By default only counts leave the backend for `show` and `redact`. Optional
+previews include up to two application names and either a plain-text summary
+(`show`) or “Content hidden” (`redact`). All other policies omit notifications.
+Message bodies never reach the scene. The renderer watches notification state and uses the
 existing clock tick for mixed sources without a common subscription.
 This costs one bounded snapshot per minute. Notification changes refresh
 only DND and count (30 calls: 0.25 s elapsed vs 0.45 s for full snapshots).
 Run `linux/config/quickshell/lock/x11/test --widgets`
 with the X11 test dependencies to exercise the layout and fingerprint flow.
+
+X11 playback keys are opt-in. XSecureLock dispatches fixed play/pause,
+pause, previous and next commands. The backend checks `allowMediaKeys`
+on every press. `--media` exercises a disposable player inside Bubblewrap,
+including disabling controls midway through password entry. Only local
+artwork is rendered. VPN, audio and failed login status use the existing
+NordVPN, WirePlumber and faillock readers. `faillock` records apply to the
+account and can include attempts outside the locker.
 
 ### X11 performance checks
 

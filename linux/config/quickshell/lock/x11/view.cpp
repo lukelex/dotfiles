@@ -3,6 +3,7 @@
 #include <malloc.h>
 #include "status-feed.h"
 #include <QDateTime>
+#include <QDBusConnection>
 #include <QDir>
 #include <QFileSystemWatcher>
 #include <QJsonDocument>
@@ -154,13 +155,19 @@ int main(int argc, char **argv) {
     webcam.setProgram(backend);
     webcam.setArguments({"session-lock", "camera-activity"});
   }
-  if (options["showMicrophone"].toBool(true)) {
+  QTimer update;
+  const bool showMic = options["showMicrophone"].toBool(true);
+  const bool showAudio = options["showAudio"].toBool(true);
+  if (showMic || showAudio) {
     auto env = QProcessEnvironment::systemEnvironment();
     env.insert("LC_ALL", "C");
     audioEvents.setProcessEnvironment(env);
     QObject::connect(&audioEvents, &QProcess::readyReadStandardOutput, [&] {
-      while (audioEvents.canReadLine())
-        if (audioEvents.readLine().contains(" on source")) sample.start();
+      while (audioEvents.canReadLine()) {
+        const auto line = audioEvents.readLine();
+        if (showMic && line.contains(" on source")) sample.start();
+        if (showAudio && line.contains(" on sink #")) update.start();
+      }
     });
     QObject::connect(&sample, &QTimer::timeout, [&] {
       if (microphone.state() != QProcess::NotRunning) return sample.start();
@@ -179,14 +186,14 @@ int main(int argc, char **argv) {
   // Refresh mixed desktop sources on the existing minute tick. No separate
   // idle timer; coalesce notification bursts and never block input on IPC.
   QProcess widgets;
-  QTimer update;
   update.setSingleShot(true);
   update.setInterval(200);
   QFileSystemWatcher alerts;
   QTimer alertUpdate;
   alertUpdate.setSingleShot(true);
   alertUpdate.setInterval(200);
-  const bool watchAlerts = options["showDnd"].toBool(true) || options["showNotificationCount"].toBool(true);
+  const bool watchAlerts = options["showDnd"].toBool(true) || options["showNotificationCount"].toBool(true)
+    || options["showNotificationPreviews"].toBool(false);
   const auto state = qEnvironmentVariable("XDG_STATE_HOME", QDir::home().filePath(".local/state"));
   const auto history = state + "/dotfiles/notifications.conf";
   QObject::connect(&alerts, &QFileSystemWatcher::fileChanged, [&] { alertUpdate.start(); });
@@ -206,7 +213,7 @@ int main(int argc, char **argv) {
     // Recover after a session audio restart without a tight respawn loop.
     if (!audioEvents.program().isEmpty() && audioEvents.state() == QProcess::NotRunning) {
       audioEvents.start();
-      sample.start();
+      if (showMic) sample.start();
     }
     if (!webcam.program().isEmpty() && webcam.state() == QProcess::NotRunning) webcam.start();
     alertUpdate.stop();
@@ -217,13 +224,21 @@ int main(int argc, char **argv) {
     auto data = QJsonDocument::fromJson(widgets.readAllStandardOutput()).object();
     if (code || exit != QProcess::NormalExit) data = QJsonObject::fromVariantMap(initial);
     if (partial) {
-      for (auto key : {"notifications", "dnd"}) snapshot.insert(key, data.value(key));
+      for (auto key : {"notifications", "previews", "dnd"}) snapshot.insert(key, data.value(key));
     } else {
+      if (data.contains("art")) {
+        auto url = QUrl::fromLocalFile(data["art"].toString());
+        url.setQuery("v=" + data.take("artRevision").toString());
+        data["art"] = url.toString();
+      }
       snapshot = data;
     }
     feed.publish("widgets", snapshot.toVariantMap());
   });
   feed.start([&] {
+    if (options["showMedia"].toBool(true))
+      QDBusConnection::sessionBus().connect("", "/org/mpris/MediaPlayer2",
+        "org.freedesktop.DBus.Properties", "PropertiesChanged", &update, SLOT(start()));
     QQmlProperty(scene, "now").connectNotifySignal(&update, SLOT(start()));
     update.start();
   });

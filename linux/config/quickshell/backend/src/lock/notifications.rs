@@ -15,7 +15,7 @@ use std::{
   time::{SystemTime, UNIX_EPOCH},
 };
 
-fn clean(raw: &str, limit: usize) -> String {
+fn plain(raw: &str, limit: usize) -> String {
   let mut text = raw.split_whitespace().collect::<Vec<_>>().join(" ");
   if text.chars().count() > limit {
     text = text.chars().take(limit - 3).collect();
@@ -23,6 +23,10 @@ fn clean(raw: &str, limit: usize) -> String {
   }
   text.retain(|c| !c.is_control());
   text
+}
+
+fn clean(raw: &str, limit: usize) -> String {
+  plain(raw, limit)
     .replace('&', "&amp;")
     .replace('<', "&lt;")
     .replace('>', "&gt;")
@@ -87,13 +91,50 @@ pub(super) fn summary(conf: &str, privacy: &str) -> Option<String> {
   if !matches!(privacy, "show" | "redact") {
     return None;
   }
-  let raw = conf.lines().find_map(|line| line.strip_prefix("historyJson="))?;
+  let raw = conf
+    .lines()
+    .find_map(|line| line.strip_prefix("historyJson="))?;
   let text: String = serde_json::from_str(raw).ok()?;
   match visible(&text).ok()?.len() {
     0 => None,
     1 => Some("1 notification".into()),
     4 => Some("4+ notifications".into()),
     n => Some(format!("{n} notifications")),
+  }
+}
+
+pub(super) fn previews(conf: &str, privacy: &str) -> Vec<String> {
+  if !matches!(privacy, "show" | "redact") {
+    return vec![];
+  }
+  let rows = conf
+    .lines()
+    .find_map(|s| s.strip_prefix("historyJson="))
+    .and_then(|s| serde_json::from_str::<String>(s).ok())
+    .and_then(|s| visible(&s).ok())
+    .unwrap_or_default();
+  rows
+    .iter()
+    .take(2)
+    .map(|row| {
+      let app = plain(row["appName"].as_str().unwrap_or("Notification"), 28);
+      let title = if privacy == "show" {
+        plain(row["summary"].as_str().unwrap_or_default(), 72)
+      } else {
+        "Content hidden".into()
+      };
+      format!("{app} · {title}")
+    })
+    .collect()
+}
+
+#[test]
+fn previews_respect_privacy_before_serialization() {
+  let conf = r#"historyJson="[{\"appName\":\"Mail\",\"summary\":\"A & B\",\"body\":\"secret\"}]""#;
+  assert_eq!(previews(conf, "show"), ["Mail · A & B"]);
+  assert_eq!(previews(conf, "redact"), ["Mail · Content hidden"]);
+  for policy in ["hide", "", "other"] {
+    assert!(previews(conf, policy).is_empty());
   }
 }
 

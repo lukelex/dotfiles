@@ -104,6 +104,14 @@ SettingsSection {
         battery: preview.setting("showBattery") ? "82% · Charging" : "",
         network: preview.setting("showNetwork") ? "Wi-Fi" : "",
         media: preview.setting("showMedia") ? "♫  Morning light" : "",
+        mediaKeys: preview.setting("allowMediaKeys", false),
+        art: preview.setting("showMediaArtwork") ? preview.wallpaper : "",
+        vpn: preview.setting("showVpn") ? "VPN connected" : "",
+        audio: preview.setting("showAudio") ? "Volume 42%" : "",
+        security: preview.setting("showSecurity") ? "1 failed login · 08:30" : "",
+        previews: preview.setting("showNotificationPreviews", false)
+          ? ({"show": ["Calendar · Morning meeting"], "redact": ["Calendar · Content hidden"]})
+            [preview.controller.preferences.value("notifications.lockScreenPrivacy", "hide")] ?? [] : [],
         dnd: preview.setting("showDnd") ? "Do Not Disturb" : "",
         quote: preview.setting("showQuote") ? "Every day is a new beginning." : ""
       })

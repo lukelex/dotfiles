@@ -53,8 +53,8 @@ function fieldGroups() {
       { title: "Greeting & daily content", icon: "user", keys: ["lockScreen.showGreeting", "lockScreen.showQuote", "lockScreen.showWeather"] },
       { title: "System status", icon: "gauge", keys: ["lockScreen.showBattery", "lockScreen.showNetwork", "lockScreen.showVpn", "lockScreen.showAudio", "lockScreen.showDnd", "lockScreen.showNotificationCount"] },
       { title: "Keyboard", icon: "keyboard", keys: ["lockScreen.showLayout", "lockScreen.showCapsLock"] },
-      { title: "Privacy & security", icon: "lock", keys: ["lockScreen.showCamera", "lockScreen.showMicrophone", "lockScreen.showPrivacy", "lockScreen.showSecurity"] },
-      { title: "Media", icon: "play", keys: ["lockScreen.showMedia", "lockScreen.showMediaArtwork"] }
+      { title: "Privacy & security", icon: "lock", keys: ["lockScreen.showCamera", "lockScreen.showMicrophone", "lockScreen.showPrivacy", "lockScreen.showSecurity", "lockScreen.showNotificationPreviews"] },
+      { title: "Media", icon: "play", keys: ["lockScreen.showMedia", "lockScreen.showMediaArtwork", "lockScreen.allowMediaKeys"] }
     ],
     input: [
       { title: "Keyboard", icon: "keyboard", keys: ["input.repeatDelay", "input.repeatRate"] },

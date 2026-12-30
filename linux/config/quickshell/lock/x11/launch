@@ -20,6 +20,12 @@ if [[ -x $release/saver_qs && -x $release/auth_qs ]]; then
   export XSECURELOCK_SAVER="$release/saver_qs" XSECURELOCK_AUTH="$release/auth_qs"
   export QS_LOCK_EPOCH="$EPOCHSECONDS"
   export QS_LOCK_FEED="$$-$EPOCHSECONDS-$RANDOM"
+  # Fixed keys only. The backend checks the current opt-in on every press.
+  export QS_LOCK_BACKEND_BIN="$release/qs-backend"
+  export XSECURELOCK_KEY_XF86AudioPlay_COMMAND='"$QS_LOCK_BACKEND_BIN" session-lock media-toggle'
+  export XSECURELOCK_KEY_XF86AudioPause_COMMAND='"$QS_LOCK_BACKEND_BIN" session-lock media-pause'
+  export XSECURELOCK_KEY_XF86AudioNext_COMMAND='"$QS_LOCK_BACKEND_BIN" session-lock media-next'
+  export XSECURELOCK_KEY_XF86AudioPrev_COMMAND='"$QS_LOCK_BACKEND_BIN" session-lock media-previous'
   export XSECURELOCK_SAVER_STOP_ON_BLANK=1
   # The fingerprint prompt replaces the saver at full opacity. Let the
   # 300 ms entrance render first. Only the post-grab hook waits; keyboard

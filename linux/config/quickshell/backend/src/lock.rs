@@ -275,6 +275,10 @@ pub fn run(mode: &OsStr) -> io::Result<()> {
     Some("notifications") => notifications::update(),
     Some("widgets") => widgets::snapshot(false),
     Some("alerts") => widgets::snapshot(true),
+    Some("media-toggle") => widgets::playback("play-pause"),
+    Some("media-pause") => widgets::playback("pause"),
+    Some("media-next") => widgets::playback("next"),
+    Some("media-previous") => widgets::playback("previous"),
     Some("camera-activity") => crate::webcam::lock_activity(
       std::path::Path::new("/sys/class/video4linux"),
       std::path::Path::new("/proc"),

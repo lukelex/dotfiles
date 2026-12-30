@@ -176,6 +176,7 @@ Rectangle {
         font.bold: true
       }
       Status { text: scene.widgets.weather ?? "" }
+      Status { text: scene.widgets.security ?? "" }
     }
     Column {
       anchors.right: parent.right
@@ -189,6 +190,10 @@ Rectangle {
         horizontalAlignment: Text.AlignRight
         text: scene.widgets.network ?? ""
       }
+      Status {
+        horizontalAlignment: Text.AlignRight
+        text: [scene.widgets.vpn, scene.widgets.audio].filter(Boolean).join("  ·  ")
+      }
     }
     Column {
       anchors.bottom: parent.bottom
@@ -201,19 +206,59 @@ Rectangle {
       }
       Item {
         width: parent.width
-        height: Math.max(track.implicitHeight, alerts.implicitHeight)
-        visible: track.text.length > 0 || alerts.text.length > 0
-        Status {
-          id: track
-          width: alerts.visible ? parent.width * 0.48 : parent.width
-          text: scene.widgets.media ?? ""
+        height: Math.max(player.implicitHeight, inbox.implicitHeight)
+        visible: track.text.length > 0 || alerts.text.length > 0 || (scene.widgets.previews?.length ?? 0) > 0
+        Row {
+          id: player
+          anchors.bottom: parent.bottom
+          width: inbox.visible ? parent.width * 0.48 : parent.width
+          visible: track.text.length > 0
+          spacing: Design.spacing.related
+          Image {
+            id: cover
+            width: 48
+            height: width
+            visible: status === Image.Ready
+            source: scene.widgets.art ?? ""
+            sourceSize.width: 96
+            asynchronous: true
+            cache: false
+            fillMode: Image.PreserveAspectCrop
+          }
+          Column {
+            width: player.width - (cover.visible ? cover.width + player.spacing : 0)
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Design.spacing.tight
+            Status {
+              id: track
+              text: scene.widgets.media ?? ""
+            }
+            Status {
+              text: scene.widgets.mediaKeys ? qsTr("Media keys: previous · play/pause · next") : ""
+              font.pixelSize: Design.typography.body
+            }
+          }
         }
-        Status {
-          id: alerts
+        Column {
+          id: inbox
           anchors.right: parent.right
-          width: track.visible ? parent.width * 0.48 : parent.width
-          horizontalAlignment: Text.AlignRight
-          text: [scene.widgets.dnd, scene.widgets.notifications].filter(Boolean).join("  ·  ")
+          anchors.bottom: parent.bottom
+          spacing: Design.spacing.tight
+          visible: alerts.text.length > 0 || (scene.widgets.previews?.length ?? 0) > 0
+          width: player.visible ? parent.width * 0.48 : parent.width
+          Status {
+            id: alerts
+            horizontalAlignment: Text.AlignRight
+            text: [scene.widgets.dnd, scene.widgets.notifications].filter(Boolean).join("  ·  ")
+          }
+          Repeater {
+            model: scene.widgets.previews ?? []
+            delegate: Status {
+              required property string modelData
+              horizontalAlignment: Text.AlignRight
+              text: modelData
+            }
+          }
         }
       }
     }
