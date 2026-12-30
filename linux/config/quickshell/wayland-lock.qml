@@ -309,7 +309,12 @@ ShellRoot {
     stdout: StdioCollector {
       onStreamFinished: {
         if (!text.trim()) return
-        const value = JSON.parse(text)
+        // A killed renderer can leave a partial frame on stdout. Keep the
+        // last usable image (or the opaque background) until the next update.
+        let value
+        try { value = JSON.parse(text) }
+        catch (_) { return }
+        if (!value || typeof value !== "object") return
         if (value.key) {
           for (const item of [value, ...Object.values(value.outputs ?? {})]) {
             item.sharp = "file://" + item.sharp
@@ -360,6 +365,7 @@ ShellRoot {
         let data = {}
         try { data = JSON.parse(text.trim() || "{}") }
         catch (_) { /* Clear stale notification content on invalid output. */ }
+        if (!data || typeof data !== "object" || Array.isArray(data)) data = {}
         if (widgets.partial) {
           root.status = Object.assign({}, root.status, {
             notifications: data.notifications ?? "", previews: data.previews ?? [], dnd: data.dnd ?? ""

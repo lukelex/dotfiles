@@ -271,7 +271,7 @@ if [[ -f pam/fixture-recovery || -x login || -f exhausted ]]; then
 fi
 sleep .5
 mkfifo readiness
-(cat readiness >/dev/null && ./check && touch ready) &
+(cat readiness >/dev/null && ./check && echo "$EPOCHREALTIME" >ready) &
 ./check enter &
 entrance=$!
 # Never let an unavailable test reader request recovery on the host.
@@ -293,6 +293,7 @@ if [[ -f bench ]]; then
     camera+=(--ro-bind "$BENCH_VIEW" "$HOME/dotfiles/linux/config/quickshell/backend/target/release/saver_qs")
   fi
 fi
+started=$EPOCHREALTIME
 bwrap --die-with-parent --ro-bind / / \
   --dev /dev --proc /proc --bind "$PWD" "$PWD" \
   "${camera[@]}" \
@@ -334,6 +335,7 @@ if [[ -f idle-dim ]]; then
 fi
 if [[ -f bench ]]; then
   # Measure only this locker's process tree. Include reaped child CPU.
+  awk -v start="$started" '{printf "launch to verified input grabs: %.1f ms\n", ($1-start)*1000}' ready
   tree() {
     local child
     [[ -r /proc/$1/task/$1/children ]] || return 0
@@ -362,6 +364,8 @@ if [[ -f bench ]]; then
   sleep 5
   read -r idle mem after count < <(measure)
   echo "idle 5s: $((idle-cpu)) CPU ticks, $((after-switches)) voluntary switches, $mem KiB PSS"
+  # Xvfb 720p software rendering: 5% of one core and 96 MiB PSS.
+  (( idle >= cpu && (idle-cpu)*4 <= $(getconf CLK_TCK) && mem > 0 && mem <= 98304 ))
   mv home/next.png home/wallpaper.png
   sleep 2
   read -r mid peak _ _ < <(measure)
@@ -391,8 +395,14 @@ if [[ -f blank ]]; then
   owner=$(pgrep -P "$locker" -x xsecurelock)
   mux=$(pgrep -P "$owner" -x saver_multiplex)
   saver=$(pgrep -P "$mux" -x saver_qs)
-  xdotool key Escape
-  sleep 4
+  # Escape clears input but keeps the scanner available. Allow the 15s
+  # authentication deadline and the subsequent 2s XSS blank timeout.
+  for _ in {1..80}; do
+    if ! kill -0 "$saver" 2>/dev/null && ! pgrep -P "$owner" -x 'saver_multiplex|auth_qs' >/dev/null; then
+      break
+    fi
+    sleep .25
+  done
   ./check
   if kill -0 "$saver" 2>/dev/null || pgrep -P "$owner" -x 'saver_multiplex|auth_qs' >/dev/null; then
     echo "Saver still running after blank" >&2
@@ -547,20 +557,24 @@ if [[ -f pam/fixture-match ]]; then
     exit 0
   fi
   if [[ -x login ]]; then
-    kill -USR1 "$login"
-    sleep .5
-    ! kill -0 "$scanner" 2>/dev/null || exit 1
-    kill -0 "$auth"
-    ./check
-    kill -USR2 "$login"
-    sleep .8
-    pgrep -P "$auth" -x qs-fingerprint >/dev/null
+    for cycle in {1..5}; do
+      kill -USR1 "$login"
+      sleep .5
+      ! kill -0 "$scanner" 2>/dev/null || exit 1
+      kill -0 "$auth"
+      ./check
+      kill -USR2 "$login"
+      sleep .8
+      scanner=$(pgrep -P "$auth" -x qs-fingerprint)
+      [[ $scanner =~ ^[0-9]+$ ]]
+      ./check
+    done
     echo match >pam/fixture-idle
     wait "$locker"
-    grep -qx 'READER_EVENT=suspended' events
-    grep -qx 'READER_EVENT=resuming' events
+    [[ $(grep -cx 'READER_EVENT=suspended' events) == "$cycle" ]]
+    [[ $(grep -cx 'READER_EVENT=resuming' events) == "$cycle" ]]
     grep -q '^MESSAGE=Fingerprint reader: ready (retries=0,' events
-    echo 'Scanner released on sleep and unlocked after resume'
+    echo "Scanner released and input grabs retained across $cycle sleep cycles; unlock passed"
     exit 0
   fi
   if [[ -p pam/fixture-idle ]]; then

@@ -35,6 +35,20 @@ echo '{}' > "$lab/qs-lock-osd/wayland"
 bin=$PWD/backend/target/release
 [[ -x $bin/qs-lock-pam ]]
 extra=()
+if [[ ${1:-} == --failures ]]; then
+  # An interrupted wallpaper render and a broken widget service must leave
+  # password input, output changes and scanner recovery working.
+  cat > "$lab/broken" <<'EOF'
+#!/bin/sh
+case "$1" in
+  lock-frame) printf '{"key":'; touch "$XDG_RUNTIME_DIR/frame-failed" ;;
+  session-lock) echo null; touch "$XDG_RUNTIME_DIR/widgets-failed" ;;
+esac
+exit 1
+EOF
+  chmod +x "$lab/broken"
+  extra=(--ro-bind "$lab/broken" "$bin/qs-backend" --ro-bind "$lab/broken" "$bin/qs-wallpaper")
+fi
 if [[ ${1:-} == --bench ]]; then
   cat > "$lab/status" <<'EOF'
 #!/usr/bin/bash
@@ -43,9 +57,13 @@ exec "$XDG_RUNTIME_DIR/backend" "$@"
 EOF
   chmod +x "$lab/status"
   extra=(--ro-bind "$bin/qs-backend" "$lab/backend" --ro-bind "$lab/status" "$bin/qs-backend")
-  if [[ -n ${BENCH_VIEW:-} ]]; then
-    extra+=(--ro-bind "$BENCH_VIEW" "$PWD/wayland-lock.qml")
-  fi
+  # Timestamp only fixture events. Never instrument the installed locker or
+  # print input, lengths, or PAM data. Both clocks use epoch milliseconds.
+  sed -e '/^  onEntryChanged: {/a\    if (entry) console.log("BENCH_INPUT", Date.now())' \
+    -e '/^  onResumed: {/a\    console.log("BENCH_WAKE", Date.now())' \
+    -e 's/onSecureStateChanged: if (secure) fingerprint.running = true/onSecureStateChanged: if (secure) { console.log("BENCH_SECURE", Date.now()); fingerprint.running = true }/' \
+    "${BENCH_VIEW:-$PWD/wayland-lock.qml}" > "$lab/bench.qml"
+  extra+=(--ro-bind "$lab/bench.qml" "$PWD/wayland-lock.qml")
 fi
 if [[ ${1:-} == --capture || ${1:-} == --bench ]]; then
   # Image loaders may require their own sandbox outside the PAM namespace.
@@ -59,6 +77,7 @@ echo recovery >> "$XDG_RUNTIME_DIR/recovered"
 EOF
 chmod +x "$lab/recover"
 start() {
+  started=$EPOCHREALTIME
   timeout 85 bwrap --die-with-parent --ro-bind / / --dev /dev --proc /proc \
     --bind "$lab" "$lab" --ro-bind "$lab/pam" /etc/pam.d --ro-bind "$lab/passwd" /etc/passwd \
     "${extra[@]}" \
@@ -72,7 +91,7 @@ finish() {
   local status=0
   wait "$locker" || status=$?
   if [[ $status != 42 ]]; then cat "$lab/log"; exit 1; fi
-  if grep -E 'WARN scene:|ERROR scene:' "$lab/log"; then exit 1; fi
+  if sed -E 's/\x1b\[[0-9;]*m//g' "$lab/log" | grep -E 'WARN scene:|ERROR scene:'; then exit 1; fi
 }
 echo -e 'auth required pam_permit.so\naccount required pam_deny.so' > "$lab/policy/qs-fingerprint"
 start
@@ -84,20 +103,38 @@ if [[ ${1:-} == --bench ]]; then
   ticks() { awk '{ print $14+$15+$16+$17 }' "/proc/$shell/stat"; }
   memory() { awk '/^Pss:/ {print $2}' "/proc/$shell/smaps_rollup"; }
   echo "startup: $(ticks) ticks, $(memory) KiB PSS"
+  stamp() { awk -v key="$1" 'index($0,key) {printf "%.0f\n", $NF+0; exit}' "$lab/log"; }
+  secure=$(stamp BENCH_SECURE)
+  [[ -n $secure ]] || { cat "$lab/log"; exit 1; }
+  awk -v start="$started" -v end="$secure" 'BEGIN {printf "launch to secure: %.1f ms\n", end-start*1000}'
   sleep 6
   before=$(ticks)
   sleep 5
   after=$(ticks)
-  echo "idle 5s: $((after-before)) ticks, $(memory) KiB PSS"
+  mem=$(memory)
+  echo "idle 5s: $((after-before)) ticks, $mem KiB PSS"
+  # Headless 720p software rendering: 5% of one core and 160 MiB PSS.
+  (( after >= before && (after-before)*4 <= $(getconf CLK_TCK) && mem > 0 && mem <= 163840 ))
   calls=$(grep -cx widgets "$lab/calls")
   echo '{"wake":true}' > "$lab/next"
+  sent=$EPOCHREALTIME
   mv "$lab/next" "$lab/qs-lock-osd/wayland"
+  # Let Sway attach the virtual keyboard. Include that delay in the upper bound.
+  wtype -s 200 s -k Escape
   # An in-flight collection can take up to five seconds before the retry.
   for _ in {1..60}; do
     if [[ $(grep -cx widgets "$lab/calls") -gt $calls ]]; then break; fi
     sleep .1
   done
   test "$(grep -cx widgets "$lab/calls")" -gt "$calls" || { cat "$lab/log"; exit 1; }
+  wake=$(stamp BENCH_WAKE)
+  input=$(stamp BENCH_INPUT)
+  [[ -n $wake && -n $input ]] || { echo 'Missing wake or input marker' >&2; exit 1; }
+  awk -v start="$sent" -v end="$input" -v wake="$wake" 'BEGIN {
+    elapsed=end-int(start*1000)
+    print "wake to input (includes 200 ms keyboard setup):", elapsed, "ms"
+    exit !(wake >= int(start*1000) && elapsed >= 0 && elapsed < 500)
+  }'
   after=$(ticks)
   for i in {1..15}; do
     printf 'historyJson="[{\\"summary\\":\\"fixture %s\\"}]"\n' "$i" > "$lab/next"
@@ -136,9 +173,29 @@ wtype -s 200 wrong -k Return
 sleep .5
 kill -0 "$locker"
 wtype -s 200 abc -k Escape -M logo -k e -m logo sam
-swaymsg -s "$lab/sway-ipc.$UID.$pid.sock" create_output >/dev/null
+compositor() { swaymsg -s "$lab/sway-ipc.$UID.$pid.sock" "$@"; }
+if [[ ${1:-} == --failures ]]; then
+  # Remove the original prompt output while a partial password is pinned.
+  # Continuation below must use the same input buffer on its replacement.
+  for cycle in {1..5}; do
+    previous=$(compositor -r -t get_outputs | jq -er 'select(length == 1) | .[0].name')
+    [[ $previous =~ ^HEADLESS-[0-9]+$ ]]
+    compositor create_output >/dev/null
+    sleep .25
+    compositor output "$previous" unplug >/dev/null
+    sleep .25
+    kill -0 "$locker"
+  done
+  echo "Replaced the active output $cycle times during password entry"
+else
+  compositor create_output >/dev/null
+fi
 wtype -s 200 ple -k Return
 finish
+if [[ ${1:-} == --failures ]]; then
+  [[ -f $lab/frame-failed && -f $lab/widgets-failed ]]
+  echo 'Password unlock survived truncated wallpaper and invalid widget responses'
+fi
 test ! -e "$lab/recovered"
 echo 'Password retry, scanner account denial, Escape and output addition passed'
 cat > "$lab/reader.c" <<'EOF'
