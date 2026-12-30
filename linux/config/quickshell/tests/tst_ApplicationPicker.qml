@@ -568,15 +568,26 @@ TestCase {
     const surface = findChild(picker, "pickerSurface")
     picker.reducedMotion = false
     keyClick(Qt.Key_F)
-    tryCompare(shelf, "opacity", 0)
+    tryCompare(shelf, "visible", false)
     const count = list.count
+    const width = list.width
+    const height = list.height
+    const frame = picker.shelfFrame
+    verify(frame.left.join > frame.left.turn)
+    verify(frame.right.join < frame.right.turn)
+    compare(frame.left.neck - frame.left.edge, frame.right.edge - frame.right.neck)
+    compare(list.parent.width, width)
+    verify(count > picker.shelfApps.length)
     keyClick(Qt.Key_Backspace)
     compare(list.count, count)
+    compare(list.height, height)
     verify(!list.enabled)
     verify(shelf.opacity < 1)
     verify(surface.height > picker.header + picker.shelfHeight)
     tryCompare(shelf, "opacity", 1)
     compare(list.count, 0)
+    compare(list.width, width)
+    verify(list.parent.width < width)
     tryCompare(surface, "height", picker.header + picker.shelfHeight)
   }
 
@@ -773,7 +784,8 @@ TestCase {
   function test_resultActionsAndStaleSelection() {
     keyClick(Qt.Key_F)
     waitForRendering(picker)
-    mouseClick(picker, 480, 96)
+    const list = findChild(picker, "pickerResults")
+    mouseClick(list, list.width - 24, picker.selectedHeight / 2)
     compare(picker.current.action, "private")
     keyClick(Qt.Key_Escape)
     compare(picker.current.id, "Firefox")

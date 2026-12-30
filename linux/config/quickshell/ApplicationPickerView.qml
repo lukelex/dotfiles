@@ -71,7 +71,10 @@ FocusScope {
   readonly property int selectedHeight: 64
   readonly property int shelfHeight: 80
   readonly property bool hasShelf: shelfApps.length > 0
-  readonly property real resultsHeight: selectedHeight + (answer ? 5 : error ? 0 : Math.min(5, Math.max(0, choices.length - 1))) * rowHeight
+  function heightForRows(count) {
+    return selectedHeight + Math.min(5, Math.max(0, count - 1)) * rowHeight
+  }
+  readonly property real resultsHeight: heightForRows(answer ? 6 : error ? 1 : choices.length)
   readonly property real shelfWidth: Math.min(width - 24, Math.max(128, shelfApps.length * 64 + 32))
   signal launch(var choice)
   signal secondary(string operation, string value)
@@ -258,7 +261,7 @@ FocusScope {
   // Keep the native window fixed so the caret stays still. X11 needs the
   // animated outline separately to exclude transparent pixels from blur.
   readonly property alias surfaceHeight: surface.height
-  readonly property var shelfFrame: hasShelf ? outline.frame : null
+  readonly property var shelfFrame: surface.curved ? outline.frame : null
 
   MouseArea {
     anchors.fill: parent
@@ -268,6 +271,10 @@ FocusScope {
 
   Item {
     id: surface
+    readonly property bool curved: picker.hasShelf || height > picker.header + 14
+    // Leave room for both bends and a short flat between them.
+    readonly property real resultInset: Math.min(Design.radius.panel + outline.shoulderWidth + 9,
+      Math.max(0, (width - 320) / 2))
     objectName: "pickerSurface"
     width: picker.width
     height: Math.min(picker.height, picker.header + (picker.expanded
@@ -286,15 +293,15 @@ FocusScope {
 
     PanelSurface {
       anchors.fill: parent
-      visible: !picker.hasShelf
+      visible: !surface.curved
       controller: picker.controller
     }
 
     // Reverse the bar silhouette: the search field is the wide body and
-    // the shelf is the capsule. Its shoulders straighten as results open.
+    // the shelf widens into a results panel with shallow shoulders.
     MorphingSurface {
       id: outline
-      visible: picker.hasShelf
+      visible: surface.curved
       anchors.fill: parent
       transform: Scale { origin.y: outline.height / 2; yScale: -1 }
       controller: picker.controller
@@ -302,7 +309,8 @@ FocusScope {
       progress: 1
       capRadius: Design.radius.panel
       readonly property real depth: Math.max(1, height - picker.header)
-      readonly property real inset: (1 - surface.expansion) * (width - picker.shelfWidth) / 2
+      readonly property real shelfInset: picker.hasShelf ? (width - picker.shelfWidth) / 2 : 0
+      readonly property real inset: shelfInset + (surface.resultInset - shelfInset) * surface.expansion
       trigger: Qt.rect(inset, 0, width - 2 * inset, Math.max(1, depth - 14))
       body: Qt.rect(0, depth, width, picker.header)
     }
@@ -413,12 +421,18 @@ FocusScope {
       }
     }
 
+    // Morph the viewport without reflowing or scrolling the outgoing rows.
+    Item {
+      id: viewport
+      x: Design.panel.padding + outline.inset
+      y: picker.header
+      width: Math.max(0, picker.width - 2 * x)
+      height: Math.max(0, surface.height - y - Design.panel.padding)
+      clip: true
+    }
     Loader {
       id: response
-      x: list.x
-      y: list.y
-      width: list.width
-      height: list.height
+      anchors.fill: viewport
       active: !!picker.answer
       sourceComponent: AiAnswer {
         controller: picker.controller
@@ -428,16 +442,17 @@ FocusScope {
     }
     ListView {
       id: list
+      parent: viewport
       objectName: "pickerResults"
       opacity: surface.expansion
       // Only six rows fit. Recycle rows as they leave the viewport instead
       // of also populating Qt's default buffer with offscreen results.
       reuseItems: true
       cacheBuffer: 0
-      x: Design.panel.padding + (picker.hasShelf ? outline.inset : 0)
-      y: picker.header
-      width: Math.max(0, picker.width - 2 * x)
-      height: Math.max(0, Math.min(picker.resultsHeight, surface.height - y - Design.panel.padding))
+      anchors.horizontalCenter: parent.horizontalCenter
+      width: Math.max(0, picker.width - 2 * (Design.panel.padding + surface.resultInset))
+      height: Math.max(0, Math.min(picker.heightForRows(displayedChoices.length),
+        picker.height - picker.header - Design.panel.padding))
       enabled: picker.expanded
       visible: (picker.expanded || opacity > 0) && !picker.error && !picker.answer
       // Keep the outgoing rows during the morph, then release their data.
@@ -470,7 +485,7 @@ FocusScope {
       }
     }
     Text {
-      x: Design.panel.padding
+      x: Design.panel.padding + surface.resultInset
       y: picker.header
       width: picker.width - 2 * x
       height: picker.selectedHeight
