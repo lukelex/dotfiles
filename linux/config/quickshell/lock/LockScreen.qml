@@ -6,11 +6,13 @@ Rectangle {
   id: scene
   property bool secondary: false
   property url iconDirectory: Qt.resolvedUrl("../../lucide/svg/")
-  readonly property color accent: wallpaper?.accent ?? "#c6dcf6"
+  readonly property var displayedFrame: background.current?.frame ?? wallpaper
+  property color accent: displayedFrame?.accent ?? "#c6dcf6"
+  Behavior on accent { ColorAnimation { duration: scene.timing(220) } }
   readonly property bool statusLeft: widgets.statusPosition === "left"
   readonly property string clockSize: widgets.clockSize ?? "standard"
   readonly property string placement: widgets.clockPosition ?? "auto"
-  readonly property bool upper: placement === "upper" || (placement === "auto" && !!wallpaper?.upper)
+  readonly property bool upper: placement === "upper" || (placement === "auto" && !!displayedFrame?.upper)
   property string motion: widgets.motion ?? wallpaper?.options?.motion ?? "normal"
   readonly property bool travel: motion === "normal"
   function timing(ms: int): int {
@@ -211,7 +213,7 @@ Rectangle {
     font.family: Design.typography.family
     font.pixelSize: Design.typography.heading
     color: "white"
-    style: scene.wallpaper?.options?.adaptiveContrast !== false && (scene.wallpaper?.shade ?? 0) > 0.3
+    style: scene.displayedFrame?.options?.adaptiveContrast !== false && (scene.displayedFrame?.shade ?? 0) > 0.3
       ? Text.Outline : Text.Raised
     styleColor: "#99000000"
     textFormat: Text.PlainText

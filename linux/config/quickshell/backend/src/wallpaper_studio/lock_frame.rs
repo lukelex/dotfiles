@@ -142,7 +142,7 @@ fn contrast_tracks_the_center_of_the_image() {
   assert_eq!(treatment(&pix)["shade"], 0.52);
 }
 
-pub(super) fn publish() -> io::Result<()> {
+pub(super) fn publish(outputs: &[String]) -> io::Result<()> {
   let prefs: Value = read(
     &env::var_os("DOTFILES_PREFERENCES")
       .map(PathBuf::from)
@@ -159,9 +159,32 @@ pub(super) fn publish() -> io::Result<()> {
   let guard = fs::File::create(dir.join("frame.lock"))?;
   flock(&guard, FlockOperation::LockExclusive)?;
   let desktop = home()?.join("wallpaper.png");
+  let mut frame = prepare(&dir, &desktop, options, &request)?;
+  if request.is_null() && !outputs.is_empty() {
+    let mut variants = BTreeMap::new();
+    let mut by_output = BTreeMap::new();
+    for (name, path) in display::lock_sources(outputs).unwrap_or_default() {
+      // Mirrored resolutions share a blur and a contrast sample.
+      let variant = variants.entry(path.clone()).or_insert_with(|| {
+        let cache = dir.join(path.file_stem()?);
+        ensure(&cache).ok()?;
+        prepare(&cache, &path, options, &Value::Null).ok()
+      });
+      if let Some(value) = variant {
+        by_output.insert(name, value.clone());
+      }
+    }
+    frame["outputs"] = json!(by_output);
+  }
+  frame["next"] = json!(next);
+  println!("{frame}");
+  Ok(())
+}
+
+fn prepare(dir: &Path, desktop: &Path, options: &Value, request: &Value) -> io::Result<Value> {
   let live = request.is_null();
   let stamp = if live {
-    let m = fs::metadata(&desktop)?;
+    let m = fs::metadata(desktop)?;
     json!([m.ino(), m.mtime(), m.mtime_nsec(), m.len()])
   } else {
     request.clone()
@@ -170,14 +193,14 @@ pub(super) fn publish() -> io::Result<()> {
   let meta = dir.join("frame.json");
   let mut frame = read::<Value>(&meta).unwrap_or_default();
   let source = if live {
-    desktop
+    desktop.to_owned()
   } else {
     dir.join("showcase.png")
   };
   let blurred = dir.join("prompt.jpg");
   if frame["key"] != key || frame["accent"].is_null() || !source.is_file() || !blurred.is_file() {
     if !live {
-      daylight::showcase(request, &source)?;
+      daylight::showcase(request.clone(), &source)?;
     }
     let (w, h) = image_size(&source).ok_or_else(|| invalid("Invalid wallpaper"))?;
     size(w as u32, h as u32)?;
@@ -209,9 +232,7 @@ pub(super) fn publish() -> io::Result<()> {
     serde_json::to_writer(&mut tmp, &frame)?;
     tmp.persist(&meta)?;
   }
-  frame["next"] = json!(next);
-  println!("{frame}");
-  Ok(())
+  Ok(frame)
 }
 
 #[cfg(test)]

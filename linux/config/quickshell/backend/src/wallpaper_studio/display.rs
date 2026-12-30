@@ -76,6 +76,29 @@ pub(super) fn validate_output(name: &str) -> io::Result<()> {
   Ok(())
 }
 
+// Resolve only published desktop files. Never use a connector name as a path.
+pub(super) fn lock_sources(names: &[String]) -> io::Result<BTreeMap<String, PathBuf>> {
+  let store = Store::new()?;
+  let layout = store.layout()?;
+  let mut sources = BTreeMap::new();
+  for name in names.iter().take(32) {
+    if validate_output(name).is_err() {
+      continue;
+    }
+    let path = if layout.outputs.contains_key(name) {
+      store.file(name)?
+    } else if let Some(&slot) = layout.native.get(name) {
+      store.native_file(slot)
+    } else {
+      continue;
+    };
+    if path.is_file() {
+      sources.insert(name.clone(), path);
+    }
+  }
+  Ok(sources)
+}
+
 impl Store {
   fn new() -> io::Result<Self> {
     Ok(Self {

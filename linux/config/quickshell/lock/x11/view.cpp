@@ -16,6 +16,7 @@
 #include <QQuickView>
 #include <QSocketNotifier>
 #include <QScreen>
+#include <QStandardPaths>
 #include <QTimer>
 #include <unistd.h>
 #include <X11/Xlib.h>
@@ -38,6 +39,9 @@ int main(int argc, char **argv) {
   // Pin the prompt to the output under the pointer when authentication
   // starts. Moving the mouse mid-password must not move the prompt.
   QPointer<QScreen> active = app.screenAt(QCursor::pos());
+  QString connector;
+  QTimer refresh;
+  bool dirty = false;
   auto resize = [&] {
     QRect area(QPoint(0, 0), parent->size());
     if (prompt && app.primaryScreen()) {
@@ -46,8 +50,13 @@ int main(int argc, char **argv) {
       if (!visible.isEmpty()) area = visible;
     }
     view.setGeometry(area);
+    auto output = prompt ? active.data() : app.screenAt(parent->mapToGlobal(area.center()));
+    if (output && output->name() != connector) {
+      connector = output->name();
+      dirty = true;
+      refresh.start(100);
+    }
     if (!prompt && view.rootObject()) {
-      auto output = app.screenAt(parent->mapToGlobal(area.center()));
       auto target = app.screens().contains(active.data()) ? active.data() : app.primaryScreen();
       view.rootObject()->setProperty("secondary", output && target && output != target);
     }
@@ -313,13 +322,14 @@ int main(int argc, char **argv) {
   // watch the directory only while the file is absent.
   const auto source = QDir::home().filePath("wallpaper.png");
   QFileSystemWatcher changes;
-  QTimer refresh;
+  const auto layouts = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)
+    + "/wallpaper-displays";
+  QFileSystemWatcher layoutChanges;
   refresh.setSingleShot(true);
   QProcess worker;
   worker.setProcessChannelMode(QProcess::ForwardedErrorChannel);
   QString revision;
   bool follow = true;
-  bool dirty = false;
   auto changed = [&] {
     if (follow && (changes.directories().isEmpty() || QFile::exists(source))) {
       dirty = true;
@@ -328,6 +338,7 @@ int main(int argc, char **argv) {
   };
   QObject::connect(&changes, &QFileSystemWatcher::fileChanged, changed);
   QObject::connect(&changes, &QFileSystemWatcher::directoryChanged, changed);
+  QObject::connect(&layoutChanges, &QFileSystemWatcher::directoryChanged, changed);
   QObject::connect(&refresh, &QTimer::timeout, [&] {
     if (worker.state() != QProcess::NotRunning) {
       dirty = true;
@@ -339,7 +350,9 @@ int main(int argc, char **argv) {
         if (!changes.directories().isEmpty()) changes.removePaths(changes.directories());
       } else if (changes.directories().isEmpty()) changes.addPath(QDir::homePath());
     }
-    worker.start("/usr/bin/timeout", {"-k", "1", "8", app.applicationDirPath() + "/qs-wallpaper", "lock-frame"});
+    if (follow && layoutChanges.directories().isEmpty() && QDir(layouts).exists())
+      layoutChanges.addPath(layouts);
+    worker.start("/usr/bin/timeout", {"-k", "1", "8", app.applicationDirPath() + "/qs-wallpaper", "lock-frame", connector});
   });
   QObject::connect(&worker, &QProcess::finished, [&](int code, QProcess::ExitStatus exit) {
     auto frame = QJsonDocument::fromJson(worker.readAllStandardOutput()).object();
@@ -349,9 +362,11 @@ int main(int argc, char **argv) {
     }
     if (code || exit != QProcess::NormalExit || frame["key"].toString().isEmpty()) return;
     follow = frame["options"].toObject()["followWallpaper"].toBool(true);
-    if (revision != frame["key"].toString()) {
-      revision = frame["key"].toString();
-      auto data = frame.toVariantMap();
+    const auto variant = frame.take("outputs").toObject().value(connector).toObject();
+    const auto selected = variant.isEmpty() ? frame : variant;
+    if (revision != selected["key"].toString()) {
+      revision = selected["key"].toString();
+      auto data = selected.toVariantMap();
       for (auto name : {"sharp", "blur"}) {
         auto url = QUrl::fromLocalFile(data.value(name).toString());
         url.setQuery("v=" + revision);

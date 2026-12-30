@@ -125,8 +125,9 @@ fi
 wtype -s 200 wrong -k Return
 sleep .5
 kill -0 "$locker"
+wtype -s 200 abc -k Escape -M logo -k e -m logo sam
 swaymsg -s "$lab/sway-ipc.$UID.$pid.sock" create_output >/dev/null
-wtype -s 200 abc -k Escape -M logo -k e -m logo sample -k Return
+wtype -s 200 ple -k Return
 finish
 test ! -e "$lab/recovered"
 echo 'Password retry, scanner account denial, Escape and output addition passed'

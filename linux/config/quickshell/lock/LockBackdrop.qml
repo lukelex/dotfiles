@@ -8,6 +8,7 @@ Item {
   property Component previewEffect: null
   property var current: null
   property var pending: null
+  property string requestedKey: ""
   readonly property real dim: current?.item?.dim ?? 0
   property real focusAmount: editing ? 1 : 0
   Behavior on focusAmount {
@@ -19,6 +20,7 @@ Item {
   function present(frame) {
     if (!frame?.sharp) {
       if (frame?.solid) {
+        requestedKey = ""
         transition.stop()
         pending = null
         current = null
@@ -30,6 +32,8 @@ Item {
       pending = frame
       return
     }
+    if (frame.key && frame.key === requestedKey) return
+    requestedKey = frame.key ?? ""
     const target = current === first ? second : first
     target.active = false
     target.frame = frame
@@ -38,6 +42,8 @@ Item {
     target.active = true
   }
   function show(target) {
+    // A resize can re-decode either layer while a fade is in flight.
+    if (target === current || transition.running) return
     if (motion === "normal" && current && target.frame.options?.smoothWallpaper !== false) {
       transition.target = target
       transition.started = Date.now()
@@ -98,14 +104,19 @@ Item {
         layer.effect: backdrop.previewEffect
         sourceSize.width: Math.max(1, Math.round(backdrop.width * Screen.devicePixelRatio))
         asynchronous: true
+        retainWhileLoading: true
         cache: false
         fillMode: Image.PreserveAspectCrop
-        onStatusChanged: if (status === Image.Ready) backdrop.show(slot)
+        onStatusChanged: {
+          if (status === Image.Ready) backdrop.show(slot)
+          if (status === Image.Error && slot !== backdrop.current) backdrop.requestedKey = ""
+        }
       }
       Image {
         anchors.fill: parent
         source: slot.frame.blur !== slot.frame.sharp ? slot.frame.blur ?? "" : ""
         asynchronous: true
+        retainWhileLoading: true
         cache: false
         fillMode: Image.PreserveAspectCrop
         opacity: parent.amount

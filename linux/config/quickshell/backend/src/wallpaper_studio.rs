@@ -554,7 +554,7 @@ pub fn run(args: &[String]) -> io::Result<()> {
     [cmd, request] if cmd == "daylight" => daylight::render(request)?,
     [cmd, request] if cmd == "daylightGallery" => daylight::gallery(request, false)?,
     [cmd, request] if cmd == "daylightInspect" => daylight::gallery(request, true)?,
-    [cmd] if cmd == "lock-frame" => lock_frame::publish()?,
+    [cmd, outputs @ ..] if cmd == "lock-frame" => lock_frame::publish(outputs)?,
     [cmd, path, dest, frame] if cmd == "--raster" => {
       let frame = serde_json::from_str::<Option<Frame>>(frame)?;
       println!(

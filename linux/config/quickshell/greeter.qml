@@ -124,13 +124,22 @@ ShellRoot {
     // Cage spans one window across the output layout. Keep a single
     // persistent login controller when displays are added or removed.
     readonly property var outputs: Quickshell.screens
-    readonly property var primary: outputs[0] ?? null
+    // Cage's window begins at the bounding box origin, which may be left
+    // of or above the primary output in compositor coordinates.
+    readonly property int originX: outputs.length ? Math.min(...outputs.map(s => s.x)) : 0
+    readonly property int originY: outputs.length ? Math.min(...outputs.map(s => s.y)) : 0
+    property string loginOutput: ""
+    readonly property var primary: outputs.find(s => s.name === loginOutput) ?? outputs[0] ?? null
+    onOutputsChanged: {
+      if (outputs.length && !outputs.some(s => s.name === loginOutput))
+        loginOutput = outputs[0].name
+    }
     Repeater {
-      model: window.outputs.slice(1)
+      model: window.outputs.filter(s => s !== window.primary)
       delegate: Lock.LockScreen {
         required property var modelData
-        x: modelData.x
-        y: modelData.y
+        x: modelData.x - window.originX
+        y: modelData.y - window.originY
         width: modelData.width
         height: modelData.height
         clip: true
@@ -145,8 +154,8 @@ ShellRoot {
     Login {
       id: login
       iconDirectory: Qt.resolvedUrl("icons/")
-      x: window.primary?.x ?? 0
-      y: window.primary?.y ?? 0
+      x: (window.primary?.x ?? 0) - window.originX
+      y: (window.primary?.y ?? 0) - window.originY
       width: Math.min(window.width, window.primary?.width ?? window.width)
       height: Math.min(window.height, window.primary?.height ?? window.height)
       clip: true

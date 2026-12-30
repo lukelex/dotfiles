@@ -21,6 +21,20 @@ ShellRoot {
   property string feedback: ""
   property string scanner: ""
   property var frame: null
+  readonly property var connectors: Quickshell.screens.map(s => s.name)
+  onConnectorsChanged: {
+    if (frame) schedule.restart()
+    if (pinned && connectors.length && !connectors.includes(pinned))
+      pinned = connectors.includes(focused) ? focused : connectors[0]
+  }
+  property string pinned: ""
+  readonly property string focused: hypr ? Hyprland.focusedMonitor?.name ?? "" : ""
+  readonly property var primary: Quickshell.screens.find(s => s.name === pinned && !!pinned)
+    ?? Quickshell.screens.find(s => s.name === focused) ?? Quickshell.screens[0]
+  onEntryChanged: {
+    if (entry && !pinned) pinned = primary?.name ?? ""
+    if (!entry && !password.running && !authenticated) pinned = ""
+  }
   property var status: ({})
   readonly property var options: frame?.options ?? preferences
   property var preferences: ({})
@@ -106,6 +120,7 @@ ShellRoot {
     onTriggered: {
       root.entry = ""
       root.feedback = ""
+      root.pinned = ""
     }
   }
   function key(event): void {
@@ -199,9 +214,7 @@ ShellRoot {
       id: surface
       LockScreen {
         id: scene
-        readonly property string focusedOutput: root.hypr ? Hyprland.focusedMonitor?.name ?? "" : ""
-        secondary: Quickshell.screens.length > 1 && surface.screen !==
-          (Quickshell.screens.find(output => output.name === focusedOutput) ?? Quickshell.screens[0])
+        secondary: surface.screen !== root.primary
         Connections {
           target: root
           function onLevel(kind, value, muted) {
@@ -218,7 +231,8 @@ ShellRoot {
         HoverHandler { onPointChanged: activePeriod.restart() }
         TapHandler { onPressedChanged: if (pressed) activePeriod.restart() }
         WheelHandler { onWheel: activePeriod.restart() }
-        wallpaper: root.frame
+        readonly property string connector: root.connectors[Quickshell.screens.indexOf(surface.screen)] ?? ""
+        wallpaper: root.frame?.outputs?.[connector] ?? root.frame
         widgets: secondary ? root.preferences : Object.assign({}, root.preferences, root.status)
         fingerprint: secondary ? "" : root.scanner
         fingerprintIcon: "file://" + Quickshell.shellPath("../lucide/svg/fingerprint.svg")
@@ -247,6 +261,13 @@ ShellRoot {
     }
   }
   FileView {
+    path: (Quickshell.env("XDG_DATA_HOME") || root.home + "/.local/share") + "/wallpaper-displays/layout.json"
+    printErrors: false
+    preload: false
+    watchChanges: root.options.followWallpaper !== false
+    onFileChanged: schedule.restart()
+  }
+  FileView {
     path: root.home + "/wallpaper.png"
     // Only watch replacements. The frame helper decodes the image.
     preload: false
@@ -267,14 +288,16 @@ ShellRoot {
   }
   Process {
     id: wallpaper
-    command: ["/usr/bin/timeout", "-k", "1", "8", root.bin + "qs-wallpaper", "lock-frame"]
+    command: ["/usr/bin/timeout", "-k", "1", "8", root.bin + "qs-wallpaper", "lock-frame", ...root.connectors]
     stdout: StdioCollector {
       onStreamFinished: {
         if (!text.trim()) return
         const value = JSON.parse(text)
-        if (value.key && value.key !== root.frame?.key) {
-          value.sharp = "file://" + value.sharp
-          value.blur = "file://" + value.blur
+        if (value.key) {
+          for (const item of [value, ...Object.values(value.outputs ?? {})]) {
+            item.sharp = "file://" + item.sharp
+            item.blur = "file://" + item.blur
+          }
           root.frame = value
         }
         if (value.next > 0) {
