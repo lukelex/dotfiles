@@ -267,6 +267,7 @@ fn respond(mut pam: impl Write, view: &mut Child, retry: bool) -> io::Result<Res
       }
       reader = fingerprint();
       if reader.is_none() {
+        view.stdin.as_mut().unwrap().write_all(b"Z")?;
         history.begin("helper_unavailable");
         history.finish("failed");
       }
@@ -331,7 +332,14 @@ fn respond(mut pam: impl Write, view: &mut Child, retry: bool) -> io::Result<Res
         Ok(0) => {
           let code = worker.0.wait().ok().and_then(|status| status.code());
           if !prompted || code != Some(0) {
-            view.stdin.as_mut().unwrap().write_all(b"D")?;
+            // Fixed presentation codes only; never relay PAM text or infer
+            // an account lockout from a failed fingerprint conversation.
+            let hint = match code {
+              Some(2) if retry_delay(code, failures).is_some() => b'R',
+              Some(2) | None => b'Z',
+              _ => b'K',
+            };
+            view.stdin.as_mut().unwrap().write_all(&[hint])?;
             if code == Some(2) {
               history.begin("unavailable");
             } else if code.is_none() || code == Some(0) {

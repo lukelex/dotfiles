@@ -5,6 +5,11 @@ import "../DesignTokens.js" as Design
 Rectangle {
   id: scene
   property bool secondary: false
+  property string outputName: ""
+  property string personalDetails: "all displays"
+  readonly property bool conceal: secondary || (personalDetails !== "all displays"
+    && !(personalDetails === "built-in only" && /^(eDP|LVDS|DSI)(-?\d+)*$/i.test(outputName)))
+  readonly property var personal: conceal ? {} : widgets
   property url iconDirectory: Qt.resolvedUrl("../../lucide/svg/")
   readonly property var displayedFrame: background.current?.frame ?? wallpaper
   // Map the label's ink, not its full-width container, through the same
@@ -106,14 +111,21 @@ Rectangle {
   }
   property string idleHint: qsTr("Start typing to unlock")
   property string fingerprint: ""
+  readonly property bool passwordOnly: fingerprint === "password" || fingerprint === "unavailable"
   property url fingerprintIcon: Qt.resolvedUrl("../../lucide/svg/fingerprint.svg")
   onFingerprintChanged: {
+    if (passwordOnly) fallbackHint.restart()
+    else fallbackHint.stop()
     if (travel && fingerprint && (fingerprint !== "ready" || !retryHint.running))
       scanPulse.restart()
     if (fingerprint === "retry")
       retryHint.restart()
     else if (fingerprint !== "ready")
       retryHint.stop()
+  }
+  Timer {
+    id: fallbackHint
+    interval: 6000
   }
   Timer {
     id: retryHint
@@ -137,9 +149,11 @@ Rectangle {
   // 45 seconds need one deadline, with no polling or display power writes.
   property bool quiet: false
   property bool idle: false
+  property bool automaticDimming: true
   readonly property bool ambient: (quiet || idle) && !editing && !unlocking
   readonly property bool dimmed: idle && ambient
   onQuietChanged: {
+    if (!automaticDimming) return
     idle = false
     if (!quiet && liveClock) now = new Date()
     if (quiet) dimDeadline.restart()
@@ -313,6 +327,13 @@ Rectangle {
       initialized = true
     }
     onTextChanged: {
+      // Never crossfade the last private value onto a newly attached output.
+      if (scene.conceal && !text) {
+        fade.stop()
+        outgoing.text = current.text = ""
+        current.opacity = 1
+        return
+      }
       // Escape can create and dismiss a prompt over an identical saver.
       // Its first asynchronous readings must match the saver immediately.
       if (!initialized || (!current.text && handoff.running && !fade.running)) {
@@ -407,17 +428,18 @@ Rectangle {
     }
     WidgetGroup {
       objectName: "greetingGroup"
+      visible: !scene.conceal
       x: scene.statusLeft ? margins.width - width : 0
       width: margins.width * 0.48
       spacing: Design.spacing.small
       Reading {
-        text: scene.widgets.greeting ?? ""
+        text: scene.personal.greeting ?? ""
         horizontalAlignment: scene.statusLeft ? Text.AlignRight : Text.AlignLeft
         font.pixelSize: Design.typography.section
         font.weight: Font.Medium
       }
-      Reading { text: scene.widgets.weather ?? ""; horizontalAlignment: scene.statusLeft ? Text.AlignRight : Text.AlignLeft }
-      Reading { text: scene.widgets.security ?? ""; horizontalAlignment: scene.statusLeft ? Text.AlignRight : Text.AlignLeft }
+      Reading { text: scene.personal.weather ?? ""; horizontalAlignment: scene.statusLeft ? Text.AlignRight : Text.AlignLeft }
+      Reading { text: scene.personal.security ?? ""; horizontalAlignment: scene.statusLeft ? Text.AlignRight : Text.AlignLeft }
     }
     WidgetGroup {
       objectName: "systemGroup"
@@ -436,7 +458,7 @@ Rectangle {
         value: warning ? qsTr("Low battery · %1").arg(level.split("·")[0].trim()) : level
       }
       SystemReading {
-        readonly property string raw: scene.widgets.network ?? ""
+        readonly property string raw: scene.personal.network ?? ""
         value: raw.replace(/^(󰤭|󰤨|󰈀|󰛳) /, "")
         warning: raw.startsWith("󰤭 ") || raw === qsTr("Offline")
         symbol: warning ? "wifi-off" : raw.startsWith("󰤨 ") || raw === qsTr("Wi-Fi") ? "wifi" : "network"
@@ -460,19 +482,19 @@ Rectangle {
       spacing: Design.spacing.section
       Reading {
         horizontalAlignment: Text.AlignHCenter
-        text: margins.height - scene.footerHeight >= 560 ? scene.widgets.quote ?? "" : ""
+        text: margins.height - scene.footerHeight >= 560 ? scene.personal.quote ?? "" : ""
         font.italic: true
         font.pixelSize: Design.typography.body
       }
       Item {
         width: parent.width
         height: Math.max(player.implicitHeight, inbox.implicitHeight)
-        visible: track.occupied || alerts.occupied || (scene.widgets.previews?.length ?? 0) > 0
+        visible: track.occupied || alerts.occupied || (scene.personal.previews?.length ?? 0) > 0
         Row {
           id: player
           anchors.bottom: parent.bottom
           width: inbox.visible ? parent.width * 0.48 : parent.width
-          visible: track.occupied
+          visible: !scene.conceal && track.occupied
           spacing: Design.spacing.related
           move: Transition {
             enabled: !handoff.running
@@ -489,7 +511,7 @@ Rectangle {
               enabled: !handoff.running
               NumberAnimation { duration: scene.timing(200); easing.type: Easing.OutCubic }
             }
-            source: scene.widgets.art ?? ""
+            source: scene.personal.art ?? ""
             sourceSize.width: 96
             asynchronous: true
             cache: false
@@ -501,7 +523,7 @@ Rectangle {
             spacing: Design.spacing.tight
             Reading {
               id: track
-              text: scene.widgets.media ?? ""
+              text: scene.personal.media ?? ""
             }
             IncomingStatus {
               text: scene.widgets.mediaKeys ? qsTr("Media keys: previous · play/pause · next") : ""
@@ -514,7 +536,7 @@ Rectangle {
           anchors.right: parent.right
           anchors.bottom: parent.bottom
           spacing: Design.spacing.tight
-          visible: alerts.occupied || (scene.widgets.previews?.length ?? 0) > 0
+          visible: alerts.occupied || (scene.personal.previews?.length ?? 0) > 0
           width: player.visible ? parent.width * 0.48 : parent.width
           Reading {
             id: alerts
@@ -522,11 +544,11 @@ Rectangle {
             text: [scene.widgets.dnd, scene.widgets.notifications].filter(Boolean).join("  ·  ")
           }
           Repeater {
-            model: scene.widgets.previews?.length ?? 0
+            model: scene.personal.previews?.length ?? 0
             delegate: IncomingStatus {
               required property int index
               horizontalAlignment: Text.AlignRight
-              text: scene.widgets.previews?.[index] ?? ""
+              text: scene.personal.previews?.[index] ?? ""
             }
           }
         }
@@ -648,7 +670,7 @@ Rectangle {
             opacity: scene.unlocking ? 0 : presence
             scale: !scene.travel ? 1 : (0.4 + 0.6 * presence) * (index === 15 ? field.pulse : 1)
             x: (field.width - width) / 2 + (index - field.centerIndex) * field.pitch
-            anchors.verticalCenter: parent.verticalCenter
+            y: (field.height - height) / 2
             Behavior on presence {
               NumberAnimation { duration: scene.timing(125); easing.type: Easing.OutCubic }
             }
@@ -687,7 +709,9 @@ Rectangle {
     anchors.topMargin: Design.spacing.section + (keyboard.visible ? keyboard.height + 8 : 0)
     anchors.horizontalCenter: parent.horizontalCenter
     spacing: 8
-    opacity: !scene.secondary && !scene.ambient && scene.fingerprint && (scene.fingerprint !== "ready" || retryHint.running
+    opacity: !scene.secondary && !scene.ambient && scene.fingerprint
+      && (!scene.passwordOnly || (fallbackHint.running && !scene.editing))
+      && (scene.fingerprint !== "ready" || retryHint.running
       || scene.enabledWidget("showFingerprintHint")) ? (scene.unlocking ? scene.reveal : 1) : 0
     Behavior on opacity {
       enabled: !scene.unlocking
@@ -706,15 +730,21 @@ Rectangle {
       sourceSize.height: 24
     }
     Text {
+      objectName: "scannerFeedback"
       anchors.verticalCenter: parent.verticalCenter
       font.family: Design.typography.family
       font.pixelSize: Design.typography.section
+      width: Math.min(implicitWidth, Math.max(1, scene.width - 56))
+      wrapMode: Text.Wrap
       color: scene.fingerprint === "matched" ? "#83e6b2"
-        : retryHint.running || scene.fingerprint === "retry" ? "#ffdb97" : "white"
+        : scene.passwordOnly || retryHint.running || scene.fingerprint === "retry" ? "#ffdb97" : "white"
       Behavior on color { ColorAnimation { duration: scene.timing(100) } }
       text: scene.fingerprint === "matched" ? qsTr("Fingerprint accepted")
+        : scene.fingerprint === "recovering" ? qsTr("Reader reconnecting · You can type your password")
+        : scene.fingerprint === "unavailable" ? qsTr("Reader unavailable · Use your password")
+        : scene.fingerprint === "password" ? qsTr("Use your password to unlock")
         : retryHint.running || scene.fingerprint === "retry" ? qsTr("Try your finger again")
-        : qsTr("Touch the fingerprint reader")
+        : scene.dotCount ? qsTr("Press Enter or touch the reader") : qsTr("Touch the fingerprint reader")
     }
   }
   // Dim the whole scene without repeated DDC writes or changing saved levels.

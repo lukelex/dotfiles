@@ -68,6 +68,7 @@ int main(int argc, char **argv) {
   if (status == PAM_SUCCESS) status = pam_authenticate(pam, PAM_DISALLOW_NULL_AUTHTOK);
   // Only a scanner outage is retryable. Never retry an account denial.
   int unavailable = status == PAM_AUTHINFO_UNAVAIL;
+  int limit = status == PAM_MAXTRIES;
   alarm(20);
   if (status == PAM_SUCCESS) status = pam_acct_mgmt(pam, 0);
   const void *identity = NULL;
@@ -76,5 +77,6 @@ int main(int argc, char **argv) {
   free(user);
   if (pam_end(pam, status) != PAM_SUCCESS) return 1;
   if (unavailable) return 2;
+  if (limit) return 3;
   return matched ? 0 : 1;
 }

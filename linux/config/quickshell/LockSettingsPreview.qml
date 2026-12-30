@@ -105,7 +105,10 @@ SettingsSection {
     repeat: true
     onTriggered: preview.sampleStep = preview.loginMode ? 0 : (preview.sampleStep + 1) % 5
   }
-  onVisibleChanged: if (!visible) sampleStep = 0
+  onVisibleChanged: if (!visible) {
+    sampleStep = 0
+    viewer.hide()
+  }
   iconName: "lock"
   function setting(name, fallback = true) {
     return controller.preferences.value("lockScreen." + name, fallback)
@@ -196,53 +199,71 @@ SettingsSection {
         }
       }
     }
-    Lock.LockScreen {
+    Sample {
       visible: !preview.loginMode
+      width: 1100
+      height: width / frame.aspect
+      anchors.centerIn: parent
+      scale: frame.width / width
+      phase: ["Idle", "Typing", "Rejected", "Retry", "Accepted"][preview.sampleStep]
+    }
+  }
+  component Sample: Lock.LockScreen {
+      id: sample
+      property string phase: "Idle"
+      property var preset: null
+      property bool lowBattery: false
+      property bool external: false
+      function enabledSample(key: string): bool {
+        return preset ? preset.items.includes(key) : preview.setting("show" + key)
+      }
+      outputName: external ? "HDMI-A-1" : "eDP-1"
+      personalDetails: preview.setting("personalDetails", "built-in only")
+      quiet: phase === "Quiet" || phase === "Dim"
+      automaticDimming: false
+      idle: phase === "Dim"
       previewEffect: MultiEffect {
         blurEnabled: true
         blur: Math.min(1, preview.setting("wallpaperBlur", 7) * Math.sqrt(preview.setting("wallpaperBlurPasses", 3)) / 48)
       }
       motion: preview.setting("motion", "normal")
-      width: 1100
-      height: width / frame.aspect
-      anchors.centerIn: parent
-      scale: frame.width / width
       promptHost: true
       liveClock: false
       message: rejected ? qsTr("Authentication failed") : dotCount ? qsTr("Password") : ""
-      dotCount: preview.sampleStep === 1 ? 6 : 0
-      rejected: preview.sampleStep === 2
-      fingerprint: preview.sampleStep === 3 ? "retry" : preview.sampleStep === 4 ? "matched" : "ready"
+      dotCount: phase === "Typing" ? 6 : 0
+      rejected: phase === "Rejected"
+      fingerprint: phase === "Retry" ? "retry" : phase === "Accepted" ? "matched"
+        : phase === "Unavailable" ? "unavailable" : "ready"
       fingerprintIcon: "file://" + Quickshell.shellPath("../lucide/svg/fingerprint.svg")
       iconDirectory: "file://" + Quickshell.shellPath("../lucide/svg") + "/"
       capsLock: preview.setting("showCapsLock")
       microphoneActive: preview.setting("showMicrophone")
       cameraActive: preview.setting("showCamera")
       widgets: ({
-        showClock: preview.setting("showClock"),
-        clockSize: preview.setting("clockSize", "standard"),
+        showClock: !!sample.preset || preview.setting("showClock"),
+        clockSize: sample.preset?.size ?? preview.setting("clockSize", "standard"),
         clockPosition: preview.setting("clockPosition", "auto"),
         statusPosition: preview.setting("statusPosition", "right"),
-        showDate: preview.setting("showDate"),
+        showDate: !!sample.preset || preview.setting("showDate"),
         showInstructions: preview.setting("showInstructions"),
         showFingerprintHint: preview.setting("showFingerprintHint"),
         notifications: preview.setting("showNotificationCount")
           && preview.controller.preferences.value("notifications.lockScreenPrivacy", "hide") !== "hide" ? "2 notifications" : "",
-        greeting: preview.setting("showGreeting") ? "Good morning, Alex" : "",
-        weather: preview.setting("showWeather") ? "☀  21°C · Clear sky" : "",
-        battery: preview.setting("showBattery") ? "82% · Charging" : "",
-        network: preview.setting("showNetwork") ? "Wi-Fi" : "",
+        greeting: sample.enabledSample("Greeting") ? "Good morning, Alex" : "",
+        weather: sample.enabledSample("Weather") ? "☀  21°C · Clear sky" : "",
+        battery: sample.lowBattery ? "8% · On battery" : sample.enabledSample("Battery") ? "82% · Charging" : "",
+        network: sample.enabledSample("Network") ? "Wi-Fi" : "",
         media: preview.setting("showMedia") ? "♫  Morning light" : "",
         mediaKeys: preview.setting("allowMediaKeys", false),
         art: preview.setting("showMediaArtwork") ? preview.wallpaper : "",
-        vpn: preview.setting("showVpn") ? "VPN connected" : "",
-        audio: preview.setting("showAudio") ? "Volume 42%" : "",
+        vpn: sample.enabledSample("Vpn") ? "VPN connected" : "",
+        audio: sample.enabledSample("Audio") ? "Volume 42%" : "",
         security: preview.setting("showSecurity") ? "1 failed login · 08:30" : "",
         previews: preview.setting("showNotificationPreviews", false)
           ? ({"show": ["Calendar · Morning meeting"], "redact": ["Calendar · Content hidden"]})
             [preview.controller.preferences.value("notifications.lockScreenPrivacy", "hide")] ?? [] : [],
-        dnd: preview.setting("showDnd") ? "Do Not Disturb" : "",
-        quote: preview.setting("showQuote") ? "Every day is a new beginning." : ""
+        dnd: sample.enabledSample("Dnd") ? "Do Not Disturb" : "",
+        quote: sample.enabledSample("Quote") ? "Every day is a new beginning." : ""
       })
       now: preview.daylight ? preview.sampleTime : preview.controller.currentDate
       wallpaper: ({
@@ -250,6 +271,138 @@ SettingsSection {
         options: { wallpaperBrightness: preview.setting("wallpaperBrightness", 78), sharpIdle: preview.setting("sharpIdle"),
           adaptiveContrast: preview.setting("adaptiveContrast"), smoothWallpaper: false, hideInstructions: false }
       })
+  }
+  Window {
+    id: viewer
+    title: qsTr("Lock screen preview")
+    color: preview.controller.controlBackground
+    property string phase: "Idle"
+    property string mode: "Single"
+    property string resolution: "Fit"
+    property bool low: false
+    property bool external: false
+    readonly property int count: mode === "Presets" ? 3 : mode === "Two displays" ? 2 : 1
+    Shortcut { sequence: "Escape"; enabled: viewer.visible; onActivated: viewer.hide() }
+    ColumnLayout {
+      anchors.fill: parent
+      anchors.margins: Design.spacing.section
+      spacing: Design.spacing.related
+      RowLayout {
+        Layout.fillWidth: true
+        Text {
+          Layout.fillWidth: true
+          text: qsTr("Preview only · Your session is unlocked")
+          font.family: preview.controller.fontFamily
+          font.bold: true
+          color: preview.controller.controlPrimaryText
+          wrapMode: Text.Wrap
+        }
+        SettingsButton {
+          controller: preview.controller
+          text: qsTr("Close · Esc")
+          onClicked: viewer.hide()
+        }
+      }
+      GridLayout {
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        columns: viewer.width < viewer.height ? 1 : viewer.count
+        Repeater {
+          model: viewer.visible ? viewer.count : 0
+          delegate: ColumnLayout {
+            id: pane
+            required property int index
+            readonly property var choice: viewer.mode === "Presets" ? preview.presets[index] : null
+            readonly property bool other: viewer.mode === "Two displays" && index === 1
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.preferredWidth: 1
+            Layout.preferredHeight: 1
+            Text {
+              Layout.alignment: Qt.AlignHCenter
+              text: pane.choice?.name ?? (pane.other ? qsTr("Secondary · Clock only")
+                : viewer.external ? qsTr("External display") : qsTr("Built-in display"))
+              color: preview.controller.controlSecondaryText
+              font.family: preview.controller.fontFamily
+            }
+            Item {
+              id: viewport
+              Layout.fillWidth: true
+              Layout.fillHeight: true
+              clip: true
+              Sample {
+                anchors.centerIn: parent
+                width: viewer.resolution === "Portrait" ? 1080 : viewer.resolution === "Wide" ? 3440
+                  : viewer.resolution === "HD" ? 1920 : Math.max(1, viewport.width)
+                height: viewer.resolution === "Portrait" ? 1920 : viewer.resolution === "Wide" ? 1440
+                  : viewer.resolution === "HD" ? 1080 : Math.max(1, viewport.height)
+                scale: Math.min(viewport.width / width, viewport.height / height)
+                phase: viewer.phase
+                preset: pane.choice
+                secondary: pane.other
+                external: pane.other || viewer.external
+                lowBattery: viewer.low
+              }
+            }
+          }
+        }
+      }
+      Flow {
+        Layout.fillWidth: true
+        spacing: Design.spacing.tight
+        Repeater {
+          model: ["Idle", "Typing", "Rejected", "Retry", "Unavailable", "Accepted", "Quiet", "Dim"]
+          delegate: SettingsButton {
+            required property string modelData
+            controller: preview.controller
+            text: modelData
+            primary: viewer.phase === text
+            onClicked: viewer.phase = text
+          }
+        }
+        SettingsButton {
+          controller: preview.controller
+          text: qsTr("Low battery")
+          primary: viewer.low
+          onClicked: viewer.low = !viewer.low
+        }
+        SettingsButton {
+          controller: preview.controller
+          text: qsTr("External display")
+          primary: viewer.external
+          onClicked: viewer.external = !viewer.external
+        }
+      }
+      Flow {
+        Layout.fillWidth: true
+        spacing: Design.spacing.tight
+        Repeater {
+          model: ["Single", "Two displays", "Presets", "Fit", "HD", "Portrait", "Wide"]
+          delegate: SettingsButton {
+            required property string modelData
+            required property int index
+            controller: preview.controller
+            text: modelData
+            primary: viewer.mode === text || viewer.resolution === text
+            onClicked: {
+              if (index < 3) viewer.mode = text
+              else viewer.resolution = text
+            }
+          }
+        }
+      }
+    }
+  }
+  SettingsButton {
+    visible: !preview.loginMode
+    controller: preview.controller
+    Layout.alignment: Qt.AlignHCenter
+    text: qsTr("Fullscreen preview")
+    onClicked: {
+      preview.sampleStep = 0
+      viewer.phase = "Idle"
+      viewer.showFullScreen()
+      viewer.requestActivate()
     }
   }
   SettingsButton {
@@ -297,6 +450,14 @@ SettingsSection {
         onClicked: preview.controller.preferences.setMany(changes)
       }
     }
+  }
+  SettingsButton {
+    visible: !preview.loginMode
+    controller: preview.controller
+    text: qsTr("Hide personal details everywhere")
+    primary: preview.setting("personalDetails", "built-in only") === "never"
+    enabled: !primary
+    onClicked: preview.controller.preferences.setValue("lockScreen.personalDetails", "never")
   }
   component Choice: ColumnLayout {
     id: choice

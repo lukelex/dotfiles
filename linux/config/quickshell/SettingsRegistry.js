@@ -55,7 +55,7 @@ function fieldGroups() {
       { title: "Greeting & daily content", icon: "user", keys: ["lockScreen.showGreeting", "lockScreen.showQuote", "lockScreen.showWeather"] },
       { title: "System status", icon: "gauge", keys: ["lockScreen.statusPosition", "lockScreen.showBattery", "lockScreen.showNetwork", "lockScreen.showVpn", "lockScreen.showAudio", "lockScreen.showDnd", "lockScreen.showNotificationCount"] },
       { title: "Keyboard", icon: "keyboard", keys: ["lockScreen.showLayout", "lockScreen.showCapsLock"] },
-      { title: "Privacy & security", icon: "lock", keys: ["lockScreen.showCamera", "lockScreen.showMicrophone", "lockScreen.showPrivacy", "lockScreen.showSecurity", "lockScreen.showNotificationPreviews"] },
+      { title: "Privacy & security", icon: "lock", keys: ["lockScreen.personalDetails", "lockScreen.showCamera", "lockScreen.showMicrophone", "lockScreen.showPrivacy", "lockScreen.showSecurity", "lockScreen.showNotificationPreviews"] },
       { title: "Media", icon: "play", keys: ["lockScreen.showMedia", "lockScreen.showMediaArtwork", "lockScreen.allowMediaKeys"] }
     ],
     input: [
@@ -85,6 +85,7 @@ function groupsFor(section, fields) {
 
 var help = {
   "lockScreen.promptOutput": "Focused uses the active monitor on Hyprland or the pointer on X11. If a saved display is disconnected, the prompt moves to an available display.",
+  "lockScreen.personalDetails": "Hide greetings, weather, quotes, login history, network names, media and notification previews. Built-in only treats unknown displays as external. Counts and capture indicators follow their own settings.",
   "desktop.clipboardEnabled": "Save copies on this computer. Unmarked passwords may be saved. Pausing keeps existing entries.",
   "desktop.clipboardLimit": "1–500 entries. Lower limits remove older unpinned entries immediately.",
   "desktop.clipboardMiB": "1–1024 MiB for copied data and thumbnails. File references use little space.",

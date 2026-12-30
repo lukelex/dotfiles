@@ -83,6 +83,47 @@ TestCase {
     compare(host.widgetProgress, 1)
   }
 
+  function test_privacyOnOutputChange() {
+    const host = createTemporaryObject(saver, this, { promptHost: true, personalDetails: "built-in only",
+      outputName: "eDP-1", microphoneActive: true, cameraActive: true,
+      widgets: { greeting: "Alex", network: "Private Wi-Fi", security: "Account history", media: "Track",
+        previews: ["Message"], notifications: "1 notification", quote: "Personal quote" } })
+    const details = ["Alex", "Private Wi-Fi", "Account history", "Track", "Message", "Personal quote"]
+    tryVerify(() => details.every(value => ink(host, value) > 0))
+    host.outputName = "DP-1"
+    for (const value of details) compare(ink(host, value), 0)
+    compare(ink(host, "1 notification"), 1)
+    verify(findChild(host, "captureStatus").visible)
+    host.outputName = ""
+    verify(host.conceal)
+    host.outputName = "LVDS-1"
+    verify(!host.conceal)
+    host.personalDetails = "never"
+    verify(host.conceal)
+    host.personalDetails = "all displays"
+    host.outputName = "HDMI-A-1"
+    verify(!host.conceal)
+    host.secondary = true
+    verify(host.conceal)
+  }
+
+  function test_scannerOutagePreservesInput() {
+    const host = createTemporaryObject(prompt, this, { motion: "off" })
+    const hint = findChild(host, "scannerFeedback")
+    host.fingerprint = "recovering"
+    verify(hint.text.includes("reconnecting"))
+    host.fingerprint = "unavailable"
+    verify(hint.text.includes("unavailable"))
+    host.message = "Password"
+    host.showCount(5)
+    host.fingerprint = "password"
+    verify(hint.text.includes("password"))
+    host.fingerprint = "ready"
+    verify(hint.text.includes("Enter"))
+    compare(host.dotCount, 5)
+    verify(!host.unlocking)
+  }
+
   function test_lateWidgets() {
     const host = createTemporaryObject(prompt, this)
     wait(400)

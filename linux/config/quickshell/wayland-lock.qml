@@ -184,7 +184,8 @@ ShellRoot {
     onExited: (code, status) => {
       if (code === 0 && status === 0) root.accept()
       else {
-        root.feedback = qsTr("Authentication failed")
+        root.feedback = status !== 0 || code === 2 ? qsTr("Authentication unavailable")
+          : code === 3 ? qsTr("Attempt limit reached") : qsTr("Authentication failed")
         clear.restart()
       }
     }
@@ -207,7 +208,8 @@ ShellRoot {
       onRead: data => root.scanner = data.endsWith("F") ? "ready" : "retry"
     }
     onExited: (code, status) => {
-      root.scanner = code === 0 && status === 0 ? "matched" : ""
+      root.scanner = status !== 0 ? "unavailable" : code === 0 ? "matched"
+        : code === 2 ? (outages < backoff.length ? "recovering" : "unavailable") : "password"
       if (code === 0 && status === 0) root.accept()
       // Only PAM_AUTHINFO_UNAVAIL maps to 2. Never repeat an account
       // denial, failed match, signal or unexpected process exit.
@@ -245,13 +247,15 @@ ShellRoot {
         TapHandler { onPressedChanged: if (pressed) activePeriod.restart() }
         WheelHandler { onWheel: activePeriod.restart() }
         readonly property string connector: root.connectors[Quickshell.screens.indexOf(surface.screen)] ?? ""
+        outputName: connector
+        personalDetails: root.preferences.personalDetails ?? "built-in only"
         wallpaper: root.frame?.outputs?.[connector] ?? root.frame
         widgets: secondary ? root.preferences : Object.assign({}, root.preferences, root.status)
         fingerprint: secondary ? "" : root.scanner
         fingerprintIcon: "file://" + Quickshell.shellPath("../lucide/svg/fingerprint.svg")
         iconDirectory: "file://" + Quickshell.shellPath("../lucide/svg") + "/"
         unlocking: root.authenticated
-        rejected: !secondary && root.feedback === qsTr("Authentication failed") && !root.entry
+        rejected: !secondary && !!root.feedback && !password.running && !root.entry && !root.authenticated
         message: secondary ? "" : root.entry ? qsTr("Password") : root.feedback
         dotCount: secondary ? 0 : Math.min(16, Array.from(root.entry).length)
         capsLock: root.options.showCapsLock !== false && !!keyboard.state.capsLock

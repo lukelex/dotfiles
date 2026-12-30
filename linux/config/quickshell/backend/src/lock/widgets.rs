@@ -10,6 +10,60 @@ use std::{
   time::Duration,
 };
 
+// The native fallback has one monitor selector per block. An empty selector
+// renders on every output, so treat it as external.
+fn concealed(block: &str, policy: &Value) -> bool {
+  let monitor = block
+    .lines()
+    .find_map(|line| line.trim().strip_prefix("monitor = "))
+    .unwrap_or("");
+  let built_in = ["eDP", "LVDS", "DSI"].iter().any(|prefix| {
+    monitor
+      .strip_prefix(prefix)
+      .is_some_and(|tail| tail.bytes().all(|b| b.is_ascii_digit() || b == b'-'))
+  });
+  policy != "all displays"
+    && !(built_in && policy.as_str().unwrap_or("built-in only") == "built-in only")
+}
+
+fn personal(block: &str) -> bool {
+  [
+    "lock-greeting",
+    "lock-quote",
+    "lock-media-art",
+    "lock-notifications",
+    "$USER",
+  ]
+  .iter()
+  .any(|key| block.contains(key))
+    || block
+      .split_once("linux/scripts/lock-status\"")
+      .is_some_and(|(_, rest)| {
+        matches!(
+          rest.split_whitespace().next(),
+          Some("network" | "security" | "weather" | "media")
+        )
+      })
+}
+
+#[test]
+fn native_personal_details_require_an_explicit_safe_monitor() {
+  let policy = Value::from("built-in only");
+  for output in ["", "HDMI-A-1", "DP-1", "eDP-external"] {
+    assert!(concealed(&format!("  monitor = {output}"), &policy));
+  }
+  assert!(!concealed("  monitor = eDP-1", &policy));
+  assert!(concealed("  monitor = eDP-1", &Value::from("never")));
+  assert!(!concealed("  monitor = DP-1", &Value::from("all displays")));
+  assert!(personal("text = $USER"));
+  assert!(personal(
+    "\"$HOME/dotfiles/linux/scripts/lock-status\" network"
+  ));
+  assert!(!personal(
+    "\"$HOME/dotfiles/linux/scripts/lock-status\" privacy"
+  ));
+}
+
 fn visible(block: &str, p: &Value) -> bool {
   for (marker, key) in [
     ("lock-greeting", "showGreeting"),
@@ -104,7 +158,11 @@ pub(super) fn render(native: bool) -> io::Result<()> {
       text.push('\n');
       continue;
     }
-    if line != "background {" && !visible(&block.join("\n"), p) {
+    let contents = block.join("\n");
+    if line != "background {"
+      && (!visible(&contents, p)
+        || (native && personal(&contents) && concealed(&contents, &p["personalDetails"])))
+    {
       text.push('\n');
       continue;
     }
@@ -489,11 +547,7 @@ fn status_text(name: &str) -> Option<String> {
       if name == "playing" && state != "Playing" {
         return None;
       }
-      let icon = if state == "Paused" {
-        "󰏤"
-      } else {
-        "󰎆"
-      };
+      let icon = if state == "Paused" { "󰏤" } else { "󰎆" };
       let title = fields.next()?.trim();
       if title.is_empty() {
         return None;
@@ -536,6 +590,7 @@ pub(super) fn playback(action: &str) -> io::Result<()> {
 pub(super) fn snapshot(alerts_only: bool) -> io::Result<()> {
   let prefs = load()?;
   let mut result = serde_json::json!({});
+  let private = prefs["lockScreen"]["personalDetails"] == "never";
   result["lowThreshold"] = prefs["power"]["lowThreshold"].clone();
   for key in [
     "showClock",
@@ -560,7 +615,14 @@ pub(super) fn snapshot(alerts_only: bool) -> io::Result<()> {
     ("dnd", "showDnd"),
     ("media", "showMedia"),
   ] {
-    if (alerts_only && name != "dnd") || prefs["lockScreen"][key] != true {
+    if (alerts_only && name != "dnd")
+      || prefs["lockScreen"][key] != true
+      || (private
+        && matches!(
+          name,
+          "greeting" | "quote" | "weather" | "network" | "security" | "media"
+        ))
+    {
       continue;
     }
     let reading = match name {
@@ -582,7 +644,7 @@ pub(super) fn snapshot(alerts_only: bool) -> io::Result<()> {
     .as_str()
     .unwrap_or("hide");
   let count = prefs["lockScreen"]["showNotificationCount"] == true;
-  let previews = prefs["lockScreen"]["showNotificationPreviews"] == true;
+  let previews = !private && prefs["lockScreen"]["showNotificationPreviews"] == true;
   if (count || previews) && matches!(policy, "show" | "redact") {
     if let Ok(conf) = fs::read_to_string(state()?.join("notifications.conf")) {
       if count {

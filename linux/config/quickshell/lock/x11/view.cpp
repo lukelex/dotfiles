@@ -51,6 +51,8 @@ int main(int argc, char **argv) {
     }
     view.setGeometry(area);
     auto output = prompt ? active.data() : app.screenAt(parent->mapToGlobal(area.center()));
+    if (view.rootObject())
+      view.rootObject()->setProperty("outputName", output ? output->name() : QString());
     if (output && output->name() != connector) {
       connector = output->name();
       dirty = true;
@@ -103,6 +105,7 @@ int main(int argc, char **argv) {
     preferences.close();
   }
   view.setInitialProperties({{"promptHost", prompt}, {"widgets", initial},
+    {"personalDetails", options.value("personalDetails").toString("built-in only")},
     {"iconDirectory", QUrl("qrc:/lucide/svg/")},
     {"motion", options.value("motion").toString("normal")}});
   view.setSource(QUrl("qrc:/lock/LockScreen.qml"));
@@ -406,6 +409,9 @@ int main(int argc, char **argv) {
       case 'F': scene->setProperty("fingerprint", "ready"); return;
       case 'N': wake(); scene->setProperty("fingerprint", "retry"); return;
       case 'D': scene->setProperty("fingerprint", ""); return;
+      case 'R': scene->setProperty("fingerprint", "recovering"); return;
+      case 'Z': scene->setProperty("fingerprint", "unavailable"); return;
+      case 'K': scene->setProperty("fingerprint", "password"); return;
       case 'M': wake(); scene->setProperty("fingerprint", "matched"); return;
     }
     if (state >= 0x80 && state <= 0x90) {
