@@ -12,13 +12,99 @@ Loader {
   required property color foreground
   required property int fontSize
   property bool urgent: false
+  property string appIcon: ""
   property int transitionTick: 0
   signal activated()
 
   readonly property string style: controller.preferences.value("desktop.workspaceIndicator", "pills")
   readonly property real slotWidth: style === "pills" ? width + Design.spacing.tight : 24
   readonly property color ink: urgent ? controller.urgent : selected ? controller.controlActiveIcon : foreground
-  sourceComponent: style === "numbers" ? digits : style === "pills" || style === "dots" ? shape : arcade
+  readonly property color accent: selected ? controller.workspaceActive : urgent ? controller.urgent
+    : occupied ? controller.controlActiveIcon : controller.controlSecondaryText
+  sourceComponent: {
+    switch (style) {
+    case "numbers": return digits
+    case "arcade": return arcade
+    case "applications": return application
+    case "rings": return ring
+    case "dashes":
+    case "bars": return stroke
+    default: return shape
+    }
+  }
+
+  Component {
+    id: stroke
+    Rectangle {
+      readonly property bool vertical: indicator.style === "bars"
+      width: vertical ? 6 : indicator.selected ? 24 : indicator.occupied ? 14 : 8
+      height: vertical ? (indicator.selected ? 18 : indicator.occupied ? 11 : 5) : 4
+      // Keep the bars on a common baseline while their heights animate.
+      transform: Translate { y: indicator.style === "bars" ? (18 - indicator.height) / 2 : 0 }
+      radius: Math.min(width, height) / 2
+      color: indicator.accent
+      opacity: indicator.selected || indicator.occupied || indicator.urgent ? 1 : 0.4
+      Behavior on width { NumberAnimation { duration: Design.motion.enter; easing.type: Easing.OutQuad } }
+      Behavior on height { NumberAnimation { duration: Design.motion.enter; easing.type: Easing.OutQuad } }
+    }
+  }
+
+  Component {
+    id: ring
+    Rectangle {
+      width: indicator.selected ? 18 : 14
+      height: width
+      radius: width / 2
+      color: "transparent"
+      border.color: indicator.accent
+      border.width: indicator.selected ? 3 : 2
+      opacity: indicator.selected || indicator.occupied || indicator.urgent ? 1 : 0.45
+      Rectangle {
+        anchors.centerIn: parent
+        visible: indicator.occupied
+        width: 6
+        height: 6
+        radius: 3
+        color: indicator.accent
+      }
+    }
+  }
+
+  Component {
+    id: application
+    Item {
+      width: 24
+      height: 24
+      Image {
+        id: icon
+        anchors.centerIn: parent
+        anchors.verticalCenterOffset: -1
+        width: 16
+        height: 16
+        sourceSize: Qt.size(width, height)
+        fillMode: Image.PreserveAspectFit
+        source: indicator.appIcon
+      }
+      Text {
+        anchors.centerIn: parent
+        visible: icon.status !== Image.Ready
+        text: indicator.occupied ? String(indicator.number) : "·"
+        font.family: indicator.controller.fontFamily
+        font.pixelSize: indicator.fontSize
+        color: indicator.accent
+      }
+      Rectangle {
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: indicator.urgent ? 2 : 0
+        visible: indicator.selected
+        width: 18
+        height: 3
+        radius: 1.5
+        color: indicator.accent
+      }
+    }
+  }
 
   Component {
     id: arcade
@@ -40,9 +126,7 @@ Loader {
       height: pill ? Design.workspacePillSize : width
       radius: height / 2
       color: !pill ? (indicator.selected || indicator.occupied ? indicator.ink : "transparent")
-        : indicator.selected ? indicator.controller.workspaceActive
-        : indicator.urgent ? indicator.controller.urgent
-        : indicator.occupied ? indicator.controller.controlActiveIcon : indicator.controller.controlSecondaryText
+        : indicator.accent
       border.color: indicator.ink
       border.width: pill ? 0 : 1
       opacity: indicator.selected || indicator.occupied || indicator.urgent ? 1 : pill ? 0.32 : 0.55

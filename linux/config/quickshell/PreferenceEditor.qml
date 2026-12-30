@@ -300,6 +300,7 @@ ColumnLayout {
       metric: "Celsius · metres/second", imperial: "Fahrenheit · miles/hour",
       flat: "Off (flat)", adaptive: "Adaptive", comfortable: "Comfortable", compact: "Compact",
       arcade: "Arcade", dots: "Dots", pills: "Pills", numbers: "Numbers",
+      dashes: "Dashes", rings: "Rings", applications: "Application icons", bars: "Bars",
       random: "Random from folder", restore: "Restore saved image",
       "24": "24-hour", "12": "12-hour", "0": "Sunday", "1": "Monday"
     }

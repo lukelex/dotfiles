@@ -88,7 +88,7 @@
     {"key": "clock.dateFormat", "label": "Date format", "kind": "choice", "values": ["dd MMM - dddd", "ddd, d MMM", "yyyy-MM-dd"], "session": "", "resetValue": "dd MMM - dddd"},
     {"key": "clock.firstDay", "label": "First day of week", "kind": "choice", "values": [1, 0], "session": "", "resetValue": 1},
     {"key": "desktop.density", "label": "Bar sizing", "kind": "choice", "values": ["comfortable", "compact"], "session": "", "resetValue": "comfortable"},
-    {"key": "desktop.workspaceIndicator", "label": "Workspace indicators", "kind": "choice", "values": ["pills", "dots", "numbers", "arcade"], "session": "", "resetValue": "pills"},
+    {"key": "desktop.workspaceIndicator", "label": "Workspace indicators", "kind": "choice", "values": ["pills", "dots", "numbers", "arcade", "dashes", "rings", "applications", "bars"], "session": "", "resetValue": "pills"},
     {"key": "desktop.hoverPreviews", "label": "Open panels on hover", "kind": "boolean", "values": [], "session": "", "resetValue": true},
     {"key": "desktop.hoverCloseDelayMs", "label": "Hover close grace period (ms)", "kind": "number", "values": [200, 2000], "session": "", "resetValue": 600},
     {"key": "desktop.clipboardEnabled", "label": "Save clipboard history", "kind": "boolean", "values": [], "session": "", "resetValue": true},

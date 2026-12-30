@@ -158,7 +158,7 @@ function prepare(sections, fields, battery, applications = []) {
     "idle.x11LockSeconds": "auto lock",
     "display.nightTemperature": "night light blue light",
     "desktop.density": "bar density",
-    "desktop.workspaceIndicator": "bar pills dots numbers arcade"
+    "desktop.workspaceIndicator": "bar pills dots numbers arcade dashes rings applications application icons app icons bars"
   };
   const labels = new Map();
   const entries = sections.map(page => {

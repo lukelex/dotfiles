@@ -28,6 +28,14 @@ Scope {
   function isOccupied(workspace) {
     return workspace.toplevels.values.length > 0
   }
+  function workspaceAppId(workspace) {
+    const windows = workspace.toplevels.values
+    const last = workspace.lastIpcObject?.lastwindow?.replace(/^0x/, "")
+    const window = windows.find(item => item.activated)
+      ?? windows.find(item => last && item.address.replace(/^0x/, "") === last)
+      ?? windows[0]
+    return window?.wayland?.appId || window?.lastIpcObject?.class || ""
+  }
   function refreshLayout() { root.refreshHyprlandLayout() }
 
   function refreshHyprlandSubmap() {

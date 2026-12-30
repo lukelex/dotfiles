@@ -6,6 +6,41 @@ const vm = require('node:vm');
 
 const source = ['Bar', 'I3Adapter', 'HyprlandAdapter'].map(name => fs.readFileSync(path.join(__dirname, `../${name}.qml`), 'utf8')).join('\n');
 
+function appLookup(adapter) {
+  const qml = fs.readFileSync(path.join(__dirname, `../${adapter}Adapter.qml`), 'utf8');
+  const lookup = qml.match(/  function workspaceAppId\([^]*?\n  \}/);
+  return vm.runInNewContext(`(${lookup[0]})`);
+}
+
+test('i3 workspace icons follow focus through nested splits and floating windows', () => {
+  const lookup = appLookup('I3');
+  const tree = {
+    nodes: [{ id: 1, nodes: [{ window_properties: { class: 'Editor' } }] }],
+    floating_nodes: [{ id: 2, nodes: [{ window_properties: { instance: 'chat' } }] }],
+    focus: [2, 1],
+  };
+  assert.equal(lookup({ lastIpcObject: tree }), 'chat');
+  tree.focus.reverse();
+  assert.equal(lookup({ lastIpcObject: tree }), 'Editor');
+  assert.equal(lookup({ lastIpcObject: {} }), '');
+});
+
+test('Hyprland workspace icons prefer active, then last focused, then first window', () => {
+  const lookup = appLookup('Hyprland');
+  const values = [
+    { address: '0x1', wayland: { appId: 'editor' }, activated: true },
+    { address: '2', lastIpcObject: { class: 'chat' } },
+  ];
+  const workspace = { toplevels: { values }, lastIpcObject: { lastwindow: '0x2' } };
+  assert.equal(lookup(workspace), 'editor');
+  values[0].activated = false;
+  assert.equal(lookup(workspace), 'chat');
+  values.pop();
+  assert.equal(lookup(workspace), 'editor');
+  values.pop();
+  assert.equal(lookup(workspace), '');
+});
+
 function setup() {
   const root = {
     hyprlandSession: false,

@@ -55,6 +55,15 @@ Scope {
     const tree = workspace.lastIpcObject
     return !!(tree?.nodes?.length || tree?.floating_nodes?.length)
   }
+  function workspaceAppId(workspace) {
+    let node = workspace.lastIpcObject
+    // i3 records focus order at each split, including floating containers.
+    while (node && !node.window_properties) {
+      const children = [...(node.nodes ?? []), ...(node.floating_nodes ?? [])]
+      node = children.find(child => child.id === node.focus?.[0]) ?? children[0]
+    }
+    return node?.window_properties?.class || node?.window_properties?.instance || ""
+  }
   function refreshLayout() { root.refreshI3Layout() }
 
   Connections {

@@ -74,6 +74,36 @@ TestCase {
       choice = "numbers"
       compare((marker.item as Text).text, "10")
       tryVerify(() => !pills.equals(grabImage(preview)))
+      choice = "dashes"
+      compare(marker.width, 14)
+      marker.selected = true
+      tryCompare(marker, "width", 24)
+      verify(Qt.colorEqual((marker.item as Rectangle).color, theme.workspaceActive))
+      choice = "bars"
+      tryCompare(marker, "height", 18)
+      marker.selected = false
+      tryCompare(marker, "height", 11)
+      marker.occupied = false
+      tryCompare(marker, "height", 5)
+      choice = "rings"
+      compare(marker.width, 14)
+      const ring = marker.item as Rectangle
+      compare(ring.color.a, 0)
+      verify(!ring.children[0].visible)
+      marker.occupied = true
+      verify(ring.children[0].visible)
+      marker.selected = true
+      compare(ring.width, 18)
+      verify(Qt.colorEqual(ring.border.color, theme.workspaceActive))
+      choice = "applications"
+      const app = marker.item as Item
+      const fallback = app.children[1] as Text
+      verify(fallback.visible)
+      compare(fallback.text, "10")
+      marker.appIcon = String(theme.icon("globe"))
+      tryCompare(fallback, "visible", false)
+      marker.appIcon = ""
+      marker.selected = false
       choice = "arcade"
       const arcade = marker.item as ArcadeIndicator
       compare(arcade.full, true)

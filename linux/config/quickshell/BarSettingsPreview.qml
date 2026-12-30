@@ -25,7 +25,8 @@ Rectangle {
     anchors.leftMargin: 12
     anchors.verticalCenter: parent.verticalCenter
     Repeater {
-      model: sample.width >= 244 ? 3 : 1
+      // Leave room for the centered clock, including the 12-hour suffix.
+      model: (sample.width - clock.implicitWidth) / 2 >= 116 ? 3 : 1
       delegate: Item {
         id: slot
         required property int index
@@ -39,12 +40,14 @@ Rectangle {
           fontSize: sample.metrics.fontSize
           number: slot.index + 1
           selected: slot.index === 0
-          occupied: slot.index === 1
+          occupied: slot.index === 1 || (style === "applications" && selected)
+          appIcon: style === "applications" && occupied ? sample.controller.icon(selected ? "globe" : "settings") : ""
         }
       }
     }
   }
   Caption {
+    id: clock
     anchors.horizontalCenter: parent.horizontalCenter
     font.bold: true
     text: Qt.formatTime(sample.controller.currentDate,

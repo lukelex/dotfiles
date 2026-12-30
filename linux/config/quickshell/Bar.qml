@@ -1342,6 +1342,9 @@ Scope {
                 readonly property var workspace: root.wm?.workspaceFor(workspaceNumber) ?? null
                 readonly property bool selected: !!workspace && workspace.focused
                 readonly property bool occupied: !!workspace && root.wm.isOccupied(workspace)
+                readonly property string appId: workspaceStrip.style === "applications" && occupied
+                  ? root.wm.workspaceAppId(workspace) : ""
+                readonly property var app: appId ? DesktopEntries.heuristicLookup(appId) : null
 
                 height: 26
                 width: workspaceMarker.slotWidth
@@ -1350,6 +1353,11 @@ Scope {
                   anchors.centerIn: parent
                   controller: root
                   number: workspaceItem.workspaceNumber
+                  appIcon: {
+                    const name = workspaceItem.app?.icon
+                    if (name) return name.startsWith("/") ? "file://" + name : Quickshell.iconPath(name, true)
+                    return workspaceItem.appId ? Quickshell.iconPath(workspaceItem.appId.toLowerCase(), true) : ""
+                  }
                   selected: workspaceItem.selected
                   occupied: workspaceItem.occupied
                   urgent: !!workspaceItem.workspace?.urgent
@@ -1368,7 +1376,7 @@ Scope {
                   Accessible.name: "Workspace " + workspaceItem.workspaceNumber
                   Accessible.selected: workspaceItem.selected
                   Accessible.description: (workspaceItem.selected ? "Current workspace, " : "")
-                    + (workspaceItem.occupied ? "occupied" : "empty")
+                    + (workspaceItem.app?.name || workspaceItem.appId || (workspaceItem.occupied ? "occupied" : "empty"))
                     + (workspaceItem.workspace?.urgent ? ", urgent" : "")
                   Accessible.onPressAction: root.wm?.activateWorkspace(workspaceItem.workspaceNumber, workspaceItem.workspace)
                   hoverEnabled: true

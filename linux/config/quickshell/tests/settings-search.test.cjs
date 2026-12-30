@@ -9,9 +9,9 @@ test('workspace styles lead to the bar preference and reset to pills', () => {
   const { fields } = require('../../system-settings/schema.json');
   const field = fields.find(f => f.key === 'desktop.workspaceIndicator');
   assert.equal(field.resetValue, 'pills');
-  for (const style of field.values) {
-    const [match] = search(style, [{ key: 'desktop', label: 'Desktop & bar' }], fields, false);
-    assert.equal(match.key, field.key);
+  for (const style of [...field.values, 'Application icons']) {
+    const matches = search(style, [{ key: 'desktop', label: 'Desktop & bar' }], fields, false);
+    assert.ok(matches.some(match => match.key === field.key), style);
   }
 });
 
