@@ -562,6 +562,24 @@ TestCase {
     compare(dismissed.count, 1)
   }
 
+  function test_clearMorphsBackToShelf() {
+    const shelf = findChild(picker, "pickerShelf")
+    const list = findChild(picker, "pickerResults")
+    const surface = findChild(picker, "pickerSurface")
+    picker.reducedMotion = false
+    keyClick(Qt.Key_F)
+    tryCompare(shelf, "opacity", 0)
+    const count = list.count
+    keyClick(Qt.Key_Backspace)
+    compare(list.count, count)
+    verify(!list.enabled)
+    verify(shelf.opacity < 1)
+    verify(surface.height > picker.header + picker.shelfHeight)
+    tryCompare(shelf, "opacity", 1)
+    compare(list.count, 0)
+    tryCompare(surface, "height", picker.header + picker.shelfHeight)
+  }
+
   function test_reopenReadyBeforeFirstFrame() {
     const apps = catalog(["Firefox", "Files", "Finder", "Firestorm", "Film", "First"])
     const surface = findChild(picker, "pickerSurface")

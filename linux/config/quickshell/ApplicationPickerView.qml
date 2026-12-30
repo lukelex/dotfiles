@@ -274,6 +274,11 @@ FocusScope {
       ? picker.resultsHeight + Design.panel.padding : picker.hasShelf ? picker.shelfHeight : 0))
     clip: true
     readonly property bool animate: picker.visible && picker.opacity > 0 && !picker.reducedMotion
+    property real expansion: picker.expanded ? 1 : 0
+    Behavior on expansion {
+      enabled: surface.animate
+      NumberAnimation { duration: Design.motion.morphEnter; easing.type: Easing.OutCubic }
+    }
     Behavior on height {
       enabled: surface.animate
       NumberAnimation { duration: Design.motion.morphEnter; easing.type: Easing.OutCubic }
@@ -297,11 +302,7 @@ FocusScope {
       progress: 1
       capRadius: Design.radius.panel
       readonly property real depth: Math.max(1, height - picker.header)
-      property real inset: picker.expanded ? 0 : (width - picker.shelfWidth) / 2
-      Behavior on inset {
-        enabled: surface.animate
-        NumberAnimation { duration: Design.motion.morphEnter; easing.type: Easing.OutCubic }
-      }
+      readonly property real inset: (1 - surface.expansion) * (width - picker.shelfWidth) / 2
       trigger: Qt.rect(inset, 0, width - 2 * inset, Math.max(1, depth - 14))
       body: Qt.rect(0, depth, width, picker.header)
     }
@@ -394,9 +395,12 @@ FocusScope {
 
     Row {
       id: shelf
-      visible: !picker.expanded
+      objectName: "pickerShelf"
+      opacity: 1 - surface.expansion
+      visible: opacity > 0
+      enabled: !picker.expanded
       anchors.horizontalCenter: parent.horizontalCenter
-      y: picker.header + 8
+      y: surface.height - picker.shelfHeight + 8
       Repeater {
         model: picker.shelfApps.length
         delegate: Choice {
@@ -425,19 +429,28 @@ FocusScope {
     ListView {
       id: list
       objectName: "pickerResults"
+      opacity: surface.expansion
       // Only six rows fit. Recycle rows as they leave the viewport instead
       // of also populating Qt's default buffer with offscreen results.
       reuseItems: true
       cacheBuffer: 0
-      x: Design.panel.padding
+      x: Design.panel.padding + (picker.hasShelf ? outline.inset : 0)
       y: picker.header
-      width: picker.width - 2 * x
-      height: Math.max(0, Math.min(picker.resultsHeight, picker.height - y - Design.panel.padding))
-      visible: picker.expanded && !picker.error && !picker.answer
+      width: Math.max(0, picker.width - 2 * x)
+      height: Math.max(0, Math.min(picker.resultsHeight, surface.height - y - Design.panel.padding))
+      enabled: picker.expanded
+      visible: (picker.expanded || opacity > 0) && !picker.error && !picker.answer
+      // Keep the outgoing rows during the morph, then release their data.
+      property var displayedChoices: []
+      Binding on displayedChoices {
+        when: !list.visible || (picker.expanded && picker.choices !== picker.shelfApps)
+        value: list.visible ? picker.choices : []
+        restoreMode: Binding.RestoreNone
+      }
       // An integer model rebuilds every visible delegate whenever the count
       // changes. Keep the surviving positions and update their choices in place.
       model: ListModel { id: positions }
-      readonly property int resultCount: visible ? picker.choices.length : 0
+      readonly property int resultCount: visible ? displayedChoices.length : 0
       onResultCountChanged: {
         const start = positions.count
         if (resultCount < start) positions.remove(resultCount, start - resultCount)
@@ -482,7 +495,7 @@ FocusScope {
     readonly property string shortcut: compact ? "Ctrl+" + (position + 1) : ""
     // Pooled delegates stay alive. Drop thumbnails, text and press targets
     // until the view assigns the row a new position.
-    readonly property var choice: pooled ? null : compact ? picker.shelfApps[position] : picker.choices[position]
+    readonly property var choice: pooled ? null : compact ? picker.shelfApps[position] : list.displayedChoices[position]
     onChoiceChanged: area.target = null
     readonly property string name: choice?.name ?? ""
     readonly property string detail: !picker.actionApp && picker.registry.prefix === "clip:" && chosen && choice
