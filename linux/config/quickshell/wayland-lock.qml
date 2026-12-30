@@ -13,6 +13,10 @@ ShellRoot {
   readonly property string bin: Quickshell.shellPath("backend/target/release/")
   readonly property string home: Quickshell.env("HOME")
   property bool authenticated: false
+  // One deadline for all outputs, including ones added while locked.
+  Timer { id: activePeriod; interval: 30000; running: true }
+  onScannerChanged: if (scanner === "retry" || scanner === "matched") activePeriod.restart()
+  onLevel: activePeriod.restart()
   property string entry: ""
   property string feedback: ""
   property string scanner: ""
@@ -206,7 +210,14 @@ ShellRoot {
         }
         anchors.fill: parent
         focus: true
-        Keys.onPressed: event => root.key(event)
+        idle: !activePeriod.running
+        Keys.onPressed: event => {
+          activePeriod.restart()
+          root.key(event)
+        }
+        HoverHandler { onPointChanged: activePeriod.restart() }
+        TapHandler { onPressedChanged: if (pressed) activePeriod.restart() }
+        WheelHandler { onWheel: activePeriod.restart() }
         wallpaper: root.frame
         widgets: secondary ? root.preferences : Object.assign({}, root.preferences, root.status)
         fingerprint: secondary ? "" : root.scanner

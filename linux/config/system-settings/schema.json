@@ -62,7 +62,7 @@
     {"key": "display.latitude", "label": "Sunrise/sunset latitude", "kind": "number", "values": [-90, 90], "session": ""},
     {"key": "display.longitude", "label": "Sunrise/sunset longitude", "kind": "number", "values": [-180, 180], "session": ""},
     {"key": "display.brightnessStep", "label": "Brightness key step (%)", "kind": "number", "values": [1, 25], "session": "", "resetValue": 5},
-    {"key": "display.lockBrightness", "label": "Lock-screen brightness (%)", "kind": "number", "values": [0, 100], "session": "", "resetValue": 5},
+    {"key": "display.lockBrightness", "label": "Lock-screen brightness cap (%)", "kind": "number", "values": [0, 100], "session": "", "resetValue": 35},
     {"key": "display.osdDurationMs", "label": "On-screen indicator duration (ms)", "kind": "number", "values": [500, 10000], "session": "", "resetValue": 1500},
     {"key": "idle.dimSeconds", "label": "Dim after (seconds; 0 disables)", "kind": "number", "values": [0, 86400], "session": "wayland", "resetValue": 120},
     {"key": "idle.lockSeconds", "label": "Lock after (seconds)", "kind": "number", "values": [60, 86400], "session": "wayland", "resetValue": 300},

@@ -406,7 +406,7 @@ pub fn dim() -> io::Result<()> {
     output(Command::new("/proc/self/exe").args(["settings", "get", "display.lockBrightness"]))
       .and_then(|v| v.parse().ok())
       .filter(|v| *v <= 100)
-      .unwrap_or(5);
+      .unwrap_or(35);
   let session = Session::default();
   let mut restore = Vec::new();
   let mut lower = |device: Device| {

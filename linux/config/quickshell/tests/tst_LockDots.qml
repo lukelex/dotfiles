@@ -109,6 +109,21 @@ TestCase {
     }
   }
 
+  function test_idleShade() {
+    const host = createTemporaryObject(prompt, this)
+    const shade = findChild(host, "idleShade")
+    compare(shade.opacity, 0)
+    host.idle = true
+    tryVerify(() => shade.opacity > 0 && shade.opacity < 0.45)
+    host.idle = false
+    tryCompare(shade, "opacity", 0, 500)
+    host.motion = "off"
+    host.idle = true
+    tryCompare(shade, "opacity", 0.45)
+    host.unlocking = true
+    tryCompare(shade, "opacity", 0)
+  }
+
   function test_motionLevels() {
     const host = createTemporaryObject(prompt, this, {motion: "off"})
     compare(host.timing(380), 0)

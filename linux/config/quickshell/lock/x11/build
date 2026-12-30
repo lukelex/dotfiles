@@ -16,5 +16,5 @@ mv "$tmp/qs-fingerprint" "$target/qs-fingerprint"
 ln -f "$target/qs-fingerprint" "$target/qs-lock-pam"
 /usr/lib/qt6/rcc view.qrc -o "$tmp/resources.cpp"
 # shellcheck disable=SC2046
-g++ -std=c++17 -O2 -fPIC view.cpp "$tmp/resources.cpp" -o "$tmp/saver_qs" $(pkg-config --cflags --libs Qt6Quick Qt6Network Qt6DBus x11)
+g++ -std=c++17 -O2 -fPIC view.cpp "$tmp/resources.cpp" -o "$tmp/saver_qs" $(pkg-config --cflags --libs Qt6Quick Qt6Network Qt6DBus x11 xext)
 mv "$tmp/saver_qs" "$target/saver_qs"

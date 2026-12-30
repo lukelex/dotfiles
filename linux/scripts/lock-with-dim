@@ -25,9 +25,9 @@ trap restore_brightness EXIT
 trap 'exit 0' TERM INT
 
 dotfiles="$HOME/dotfiles"
-lock_brightness=$(timeout -k 0.2 1 "$dotfiles/linux/config/quickshell/scripts/backend" run settings get display.lockBrightness 2> /dev/null || printf '5')
+lock_brightness=$(timeout -k 0.2 1 "$dotfiles/linux/config/quickshell/scripts/backend" run settings get display.lockBrightness 2> /dev/null || printf '35')
 if [[ ! $lock_brightness =~ ^[0-9]+$ ]] || (( lock_brightness > 100 )); then
-  lock_brightness=5
+  lock_brightness=35
 fi
 
 if command -v light > /dev/null 2>&1; then

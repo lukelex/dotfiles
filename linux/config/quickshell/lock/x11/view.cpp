@@ -20,6 +20,7 @@
 #include <unistd.h>
 #include <X11/Xlib.h>
 #include <X11/XKBlib.h>
+#include <X11/extensions/sync.h>
 #include <sys/prctl.h>
 #include <signal.h>
 
@@ -114,12 +115,52 @@ int main(int argc, char **argv) {
     levels.addPath(directory);
     showLevel();
   }
-  // Only subscribe to lock and group changes. No key events or grabs.
+  // Observe server idle transitions even during XSecureLock's grabs. No
+  // input events, periodic queries or changes to the server's sleep timer.
   const bool caps = options["showCapsLock"].toBool(true);
   const bool layout = options["showLayout"].toBool(true);
   std::unique_ptr<Display, decltype(&XCloseDisplay)> keyboard(
-    caps || layout ? XOpenDisplay(nullptr) : nullptr, XCloseDisplay);
+    XOpenDisplay(nullptr), XCloseDisplay);
   auto *d = keyboard.get();
+  QTimer grace;
+  grace.setSingleShot(true);
+  grace.setInterval(30000);
+  auto wake = [&] {
+    scene->setProperty("idle", false);
+    grace.start();
+  };
+  int syncBase = -1, syncError, syncMajor, syncMinor;
+  XSyncAlarm dim = None, resume = None;
+  if (d && XSyncQueryExtension(d, &syncBase, &syncError)
+        && XSyncInitialize(d, &syncMajor, &syncMinor)) {
+    int count = 0;
+    auto counters = XSyncListSystemCounters(d, &count);
+    for (int i = 0; i < count; ++i) {
+      if (qstrcmp(counters[i].name, "IDLETIME")) continue;
+      const auto counter = counters[i].counter;
+      XSyncAlarmAttributes attrs{};
+      attrs.trigger.counter = counter;
+      attrs.trigger.value_type = XSyncAbsolute;
+      XSyncIntToValue(&attrs.trigger.wait_value, grace.interval());
+      attrs.events = True;
+      const auto mask = XSyncCACounter | XSyncCAValueType | XSyncCAValue |
+                        XSyncCATestType | XSyncCADelta | XSyncCAEvents;
+      attrs.trigger.test_type = XSyncPositiveTransition;
+      dim = XSyncCreateAlarm(d, mask, &attrs);
+      attrs.trigger.test_type = XSyncNegativeTransition;
+      resume = XSyncCreateAlarm(d, mask, &attrs);
+      XFlush(d);
+      // An automatic lock may start with the counter already past the limit.
+      QObject::connect(&grace, &QTimer::timeout, [=] {
+        XSyncValue idle;
+        if (XSyncQueryCounter(d, counter, &idle))
+          scene->setProperty("idle", bool(XSyncValueGreaterOrEqual(idle, attrs.trigger.wait_value)));
+      });
+      grace.start();
+      break;
+    }
+    if (counters) XSyncFreeSystemCounterList(counters);
+  }
   auto refreshKeyboard = [=] {
     XkbStateRec state{};
     if (XkbGetState(d, XkbUseCoreKbd, &state) != Success) return;
@@ -140,20 +181,28 @@ int main(int argc, char **argv) {
     scene->setProperty("keyboardLayout", name);
   };
   int opcode, base, error, major = XkbMajorVersion, minor = XkbMinorVersion;
-  if (d && XkbQueryExtension(d, &opcode, &base, &error, &major, &minor)) {
+  const bool xkb = d && (caps || layout) && XkbQueryExtension(d, &opcode, &base, &error, &major, &minor);
+  if (xkb) {
     const unsigned mask = XkbNamesNotifyMask | XkbNewKeyboardNotifyMask;
     XkbSelectEvents(d, XkbUseCoreKbd, mask, mask);
     XkbSelectEventDetails(d, XkbUseCoreKbd, XkbStateNotify, XkbAllStateComponentsMask,
                           XkbModifierLockMask | XkbGroupStateMask);
+    refreshKeyboard();
+  }
+  if (xkb || dim) {
     auto *events = new QSocketNotifier(ConnectionNumber(d), QSocketNotifier::Read, scene);
-    QObject::connect(events, &QSocketNotifier::activated, [=] {
+    QObject::connect(events, &QSocketNotifier::activated, [=, &grace] {
       while (XPending(d)) {
         XEvent event;
         XNextEvent(d, &event);
+        if (dim && event.type == syncBase + XSyncAlarmNotify) {
+          const auto alarm = reinterpret_cast<XSyncAlarmNotifyEvent *>(&event)->alarm;
+          if (alarm == resume) scene->setProperty("idle", false);
+          if (alarm == dim && !grace.isActive()) scene->setProperty("idle", true);
+        }
       }
-      refreshKeyboard();
+      if (xkb) refreshKeyboard();
     });
-    refreshKeyboard();
   }
   const auto backend = app.applicationDirPath() + "/qs-backend";
   StatusFeed feed(scene);
@@ -324,9 +373,9 @@ int main(int argc, char **argv) {
     // Scanner updates must not clear a partially entered password.
     switch (state) {
       case 'F': scene->setProperty("fingerprint", "ready"); return;
-      case 'N': scene->setProperty("fingerprint", "retry"); return;
+      case 'N': wake(); scene->setProperty("fingerprint", "retry"); return;
       case 'D': scene->setProperty("fingerprint", ""); return;
-      case 'M': scene->setProperty("fingerprint", "matched"); return;
+      case 'M': wake(); scene->setProperty("fingerprint", "matched"); return;
     }
     if (state >= 0x80 && state <= 0x90) {
       QMetaObject::invokeMethod(scene, "showCount", Q_ARG(int, state - 0x80));

@@ -107,6 +107,7 @@ Rectangle {
   // The prompt replaces an already visible saver; don't replay its entrance.
   property bool promptHost: false
   property bool unlocking: false
+  property bool idle: false
   property real reveal: promptHost ? 1 : 0
   // One short timeline for the corners and footer. The clock leads; the
   // other groups settle before XSecureLock swaps in the fingerprint prompt.
@@ -651,6 +652,22 @@ Rectangle {
       text: scene.fingerprint === "matched" ? qsTr("Fingerprint accepted")
         : retryHint.running || scene.fingerprint === "retry" ? qsTr("Try your finger again")
         : qsTr("Touch the fingerprint reader")
+    }
+  }
+  // Dim the whole scene without repeated DDC writes or changing saved levels.
+  Rectangle {
+    objectName: "idleShade"
+    anchors.fill: parent
+    z: 9
+    color: "black"
+    opacity: scene.idle && !scene.unlocking ? 0.45 : 0
+    visible: opacity > 0
+    Behavior on opacity {
+      id: shadeChange
+      NumberAnimation {
+        duration: scene.timing(shadeChange.targetValue > 0 ? 1800 : 140)
+        easing.type: Easing.InOutQuad
+      }
     }
   }
   // Keep the surface opaque throughout both transitions.

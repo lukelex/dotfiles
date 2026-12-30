@@ -59,7 +59,7 @@ echo recovery >> "$XDG_RUNTIME_DIR/recovered"
 EOF
 chmod +x "$lab/recover"
 start() {
-  timeout 30 bwrap --die-with-parent --ro-bind / / --dev /dev --proc /proc \
+  timeout 50 bwrap --die-with-parent --ro-bind / / --dev /dev --proc /proc \
     --bind "$lab" "$lab" --ro-bind "$lab/pam" /etc/pam.d --ro-bind "$lab/passwd" /etc/passwd \
     "${extra[@]}" \
     --ro-bind "$lab/recover" /usr/bin/systemctl \
@@ -101,6 +101,20 @@ fi
 if [[ ${1:-} == --capture ]]; then
   sleep 2
   magick import -window root "$CAPTURE_DIR/wayland.png"
+  if [[ ${CHECK_IDLE_DIM:-} == 1 ]]; then
+    sleep 31
+    kill -0 "$locker"
+    magick import -window root "$CAPTURE_DIR/dim.png"
+    wtype -k Escape
+    sleep .5
+    magick import -window root "$CAPTURE_DIR/awake.png"
+    for frame in wayland dim awake; do
+      magick "$CAPTURE_DIR/$frame.png" -crop 500x230+390+175 +repage \
+        -format "%[fx:maxima]" info: > "$lab/$frame.level"
+    done
+    awk -v a="$(cat "$lab/wayland.level")" -v b="$(cat "$lab/dim.level")" -v c="$(cat "$lab/awake.level")" \
+      'BEGIN { print "Clock brightness:", a, b, c; exit !(a>.9 && b>.45 && b<.65 && c>.9) }'
+  fi
   echo '{"level":42,"kind":"Volume","muted":false}' > "$lab/next"
   mv "$lab/next" "$lab/qs-lock-osd/wayland"
   sleep .3
