@@ -471,9 +471,11 @@ test('bar selects the native workspace model for the active session', () => {
   assert.match(hypr, /event\.name === "activespecial" \|\| event\.name === "activespecialv2"/);
   assert.match(bar, /readonly property bool occupied: !!workspace && root\.wm\.isOccupied\(workspace\)/);
   assert.match(hypr, /workspace\.toplevels\.values\.length > 0/);
-  assert.match(bar, /property real mouthAngle: 0\.42/);
-  assert.match(bar, /id: biteAnimation/);
+  const arcade = fs.readFileSync(path.resolve(__dirname, '../ArcadeIndicator.qml'), 'utf8');
+  assert.match(arcade, /property real mouthAngle: 0\.42/);
+  assert.match(arcade, /id: biteAnimation/);
   const left = bar.slice(bar.indexOf('id: leftWidgets'), bar.indexOf('id: resizeModeContent'));
+  assert.match(left, /PopupWindow \{\s+id: workspaceWindow[\s\S]*grabFocus: false[\s\S]*mask: Region \{[\s\S]*radius: height \/ 2[\s\S]*WorkspaceStrip \{[\s\S]*id: workspaceItem/);
   assert.match(left, /id: accountWidget[\s\S]*AccountAvatar \{[\s\S]*id: workspaceItem/);
   assert.equal(bar.match(/id: accountWidget/g)?.length, 1);
   assert.doesNotMatch(bar, /id: layoutWidget/);

@@ -175,6 +175,7 @@ Scope {
   readonly property var designPalette: Design.palette(root.darkMode, root.appearance.border)
   readonly property var barMetrics: Design.barMetrics(preferences.value("desktop.density", "comfortable") === "compact")
   readonly property color foreground: designPalette.foreground
+  readonly property color workspaceActive: designPalette.workspaceActive
   readonly property color urgent: designPalette.urgent
   readonly property color muted: designPalette.muted
   required property var preferences
@@ -1298,170 +1299,82 @@ Scope {
           }
         }
 
-        Repeater {
-          model: hostPanel.width < 620 ? [root.focusedWorkspaceNumber] : root.workspaceNumbers
+        Item {
+          id: workspaceSlot
+          width: workspaceStrip.implicitWidth
+          height: workspaceStrip.implicitHeight
+          anchors.verticalCenter: parent.verticalCenter
+        }
 
-          delegate: Item {
-            id: workspaceItem
+        // Picom excludes docks; both compositors blur Quickshell popups.
+        // Limit the surface and its input region to the workspace strip.
+        PopupWindow {
+          id: workspaceWindow
+          anchor.window: hostPanel
+          anchor.adjustment: PopupAdjustment.None
+          anchor.rect.x: leftWidgets.x + workspaceSlot.x
+          anchor.rect.y: leftWidgets.y + workspaceSlot.y
+          implicitWidth: workspaceSlot.width
+          implicitHeight: workspaceSlot.height
+          grabFocus: false
+          visible: hostPanel.visible && workspaceSlot.width > 0
+          color: "transparent"
+          surfaceFormat.opaque: false
+          mask: Region {
+            width: workspaceWindow.width
+            height: workspaceWindow.height
+            radius: height / 2
+          }
 
-            required property int modelData
+          WorkspaceStrip {
+            id: workspaceStrip
+            controller: root
+            anchors.centerIn: parent
+            Repeater {
+              model: hostPanel.width < 620 ? [root.focusedWorkspaceNumber] : root.workspaceNumbers
 
-            readonly property int workspaceNumber: modelData
-            readonly property var workspace: root.wm?.workspaceFor(workspaceNumber) ?? null
-            readonly property bool selected: !!workspace && workspace.focused
-            readonly property bool occupied: !!workspace && root.wm.isOccupied(workspace)
+              delegate: Item {
+                id: workspaceItem
 
-            height: 26
-            width: 24
-            Canvas {
-              id: marker
+                required property int modelData
 
-              anchors.centerIn: parent
-              height: 20
-              width: 24
+                readonly property int workspaceNumber: modelData
+                readonly property var workspace: root.wm?.workspaceFor(workspaceNumber) ?? null
+                readonly property bool selected: !!workspace && workspace.focused
+                readonly property bool occupied: !!workspace && root.wm.isOccupied(workspace)
 
-              property real mouthAngle: 0.42
-              property real ghostOffsetY: 0
-              property real ghostScaleX: 1
-              property real ghostScaleY: 1
-              property bool active: workspaceItem.selected
-              property bool full: workspaceItem.occupied
-              readonly property color foreground: root.foreground
-              readonly property color outline: workspaceItem.workspace?.urgent ? root.urgent : foreground
-              property bool ready: false
-              property int transitionTick: leftWidgets.workspaceTransition
-
-              // Move the painted ghost as a texture instead of redrawing its
-              // outline and eyes for every frame of the bounce.
-              transform: [
-                Scale {
-                  origin.x: marker.width / 2
-                  origin.y: marker.height / 2
-                  xScale: marker.ghostScaleX
-                  yScale: marker.ghostScaleY
-                },
-                Translate { y: marker.ghostOffsetY }
-              ]
-
-              function resetGhost() {
-                ghostAnimation.stop()
-                ghostOffsetY = 0
-                ghostScaleX = 1
-                ghostScaleY = 1
-              }
-
-              Component.onCompleted: ready = true
-              onActiveChanged: {
-                if (marker.active && marker.ready) {
-                  marker.resetGhost()
-                  biteAnimation.restart()
-                  leftWidgets.workspaceTransition++
-                }
-                else if (!marker.active) {
-                  biteAnimation.stop()
-                  marker.mouthAngle = 0.42
-                }
-                requestPaint()
-              }
-              onFullChanged: {
-                if (!marker.full)
-                  marker.resetGhost()
-                requestPaint()
-              }
-              onForegroundChanged: requestPaint()
-              onOutlineChanged: requestPaint()
-              onMouthAngleChanged: requestPaint()
-              onTransitionTickChanged: {
-                if (marker.ready && marker.full && !marker.active)
-                  ghostAnimation.restart()
-              }
-              onPaint: {
-                const context = getContext("2d")
-                const centerX = width / 2
-                const centerY = height / 2
-                const ghost = marker.full && !marker.active
-
-                context.clearRect(0, 0, width, height)
-
-                if (ghost) {
-                  context.beginPath()
-                  context.moveTo(4, 18)
-                  context.lineTo(4, 10)
-                  context.arc(centerX, centerY, 8, Math.PI, 0)
-                  context.lineTo(20, 18)
-                  context.lineTo(17.3, 15)
-                  context.lineTo(14.7, 18)
-                  context.lineTo(12, 15)
-                  context.lineTo(9.3, 18)
-                  context.lineTo(6.7, 15)
-                  context.closePath()
-                  context.lineWidth = 2
-                  context.strokeStyle = marker.outline
-                  context.stroke()
-
-                  context.fillStyle = marker.foreground
-                  context.beginPath()
-                  context.arc(centerX - 3, centerY - 1, 2, 0, Math.PI * 2)
-                  context.arc(centerX + 3, centerY - 1, 2, 0, Math.PI * 2)
-                  context.fill()
+                height: 26
+                width: workspaceMarker.slotWidth
+                WorkspaceIndicator {
+                  id: workspaceMarker
+                  anchors.centerIn: parent
+                  controller: root
+                  number: workspaceItem.workspaceNumber
+                  selected: workspaceItem.selected
+                  occupied: workspaceItem.occupied
+                  urgent: !!workspaceItem.workspace?.urgent
+                  foreground: root.controlPrimaryText
+                  fontSize: root.barFontSize
+                  transitionTick: leftWidgets.workspaceTransition
+                  onActivated: leftWidgets.workspaceTransition++
                 }
 
-                if (marker.active) {
-                  context.beginPath()
-                  context.moveTo(centerX, centerY)
-                  context.arc(centerX, centerY, 8, marker.mouthAngle, Math.PI * 2 - marker.mouthAngle)
-                  context.closePath()
-                  context.lineWidth = 2
-                  context.strokeStyle = marker.outline
-                  context.stroke()
+                MouseArea {
+                  id: workspaceMouse
 
-                  context.fillStyle = marker.foreground
-                  context.beginPath()
-                  context.arc(centerX - 2, centerY - 3, 1, 0, Math.PI * 2)
-                  context.fill()
-                } else if (!marker.full) {
-                  context.fillStyle = marker.outline
-                  context.beginPath()
-                  context.arc(centerX, centerY, 3, 0, Math.PI * 2)
-                  context.fill()
+                  anchors.fill: parent
+                  cursorShape: Qt.PointingHandCursor
+                  Accessible.role: Accessible.Button
+                  Accessible.name: "Workspace " + workspaceItem.workspaceNumber
+                  Accessible.selected: workspaceItem.selected
+                  Accessible.description: (workspaceItem.selected ? "Current workspace, " : "")
+                    + (workspaceItem.occupied ? "occupied" : "empty")
+                    + (workspaceItem.workspace?.urgent ? ", urgent" : "")
+                  Accessible.onPressAction: root.wm?.activateWorkspace(workspaceItem.workspaceNumber, workspaceItem.workspace)
+                  hoverEnabled: true
+                  onClicked: root.wm?.activateWorkspace(workspaceItem.workspaceNumber, workspaceItem.workspace)
                 }
               }
-
-              SequentialAnimation {
-                id: biteAnimation
-
-                NumberAnimation { target: marker; property: "mouthAngle"; to: 0.12; duration: 70 }
-                NumberAnimation { target: marker; property: "mouthAngle"; to: 0.42; duration: 70 }
-                NumberAnimation { target: marker; property: "mouthAngle"; to: 0.12; duration: 70 }
-                NumberAnimation { target: marker; property: "mouthAngle"; to: 0.42; duration: 70 }
-              }
-
-              SequentialAnimation {
-                id: ghostAnimation
-
-                ParallelAnimation {
-                  NumberAnimation { target: marker; property: "ghostOffsetY"; to: -2; duration: 70; easing.type: Easing.OutQuad }
-                  NumberAnimation { target: marker; property: "ghostScaleX"; to: 1.06; duration: 70; easing.type: Easing.OutQuad }
-                  NumberAnimation { target: marker; property: "ghostScaleY"; to: 0.94; duration: 70; easing.type: Easing.OutQuad }
-                }
-                ParallelAnimation {
-                  NumberAnimation { target: marker; property: "ghostOffsetY"; to: 0; duration: 120; easing.type: Easing.InOutSine }
-                  NumberAnimation { target: marker; property: "ghostScaleX"; to: 1; duration: 120; easing.type: Easing.OutQuad }
-                  NumberAnimation { target: marker; property: "ghostScaleY"; to: 1; duration: 120; easing.type: Easing.OutQuad }
-                }
-              }
-            }
-
-            MouseArea {
-              id: workspaceMouse
-
-              anchors.fill: parent
-              cursorShape: Qt.PointingHandCursor
-              Accessible.role: Accessible.Button
-              Accessible.name: "Workspace " + workspaceItem.workspaceNumber
-              Accessible.onPressAction: root.wm?.activateWorkspace(workspaceItem.workspaceNumber, workspaceItem.workspace)
-              hoverEnabled: true
-              onClicked: root.wm?.activateWorkspace(workspaceItem.workspaceNumber, workspaceItem.workspace)
             }
           }
         }

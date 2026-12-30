@@ -111,6 +111,7 @@
   },
   "desktop": {
     "density": "comfortable",
+    "workspaceIndicator": "pills",
     "hoverPreviews": true,
     "hoverCloseDelayMs": 600,
     "clipboardEnabled": true,

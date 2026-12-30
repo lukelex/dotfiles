@@ -14,6 +14,7 @@ var typography = Object.freeze({
 var radius = Object.freeze({ tooltip: 7, control: 8, menu: 10, card: 18, panel: 26 })
 var spacing = Object.freeze({ tight: 4, small: 8, related: 10, row: 12, card: 14, section: 16 })
 var stroke = Object.freeze({ outline: 1, focus: 2 })
+var workspacePillSize = 16
 var icon = Object.freeze({ header: 16, section: 20 })
 var panel = Object.freeze({ gap: 12, padding: 16, headerHeight: 32, width: 432 })
 var settings = Object.freeze({ title: 18, label: 13, control: 36, disabled: 0.62 })
@@ -60,6 +61,7 @@ function palette(dark, accent) {
     color => dark ? luminance(color) >= 0.35 : luminance(color) <= 0.17)
   return {
     foreground: "#F3F4F5",
+    workspaceActive: dark ? "#FFA657" : "#C65300",
     urgent: "#DA4939",
     muted: "#A9ADB4",
     controlActive: active,

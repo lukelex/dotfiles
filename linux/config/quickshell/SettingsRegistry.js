@@ -69,7 +69,7 @@ function fieldGroups() {
       { title: "Weather", icon: "cloud-sun", keys: ["weather.locationMode", "weather.city", "weather.units"] }
     ],
     desktop: [
-      { title: "Bar appearance", icon: "layout-panel-top", keys: ["desktop.density"] },
+      { title: "Bar appearance", icon: "layout-panel-top", keys: ["desktop.density", "desktop.workspaceIndicator"] },
       { title: "Panel interactions", icon: "mouse", keys: ["desktop.hoverPreviews", "desktop.hoverCloseDelayMs"] },
       { title: "Clipboard history", icon: "copy", keys: ["desktop.clipboardEnabled", "desktop.clipboardLimit", "desktop.clipboardMiB"] }
     ]
@@ -157,7 +157,8 @@ function prepare(sections, fields, battery, applications = []) {
     "idle.lockSeconds": "auto lock",
     "idle.x11LockSeconds": "auto lock",
     "display.nightTemperature": "night light blue light",
-    "desktop.density": "bar density"
+    "desktop.density": "bar density",
+    "desktop.workspaceIndicator": "bar pills dots numbers arcade"
   };
   const labels = new Map();
   const entries = sections.map(page => {

@@ -5,6 +5,16 @@ const vm = require('node:vm');
 const { prepare, results } = vm.runInNewContext(fs.readFileSync(require.resolve('../SettingsRegistry.js'), 'utf8') + '\n({ prepare, results })');
 const search = (query, ...args) => results(query, prepare(...args));
 
+test('workspace styles lead to the bar preference and reset to pills', () => {
+  const { fields } = require('../../system-settings/schema.json');
+  const field = fields.find(f => f.key === 'desktop.workspaceIndicator');
+  assert.equal(field.resetValue, 'pills');
+  for (const style of field.values) {
+    const [match] = search(style, [{ key: 'desktop', label: 'Desktop & bar' }], fields, false);
+    assert.equal(match.key, field.key);
+  }
+});
+
 test('deep links use exact supported destinations rather than fuzzy search', () => {
   const { destination, pages } = vm.runInNewContext(fs.readFileSync(require.resolve('../SettingsRegistry.js'), 'utf8')
     + '\n({ destination, pages })');

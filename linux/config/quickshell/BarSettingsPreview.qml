@@ -19,10 +19,30 @@ Rectangle {
     font.pixelSize: sample.metrics.fontSize
     anchors.verticalCenter: parent.verticalCenter
   }
-  Caption {
+  WorkspaceStrip {
+    controller: sample.controller
     anchors.left: parent.left
     anchors.leftMargin: 12
-    text: sample.width > 340 ? "1  2  3" : "1"
+    anchors.verticalCenter: parent.verticalCenter
+    Repeater {
+      model: sample.width >= 244 ? 3 : 1
+      delegate: Item {
+        id: slot
+        required property int index
+        width: marker.slotWidth
+        height: 20
+        WorkspaceIndicator {
+          id: marker
+          anchors.centerIn: parent
+          controller: sample.controller
+          foreground: sample.controller.controlPrimaryText
+          fontSize: sample.metrics.fontSize
+          number: slot.index + 1
+          selected: slot.index === 0
+          occupied: slot.index === 1
+        }
+      }
+    }
   }
   Caption {
     anchors.horizontalCenter: parent.horizontalCenter
