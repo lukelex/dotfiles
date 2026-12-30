@@ -47,8 +47,10 @@ const server = net.createServer(stream => {
       buffer = buffer.subarray(end);
       if (request.type === 'create_session') {
         assert.equal(request.username, 'demo');
-        reply({ type: 'auth_message', auth_message_type: 'secret', auth_message: 'Password:' });
-        setTimeout(() => keys('a', 'b', 'c', step === 0 ? 'Escape' : 'Return'), 250);
+        // Start typing before PAM issues its first hidden prompt.
+        setTimeout(() => keys('a'), 80);
+        setTimeout(() => reply({ type: 'auth_message', auth_message_type: 'secret', auth_message: 'Password:' }), 200);
+        setTimeout(() => keys('b', 'c', step === 0 ? 'Escape' : 'Return'), 400);
       } else if (request.type === 'cancel_session') {
         reply(step === 2
           ? { type: 'error', error_type: 'error', description: 'Session already closed' }

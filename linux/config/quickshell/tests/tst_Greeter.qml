@@ -77,12 +77,15 @@ TestCase {
     compare(identified.count, 2)
     login.prompt("Touch reader", false, false)
     keyClick(Qt.Key_B)
-    compare(findChild(login, "loginInput").text, "")
+    compare(findChild(login, "loginInput").echoMode, TextInput.NoEcho)
+    keyClick(Qt.Key_Return)
+    compare(answered.count, 0)
     login.prompt("Password", true, false)
     keyClick(Qt.Key_F2)
     verify(login.debugSession)
     keyClick(Qt.Key_B)
     keyClick(Qt.Key_Return)
+    compare(answered.signalArguments[0][0], "bb")
     login.failed("Failed")
     login.failed("Cleanup failed", false)
     keyClick(Qt.Key_B)
@@ -185,6 +188,16 @@ TestCase {
     login.level(45)
     compare(findChild(login, "lockLevel").text, "Brightness  45%")
     compare(findChild(login, "loginInput").text, "b")
+  }
+  function test_earlyTypingNeverBecomesVisible() {
+    const field = findChild(login, "loginInput")
+    keyClick(Qt.Key_B)
+    compare(field.echoMode, TextInput.NoEcho)
+    compare(field.text, "b")
+    login.prompt("Code", true, true)
+    compare(field.text, "")
+    compare(field.echoMode, TextInput.Normal)
+    compare(answered.count, 0)
   }
   function test_prompts() {
     const field = findChild(login, "loginInput")

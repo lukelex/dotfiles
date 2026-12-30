@@ -146,7 +146,9 @@ authorize a login. Never launch a session based on its result.
 Arch stack only. The password path remains in place. `--password-only` reverts
 the managed policy. Test on hardware with
 password fallback, including absent hardware, no enrollment, timeout and
-failed scans. This delays typing while the reader is active. Show PAM text;
+failed scans. Early typing stays hidden until the first secret prompt.
+Enter requires an active prompt. An echoed challenge, cancellation, timeout
+or successful scan clears the pending text. Show PAM text;
 the protocol has no structured reader state, so avoid inferring a match from
 localized messages. Check whether passwordless login leaves keyrings locked.
 If immediate password entry during scanning is mandatory, treat that as a

@@ -23,6 +23,7 @@ FocusScope {
   property string selected: ""
   property bool launching: false
   property bool launchRequested: false
+  onLaunchRequestedChanged: if (launchRequested) input.clear()
   property bool submitted: false
   property bool rejected: false
   readonly property bool canSwitch: sessions.length > 1 && !submitted && (!inSession || account === defaultUser)
@@ -74,6 +75,8 @@ FocusScope {
     notice = ""
     rejected = false
     selected = ""
+    // Start hidden while greetd opens PAM. Never submit before a prompt.
+    secret = true
     account = user
     identify(user)
   }
@@ -166,7 +169,9 @@ FocusScope {
       notice = message
       return
     }
-    input.clear()
+    // Only the first hidden prompt can retain early typing. Clear before
+    // switching to an echoed field or a subsequent challenge.
+    if (echo || submitted || question) input.clear()
     // A new challenge supersedes the previous reader instructions.
     notice = ""
     secret = !echo
@@ -344,7 +349,7 @@ FocusScope {
     focus: true
     opacity: 0
     readOnly: !login.available || login.cancelling || login.launchRequested || !!login.selected
-      || !!login.confirmation || (login.inSession && !login.question)
+      || !!login.confirmation || (login.inSession && login.submitted && !login.question)
     echoMode: login.secret ? TextInput.NoEcho : TextInput.Normal
     inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
       | (login.secret ? Qt.ImhHiddenText | Qt.ImhSensitiveData : 0)
@@ -400,7 +405,7 @@ FocusScope {
         event.accepted = true
     }
     onAccepted: {
-      if (readOnly) return
+      if (readOnly || (login.inSession && !login.question)) return
       login.notice = ""
       if (!login.inSession) {
         login.begin(text.trim())
