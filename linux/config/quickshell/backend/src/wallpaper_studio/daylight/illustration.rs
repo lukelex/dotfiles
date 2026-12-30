@@ -3,6 +3,7 @@ use std::io::Read;
 
 pub(super) fn sample_row(terrain: Terrain, x: f64, y: f64, h: i32, view: &View) -> usize {
   let roughness = match terrain {
+    Terrain::Bamboo => 0.004,
     Terrain::Dunes => 0.006,
     Terrain::Iguazu => 0.024,
     _ => 0.012,
@@ -12,7 +13,7 @@ pub(super) fn sample_row(terrain: Terrain, x: f64, y: f64, h: i32, view: &View) 
   (((y + dy / view.height) * h as f64).round() as usize).min(h as usize - 1)
 }
 
-// Only the four SVG scenes have expensive static layers. Keep displaced
+// Only the SVG scenes have expensive static layers. Keep displaced
 // RGBA and the original alpha plane (moon shadows and snowfall) together.
 // Two desktop sizes, at most 48 MiB each. Previews never evict a desktop.
 pub(super) fn load(

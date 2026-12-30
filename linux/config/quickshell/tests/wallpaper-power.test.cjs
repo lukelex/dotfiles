@@ -557,6 +557,24 @@ test('daylight groups physical modes and restores native frames alongside overri
   assert.deepEqual(dimensions(variant), [90, 160]);
 });
 
+test('midnight collection validates exclusions and favorites together', t => {
+  const f = collectionFixture(t);
+  const initial = f.mirror('status');
+  assert.equal(initial.landscapeCollection, '');
+  const tropical = initial.landscapeCollections.find(([name]) => name === 'Tropical')[1];
+  const choose = (id, choice) => f.mirror('landscapeChoice', JSON.stringify([id, choice]));
+  f.mirror('landscapeCollection', 'Tropical');
+  choose(tropical[0], 'favorite');
+  choose('scene:fuji', 'favorite');
+  assert.notEqual(f.call('landscapeFavoritesOnly', f.folder, '1').status, 0);
+  choose(tropical[1], 'favorite');
+  f.mirror('landscapeFavoritesOnly', '1');
+  assert.notEqual(f.call('landscapeCollection', f.folder, 'Mountains').status, 0);
+  assert.notEqual(f.call('landscapeChoice', f.folder, JSON.stringify([tropical[0], 'exclude'])).status, 0);
+  assert.equal(f.mirror('status').landscapeCollection, 'Tropical');
+  assert.equal(f.mirror('landscapeCollection', '').landscapeCollection, '');
+});
+
 test('ambient transitions persist and apply only to scheduled daylight frames', t => {
   const f = renderFixture(t);
   assert.ok(!f.mirror('status').ambientTransitions);

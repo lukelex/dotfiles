@@ -61,6 +61,9 @@ ColumnLayout {
   ColumnLayout {
     id: daylight
     readonly property var scenes: editor.library.state.daylightScenes ?? []
+    readonly property var groups: editor.library.state.landscapeCollections ?? []
+    readonly property string group: editor.library.state.landscapeCollection ?? ""
+    readonly property var members: groups.find(g => g[0] === group)?.[1] ?? scenes
     readonly property int selected: scenes.indexOf(editor.library.rules.daylight ?? "")
     Layout.fillWidth: true
     visible: editor.draft === "daylight"
@@ -74,7 +77,24 @@ ColumnLayout {
     }
     Detail {
       visible: !!editor.library.state.midnightRotation
-      text: "Use the menus below to include, favorite or exclude landscapes. Keep at least two in rotation. A custom photo is replaced at the next change."
+      text: "Midnight collection"
+    }
+    SettingsChoice {
+      Layout.fillWidth: true
+      visible: !!editor.library.state.midnightRotation
+      controller: editor.controller
+      Accessible.name: "Midnight collection"
+      enabled: !editor.library.busy && !editor.library.applying
+      model: ["All landscapes", ...daylight.groups.map(g => g[0])]
+      currentIndex: daylight.groups.findIndex(g => g[0] === daylight.group) + 1
+      onActivated: index => {
+        editor.library.run("landscapeCollection", index ? daylight.groups[index - 1][0] : "")
+        currentIndex = Qt.binding(() => daylight.groups.findIndex(g => g[0] === daylight.group) + 1)
+      }
+    }
+    Detail {
+      visible: !!editor.library.state.midnightRotation
+      text: "Keep at least two landscapes in this collection after filtering. A custom photo is replaced at the next change."
     }
     SettingsToggle {
       Layout.fillWidth: true
@@ -91,7 +111,7 @@ ColumnLayout {
       controller: editor.controller
       text: "Rotate favorites only"
       enabled: !editor.library.busy && !editor.library.applying &&
-        (!!editor.library.state.landscapeFavoritesOnly || daylight.scenes.filter(id => editor.library.state.landscapeChoices?.[id] === "favorite").length >= 2)
+        (!!editor.library.state.landscapeFavoritesOnly || daylight.members.filter(id => editor.library.state.landscapeChoices?.[id] === "favorite").length >= 2)
       checked: !!editor.library.state.landscapeFavoritesOnly
       onClicked: editor.library.run("landscapeFavoritesOnly", editor.library.state.landscapeFavoritesOnly ? 0 : 1)
     }

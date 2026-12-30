@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1600" height="900" viewBox="0 0 1600 900">
+  <defs>
+    <linearGradient id="stem">
+      <stop stop-color="#294d37"/><stop offset=".66" stop-color="#648345"/><stop offset=".87" stop-color="#92ac52"/><stop offset="1" stop-color="#526c39"/>
+    </linearGradient>
+    <path id="leaves" d="M0 0Q64 -93 135 -91Q65 -64 0 0M0 0Q76 -54 162 -21Q86 -28 0 0M0 0Q94 -23 126 49Q70 5 0 0M0 0Q33 -87 4 -125Q5 -56 0 0M0 0Q-20 -95 -77 -101Q-33 -56 0 0M0 0Q-81 -50 -155 -18Q-74 -26 0 0"/>
+    <g id="cane">
+      <path fill="url(#stem)" d="M-22 0L-9 -2400H8L21 0Z"/>
+      <path stroke="#c3c585" stroke-width="4" d="M-22 -146H21M-21 -290H21M-20 -428H20M-20 -563H19M-18 -690H18M-18 -810H18M-17 -924H16"/>
+      <path fill="none" stroke="#486639" stroke-width="4" d="M12 -424L85 -553L112 -571M-15 -562L-83 -675"/>
+      <use xlink:href="#leaves" x="95" y="-566"/>
+      <use xlink:href="#leaves" x="-83" y="-675"/>
+    </g>
+    <g id="grove">
+      <use xlink:href="#cane" transform="translate(0 790) rotate(6) scale(1.24)"/>
+      <use xlink:href="#cane" transform="translate(98 765) rotate(-4) scale(.6 1)"/>
+      <use xlink:href="#cane" transform="translate(176 766) rotate(11) scale(.85 1.13)"/>
+      <use xlink:href="#cane" transform="translate(282 780) rotate(3) scale(.52 .84)"/>
+      <use xlink:href="#cane" transform="translate(332 818) rotate(9) scale(1.4 1.2)"/>
+    </g>
+    <g id="bank">
+      <g fill="#42663c">
+        <use xlink:href="#leaves" transform="translate(620 -235) rotate(22) scale(1.35)"/>
+        <use xlink:href="#leaves" transform="translate(435 -395) rotate(-28)"/>
+        <use xlink:href="#leaves" transform="translate(572 -597) rotate(8) scale(1.3)"/>
+        <use xlink:href="#leaves" transform="translate(751 -811) rotate(-13) scale(1.1)"/>
+      </g>
+      <g opacity=".63" fill="#638249">
+        <use xlink:href="#grove" transform="translate(-685 0) scale(.88 .9)"/>
+        <use xlink:href="#grove" transform="translate(-238 0) scale(.85 .88)"/>
+        <use xlink:href="#grove" transform="translate(174 32) scale(.7 .9)"/>
+        <use xlink:href="#grove" transform="translate(648 24) scale(-.54 .78)"/>
+        <use xlink:href="#grove" transform="translate(665 194) scale(.24 .52)"/>
+      </g>
+      <g opacity=".54" fill="#71894c">
+        <use xlink:href="#grove" transform="translate(310 80) scale(.75)"/>
+        <use xlink:href="#grove" transform="translate(493 165) scale(.46 .61)"/>
+        <use xlink:href="#grove" transform="translate(598 219) scale(.33 .52)"/>
+      </g>
+      <g fill="#254d34">
+        <use xlink:href="#grove" transform="translate(-840 0)"/>
+        <use xlink:href="#grove" transform="translate(-398 -15)"/>
+        <use xlink:href="#grove" transform="translate(40 0)"/>
+        <use xlink:href="#grove" transform="translate(427 54) scale(.52 .76)"/>
+      </g>
+      <path fill="#223e31" d="M-4000 486H-920Q-736 351 -552 479Q-497 455 -386 526Q-258 476 -192 545Q-121 448 19 521Q146 412 290 486Q318 445 392 512Q481 479 504 544Q587 508 637 579Q680 540 749 609L420 900H-4000Z"/>
+      <path fill="#586333" d="M-4000 707H-932Q-671 626 -427 750Q-127 657 250 707L720 631L194 900H-4000Z"/>
+      <use xlink:href="#cane" fill="#214732" transform="translate(-362 910) rotate(-4) scale(1.8 1.45)"/>
+      <use xlink:href="#cane" fill="#325b35" transform="translate(-135 928) rotate(5) scale(1.7 1.2)"/>
+      <use xlink:href="#cane" fill="#25472c" transform="translate(48 937) rotate(8) scale(2.3 1.45)"/>
+      <path stroke="#a57c4c" fill="none" stroke-width="10" d="M-80 472L718 605M213 529V839M460 562V734M617 589V667"/>
+    </g>
+  </defs>
+  <path fill="#d6bd86" d="M-1000 612Q800 536 2600 612V910H-1000Z"/>
+  <use xlink:href="#bank"/>
+  <use xlink:href="#bank" transform="translate(1600 0) scale(-1 1)"/>
+  <path fill="#927749" opacity=".46" d="M402 886L1109 806L479 877M599 757L928 729L582 744M749 679L998 665L631 674"/>
+</svg>

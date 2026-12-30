@@ -74,9 +74,20 @@ impl Season {
         s.strength += 0.28 * summer;
       }
       Fuji => s.snow_shift = 0.16 * s.winter - 0.19 * summer,
-      Lofoten => {
+      Lofoten | Glacier | Fjord => {
         s.snow_shift = 0.18 * s.winter - 0.24 * summer;
+        if terrain == Glacier {
+          s.snow_shift *= 0.45;
+        }
         s.strength *= 0.55;
+      }
+      Bamboo => {
+        s.foliage = mix([48., 96., 61.], [145., 168., 71.], spring);
+        s.strength = 0.42;
+      }
+      Canyon => {
+        s.snow_shift = 0.32 * s.winter;
+        s.strength *= 0.12;
       }
       Iceland => {
         s.snow_shift = 0.44 * s.winter;

@@ -169,6 +169,7 @@ impl Collection {
   fn report(&self, state: &Library, policy: bool, summary: bool) -> io::Result<Value> {
     let mut result = serde_json::to_value(state)?;
     result["daylightScenes"] = json!(daylight::SCENES);
+    result["landscapeCollections"] = json!(daylight::COLLECTIONS);
     let cached = self.mirror.is_dir();
     let offline = state.enabled && cached;
     result["source"] = json!(uri(&self.source));
@@ -240,6 +241,13 @@ impl Collection {
       }
       "advanceDaylight" => daylight::advance(state, daylight::today()?),
       "landscapeShuffle" => state.landscape_shuffle = flag()?,
+      "landscapeCollection" => {
+        if !value.is_empty() && !daylight::COLLECTIONS.iter().any(|(name,_)|*name==value) {
+          return Err(invalid("Unknown landscape collection."));
+        }
+        state.landscape_collection = value.into();
+        daylight::validate_pool(state)?;
+      }
       "landscapeFavoritesOnly" => {
         state.landscape_favorites_only = flag()?;
         daylight::validate_pool(state)?;

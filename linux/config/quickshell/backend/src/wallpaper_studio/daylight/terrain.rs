@@ -17,6 +17,10 @@ pub(super) enum Terrain {
   Tuscany,
   Patagonia,
   Algonquin,
+  Fjord,
+  Glacier,
+  Bamboo,
+  Canyon,
 }
 use Terrain::*;
 
@@ -53,6 +57,10 @@ impl Terrain {
       "scene:tuscany" => Tuscany,
       "scene:patagonia" => Patagonia,
       "scene:algonquin" => Algonquin,
+      "scene:geiranger" => Fjord,
+      "scene:jokulsarlon" => Glacier,
+      "scene:arashiyama" => Bamboo,
+      "scene:grand-canyon" => Canyon,
       _ => Alpine,
     }
   }
@@ -68,6 +76,9 @@ impl Terrain {
       Tuscany => 1.,
       Patagonia => 0.76,
       Algonquin => 0.65,
+      Fjord => 0.72,
+      Glacier => 0.64,
+      Canyon | Bamboo => 1.,
       Dolomites => 0.86,
       Alpine => 0.79,
       Seychelles => 0.56,
@@ -86,6 +97,10 @@ impl Terrain {
       Tuscany => [138., 126., 54.],
       Patagonia => [38., 58., 78.],
       Algonquin => [12., 62., 48.],
+      Fjord => [14., 57., 68.],
+      Glacier => [30., 72., 99.],
+      Bamboo => [42., 83., 48.],
+      Canyon => [151., 57., 43.],
       Dolomites => [22., 62., 59.],
       _ => [12., 68., 76.],
     }
@@ -98,6 +113,8 @@ impl Terrain {
       Dolomites => 0.27,
       Alpine => 0.41,
       Patagonia => 0.36,
+      Fjord => 0.25,
+      Glacier => 0.5,
       _ => 0.,
     }
   }
@@ -105,7 +122,10 @@ impl Terrain {
   pub(super) fn ridges(self, x: f64) -> [f64; 5] {
     // Continue the silhouettes beyond the original canvas. Match the
     // elevation at each edge, then introduce new ridges, never mirrored tiles.
-    if matches!(self, Highlands | Tuscany | Algonquin | Patagonia) {
+    if matches!(
+      self,
+      Highlands | Tuscany | Algonquin | Patagonia | Fjord | Glacier | Bamboo | Canyon
+    ) {
       return self.panorama(x);
     }
     if !(0. ..=1.).contains(&x) {
@@ -281,7 +301,9 @@ impl Terrain {
           ) + detail * 0.91
         }
         Milford => 0.7 + 0.13 * (d - 2.) - 0.57 * edge.powi(2) + detail * 0.66,
-        Highlands | Tuscany | Algonquin | Patagonia => unreachable!(),
+        Highlands | Tuscany | Algonquin | Patagonia | Fjord | Glacier | Bamboo | Canyon => {
+          unreachable!()
+        }
         Alpine => h,
       }
     })
@@ -295,6 +317,32 @@ impl Terrain {
       let grain = texture(u * 53., d) - 0.5;
       let hill = (x * (7. + d) + d * 2.4).sin();
       match self {
+        Fjord => {
+          // Successive headlands alternate across the narrow channel.
+          let side = if k % 2 == 0 { x } else { 1. - x };
+          let inlet = smooth((side - 0.32 + 0.079 * d) / 0.37);
+          0.17
+            + 0.085 * d
+            + 0.46 * inlet
+            + 0.062 * hill
+            + 0.034 * grain
+            + 0.09 * (texture(u * 11., d) - 0.5)
+        }
+        Glacier if k < 3 => {
+          0.32 + 0.096 * d + 0.084 * hill + 0.044 * grain + 0.12 * (texture(u * 14., d) - 0.5)
+        }
+        Glacier => {
+          let block = (u * (7. + d) + d).floor() as u32;
+          let shelf = noise(block + 41 * k as u32);
+          let facet = (u * 32. + d + texture(u * 13., d)).fract();
+          0.7 - 0.17 * shelf + grain * 0.044 + 0.026 * facet * (2. * noise(block) - 1.)
+        }
+        Bamboo => 0.31 + 0.088 * d + 0.092 * hill + grain * 0.084,
+        Canyon => {
+          let mesa = texture(u * (6. + d), d * 7.) * 4.;
+          let ledge = mesa.floor() + smooth((mesa.fract() - 0.35) / 0.3);
+          0.43 + 0.148 * d - 0.061 * ledge + 0.043 * hill + grain * 0.013
+        }
         Highlands => {
           let glen = (1. - ((x - 0.48) * 2.8).abs()).max(0.);
           0.28
@@ -375,6 +423,38 @@ impl Terrain {
     mist_offset: f64,
   ) -> Color {
     match self {
+      Canyon => {
+        let bedding = (v + 0.019 * (x * 5. + k as f64).sin()) * 46.;
+        let band = noise(bedding as u32 + 59 * k as u32);
+        let red = lit(
+          [163. + 74. * band, 62. + 82. * band, 45. + 42. * band],
+          gain,
+        );
+        mix(c, red, 0.16 + 0.105 * k as f64)
+      }
+      Fjord if k == 2 && (0.15..0.32).contains(&x) => {
+        let dx = x + 0.009 * texture(53. * x, v * 13.) + 0.002 * texture(22., v * 47.);
+        let stream = [0.181, 0.197, 0.209, 0.23, 0.243, 0.251, 0.278]
+          .into_iter()
+          .map(|center| (dx - center).abs())
+          .fold(1., f64::min);
+        let spray = smooth((v - 0.54) / 0.2);
+        let veil = smooth(1. - stream / (0.002 + 0.004 * v + 0.009 * spray))
+          * smooth((v - 0.31) / 0.15)
+          * (0.38 + 0.53 * texture(x * 178., v * 29.));
+        mix(c, lit([216., 240., 244.], gain), veil * (1. - 0.65 * spray))
+      }
+      Glacier if k >= 3 => {
+        let crack = texture((x + 12. + 0.2 * v) * 115., v * 16.);
+        mix(
+          c,
+          lit(
+            [97. + 140. * crack, 195. + 51. * crack, 219. + 33. * crack],
+            gain,
+          ),
+          0.9,
+        )
+      }
       Tuscany if k == 3 && v < 0.745 + 0.065 * (x * 10. + 7.2).sin() => lit([25., 52., 40.], gain),
       Tuscany if k >= 2 => {
         let furrow = (x * 270. + 90. * v * v + 10. * (x * 7.).sin()).sin();
@@ -473,6 +553,13 @@ impl Terrain {
         };
         mix(sea, lit([225., 243., 249.], gain), foam * 0.88)
       }
+      Fjord => mix(lake, lit([29., 132., 142.], gain), 0.23),
+      Glacier => {
+        let sea = mix(lake, lit([25., 115., 157.], gain), 0.24);
+        band.map_or(sea, |b| {
+          mix(sea, b.light(sea, 0.55 - (y - 0.64) + ripple), 0.33)
+        })
+      }
       Lofoten => band.map_or(lake, |b| {
         mix(lake, b.light(lake, 0.53 - (y - 0.69) * 1.18 + ripple), 0.38)
       }),
@@ -482,7 +569,7 @@ impl Terrain {
 
   pub(super) fn aurora(self, alt: f64, direct: f64, lunar: f64, time: i64, w: i32) -> Vec<Curtain> {
     let strength = smooth((-alt - 4.) / 11.) * direct * (1. - 0.53 * lunar);
-    if self != Lofoten || strength == 0. {
+    if !matches!(self, Lofoten | Glacier) || strength == 0. {
       return vec![];
     }
     // Slow drift on the existing daylight schedule, with no animation timer.
