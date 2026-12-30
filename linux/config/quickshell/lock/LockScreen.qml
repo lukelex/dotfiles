@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import "../DesignTokens.js" as Design
 
@@ -347,7 +348,7 @@ Rectangle {
         objectName: "typingHint"
         anchors.centerIn: parent
         width: parent.width - 32
-        text: qsTr("Start typing to unlock")
+        text: scene.idleHint
         property real idleOpacity: instructions.running || scene.wallpaper?.options?.hideInstructions === false ? 1 : 0
         Behavior on idleOpacity { NumberAnimation { duration: 420 } }
         opacity: scene.enabledWidget("showInstructions") ? idleOpacity * Math.max(0, 1 - parent.progress * 2) : 0
@@ -448,7 +449,7 @@ Rectangle {
       || scene.enabledWidget("showFingerprintHint")) ? 1 : 0
     Behavior on opacity { NumberAnimation { duration: 130 } }
     Image {
-      source: Qt.resolvedUrl("../../lucide/svg/fingerprint.svg")
+      source: parent.opacity > 0 ? Qt.resolvedUrl("../../lucide/svg/fingerprint.svg") : ""
       sourceSize.width: 24
       sourceSize.height: 24
     }

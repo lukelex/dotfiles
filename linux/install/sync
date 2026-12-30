@@ -117,6 +117,7 @@ fi
 
 if ! is_server && [ "$PACKAGES_ONLY" -eq 0 ]; then
   "$install_dir/binaries" "$@"
+  bash "$install_dir/greeter" --refresh
   if [[ "${XDG_CONFIG_HOME:-$HOME/.config}/quickshell" -ef "$DOTFILES/linux/config/quickshell" ]]; then
     "$DOTFILES/linux/config/quickshell/scripts/backend" build
   fi

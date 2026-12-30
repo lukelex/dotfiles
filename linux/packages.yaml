@@ -488,7 +488,8 @@ profiles:
           configs:
             - linux/config/rofi:$XDG_CONFIG_HOME/rofi
         rofi-bluetooth-git:
-        sddm:
+        cage:
+        greetd:
         simplescreenrecorder:
         sxhkd:
         xautolock:
@@ -644,9 +645,4 @@ resources:
       scope: user
       profiles:
         - desktop
-    - name: sddm
-      scope: system
-      profiles:
-        - desktop
-      selections:
-        - i3
+    # linux/install/greeter enables greetd only after staging its login UI.

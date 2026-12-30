@@ -7,6 +7,7 @@ temporary="$(mktemp -d)"
 trap 'rm -rf "$temporary"' EXIT
 
 cp -a "$repo_root/linux" "$temporary/linux"
+printf '%s\n' '#!/usr/bin/bash' 'echo "greeter $1" >> "$DOTPKG_TEST_HELPERS"' > "$temporary/linux/install/greeter"
 mkdir -p "$temporary/bin" "$temporary/home" "$temporary/linux/hosts"
 mkdir -p "$temporary/home/.config/dotpkg"
 ln -s "$temporary/linux/config/quickshell" "$temporary/home/.config/quickshell"
@@ -80,6 +81,6 @@ PATH="$temporary/bin:$PATH" HOME="$temporary/home" DOTFILES="$temporary" \
   XDG_CONFIG_HOME="$temporary/home/.config" XDG_STATE_HOME="$temporary/state" DOTPKG_BIN="$temporary/bin/dotpkg" \
   DOTPKG_TEST_ARGS="$temporary/desktop-args" DOTPKG_TEST_HELPERS="$temporary/helpers" \
   bash "$temporary/linux/install/sync" --desktop
-cmp <(printf 'binaries\nbuild\n') "$temporary/helpers"
+cmp <(printf 'binaries\ngreeter --refresh\nbuild\n') "$temporary/helpers"
 
 printf 'sync command: ok\n'

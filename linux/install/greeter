@@ -1,0 +1,63 @@
+#!/usr/bin/bash
+set -euo pipefail
+
+source_dir="$(cd "$(dirname "$0")/../config/quickshell/greeter" && pwd)"
+dest=/usr/share/dotfiles/greeter
+config=/etc/greetd/config.toml
+wallpaper=""
+case "${1:-}" in
+  --help|-h)
+    echo "Usage: ./linux/install/greeter [--wallpaper PUBLIC_IMAGE | --refresh]"
+    echo "--refresh updates only an existing dotfiles greeter."
+    echo "Install the Arch i3 greeter and select it for next boot. Run as your normal user."
+    exit 0 ;;
+  --refresh)
+    [[ -f "$dest/greeter.qml" ]] || exit 0
+    grep -Fq "$dest/greeter.qml" "$config" || exit 0 ;;
+  --wallpaper)
+    [[ $# == 2 && -f "$2" && -r "$2" ]] || { echo "Expected a readable image" >&2; exit 2; }
+    wallpaper="$(realpath -- "$2")" ;;
+  "") ;;
+  *) echo "Unknown option: $1" >&2; exit 2 ;;
+esac
+if (( EUID == 0 )); then
+  echo "Run without sudo; only package installation and deployment need root." >&2
+  exit 1
+fi
+
+if [[ ${1:-} != --refresh ]]; then
+  sudo pacman -S --needed greetd cage quickshell polkit i3-wm xorg-server \
+    xorg-xinit xorg-xrdb make imagemagick ttf-dejavu
+  getent passwd greeter >/dev/null
+fi
+stage="$(mktemp -d)"
+trap 'rm -rf -- "$stage"' EXIT
+make -s -C "$source_dir" stage DESTDIR="$stage" WALLPAPER="$wallpaper"
+files=(greeter.qml DesignTokens.js greeter/Login.qml lock/LockScreen.qml lock/LockBackdrop.qml)
+if [[ ${1:-} == --refresh ]]; then
+  for file in i3-session "${files[@]}"; do
+    if ! cmp -s "$stage$dest/$file" "$dest/$file" || [[ $file == i3-session && ! -x "$dest/$file" ]]; then
+      echo "Refreshing greeter: $file"
+      sudo install -DC -m "$(stat -c %a "$stage$dest/$file")" "$stage$dest/$file" "$dest/$file"
+    fi
+  done
+  exit 0
+fi
+if [[ -n "$wallpaper" ]]; then
+  files+=(sharp.jpg blur.jpg)
+elif [[ -r "$dest/sharp.jpg" && -r "$dest/blur.jpg" ]]; then
+  # Keep the public pair already installed on this machine.
+  sed -i 's|command = "|command = "/usr/bin/env GREETER_WALLPAPER=1 |' "$stage$config"
+fi
+
+if sudo test -f "$config" && ! sudo test -e "$config.original"; then
+  sudo cp -p -- "$config" "$config.original"
+fi
+for file in "${files[@]}"; do
+  sudo install -Dm644 "$stage$dest/$file" "$dest/$file"
+done
+sudo install -Dm755 "$stage$dest/i3-session" "$dest/i3-session"
+sudo install -Dm644 "$stage$config" "$config"
+sudo systemctl enable --force greetd.service
+systemctl is-enabled --quiet greetd.service
+echo "greetd selected for next boot. The current session is unchanged."

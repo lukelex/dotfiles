@@ -77,11 +77,11 @@ remove execute permission from `linux/config/quickshell/lock/x11/launch`.
 PAM process checks the current UID's fingerprint and account policy while
 the password conversation stays available. Scanner feedback never authorizes
 access. Tests mount a simulated reader inside Bubblewrap only. The physical
-reader reached its scan prompt; a real finger match needs user verification.
+reader unlocked with a real finger. The user also tested physical suspend and resume.
 
 **Remaining validation:** The test uses a disposable identity, one virtual output and software rendering. Real
-PAM policies, multiple prompts, fingerprints, bounded PAM stalls, actual
-hardware, suspend and failover remain open. Never point the fixture PAM stack at a live session.
+PAM policy variations, multiple prompts, bounded PAM stalls and external monitors
+remain open. Never point the fixture PAM stack at a live session.
 
 ### Initial feasibility experiment (2026-12-27)
 

@@ -159,6 +159,26 @@ version of Bibata Modern Amber and links `~/.xprofile`. The default size is
 28 px. Each machine can override `cursor-theme` and `cursor-size` in
 `~/.config/system-settings/appearance.conf` for both i3 and Hyprland.
 
+### Quickshell login for Arch/i3
+
+Run `./linux/install/greeter` as your normal user after desktop setup, or
+`./linux/install/greeter --wallpaper ~/Pictures/landscape.jpg` to use a
+public background. This selects greetd for **next boot** and leaves the
+running desktop alone. Type your username and press Enter. Before submitting
+the username, F2 switches between i3 and i3 with debug logging. Escape
+cancels and restores regular i3. Keep your previous display
+manager installed for recovery. A regular sync leaves activation to this
+command so a fresh host never enables greetd before its UI is installed.
+
+After setup, `./linux/install/sync` refreshes changed greeter files on
+desktop resource syncs, using sudo only for files that need updating.
+It preserves the public wallpaper and greetd configuration and leaves
+the running session alone. The original greetd configuration is
+saved at `/etc/greetd/config.toml.original`. For recovery from a TTY on
+an SDDM machine, run `sudo systemctl enable --force sddm.service` and reboot.
+
+### Manifest and sync options
+
 The `sync` wrapper always passes the repository's core manifest explicitly.
 `--refresh-manifest` updates an existing standalone local manifest for subsequent
 direct `dotpkg` commands, retaining a backup; it does not change which manifest
