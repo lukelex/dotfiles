@@ -186,6 +186,28 @@ TestCase {
     compare(launched.signalArguments[1][0].action, "suspend")
   }
 
+  function test_providerOnlyInSelectedSubtitle() {
+    lookup.globalSearch = true
+    lookup.name = "System Settings"
+    input.text = "fire"
+    lookup.reply([{name: "Wi-Fi", detail: "Connectivity", confidence: "high"},
+      {name: "Suggest stronger saved Wi-Fi", confidence: "high"}])
+    picker.select(0)
+    const list = findChild(picker, "pickerResults")
+    tryVerify(() => !!list.itemAtIndex(2))
+    const first = findChild(list.itemAtIndex(0), "pickerSubtitle")
+    const second = findChild(list.itemAtIndex(1), "pickerSubtitle")
+    compare(first.text, "System Settings · Connectivity")
+    verify(first.visible && !second.visible)
+    keyClick(Qt.Key_Down)
+    compare(second.text, "System Settings")
+    verify(!first.visible && second.visible)
+    keyClick(Qt.Key_Down)
+    verify(!second.visible)
+    compare(findChild(list.itemAtIndex(2), "pickerSubtitle").text, "Example")
+    lookup.name = "Lookup"
+  }
+
   function test_unifiedLateResults() {
     lookup.globalSearch = true
     input.text = "fire"

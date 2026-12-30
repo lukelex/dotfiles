@@ -515,10 +515,10 @@ FocusScope {
     readonly property string name: choice?.name ?? ""
     readonly property string detail: !picker.actionApp && picker.registry.prefix === "clip:" && chosen && choice
       ? "Ctrl+P " + (choice.pinned ? "unpin" : "pin") + " · Ctrl+Del delete · " + choice.detail
-      : choice?.detail ?? ""
+      : [choice?.provider?.name, choice?.detail].filter(Boolean).join(" · ")
     Accessible.role: Accessible.ListItem
     Accessible.name: name
-    Accessible.description: (shortcut ? shortcut + ". " : "") + (sourceLabel.text ? sourceLabel.text + ". " : "") + detail
+    Accessible.description: (shortcut ? shortcut + ". " : "") + detail
     Accessible.selected: chosen
     Accessible.onPressAction: picker.activate(choice)
 
@@ -604,25 +604,12 @@ FocusScope {
       font.pixelSize: Design.typography.caption
       color: picker.controller.controlSecondaryText
     }
-    Text {
-      id: sourceLabel
-      anchors.right: parent.right
-      anchors.rightMargin: row.chosen ? 48 : 16
-      anchors.verticalCenter: parent.verticalCenter
-      text: row.choice?.provider?.name ?? ""
-      textFormat: Text.PlainText
-      width: Math.min(implicitWidth, row.width * 0.3)
-      elide: Text.ElideRight
-      font.family: picker.controller.fontFamily
-      font.pixelSize: Design.typography.caption
-      color: picker.controller.controlSecondaryText
-    }
     Column {
       visible: !row.compact
       x: 60
       anchors.verticalCenter: parent.verticalCenter
-      width: Math.max(1, row.width - x - (actionsButton.visible ? 84 : row.chosen ? 48 : 16)
-        - (sourceLabel.text ? sourceLabel.width + Design.spacing.small : 0))
+      width: Math.max(0, (enterHint.visible ? enterHint.x - Design.spacing.row
+        : row.width - Design.spacing.section) - x)
       spacing: Design.spacing.tight
       Text {
         id: title
@@ -639,6 +626,7 @@ FocusScope {
       }
       Text {
         id: subtitle
+        objectName: "pickerSubtitle"
         visible: row.chosen && !!text
         width: parent.width
         text: row.detail
@@ -650,6 +638,7 @@ FocusScope {
       }
     }
     Text {
+      id: enterHint
       anchors.right: parent.right
       anchors.rightMargin: actionsButton.visible ? 52 : Design.spacing.section
       anchors.verticalCenter: parent.verticalCenter
