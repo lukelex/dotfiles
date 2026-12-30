@@ -132,6 +132,7 @@ enum Response {
 }
 
 fn fingerprint() -> Option<Helper> {
+  use std::os::unix::process::CommandExt;
   let program = std::env::current_exe()
     .ok()?
     .with_file_name("qs-fingerprint");
@@ -139,7 +140,21 @@ fn fingerprint() -> Option<Helper> {
   if !policy.join("qs-fingerprint").is_file() {
     return None;
   }
-  Command::new(program)
+  let mut command = Command::new(program);
+  let parent = std::process::id();
+  // A scanner waiting for a touch may never write to the closed prompt pipe.
+  // SAFETY: only raw Linux calls and allocation-free errors between fork and exec.
+  unsafe {
+    command.pre_exec(move || {
+      rustix::process::set_parent_process_death_signal(Some(rustix::process::Signal::KILL))?;
+      // Death before installing the signal is not reported retroactively.
+      if libc::getppid() as u32 != parent {
+        return Err(io::Error::from_raw_os_error(libc::ESRCH));
+      }
+      Ok(())
+    });
+  }
+  command
     .arg(policy)
     .stdin(Stdio::null())
     .stdout(Stdio::piped())

@@ -19,6 +19,8 @@ cat >"$lab/reader.c" <<'EOF'
 #include <fcntl.h>
 #include <unistd.h>
 int pam_sm_authenticate(pam_handle_t *p, int flags, int argc, const char **argv) {
+  // Isolate parent death from XSecureLock's process-group cleanup.
+  if (!access("/etc/pam.d/fixture-orphan", F_OK) && setsid() < 0) return PAM_AUTH_ERR;
   if (!access("/etc/pam.d/fixture-recovery", F_OK) && access("/etc/pam.d/recovered-reader", F_OK))
     return PAM_AUTHINFO_UNAVAIL;
   if (!access("/etc/pam.d/fixture-unavailable", F_OK)) return PAM_AUTHINFO_UNAVAIL;
@@ -45,7 +47,8 @@ if [[ ${1:-} == --sleep ]]; then
   touch "$lab/pam/fixture-match"
   mkfifo "$lab/pam/fixture-idle"
 fi
-if [[ ${1:-} == --fingerprint ]]; then
+if [[ ${1:-} == --orphan ]]; then touch "$lab/pam/fixture-orphan"; fi
+if [[ ${1:-} == --fingerprint || ${1:-} == --orphan ]]; then
   touch "$lab/pam/fixture-match"
   mkfifo "$lab/pam/fixture-idle"
 fi
@@ -483,6 +486,21 @@ if [[ -f pam/fixture-match ]]; then
   owner=$(pgrep -P "$locker" -x xsecurelock)
   auth=$(pgrep -P "$owner" -x auth_qs)
   scanner=$(pgrep -P "$auth" -x qs-fingerprint)
+  if [[ -f pam/fixture-orphan ]]; then
+    kill -KILL "$auth"
+    sleep .6
+    ./check
+    if kill -0 "$scanner" 2>/dev/null; then
+      echo "Fingerprint reader outlived authentication" >&2
+      kill -KILL "$scanner"
+      exit 1
+    fi
+    xdotool type sample
+    xdotool key Return
+    wait "$locker"
+    echo 'Scanner exited with authentication and password unlock still works'
+    exit 0
+  fi
   if [[ -x login ]]; then
     kill -USR1 "$login"
     sleep .5
