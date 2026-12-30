@@ -25,6 +25,14 @@ and peaked below 25 MiB RSS each. The greeter fades after launch acknowledgement
 
 ## Staging and VM results
 
+Run `xvfb-run -a node linux/config/quickshell/tests/greeter-session.cjs
+STAGED_GREETER --cage --audio` with the staged directory containing
+`greeter.qml`. The test uses a mock greetd socket and two Cage outputs.
+A private PipeWire server with WirePlumber and a virtual sink confirmed
+that the media keys raised volume from 50% to 55% and muted the sink.
+Omitting `--audio` also passed with no server. This does not establish
+that the greeter account has access to the physical sound device.
+
 From the repository root, stage a private copy for transfer into a test VM:
 
 ```sh

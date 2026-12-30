@@ -10,6 +10,7 @@ const lab = fs.mkdtempSync('/tmp/qs-login-');
 const socket = path.join(lab, 'greetd.sock');
 const directory = path.join(lab, 'greeter');
 const cage = process.argv[3] === '--cage';
+const audio = process.argv.includes('--audio');
 assert.ok(process.env.XAUTHORITY && process.env.XAUTHORITY.includes('xvfb-run'),
   'Use a private xvfb-run display');
 fs.cpSync(process.argv[2], directory, { recursive: true });
@@ -24,6 +25,7 @@ const env = {
   QT_QUICK_BACKEND: 'software', DBUS_SYSTEM_BUS_ADDRESS: 'unix:path=/nonexistent',
 };
 let child;
+const services = [];
 let step = 0;
 function keys(...names) {
   execFileSync('xdotool', ['key', ...names], { env });
@@ -74,9 +76,45 @@ const server = net.createServer(stream => {
 });
 process.on('exit', () => {
   child?.kill();
+  services.forEach(service => service.kill());
   fs.rmSync(lab, { recursive: true, force: true });
 });
 server.listen(socket, () => {
+  if (audio) {
+    // A private runtime and bus keep test keys away from the desktop sink.
+    env.DBUS_SESSION_BUS_ADDRESS = `unix:path=${lab}/bus`;
+    const config = path.join(lab, '.config/wireplumber/wireplumber.conf.d');
+    fs.mkdirSync(config, { recursive: true });
+    fs.writeFileSync(path.join(config, 'test.conf'), `wireplumber.profiles = {
+      main = { monitor.alsa = disabled monitor.alsa-midi = disabled monitor.bluez = disabled
+               monitor.v4l2 = disabled monitor.libcamera = disabled }
+    }`);
+    for (const [name, ...args] of [
+      ['dbus-daemon', '--session', '--nofork', `--address=${env.DBUS_SESSION_BUS_ADDRESS}`],
+      ['pipewire'], ['wireplumber'],
+    ]) {
+      const service = spawn(name, args, { env, stdio: 'ignore' });
+      service.unref();
+      services.push(service);
+    }
+    const run = (name, ...args) => execFileSync(name, args, { env, encoding: 'utf8', timeout: 1500 }).trim();
+    const level = () => run('wpctl', 'get-volume', '@DEFAULT_AUDIO_SINK@');
+    setTimeout(() => run('pw-cli', 'create-node', 'adapter',
+      '{ factory.name=support.null-audio-sink node.name=test-output media.class=Audio/Sink object.linger=true audio.position=[FL FR] }'), 600);
+    setTimeout(() => run('wpctl', 'set-volume', '@DEFAULT_AUDIO_SINK@', '0.50'), 1300);
+    setTimeout(() => {
+      assert.equal(level(), 'Volume: 0.50');
+      keys('XF86AudioRaiseVolume');
+    }, 2200);
+    setTimeout(() => {
+      assert.equal(level(), 'Volume: 0.55');
+      keys('XF86AudioMute');
+    }, 2550);
+    setTimeout(() => {
+      assert.equal(level(), 'Volume: 0.55 [MUTED]');
+      console.log('Private PipeWire volume and mute passed');
+    }, 2900);
+  }
   const command = ['qs', '-p', path.join(directory, 'greeter.qml')];
   if (cage) {
     Object.assign(env, {
@@ -104,7 +142,7 @@ server.listen(socket, () => {
           path.join(process.env.CAPTURE_DIR, `greeter-wayland-${index}.png`)], { env });
       });
     }
-    keys('d', 'e', 'm', 'o', 'Return');
+    setTimeout(() => keys('d', 'e', 'm', 'o', 'Return'), audio ? 1300 : 0);
   }, 1800);
   setTimeout(() => process.exit(1), 10000).unref();
 });
