@@ -6,6 +6,7 @@ use gdk_pixbuf::{prelude::PixbufLoaderExt, PixbufLoader};
 mod bench;
 mod illustration;
 mod season;
+mod sunlight;
 mod terrain;
 use terrain::Terrain;
 
@@ -736,6 +737,7 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
   let aurora = terrain.aurora(alt, direct, lunar, r.time + ambient.aurora_ms, w);
   let width = w as usize;
   let rows = h as usize;
+  let sunlight = sunlight::Sunlight::new(&ridges, rgba, rows, &view, alt, hour, direct);
   // Compute visibility before shading so ray sampling is independent of
   // the order in which worker threads paint the rows.
   let mut sky = Vec::new();
@@ -933,6 +935,7 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
                 season.bloom,
                 ambient.mist,
               );
+              c = sunlight.light(c, col, k, v - height, snow);
             }
             if terrain == Terrain::Fuji && season.winter > 0. {
               c = season.branches(c, x, v, gain);
@@ -969,6 +972,9 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
               let shade = 0.90 + detail * 0.12 + 0.07 * texture(x * 95., y * 30.)
                 - 0.16 * smooth((y - 0.78) / 0.22);
               foreground = foreground.map(|channel| channel * shade);
+              if !pool {
+                foreground = sunlight.foreground(foreground, col, y);
+              }
               let distance = smooth((0.92 - y) / 0.67);
               foreground = mix(foreground, base, if dunes { 0.22 } else { 0.16 });
               if !r.season_date.is_empty() && bytes[offset + 1] > red && red < 100 {
