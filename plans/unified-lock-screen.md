@@ -48,6 +48,20 @@ the password. This permits other clients to claim an abandoned lock too,
 so the desktop keeps the stricter default. A crash after acquisition may
 require ending the session from another VT, losing unsaved work.
 
+The [Arch guest run](lock-screen-greeter.md#hyprland-guest-2026-12-30)
+also exercised real greetd login, password and account denial, unlock and
+logout. See the [Wayland scene](../screenshots/unified-lock/wayland.png)
+and [volume overlay](../screenshots/unified-lock/wayland-osd.png) from Sway.
+
+On 2026-12-30, disabling FileView preloading for the two change watches
+reduced settled Quickshell PSS from 126,303 to 106,249 KiB in one paired
+Sway run. Startup used 36 and 34 ticks respectively, idle used zero ticks
+in five seconds, and both runs received all 15 alert changes. A separate
+16 MiB file probe confirmed replacement events without a content load.
+X11 measured 61,541 KiB settled, three ticks over five seconds and 115
+ticks per crossfade at 100 Hz. These samples use different process scopes
+and virtual displays; they cannot establish battery life or hardware latency.
+
 `--bench` measures Quickshell plus completed child commands in CPU ticks
 and Quickshell alone in KiB PSS. `BENCH_VIEW` optionally selects another
 host file. In two paired software-rendered runs, 15 notification replacements

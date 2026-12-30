@@ -25,6 +25,32 @@ and peaked below 25 MiB RSS each. The greeter fades after launch acknowledgement
 
 ## Staging and VM results
 
+### Hyprland guest, 2026-12-30
+
+An offline Arch QEMU/KVM guest used virtio-vga-gl, systemd/logind, stock
+greetd PAM, Cage, the staged daylight greeter and `start-hyprland` 0.57.2.
+It used a disposable account, a single installed session and minimal Lua
+bindings for lock and logout. This exercises a real VT with virtual hardware.
+The guest was assembled from package files; it did not run desktop provisioning.
+
+- A failed password produced `auth_error` followed by a second error when
+  Quickshell cancelled the closed conversation. Previously the next password
+  could become a username in the journal. With the fix, Enter reopened the
+  same account's password prompt and correct authentication launched Hyprland.
+- The launcher acquired the session lock. A wrong password left it locked.
+  Super+E could neither log out nor add text to the password. Successful
+  authentication released the lock; Super+E then returned to a new greeter.
+- Expiring the test account after login prevented unlock with a valid password.
+  Removing expiry allowed that password to unlock. `pam_unix` logged a setuid
+  warning during account checks in both cases. The guest needed Arch's normal
+  mode 6755 on `unix_chkpwd`, lost when assembling the unprivileged image.
+- Killing Cage while at login produced a fresh Cage and Quickshell instance.
+  The [two-output capture](../screenshots/unified-lock/login-dual.jpg) comes
+  from the separate Xvfb test. Physical readers, keyrings, full desktop hooks
+  and suspend were outside this VM run.
+
+### Staging and i3
+
 Run `xvfb-run -a node linux/config/quickshell/tests/greeter-session.cjs
 STAGED_GREETER --cage --audio` with the staged directory containing
 `greeter.qml`. The test uses a mock greetd socket and two Cage outputs.
@@ -191,7 +217,7 @@ stack for keyring behavior before switching the host.
 ## Safe rollout
 
 1. Stage reviewed, root-owned copies of QML, JS and public assets outside
-   home, following the [greeter copy precedent](../linux/install/configs-system).
+   home using the [greeter installer](../linux/install/greeter).
    No user-writable imports, command strings from text fields, credential
    logs or clipboard actions. Clear secrets on cancel, account change and
    failure. Keep one focused input across monitor changes.
