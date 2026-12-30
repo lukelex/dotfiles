@@ -87,7 +87,11 @@ pacman() {
 deploy() ( BASH_ARGV0="$fixture/linux/install/greeter"; source "$fixture/linux/install/greeter" "$@" )
 stock=linux/config/quickshell/greeter/greetd.pam
 cp "$stock" "$stage/greetd.pam"
+config="$stage/etc/greetd/config.toml"
+echo 'command = "agreety --cmd /bin/sh"' > "$config"
+cp "$config" "$stage/before"
 deploy --fingerprint
+cmp "$stage/before" "$config.original"
 grep -qF 'GREETER_USER=demo ' "$stage/etc/greetd/config.toml"
 grep -qF 'pam_fprintd.so max-tries=1 timeout=5' "$stage/greetd.pam"
 grep -qF 'pam_faillock.so preauth' "$stage/greetd.pam"
@@ -104,4 +108,11 @@ jq -e '.motion == "reduced" and .clock == false' "$dest/greeter/widgets.json"
 echo custom > "$stage/greetd.pam"
 if deploy --fingerprint; then exit 1; fi
 grep -qx custom "$stage/greetd.pam"
+# Neither subsequent installs nor refresh may overwrite the rollback copy.
+cmp "$stage/before" "$config.original"
+cp "$config.original" "$config"
+echo rollback > "$dest/greeter/Login.qml"
+refresh
+cmp "$stage/before" "$config"
+grep -qx rollback "$dest/greeter/Login.qml"
 echo "Greeter staging passed"
