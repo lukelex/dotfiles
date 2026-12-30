@@ -4,6 +4,7 @@ import Quickshell.Io
 import Quickshell.Services.Greetd
 import Quickshell.Services.UPower
 import "greeter"
+import "greeter/Sessions.js" as Sessions
 
 ShellRoot {
   Window {
@@ -110,10 +111,9 @@ ShellRoot {
         if (login.launchRequested) return
         if (!login.cancelling && login.inSession) {
           login.launchRequested = true
-          const command = ["/usr/bin/startx", "/usr/share/dotfiles/greeter/i3-session"]
-          if (login.debugSession) command.push("debug")
-          Greetd.launch(command,
-                         ["XDG_SESSION_TYPE=x11", "XDG_CURRENT_DESKTOP=i3", "XDG_SESSION_DESKTOP=i3"], false)
+          const target = Sessions.launch(login.session)
+          if (target) Greetd.launch(target.command, target.environment, false)
+          else Greetd.cancelSession()
         } else
           Greetd.cancelSession()
       }

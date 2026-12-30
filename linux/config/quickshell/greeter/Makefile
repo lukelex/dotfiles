@@ -8,6 +8,7 @@ stage:
 	install -Dm644 ../../hypr/lock-quotes.txt "$(dest)/quotes.txt"
 	install -Dm755 i3-session "$(dest)/i3-session"
 	install -Dm644 Login.qml Keyboard.qml -t "$(dest)/greeter"
+	install -Dm644 Sessions.js "$(dest)/greeter/Sessions.js"
 	install -Dm644 native/qmldir native/keyboard.qmltypes -t "$(dest)/greeter/native"
 	install -Dm644 ../lock/LockScreen.qml ../lock/LockBackdrop.qml -t "$(dest)/lock"
 	install -Dm644 config.toml "$(DESTDIR)/etc/greetd/config.toml"

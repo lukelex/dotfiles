@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import "../greeter"
+import "../greeter/Sessions.js" as Sessions
 
 TestCase {
   name: "Greeter"
@@ -143,6 +144,21 @@ TestCase {
     keyClick(Qt.Key_Return)
     compare(answered.count, 2)
     compare(answered.signalArguments[1][0], "c")
+  }
+  function test_wayland() {
+    login.reset("")
+    login.sessions = ["i3", "debug", "start-hyprland"]
+    keyClick(Qt.Key_F2)
+    keyClick(Qt.Key_F2)
+    compare(login.sessionName, "Hyprland")
+    const target = Sessions.launch(login.session)
+    compare(target.command, ["/usr/bin/start-hyprland"])
+    verify(target.environment.includes("XDG_SESSION_TYPE=wayland"))
+    compare(Sessions.launch("unknown"), null)
+    login.failed("Retry")
+    compare(login.sessionName, "Hyprland")
+    login.reset("")
+    login.sessions = Sessions.available
   }
   function test_session() {
     login.reset("")

@@ -18,7 +18,7 @@ while (( $# )); do
     echo "By default preselect the installing user and leave PAM unchanged."
     echo "--fingerprint enables one 5-second scan before the password prompt on stock Arch."
     echo "--refresh updates only an existing dotfiles greeter."
-    echo "Install the Arch i3 greeter and select it for next boot. Run as your normal user."
+    echo "Install the Arch i3/Hyprland greeter for next boot. Run as your normal user."
     exit 0 ;;
   --refresh)
     (( argc == 1 )) || exit 2
@@ -51,8 +51,11 @@ if ! $refresh; then
   extra=()
   if [[ $fingerprint == enable ]]; then extra+=(fprintd); fi
   if ! command -v cargo >/dev/null; then extra+=(rust); fi
-  sudo pacman -S --needed greetd cage quickshell polkit i3-wm xorg-server \
-    xorg-xinit xorg-xrdb make imagemagick ttf-dejavu upower gcc pkgconf "${extra[@]}"
+  if [[ ! -x /usr/bin/Hyprland || -x /usr/bin/i3 ]]; then
+    extra+=(i3-wm xorg-server xorg-xinit xorg-xrdb)
+  fi
+  sudo pacman -S --needed greetd cage quickshell polkit \
+    make imagemagick ttf-dejavu upower gcc pkgconf "${extra[@]}"
   getent passwd greeter >/dev/null
 fi
 stage="$(mktemp -d)"
@@ -65,7 +68,20 @@ if [[ -n "$wallpaper" ]]; then
   wallpaper="$stage/public-image"
 fi
 make -s -C "$source_dir" "${targets[@]}" DESTDIR="$stage" WALLPAPER="$wallpaper"
-files=(i3-session qs-greeter DesignTokens.js StatusProbe.qml quotes.txt greeter/native/qmldir
+sessions=()
+if [[ -x /usr/bin/i3 && -x /usr/bin/startx ]]; then
+  sessions+=('"i3"')
+  if [[ -x /usr/bin/i3-with-shmlog ]]; then sessions+=('"debug"'); fi
+fi
+if [[ -x /usr/bin/start-hyprland ]]; then
+  sessions+=('"start-hyprland"')
+elif [[ -x /usr/bin/Hyprland ]]; then
+  sessions+=('"hyprland"')
+fi
+if (( ! ${#sessions[@]} )); then echo "No supported session installed" >&2; exit 1; fi
+choices=$(IFS=,; echo "${sessions[*]}")
+sed -i "s/^var available = .*/var available = [$choices]/" "$stage$dest/greeter/Sessions.js"
+files=(i3-session qs-greeter DesignTokens.js StatusProbe.qml quotes.txt greeter/Sessions.js greeter/native/qmldir
   greeter/native/keyboard.qmltypes greeter/native/libkeyboard.so greeter/Keyboard.qml
   lock/LockScreen.qml lock/LockBackdrop.qml greeter/Login.qml greeter.qml)
 if $refresh; then

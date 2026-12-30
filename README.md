@@ -159,7 +159,7 @@ version of Bibata Modern Amber and links `~/.xprofile`. The default size is
 28 px. Each machine can override `cursor-theme` and `cursor-size` in
 `~/.config/system-settings/appearance.conf` for both i3 and Hyprland.
 
-### Quickshell login for Arch/i3
+### Quickshell login for Arch (i3 and Hyprland)
 
 Run `./linux/install/greeter` as your normal user after desktop setup.
 This selects greetd for **next boot** and leaves the running desktop alone.
@@ -168,7 +168,9 @@ for a shared machine. Cage uses the US Mac layout and the last connected display
 
 - Type at the password prompt. Escape cancels and returns to username entry.
   Press Enter to retry the selected account after failure or a 60-second timeout.
-  F2 switches between i3 and i3 with debug logging while the hint is visible.
+  F2 cycles through installed sessions: i3, i3 with debug logging and
+  Hyprland. Desktop sync refreshes this list. Hyprland uses `start-hyprland`
+  when available and otherwise starts `Hyprland` directly.
 - F8 suspends, F9 restarts and F10 shuts down, where permitted by logind.
   Confirm with Enter or cancel with Escape. Brightness keys adjust a single
   laptop backlight in 5% steps.

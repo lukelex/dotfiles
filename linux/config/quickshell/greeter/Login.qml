@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "Sessions.js" as Sessions
 import QtQuick.Controls
 import "../lock" as Lock
 import "../DesignTokens.js" as Design
@@ -20,7 +21,7 @@ FocusScope {
   property bool launchRequested: false
   property bool submitted: false
   property bool rejected: false
-  readonly property bool canSwitch: !submitted && (!inSession || account === defaultUser)
+  readonly property bool canSwitch: sessions.length > 1 && !submitted && (!inSession || account === defaultUser)
   property list<string> actions: []
   property string confirmation: ""
   property bool powerPending: false
@@ -34,8 +35,11 @@ FocusScope {
   property string question: ""
   property bool secret: false
   property bool cancelling: false
-  property bool debugSession: false
-  readonly property string sessionName: debugSession ? qsTr("i3 (debug log)") : "i3"
+  property list<string> sessions: Sessions.available
+  property int sessionIndex: 0
+  readonly property string session: sessions[sessionIndex]
+  readonly property bool debugSession: session === "debug"
+  readonly property string sessionName: debugSession ? qsTr("i3 (debug log)") : session === "i3" ? "i3" : "Hyprland"
   readonly property bool inSession: account !== ""
   signal identify(string user)
   signal answer(string response)
@@ -64,11 +68,11 @@ FocusScope {
       return
     }
     const user = account
-    const debug = debugSession
+    const choice = sessionIndex
     reset(reason)
     selected = user
     rejected = denied && !!user
-    debugSession = debug
+    sessionIndex = choice
   }
 
   function cancelled(): void {
@@ -111,7 +115,7 @@ FocusScope {
     objectName: "expiry"
     interval: 60000
     running: !login.cancelling && !login.launchRequested && !login.powerPending
-      && (login.inSession || input.length > 0 || login.debugSession || !!login.confirmation
+      && (login.inSession || input.length > 0 || login.sessionIndex !== 0 || !!login.confirmation
           || (!!login.selected && login.selected !== login.defaultUser) || !!login.notice)
     onTriggered: {
       login.abandon()
@@ -131,7 +135,7 @@ FocusScope {
     account = ""
     secret = false
     cancelling = false
-    debugSession = false
+    sessionIndex = 0
     notice = reason
   }
 
@@ -302,7 +306,7 @@ FocusScope {
       if (event.key === Qt.Key_F2) {
         event.accepted = true
         if (!event.isAutoRepeat && login.canSwitch && login.available)
-          login.debugSession = !login.debugSession
+          login.sessionIndex = (login.sessionIndex + 1) % login.sessions.length
         return
       }
       if (event.matches(StandardKey.Paste) || event.matches(StandardKey.Copy)

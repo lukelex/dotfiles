@@ -8,7 +8,7 @@ env make -s -C linux/config/quickshell/greeter stage DESTDIR="$stage"
 dest="$stage/usr/share/dotfiles/greeter"
 test -x "$dest/i3-session"
 grep -qF '/usr/share/dotfiles/greeter/greeter.qml' "$stage/etc/greetd/config.toml"
-grep -qF '/usr/share/dotfiles/greeter/i3-session' "$dest/greeter.qml"
+grep -qF '/usr/share/dotfiles/greeter/i3-session' "$dest/greeter/Sessions.js"
 grep -qF 'XKB_DEFAULT_LAYOUT=us XKB_DEFAULT_VARIANT=mac /usr/bin/cage -s -m last' "$stage/etc/greetd/config.toml"
 cmp linux/config/hypr/lock-quotes.txt "$dest/quotes.txt"
 for file in greeter.qml greeter/Login.qml greeter/Keyboard.qml StatusProbe.qml DesignTokens.js lock/LockScreen.qml lock/LockBackdrop.qml; do
@@ -18,8 +18,12 @@ test -z "$(find "$stage" -type l -print -quit)"
 test ! -e "$dest/shell.qml"
 test ! -e "$dest/sharp.jpg"
 mkdir -p "$stage/linux/install" "$stage/linux/config"
+mkdir -p "$stage/bin"
+for name in i3 i3-with-shmlog startx; do ln -s /bin/true "$stage/bin/$name"; done
+sed -i 's/"i3", "debug"/"i3","debug"/' "$dest/greeter/Sessions.js"
 ln -s "$PWD/linux/config/quickshell" "$stage/linux/config/quickshell"
 sed -e "s|^dest=.*|dest=$dest|" -e "s|^config=.*|config=$stage/etc/greetd/config.toml|" \
+  -e "s|-x /usr/bin/|-x $stage/bin/|g" \
   -e "s|^pam=.*|pam=$stage/greetd.pam|" \
   -e 's|\$stage\$dest|$stage/usr/share/dotfiles/greeter|g' \
   -e 's|\$stage\$config|$stage/etc/greetd/config.toml|g' \
@@ -52,6 +56,12 @@ refresh
 cmp linux/config/quickshell/greeter/Login.qml "$dest/greeter/Login.qml"
 cmp <(echo install) "$stage/calls"
 grep -qx public "$dest/sharp.jpg"
+ln -s /bin/true "$stage/bin/start-hyprland"
+refresh
+grep -Fq '["i3","debug","start-hyprland"]' "$dest/greeter/Sessions.js"
+rm "$stage/bin/i3"
+refresh
+grep -Fq '["start-hyprland"]' "$dest/greeter/Sessions.js"
 sudo() {
   case "$1" in
     install|cp|mv|test)
