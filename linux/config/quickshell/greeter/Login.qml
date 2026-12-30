@@ -10,6 +10,7 @@ FocusScope {
   focus: true
   required property bool available
   property alias wallpaper: scene.wallpaper
+  property alias iconDirectory: scene.iconDirectory
   property alias capsLock: scene.capsLock
   property alias keyboardLayout: scene.keyboardLayout
   readonly property alias now: scene.now
@@ -28,6 +29,8 @@ FocusScope {
   property list<string> actions: []
   property string confirmation: ""
   property bool powerPending: false
+  property bool powerMenu: false
+  onActionsChanged: if (!actions.length) powerMenu = false
   readonly property var choices: [
     { action: "Suspend", key: Qt.Key_F8, label: qsTr("F8 Suspend") },
     { action: "Reboot", key: Qt.Key_F9, label: qsTr("F9 Restart") },
@@ -55,12 +58,18 @@ FocusScope {
   }
   signal faded()
 
+  function nextSession(): void {
+    if (available && canSwitch && !confirmation && !launchRequested && !cancelling && !powerPending)
+      sessionIndex = (sessionIndex + 1) % sessions.length
+  }
+
   function level(percent: int): void {
     scene.showLevel("Brightness", percent, false, 1400)
   }
 
   function begin(user: string): void {
     if (!user || !available || inSession || launching || confirmation || powerPending) return
+    powerMenu = false
     input.clear()
     notice = ""
     rejected = false
@@ -92,6 +101,7 @@ FocusScope {
 
   function askPower(action: string): void {
     if (!actions.includes(action) || powerPending || launchRequested || cancelling || confirmation) return
+    powerMenu = false
     abandon()
     confirmation = action
     selected = defaultUser
@@ -131,6 +141,7 @@ FocusScope {
   }
 
   function reset(reason: string): void {
+    powerMenu = false
     rejected = false
     input.clear()
     selected = ""
@@ -195,17 +206,41 @@ FocusScope {
 
   component Action: AbstractButton {
     id: button
+    property string initial: ""
     focusPolicy: Qt.NoFocus
-    implicitWidth: label.implicitWidth + 16
+    Accessible.name: text
+    implicitWidth: label.implicitWidth + 16 + (initial ? 28 : 0)
+    leftPadding: initial ? 34 : 8
+    rightPadding: 8
     implicitHeight: 32
     background: Rectangle {
       color: Design.actionFill(Design.palette(true, ""), false, button.hovered, button.down, "#66000000")
       radius: Design.radius.control
+      Rectangle {
+        visible: !!button.initial
+        x: 5
+        anchors.verticalCenter: parent.verticalCenter
+        width: 22
+        height: 22
+        radius: 11
+        color: scene.accent
+        Text {
+          anchors.centerIn: parent
+          text: button.initial
+          textFormat: Text.PlainText
+          color: "#131b26"
+          font.family: Design.typography.family
+          font.bold: true
+          font.pixelSize: Design.typography.body
+        }
+      }
       Behavior on color { ColorAnimation { duration: scene.timing(Design.motion.hover) } }
     }
     contentItem: Text {
       id: label
       text: button.text
+      textFormat: Text.PlainText
+      elide: Text.ElideRight
       color: "white"
       font.family: Design.typography.family
       font.pixelSize: Design.typography.body
@@ -244,17 +279,43 @@ FocusScope {
       wrapMode: Text.Wrap
       maximumLineCount: 4
       elide: Text.ElideRight
-      visible: !login.confirmation
-      text: [login.notice, [login.account || login.selected, login.sessionName,
-        login.account || login.selected ? qsTr("Esc to change user") : "",
-        login.canSwitch ? qsTr("F2 to change session") : ""].filter(Boolean).join("  ·  ")]
-        .filter(Boolean).join("\n")
+      visible: !login.confirmation && !!text
+      text: login.notice
     }
     Grid {
       anchors.horizontalCenter: parent.horizontalCenter
-      columns: Math.max(1, Math.min(3, Math.floor(parent.width / 103)))
+      visible: !login.confirmation
+      columns: parent.width < 360 ? 1 : 2
       spacing: Design.spacing.small
+      Action {
+        objectName: "changeUser"
+        initial: Array.from(login.account || login.selected)[0]?.toUpperCase() ?? ""
+        visible: !!(login.account || login.selected)
+        width: Math.min(implicitWidth, footer.width < 360 ? footer.width : footer.width - sessionButton.width - Design.spacing.small)
+        text: qsTr("%1 · Esc to switch").arg(login.account || login.selected)
+        onClicked: login.abandon()
+      }
+      Action {
+        id: sessionButton
+        objectName: "changeSession"
+        width: Math.min(implicitWidth, footer.width)
+        enabled: login.canSwitch && login.available
+        text: enabled ? qsTr("F2  Session · %1").arg(login.sessionName) : login.sessionName
+        onClicked: login.nextSession()
+      }
+    }
+    Action {
+      objectName: "powerMenu"
+      anchors.horizontalCenter: parent.horizontalCenter
       visible: !login.confirmation && login.actions.length > 0
+      text: login.powerMenu ? qsTr("Esc  Close power menu") : qsTr("Power options")
+      onClicked: login.powerMenu = !login.powerMenu
+    }
+    Grid {
+      anchors.horizontalCenter: parent.horizontalCenter
+      columns: Math.max(1, Math.min(3, Math.floor(parent.width / 132)))
+      spacing: Design.spacing.small
+      visible: login.powerMenu && !login.confirmation
       Repeater {
         model: login.choices
         delegate: Action {
@@ -306,6 +367,10 @@ FocusScope {
       if (event.key === Qt.Key_Escape || login.confirmation) {
         event.accepted = true
         if (event.isAutoRepeat) return
+        if (login.powerMenu) {
+          login.powerMenu = false
+          return
+        }
         if (event.key === Qt.Key_Escape) login.abandon()
         else if (enter) login.confirmPower()
         return
@@ -321,10 +386,10 @@ FocusScope {
         login.begin(login.selected)
         return
       }
+      if (event.text) login.powerMenu = false
       if (event.key === Qt.Key_F2) {
         event.accepted = true
-        if (!event.isAutoRepeat && login.canSwitch && login.available)
-          login.sessionIndex = (login.sessionIndex + 1) % login.sessions.length
+        if (!event.isAutoRepeat) login.nextSession()
         return
       }
       if (event.matches(StandardKey.Paste) || event.matches(StandardKey.Copy)

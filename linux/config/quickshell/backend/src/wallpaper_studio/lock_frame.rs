@@ -62,17 +62,35 @@ fn accelerated(prefs: &Value, now: i64) -> Option<(Value, i64)> {
   ))
 }
 
-fn shade(pix: &Pixbuf) -> f64 {
+// Sample the already decoded thumbnail once per revision. Prefer the less
+// detailed band only when there is a meaningful difference in contrast.
+fn treatment(pix: &Pixbuf) -> Value {
   let bytes = pix.read_pixel_bytes();
   let mut light = 0.;
-  for y in 3..7 {
+  let mut rgb = [0u32; 3];
+  let mut bands = [[255., 0.]; 2];
+  for y in 1..7 {
     for x in 3..7 {
       let i = (pix.rowstride() * (pix.height() * y / 10)
         + pix.n_channels() * (pix.width() * x / 10)) as usize;
-      light += 0.21 * bytes[i] as f64 + 0.72 * bytes[i + 1] as f64 + 0.07 * bytes[i + 2] as f64;
+      let luma = 0.21 * bytes[i] as f64 + 0.72 * bytes[i + 1] as f64 + 0.07 * bytes[i + 2] as f64;
+      let band = &mut bands[usize::from(y >= 4)];
+      band[0] = luma.min(band[0]);
+      band[1] = luma.max(band[1]);
+      if y >= 3 {
+        light += luma;
+        for c in 0..3 {
+          rgb[c] += u32::from(bytes[i + c]);
+        }
+      }
     }
   }
-  (light / (16. * 255.) * 0.54).clamp(0.05, 0.52)
+  let [r, g, b] = rgb.map(|v| 168 + v * 87 / (16 * 255));
+  json!({
+    "shade": (light / (16. * 255.) * 0.54).clamp(0.05, 0.52),
+    "accent": format!("#{r:02x}{g:02x}{b:02x}"),
+    "upper": bands[0][1] - bands[0][0] + 40. < bands[1][1] - bands[1][0]
+  })
 }
 
 // The greeter never opens an account's preferences or wallpaper collection.
@@ -109,16 +127,19 @@ pub fn greeter_frame(local_time: Option<i64>) -> io::Result<String> {
     small.savev(tmp.path(), "jpeg", &[("quality", "92")]).map_err(io::Error::other)?;
     tmp.persist(&blur)?;
   }
-  Ok(json!({"sharp": uri(&source), "blur": uri(&blur), "shade": shade(&pix)}).to_string())
+  let mut frame = treatment(&pix);
+  frame["sharp"] = json!(uri(&source));
+  frame["blur"] = json!(uri(&blur));
+  Ok(frame.to_string())
 }
 
 #[test]
 fn contrast_tracks_the_center_of_the_image() {
   let pix = Pixbuf::new(gdk_pixbuf::Colorspace::Rgb, false, 8, 10, 10).unwrap();
   pix.fill(0x000000ff);
-  assert_eq!(shade(&pix), 0.05);
+  assert_eq!(treatment(&pix)["shade"], 0.05);
   pix.fill(0xffffffff);
-  assert_eq!(shade(&pix), 0.52);
+  assert_eq!(treatment(&pix)["shade"], 0.52);
 }
 
 pub(super) fn publish() -> io::Result<()> {
@@ -154,7 +175,7 @@ pub(super) fn publish() -> io::Result<()> {
     dir.join("showcase.png")
   };
   let blurred = dir.join("prompt.jpg");
-  if frame["key"] != key || !source.is_file() || !blurred.is_file() {
+  if frame["key"] != key || frame["accent"].is_null() || !source.is_file() || !blurred.is_file() {
     if !live {
       daylight::showcase(request, &source)?;
     }
@@ -179,8 +200,11 @@ pub(super) fn publish() -> io::Result<()> {
       .savev(tmp.path(), "jpeg", &[("quality", "92")])
       .map_err(io::Error::other)?;
     tmp.persist(&blurred)?;
-    frame = json!({"key":key, "sharp":source, "blur":if amount>0. {&blurred} else {&source},
-      "shade":shade(&pix), "options":options});
+    frame = treatment(&pix);
+    frame["key"] = json!(key);
+    frame["sharp"] = json!(source);
+    frame["blur"] = json!(if amount > 0. { &blurred } else { &source });
+    frame["options"] = options.clone();
     let mut tmp = tempfile::NamedTempFile::new_in(&dir)?;
     serde_json::to_writer(&mut tmp, &frame)?;
     tmp.persist(&meta)?;
@@ -193,6 +217,16 @@ pub(super) fn publish() -> io::Result<()> {
 #[cfg(test)]
 mod tests {
   use super::*;
+  #[test]
+  fn accent_stays_light_and_placement_avoids_detail() {
+    let pix = Pixbuf::new(gdk_pixbuf::Colorspace::Rgb, false, 8, 10, 10).unwrap();
+    pix.fill(0x0000ffff);
+    let frame = treatment(&pix);
+    assert_eq!(frame["accent"], "#a8a8ff");
+    assert_eq!(frame["upper"], false);
+    pix.new_subpixbuf(3, 5, 2, 2).fill(0xffffffff);
+    assert_eq!(treatment(&pix)["upper"], true);
+  }
   #[test]
   fn showcase_starts_after_one_minute_and_advances_in_steps() {
     assert_eq!(showcase_time(100, 159), None);

@@ -411,11 +411,13 @@ fn status_text(name: &str) -> Option<String> {
       };
       format!("{icon} {network}")
     }
-    "vpn" => if read(&["nordvpn", "status"])?
+    "vpn" | "active-vpn" => if read(&["nordvpn", "status"])?
       .lines()
       .any(|s| s.starts_with("Status: Connected"))
     {
       "󰦝 VPN connected"
+    } else if name == "active-vpn" {
+      return None;
     } else {
       "󰦞 VPN off"
     }
@@ -473,7 +475,7 @@ fn status_text(name: &str) -> Option<String> {
         current["weather"][0]["description"].as_str()?
       )
     }
-    "media" => {
+    "media" | "playing" => {
       let raw = media_property(false).or_else(|| {
         read(&[
           "playerctl",
@@ -483,7 +485,11 @@ fn status_text(name: &str) -> Option<String> {
         ])
       })?;
       let mut fields = raw.splitn(3, '\u{1f}');
-      let icon = if fields.next()? == "Paused" {
+      let state = fields.next()?;
+      if name == "playing" && state != "Playing" {
+        return None;
+      }
+      let icon = if state == "Paused" {
         "󰏤"
       } else {
         "󰎆"
@@ -530,8 +536,12 @@ pub(super) fn playback(action: &str) -> io::Result<()> {
 pub(super) fn snapshot(alerts_only: bool) -> io::Result<()> {
   let prefs = load()?;
   let mut result = serde_json::json!({});
+  result["lowThreshold"] = prefs["power"]["lowThreshold"].clone();
   for key in [
     "showClock",
+    "clockSize",
+    "clockPosition",
+    "statusPosition",
     "showDate",
     "showInstructions",
     "showFingerprintHint",
@@ -553,7 +563,12 @@ pub(super) fn snapshot(alerts_only: bool) -> io::Result<()> {
     if (alerts_only && name != "dnd") || prefs["lockScreen"][key] != true {
       continue;
     }
-    if let Some(text) = status_text(name) {
+    let reading = match name {
+      "media" => "playing",
+      "vpn" => "active-vpn",
+      _ => name,
+    };
+    if let Some(text) = status_text(reading) {
       let text = if name == "security" {
         text.replace("failed unlock", "failed login")
       } else {

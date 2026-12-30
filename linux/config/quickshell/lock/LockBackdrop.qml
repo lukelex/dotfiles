@@ -5,6 +5,7 @@ Item {
   id: backdrop
   property string motion: "normal"
   property bool editing: false
+  property Component previewEffect: null
   property var current: null
   property var pending: null
   readonly property real dim: current?.item?.dim ?? 0
@@ -93,6 +94,8 @@ Item {
       Image {
         anchors.fill: parent
         source: slot.frame.sharp
+        layer.enabled: !!backdrop.previewEffect && parent.amount > 0.5
+        layer.effect: backdrop.previewEffect
         sourceSize.width: Math.max(1, Math.round(backdrop.width * Screen.devicePixelRatio))
         asynchronous: true
         cache: false

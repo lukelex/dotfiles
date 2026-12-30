@@ -5,7 +5,8 @@ SCENE ?= fuji
 .PHONY: stage native daylight
 stage:
 	@test -n "$(DESTDIR)" || { echo "Set DESTDIR to an empty staging directory"; exit 1; }
-	install -Dm644 ../greeter.qml ../DesignTokens.js ../StatusProbe.qml -t "$(dest)"
+	install -Dm644 ../greeter.qml ../DesignTokens.js ../StatusProbe.qml ../LucideIcon.qml -t "$(dest)"
+	install -Dm644 $(addprefix ../../lucide/svg/,battery.svg battery-low.svg battery-charging.svg network.svg wifi.svg wifi-off.svg) -t "$(dest)/icons"
 	install -Dm644 ../../hypr/lock-quotes.txt "$(dest)/quotes.txt"
 	install -Dm755 i3-session "$(dest)/i3-session"
 	install -Dm644 Login.qml Keyboard.qml widgets.json -t "$(dest)/greeter"

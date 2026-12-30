@@ -4,6 +4,13 @@ import "../DesignTokens.js" as Design
 
 Rectangle {
   id: scene
+  property bool secondary: false
+  property url iconDirectory: Qt.resolvedUrl("../../lucide/svg/")
+  readonly property color accent: wallpaper?.accent ?? "#c6dcf6"
+  readonly property bool statusLeft: widgets.statusPosition === "left"
+  readonly property string clockSize: widgets.clockSize ?? "standard"
+  readonly property string placement: widgets.clockPosition ?? "auto"
+  readonly property bool upper: placement === "upper" || (placement === "auto" && !!wallpaper?.upper)
   property string motion: widgets.motion ?? wallpaper?.options?.motion ?? "normal"
   readonly property bool travel: motion === "normal"
   function timing(ms: int): int {
@@ -53,7 +60,7 @@ Rectangle {
         id: fill
         height: parent.height
         radius: parent.radius
-        color: "#8caed8"
+          color: scene.accent
         Behavior on width { NumberAnimation { duration: scene.timing(110); easing.type: Easing.OutCubic } }
       }
     }
@@ -152,6 +159,7 @@ Rectangle {
     onFinished: scene.exitFinished()
   }
   property var wallpaper: null
+  property alias previewEffect: background.previewEffect
   readonly property bool wallpaperReady: background.current !== null
   onWallpaperChanged: background.present(wallpaper)
   Timer {
@@ -202,8 +210,9 @@ Rectangle {
     font.family: Design.typography.family
     font.pixelSize: Design.typography.heading
     color: "white"
-    style: Text.Raised
-    styleColor: "#80000000"
+    style: scene.wallpaper?.options?.adaptiveContrast !== false && (scene.wallpaper?.shade ?? 0) > 0.3
+      ? Text.Outline : Text.Raised
+    styleColor: "#99000000"
     textFormat: Text.PlainText
     wrapMode: Text.Wrap
   }
@@ -239,6 +248,7 @@ Rectangle {
     id: reading
     property string text: ""
     property alias font: current.font
+    property alias ink: current.color
     property alias horizontalAlignment: current.horizontalAlignment
     property bool initialized: false
     width: parent.width
@@ -267,6 +277,7 @@ Rectangle {
     }
     Status {
       id: outgoing
+      color: current.color
       font: current.font
       horizontalAlignment: current.horizontalAlignment
       opacity: 1 - current.opacity
@@ -287,6 +298,37 @@ Rectangle {
       onFinished: outgoing.text = ""
     }
   }
+  component SystemReading: Item {
+    id: systemReading
+    required property string value
+    required property string symbol
+    property bool warning: false
+    visible: reading.occupied
+    width: parent.width
+    implicitHeight: Math.max(18, reading.implicitHeight)
+    // Loading the shared icon directly keeps the standalone locker from
+    // importing the desktop shell and its service dependencies.
+    Loader {
+      active: !!systemReading.value && !scene.secondary
+      width: 18
+      height: 18
+      x: scene.statusLeft ? 0 : parent.width - width
+      anchors.verticalCenter: parent.verticalCenter
+      Component.onCompleted: setSource(Qt.resolvedUrl("../LucideIcon.qml"), {
+        source: Qt.binding(() => scene.iconDirectory.toString() + systemReading.symbol + ".svg"),
+        color: Qt.binding(() => systemReading.warning ? "#ffdb97" : scene.accent)
+      })
+    }
+    Reading {
+      id: reading
+      width: parent.width - 26
+      x: scene.statusLeft ? 26 : 0
+      anchors.verticalCenter: parent.verticalCenter
+      horizontalAlignment: scene.statusLeft ? Text.AlignLeft : Text.AlignRight
+      text: systemReading.value
+      ink: systemReading.warning ? "#ffdb97" : "white"
+    }
+  }
   component WidgetGroup: Column {
     id: group
     property real delay: 0.1
@@ -301,39 +343,48 @@ Rectangle {
     id: margins
     anchors.fill: parent
     anchors.margins: Math.min(40, scene.width / 24, scene.height / 20)
-    visible: height >= 430 && width >= 350
+    visible: !scene.secondary && height >= 430 && width >= 350
     opacity: scene.editing ? 0 : 1
     Behavior on opacity {
       NumberAnimation { duration: scene.timing(scene.editing ? 160 : 240); easing.type: Easing.InOutQuad }
     }
     WidgetGroup {
       objectName: "greetingGroup"
+      x: scene.statusLeft ? margins.width - width : 0
       width: margins.width * 0.48
       spacing: Design.spacing.small
       Reading {
         text: scene.widgets.greeting ?? ""
-        font.pixelSize: Design.typography.heading
-        font.bold: true
+        horizontalAlignment: scene.statusLeft ? Text.AlignRight : Text.AlignLeft
+        font.pixelSize: Design.typography.section
+        font.weight: Font.Medium
       }
-      Reading { text: scene.widgets.weather ?? "" }
-      Reading { text: scene.widgets.security ?? "" }
+      Reading { text: scene.widgets.weather ?? ""; horizontalAlignment: scene.statusLeft ? Text.AlignRight : Text.AlignLeft }
+      Reading { text: scene.widgets.security ?? ""; horizontalAlignment: scene.statusLeft ? Text.AlignRight : Text.AlignLeft }
     }
     WidgetGroup {
       objectName: "systemGroup"
       delay: 0.18
-      anchors.right: parent.right
+      x: scene.statusLeft ? 0 : margins.width - width
       width: margins.width * 0.48
       spacing: Design.spacing.small
-      Reading {
-        horizontalAlignment: Text.AlignRight
-        text: scene.widgets.battery ?? ""
+      SystemReading {
+        objectName: "batteryReading"
+        readonly property string raw: scene.widgets.battery ?? ""
+        readonly property bool charging: raw.startsWith("󰂄 ") || raw.includes(qsTr("Charging"))
+        readonly property string level: raw.replace(/^(󰂄|󰁹) /, "")
+        warning: !charging && parseFloat(level) <= (scene.widgets.lowThreshold ?? 20)
+        symbol: charging ? "battery-charging" : warning ? "battery-low" : "battery"
+        value: warning ? qsTr("Low battery · %1").arg(level.split("·")[0].trim()) : level
+      }
+      SystemReading {
+        readonly property string raw: scene.widgets.network ?? ""
+        value: raw.replace(/^(󰤭|󰤨|󰈀|󰛳) /, "")
+        warning: raw.startsWith("󰤭 ") || raw === qsTr("Offline")
+        symbol: warning ? "wifi-off" : raw.startsWith("󰤨 ") || raw === qsTr("Wi-Fi") ? "wifi" : "network"
       }
       Reading {
-        horizontalAlignment: Text.AlignRight
-        text: scene.widgets.network ?? ""
-      }
-      Reading {
-        horizontalAlignment: Text.AlignRight
+        horizontalAlignment: scene.statusLeft ? Text.AlignLeft : Text.AlignRight
         text: [scene.widgets.vpn, scene.widgets.audio].filter(Boolean).join("  ·  ")
       }
     }
@@ -351,8 +402,9 @@ Rectangle {
       spacing: Design.spacing.section
       Reading {
         horizontalAlignment: Text.AlignHCenter
-        text: margins.height >= 560 ? scene.widgets.quote ?? "" : ""
+        text: margins.height - scene.footerHeight >= 560 ? scene.widgets.quote ?? "" : ""
         font.italic: true
+        font.pixelSize: Design.typography.body
       }
       Item {
         width: parent.width
@@ -426,24 +478,40 @@ Rectangle {
   Column {
     id: content
     anchors.centerIn: parent
-    anchors.verticalCenterOffset: !scene.travel ? 0 : (1 - scene.reveal) * (scene.unlocking ? -12 : 16)
+    // Keep the prompt centered until the login actions need the space.
+    readonly property real roomBelow: (scene.height - height) / 2
+    readonly property real clearance: scene.footerHeight + (keyboard.visible ? keyboard.height + 8 : 0)
+    anchors.verticalCenterOffset: Math.min(0, Math.max(8 - roomBelow, Math.min(roomBelow - clearance,
+      scene.upper && scene.height >= 650 && scene.width >= 850 ? -scene.height * 0.14 : 0)))
+      + (!scene.travel ? 0 : (1 - scene.reveal) * (scene.unlocking ? -12 : 16))
+    Behavior on anchors.verticalCenterOffset {
+      enabled: scene.travel && scene.reveal === 1 && !scene.unlocking && !scene.promptHost
+      NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+    }
     width: Math.min(520, parent.width - 32)
-    spacing: Design.spacing.section
+    spacing: scene.height < 600 ? Design.spacing.small : Design.spacing.section
     Reading {
       objectName: "lockClock"
       horizontalAlignment: Text.AlignHCenter
       visible: scene.enabledWidget("showClock")
       text: Qt.formatTime(scene.now, "HH:mm")
-      font.pixelSize: Math.min(104, scene.height / 7, width / 4)
+      font.pixelSize: Math.min(128, scene.height / 6.5, width / 4)
+        * (scene.clockSize === "compact" ? 0.76 : scene.clockSize === "large" ? 1.16 : 1)
+      font.weight: Font.Light
+      scale: scene.travel && scene.editing ? 0.88 : 1
+      transformOrigin: Item.Bottom
+      Behavior on scale { NumberAnimation { duration: scene.timing(220); easing.type: Easing.OutCubic } }
     }
     Reading {
       objectName: "lockDate"
       horizontalAlignment: Text.AlignHCenter
-      font.pixelSize: Design.typography.heading
-      visible: scene.enabledWidget("showDate")
+      font.pixelSize: Design.typography.section
+      font.weight: Font.Medium
+      visible: !scene.secondary && scene.enabledWidget("showDate")
       text: Qt.formatDate(scene.now, "dddd, d MMMM")
     }
     Item {
+      visible: !scene.secondary
       width: Math.min(parent.width, 340)
       anchors.horizontalCenter: parent.horizontalCenter
       height: Math.max(52, hint.implicitHeight + 28)
@@ -475,15 +543,15 @@ Rectangle {
         radius: height / 2
         clip: true
         opacity: parent.progress
-        color: "#66000000"
+        color: "#99131b26"
         border.color: scene.unlocking ? "#83e6b2" : scene.rejected ? "#ffdb97"
-          : scene.dotCount ? "#c0ffffff" : "#80ffffff"
+          : scene.dotCount ? scene.accent : "#80ffffff"
         Behavior on border.color { ColorAnimation { duration: scene.timing(130) } }
         Caption {
           anchors.centerIn: parent
           width: parent.width - 24
-          text: scene.unlocking ? qsTr("Accepted") : scene.message
-          opacity: scene.dotCount ? 0 : 1
+          text: scene.unlocking ? qsTr("✓ Accepted") : scene.message
+          opacity: scene.dotCount && !scene.unlocking ? 0 : 1
           Behavior on opacity { NumberAnimation { duration: scene.timing(90) } }
         }
         property real pulse: 1
@@ -516,7 +584,7 @@ Rectangle {
             height: width
             radius: width / 2
             color: "white"
-            opacity: presence
+            opacity: scene.unlocking ? 0 : presence
             scale: !scene.travel ? 1 : (0.4 + 0.6 * presence) * (index === 15 ? field.pulse : 1)
             x: (field.width - width) / 2 + (index - field.centerIndex) * field.pitch
             anchors.verticalCenter: parent.verticalCenter
@@ -537,27 +605,28 @@ Rectangle {
     horizontalAlignment: Text.AlignHCenter
     color: "#ffdb97"
     font.bold: true
-    text: [scene.microphoneActive ? qsTr("Microphone active") : "",
+    text: scene.secondary ? "" : [scene.microphoneActive ? qsTr("Microphone active") : "",
            scene.cameraActive ? qsTr("Camera active") : ""].filter(Boolean).join("  ·  ")
   }
   IncomingStatus {
+    id: keyboard
     objectName: "keyboardStatus"
     anchors.horizontalCenter: parent.horizontalCenter
-    anchors.bottom: content.top
-    anchors.bottomMargin: 8
+    anchors.top: content.bottom
+    anchors.topMargin: 8
     width: content.width
     horizontalAlignment: Text.AlignHCenter
     color: scene.capsLock ? "#ffdb97" : "white"
-    text: [scene.capsLock ? qsTr("Caps Lock") : "",
+    text: scene.secondary ? "" : [scene.capsLock ? qsTr("Caps Lock") : "",
            scene.editing || scene.showLayoutWhileIdle ? scene.keyboardLayout : ""].filter(Boolean).join("  ·  ")
   }
   Row {
     objectName: "fingerprintHint"
     anchors.top: content.bottom
-    anchors.topMargin: Design.spacing.section
+    anchors.topMargin: Design.spacing.section + (keyboard.visible ? keyboard.height + 8 : 0)
     anchors.horizontalCenter: parent.horizontalCenter
     spacing: 8
-    opacity: scene.fingerprint && (scene.fingerprint !== "ready" || retryHint.running
+    opacity: !scene.secondary && scene.fingerprint && (scene.fingerprint !== "ready" || retryHint.running
       || scene.enabledWidget("showFingerprintHint")) ? 1 : 0
     Behavior on opacity { NumberAnimation { duration: scene.timing(130) } }
     Image {

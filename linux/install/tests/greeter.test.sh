@@ -11,6 +11,10 @@ grep -qF '/usr/share/dotfiles/greeter/greeter.qml' "$stage/etc/greetd/config.tom
 grep -qF '/usr/share/dotfiles/greeter/i3-session' "$dest/greeter/Sessions.js"
 grep -qF 'XKB_DEFAULT_LAYOUT=us XKB_DEFAULT_VARIANT=mac /usr/bin/cage -s -m extend' "$stage/etc/greetd/config.toml"
 cmp linux/config/hypr/lock-quotes.txt "$dest/quotes.txt"
+cmp linux/config/quickshell/LucideIcon.qml "$dest/LucideIcon.qml"
+for icon in battery battery-low battery-charging network wifi wifi-off; do
+  cmp "linux/config/lucide/svg/$icon.svg" "$dest/icons/$icon.svg"
+done
 for file in greeter.qml greeter/Login.qml greeter/Keyboard.qml StatusProbe.qml DesignTokens.js lock/LockScreen.qml lock/LockBackdrop.qml; do
   cmp "linux/config/quickshell/$file" "$dest/$file"
 done

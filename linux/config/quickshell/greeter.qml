@@ -38,6 +38,7 @@ ShellRoot {
       const devices = Networking.devices.values
       if (devices.some(d => d.type === DeviceType.Wired && d.connected)) return qsTr("Ethernet")
       if (devices.some(d => d.type === DeviceType.Wifi && d.connected)) return qsTr("Wi-Fi")
+      if (devices.some(d => d.type === DeviceType.Wired || d.type === DeviceType.Wifi)) return qsTr("Offline")
       return ""
     }
     Connections {
@@ -75,7 +76,8 @@ ShellRoot {
         if (!text) return
         const data = JSON.parse(text)
         if (data.sharp && data.blur)
-          window.landscape = { sharp: data.sharp, blur: data.blur, shade: data.shade, options: { hideInstructions: false } }
+          window.landscape = { sharp: data.sharp, blur: data.blur, shade: data.shade,
+            accent: data.accent, upper: data.upper, options: { hideInstructions: false } }
       }
     }
     // Keep one input owner across Cage output changes. A failed optional
@@ -136,12 +138,13 @@ ShellRoot {
         liveClock: false
         now: login.now
         unlocking: login.launching
-        widgets: ({ showClock: window.show.clock !== false, showDate: window.show.date !== false })
-        idleHint: qsTr("Sign in on the primary display")
+        secondary: true
+        widgets: ({ showClock: window.show.clock !== false, motion: window.show.motion ?? "normal" })
       }
     }
     Login {
       id: login
+      iconDirectory: Qt.resolvedUrl("icons/")
       x: window.primary?.x ?? 0
       y: window.primary?.y ?? 0
       width: Math.min(window.width, window.primary?.width ?? window.width)

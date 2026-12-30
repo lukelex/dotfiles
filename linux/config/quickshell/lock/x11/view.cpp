@@ -1,5 +1,7 @@
 // Presentation only. XSecureLock owns grabs; the auth helper owns input.
 #include <QGuiApplication>
+#include <QCursor>
+#include <QPointer>
 #include <malloc.h>
 #include "status-feed.h"
 #include <QDateTime>
@@ -32,13 +34,22 @@ int main(int argc, char **argv) {
   QQuickView view;
   view.setParent(parent.get());
   const bool prompt = app.arguments().contains("--prompt");
+  // Pin the prompt to the output under the pointer when authentication
+  // starts. Moving the mouse mid-password must not move the prompt.
+  QPointer<QScreen> active = app.screenAt(QCursor::pos());
   auto resize = [&] {
     QRect area(QPoint(0, 0), parent->size());
     if (prompt && app.primaryScreen()) {
-      auto visible = area.intersected(app.primaryScreen()->geometry());
+      if (!app.screens().contains(active.data())) active = app.primaryScreen();
+      auto visible = area.intersected(active->geometry());
       if (!visible.isEmpty()) area = visible;
     }
     view.setGeometry(area);
+    if (!prompt && view.rootObject()) {
+      auto output = app.screenAt(parent->mapToGlobal(area.center()));
+      auto target = app.screens().contains(active.data()) ? active.data() : app.primaryScreen();
+      view.rootObject()->setProperty("secondary", output && target && output != target);
+    }
   };
   // Rearranging outputs can move the primary without changing either the
   // primary screen identity or the dimensions of the X11 root window.
@@ -54,6 +65,8 @@ int main(int argc, char **argv) {
   QObject::connect(&app, &QGuiApplication::primaryScreenChanged, &view, resize);
   QObject::connect(parent.get(), &QWindow::widthChanged, resize);
   QObject::connect(parent.get(), &QWindow::heightChanged, resize);
+  QObject::connect(parent.get(), &QWindow::xChanged, resize);
+  QObject::connect(parent.get(), &QWindow::yChanged, resize);
   resize();
   view.setResizeMode(QQuickView::SizeRootObjectToView);
   // Seed visibility before the first frame so disabled labels don't flash
@@ -69,13 +82,17 @@ int main(int argc, char **argv) {
     osdDuration = qBound(500, prefs["display"].toObject()["osdDurationMs"].toInt(1500), 10000);
     for (auto key : {"showClock", "showDate", "showInstructions", "showFingerprintHint"})
       initial.insert(key, options.value(key).toBool(true));
+    for (auto key : {"clockSize", "clockPosition", "statusPosition"})
+      initial.insert(key, options.value(key).toVariant());
     preferences.close();
   }
   view.setInitialProperties({{"promptHost", prompt}, {"widgets", initial},
+    {"iconDirectory", QUrl("qrc:/lucide/svg/")},
     {"motion", options.value("motion").toString("normal")}});
   view.setSource(QUrl("qrc:/lock/LockScreen.qml"));
   auto scene = view.rootObject();
   if (!scene) return 1;
+  resize();
   // Watch the directory across atomic replacements. Preserve the original
   // expiry when the prompt replaces the saver.
   QFileSystemWatcher levels;

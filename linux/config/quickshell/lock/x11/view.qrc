@@ -3,6 +3,13 @@
     <file alias="lock/LockScreen.qml">../LockScreen.qml</file>
     <file alias="lock/LockBackdrop.qml">../LockBackdrop.qml</file>
     <file alias="DesignTokens.js">../../DesignTokens.js</file>
+    <file alias="LucideIcon.qml">../../LucideIcon.qml</file>
+    <file alias="lucide/svg/battery.svg">../../../lucide/svg/battery.svg</file>
+    <file alias="lucide/svg/battery-low.svg">../../../lucide/svg/battery-low.svg</file>
+    <file alias="lucide/svg/battery-charging.svg">../../../lucide/svg/battery-charging.svg</file>
+    <file alias="lucide/svg/network.svg">../../../lucide/svg/network.svg</file>
+    <file alias="lucide/svg/wifi.svg">../../../lucide/svg/wifi.svg</file>
+    <file alias="lucide/svg/wifi-off.svg">../../../lucide/svg/wifi-off.svg</file>
     <file alias="lucide/svg/fingerprint.svg">../../../lucide/svg/fingerprint.svg</file>
   </qresource>
 </RCC>

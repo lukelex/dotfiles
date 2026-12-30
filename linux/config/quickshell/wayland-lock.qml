@@ -190,25 +190,30 @@ ShellRoot {
     locked: true
     onSecureStateChanged: if (secure) fingerprint.running = true
     WlSessionLockSurface {
+      id: surface
       LockScreen {
         id: scene
+        readonly property string focusedOutput: root.hypr ? Hyprland.focusedMonitor?.name ?? "" : ""
+        secondary: Quickshell.screens.length > 1 && surface.screen !==
+          (Quickshell.screens.find(output => output.name === focusedOutput) ?? Quickshell.screens[0])
         Connections {
           target: root
           function onLevel(kind, value, muted) {
-            scene.showLevel(kind, value, muted, root.levelDuration)
+            if (!scene.secondary) scene.showLevel(kind, value, muted, root.levelDuration)
           }
         }
         anchors.fill: parent
         focus: true
         Keys.onPressed: event => root.key(event)
         wallpaper: root.frame
-        widgets: Object.assign({}, root.preferences, root.status)
-        fingerprint: root.scanner
+        widgets: secondary ? root.preferences : Object.assign({}, root.preferences, root.status)
+        fingerprint: secondary ? "" : root.scanner
         fingerprintIcon: "file://" + Quickshell.shellPath("../lucide/svg/fingerprint.svg")
+        iconDirectory: "file://" + Quickshell.shellPath("../lucide/svg") + "/"
         unlocking: root.authenticated
-        rejected: root.feedback === qsTr("Authentication failed") && !root.entry
-        message: root.entry ? qsTr("Password") : root.feedback
-        dotCount: Math.min(16, Array.from(root.entry).length)
+        rejected: !secondary && root.feedback === qsTr("Authentication failed") && !root.entry
+        message: secondary ? "" : root.entry ? qsTr("Password") : root.feedback
+        dotCount: secondary ? 0 : Math.min(16, Array.from(root.entry).length)
         capsLock: root.options.showCapsLock !== false && !!keyboard.state.capsLock
         keyboardLayout: root.options.showLayout !== false ? keyboard.state.active_keymap ?? "" : ""
         cameraActive: root.privacy && root.options.showCamera === true && camera.active

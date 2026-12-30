@@ -49,10 +49,10 @@ function fieldGroups() {
     lockScreen: [
       { title: "Motion", icon: "monitor", keys: ["lockScreen.motion"] },
       { title: "Landscape", icon: "gallery-horizontal-end", keys: ["lockScreen.followWallpaper", "lockScreen.acceleratedDaylight", "lockScreen.smoothWallpaper", "lockScreen.sharpIdle", "lockScreen.adaptiveContrast"] },
-      { title: "Clock and hints", icon: "clock", keys: ["lockScreen.showClock", "lockScreen.showDate", "lockScreen.showInstructions", "lockScreen.hideInstructions", "lockScreen.showFingerprintHint"] },
+      { title: "Clock and hints", icon: "clock", keys: ["lockScreen.showClock", "lockScreen.clockSize", "lockScreen.clockPosition", "lockScreen.showDate", "lockScreen.showInstructions", "lockScreen.hideInstructions", "lockScreen.showFingerprintHint"] },
       { title: "Wallpaper & backdrop", icon: "monitor", keys: ["lockScreen.wallpaperBlur", "lockScreen.wallpaperBlurPasses", "lockScreen.wallpaperBrightness"] },
       { title: "Greeting & daily content", icon: "user", keys: ["lockScreen.showGreeting", "lockScreen.showQuote", "lockScreen.showWeather"] },
-      { title: "System status", icon: "gauge", keys: ["lockScreen.showBattery", "lockScreen.showNetwork", "lockScreen.showVpn", "lockScreen.showAudio", "lockScreen.showDnd", "lockScreen.showNotificationCount"] },
+      { title: "System status", icon: "gauge", keys: ["lockScreen.statusPosition", "lockScreen.showBattery", "lockScreen.showNetwork", "lockScreen.showVpn", "lockScreen.showAudio", "lockScreen.showDnd", "lockScreen.showNotificationCount"] },
       { title: "Keyboard", icon: "keyboard", keys: ["lockScreen.showLayout", "lockScreen.showCapsLock"] },
       { title: "Privacy & security", icon: "lock", keys: ["lockScreen.showCamera", "lockScreen.showMicrophone", "lockScreen.showPrivacy", "lockScreen.showSecurity", "lockScreen.showNotificationPreviews"] },
       { title: "Media", icon: "play", keys: ["lockScreen.showMedia", "lockScreen.showMediaArtwork", "lockScreen.allowMediaKeys"] }

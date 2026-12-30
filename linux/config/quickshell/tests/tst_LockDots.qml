@@ -37,6 +37,33 @@ TestCase {
     }
   }
 
+  function test_personalizationAndSecondaryDisplay() {
+    const host = createTemporaryObject(saver, this, { motion: "off" })
+    const clock = findChild(host, "lockClock")
+    const status = findChild(host, "systemGroup")
+    const normalSize = clock.font.pixelSize
+    const center = clock.mapToItem(host, 0, 0).y
+    host.widgets = { clockSize: "compact", clockPosition: "upper", statusPosition: "left",
+      battery: "󰁹 12%", lowThreshold: 15, greeting: "Hello" }
+    tryVerify(() => clock.mapToItem(host, 0, 0).y < center)
+    verify(clock.font.pixelSize < normalSize)
+    compare(status.x, 0)
+    const battery = findChild(host, "batteryReading")
+    compare(battery.symbol, "battery-low")
+    host.widgets = { battery: "󰂄 12%", greeting: "Hello" }
+    compare(battery.symbol, "battery-charging")
+    verify(!battery.warning)
+    host.secondary = true
+    host.message = "Password"
+    host.capsLock = true
+    host.fingerprint = "ready"
+    verify(clock.visible)
+    verify(!status.visible)
+    verify(!findChild(host, "passwordField").visible)
+    verify(!findChild(host, "keyboardStatus").visible)
+    compare(findChild(host, "fingerprintHint").opacity, 0)
+  }
+
   function test_widgetEntrance() {
     const host = createTemporaryObject(saver, this)
     const greeting = findChild(host, "greetingGroup")

@@ -13,8 +13,7 @@ SettingsSection {
   id: preview
   required property url wallpaper
   required property var daylightLibrary
-  readonly property bool x11: Quickshell.env("XDG_SESSION_TYPE") === "x11"
-  readonly property bool daylight: !loginMode && x11 && daylightLibrary.mode === "daylight"
+  readonly property bool daylight: !loginMode && daylightLibrary.mode === "daylight"
   readonly property date sampleTime: {
     const d = new Date()
     d.setHours(Math.floor(hour.value / 60), hour.value % 60, 0, 0)
@@ -104,7 +103,7 @@ SettingsSection {
     interval: 850
     running: preview.sampleStep > 0
     repeat: true
-    onTriggered: preview.sampleStep = preview.loginMode ? 0 : (preview.sampleStep + 1) % 4
+    onTriggered: preview.sampleStep = preview.loginMode ? 0 : (preview.sampleStep + 1) % 5
   }
   onVisibleChanged: if (!visible) sampleStep = 0
   iconName: "lock"
@@ -167,6 +166,7 @@ SettingsSection {
       scale: frame.width / width
       enabled: false
       sourceComponent: Greeter.Login {
+        iconDirectory: "file://" + Quickshell.shellPath("../lucide/svg") + "/"
         available: true
         focus: false
         show: preview.draft
@@ -197,7 +197,11 @@ SettingsSection {
       }
     }
     Lock.LockScreen {
-      visible: !preview.loginMode && (preview.x11 || preview.sampleStep > 0)
+      visible: !preview.loginMode
+      previewEffect: MultiEffect {
+        blurEnabled: true
+        blur: Math.min(1, preview.setting("wallpaperBlur", 7) * Math.sqrt(preview.setting("wallpaperBlurPasses", 3)) / 48)
+      }
       motion: preview.setting("motion", "normal")
       width: 1100
       height: width / frame.aspect
@@ -205,15 +209,20 @@ SettingsSection {
       scale: frame.width / width
       promptHost: true
       liveClock: false
-      message: rejected ? qsTr("Authentication failed") : ""
-      rejected: preview.sampleStep === 1
-      fingerprint: preview.sampleStep === 2 ? "retry" : preview.sampleStep === 3 ? "matched" : "ready"
+      message: rejected ? qsTr("Authentication failed") : dotCount ? qsTr("Password") : ""
+      dotCount: preview.sampleStep === 1 ? 6 : 0
+      rejected: preview.sampleStep === 2
+      fingerprint: preview.sampleStep === 3 ? "retry" : preview.sampleStep === 4 ? "matched" : "ready"
       fingerprintIcon: "file://" + Quickshell.shellPath("../lucide/svg/fingerprint.svg")
+      iconDirectory: "file://" + Quickshell.shellPath("../lucide/svg") + "/"
       capsLock: preview.setting("showCapsLock")
       microphoneActive: preview.setting("showMicrophone")
       cameraActive: preview.setting("showCamera")
       widgets: ({
         showClock: preview.setting("showClock"),
+        clockSize: preview.setting("clockSize", "standard"),
+        clockPosition: preview.setting("clockPosition", "auto"),
+        statusPosition: preview.setting("statusPosition", "right"),
         showDate: preview.setting("showDate"),
         showInstructions: preview.setting("showInstructions"),
         showFingerprintHint: preview.setting("showFingerprintHint"),
@@ -238,57 +247,56 @@ SettingsSection {
       now: preview.daylight ? preview.sampleTime : preview.controller.currentDate
       wallpaper: ({
         sharp: preview.daylight && render.result.toString() ? render.result : preview.wallpaper,
-        options: { wallpaperBrightness: preview.setting("wallpaperBrightness", 78),
+        options: { wallpaperBrightness: preview.setting("wallpaperBrightness", 78), sharpIdle: preview.setting("sharpIdle"),
           adaptiveContrast: preview.setting("adaptiveContrast"), smoothWallpaper: false, hideInstructions: false }
       })
-    }
-    Image {
-      visible: !preview.loginMode && !preview.x11 && !preview.sampleStep
-      anchors.fill: parent
-      source: preview.wallpaper
-      sourceSize.width: 768
-      asynchronous: true
-      fillMode: Image.PreserveAspectCrop
-      opacity: 0.65 * preview.setting("wallpaperBrightness", 78) / 100
-      layer.enabled: true
-      layer.effect: MultiEffect {
-        blurEnabled: true
-        blur: Math.min(1, preview.setting("wallpaperBlur", 7) * Math.sqrt(preview.setting("wallpaperBlurPasses", 3)) / 48)
-      }
-    }
-    ColumnLayout {
-      id: contents
-      visible: !preview.loginMode && !preview.x11 && !preview.sampleStep
-      anchors.centerIn: parent
-      scale: Math.min(1, parent.height / (implicitHeight + 24))
-      width: parent.width - 24
-      spacing: Design.spacing.small
-      Caption {
-        text: Qt.formatTime(preview.controller.currentDate, "HH:mm")
-        font.pixelSize: 26
-        font.bold: true
-      }
-      Caption { text: Qt.formatDate(preview.controller.currentDate, "dddd, d MMMM") }
-      Caption { visible: preview.setting("showGreeting"); text: "Welcome back" }
-      Caption { visible: preview.setting("showQuote"); text: "“Every day is a new beginning.”" }
-      Caption {
-        text: ["Battery", "Network", "Vpn", "Audio", "Dnd", "Privacy", "Security", "Weather"]
-          .filter(name => preview.setting("show" + name))
-          .map(name => name === "Vpn" ? "VPN" : name === "Dnd" ? "Do Not Disturb" : name).join(" · ")
-        visible: text !== ""
-      }
-      Caption {
-        visible: preview.setting("showMedia")
-        text: (preview.setting("showMediaArtwork") ? "▣  " : "") + "Track title — Artist"
-      }
     }
   }
   SettingsButton {
     controller: preview.controller
     Layout.alignment: Qt.AlignHCenter
     text: preview.sampleStep ? "Stop preview" : preview.loginMode ? "Preview failed login" : "Preview authentication feedback"
-    description: preview.loginMode ? text : "Simulate a failed password, fingerprint retry and accepted scan"
+    description: preview.loginMode ? text : "Simulate typing, a failed password, fingerprint retry and accepted scan"
     onClicked: preview.sampleStep = preview.sampleStep ? 0 : 1
+  }
+  // Apply only presentation choices. In particular, never enable private
+  // previews, media, microphone access or lock-screen shortcuts via a preset.
+  readonly property var presets: [
+    { name: "Minimal", size: "compact", items: [] },
+    { name: "Balanced", size: "standard", items: ["Battery", "Network", "Weather", "Vpn"] },
+    { name: "Informative", size: "large", items: ["Battery", "Network", "Weather", "Vpn", "Audio", "Dnd", "Greeting", "Quote"] }
+  ]
+  function presetValues(preset) {
+    const values = { "lockScreen.clockSize": preset.size, "lockScreen.showClock": true, "lockScreen.showDate": true }
+    for (const key of preview.presets[2].items)
+      values["lockScreen.show" + key] = preset.items.includes(key)
+    return values
+  }
+  Text {
+    visible: !preview.loginMode
+    Layout.fillWidth: true
+    font.family: preview.controller.fontFamily
+    font.pixelSize: Design.typography.body
+    color: preview.controller.controlSecondaryText
+    wrapMode: Text.Wrap
+    text: qsTr("Apply a clock and widget preset. Privacy, media and notification settings stay unchanged.")
+  }
+  Flow {
+    visible: !preview.loginMode
+    Layout.fillWidth: true
+    spacing: Design.spacing.tight
+    Repeater {
+      model: preview.presets
+      delegate: SettingsButton {
+        required property var modelData
+        readonly property var changes: preview.presetValues(modelData)
+        controller: preview.controller
+        text: modelData.name
+        description: qsTr("Apply %1 lock screen preset").arg(text)
+        primary: Object.keys(changes).every(key => preview.controller.preferences.value(key, null) === changes[key])
+        onClicked: preview.controller.preferences.setMany(changes)
+      }
+    }
   }
   component Choice: ColumnLayout {
     id: choice

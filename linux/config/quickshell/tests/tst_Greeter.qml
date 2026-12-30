@@ -51,6 +51,24 @@ TestCase {
     compare(identified.count, 1)
     compare(identified.signalArguments[0][0], "a")
   }
+  function test_pointerActionsPreserveInputFocus() {
+    login.defaultUser = "a"
+    login.prompt("Password", true, false)
+    keyClick(Qt.Key_B)
+    const session = findChild(login, "changeSession")
+    tryVerify(() => session.visible && session.enabled && session.width > 0)
+    tryCompare(findChild(login, "loginFooter"), "opacity", 1)
+    mouseClick(session)
+    verify(login.debugSession)
+    verify(findChild(login, "loginInput").activeFocus)
+    keyClick(Qt.Key_C)
+    compare(findChild(login, "loginInput").length, 2)
+    mouseClick(findChild(login, "changeUser"))
+    compare(cancelled.count, 1)
+    compare(findChild(login, "loginInput").length, 0)
+    compare(answered.count, 0)
+    login.cancelled()
+  }
   function test_preselected() {
     login.reset("")
     login.defaultUser = "demo"
@@ -78,6 +96,24 @@ TestCase {
     login.cancelled()
     compare(login.account, "")
     compare(login.selected, "")
+  }
+  function test_compactFooter() {
+    const original = width
+    try {
+      width = 320
+      login.actions = ["Suspend", "Reboot", "PowerOff"]
+      login.keyboardLayout = "US"
+      login.capsLock = true
+      login.notice = "Try again"
+      login.powerMenu = true
+      const footer = findChild(login, "loginFooter")
+      const keyboard = findChild(login, "keyboardStatus")
+      tryVerify(() => footer.height === footer.implicitHeight && footer.height > 160)
+      tryVerify(() => keyboard.mapToItem(footer, 0, keyboard.height).y <= 0)
+      verify(findChild(login, "lockClock").mapToItem(login, 0, 0).y >= 0)
+    } finally {
+      width = original
+    }
   }
   function test_footerEntrance() {
     const footer = findChild(login, "loginFooter")
@@ -108,6 +144,14 @@ TestCase {
     login.actions = ["Reboot", "Suspend"]
     login.prompt("Password", true, false)
     keyClick(Qt.Key_B)
+    const menu = findChild(login, "powerMenu")
+    const footer = findChild(login, "loginFooter")
+    tryVerify(() => footer.height > 32 && footer.height === footer.implicitHeight)
+    mouseClick(menu)
+    verify(login.powerMenu)
+    keyClick(Qt.Key_Escape)
+    verify(!login.powerMenu)
+    compare(findChild(login, "loginInput").length, 1)
     keyClick(Qt.Key_F10)
     compare(cancelled.count, 0)
     keyClick(Qt.Key_F9)
