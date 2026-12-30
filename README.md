@@ -171,6 +171,9 @@ for a shared machine. Cage uses the US Mac layout and the last connected display
   F2 cycles through installed sessions: i3, i3 with debug logging and
   Hyprland. Desktop sync refreshes this list. Hyprland uses `start-hyprland`
   when available and otherwise starts `Hyprland` directly.
+- Edit `linux/config/quickshell/greeter/widgets.json` and run desktop sync
+  to select public widgets. Network status shows only the connection type.
+  Volume keys require a PipeWire output in the greeter's own session.
 - F8 suspends, F9 restarts and F10 shuts down, where permitted by logind.
   Confirm with Enter or cancel with Escape. Brightness keys adjust a single
   laptop backlight in 5% steps.

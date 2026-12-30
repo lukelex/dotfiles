@@ -19,6 +19,20 @@ TestCase {
   SignalSpy { id: cancelled; target: login; signalName: "cancel" }
   SignalSpy { id: power; target: login; signalName: "power" }
   SignalSpy { id: brightness; target: login; signalName: "brightness" }
+  SignalSpy { id: volume; target: login; signalName: "volume" }
+  function test_audio() {
+    volume.clear()
+    login.prompt("Password", true, false)
+    keyClick(Qt.Key_B)
+    keyClick(Qt.Key_VolumeUp)
+    compare(volume.signalArguments[0][0], 1)
+    login.show = { audio: false }
+    keyClick(Qt.Key_VolumeMute)
+    compare(volume.count, 1)
+    keyClick(Qt.Key_Return)
+    compare(answered.signalArguments[0][0], "b")
+    login.show = {}
+  }
 
   function init() {
     login.reset("")

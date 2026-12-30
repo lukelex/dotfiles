@@ -14,6 +14,9 @@ FocusScope {
   property alias keyboardLayout: scene.keyboardLayout
   readonly property alias now: scene.now
   property string battery: ""
+  property string network: ""
+  property string audio: ""
+  property var show: ({})
   property list<string> quotes: []
   property string defaultUser: ""
   property string selected: ""
@@ -46,6 +49,10 @@ FocusScope {
   signal cancel()
   signal power(string action)
   signal brightness(int steps)
+  signal volume(int steps)
+  function volumeLevel(percent: int, muted: bool): void {
+    scene.showLevel("Volume", percent, muted, 1400)
+  }
   signal faded()
 
   function level(percent: int): void {
@@ -162,10 +169,14 @@ FocusScope {
     footerHeight: footer.height + 2 * Design.spacing.section
     showLayoutWhileIdle: true
     widgets: ({
-      greeting: now.getHours() < 12 ? qsTr("Good morning")
+      showClock: login.show.clock !== false,
+      showDate: login.show.date !== false,
+      network: login.show.network !== false ? login.network : "",
+      audio: login.show.audio !== false ? login.audio : "",
+      greeting: login.show.greeting === false ? "" : now.getHours() < 12 ? qsTr("Good morning")
         : now.getHours() < 18 ? qsTr("Good afternoon") : qsTr("Good evening"),
-      battery: login.battery,
-      quote: login.quotes.length ? login.quotes[Math.floor(Date.UTC(now.getFullYear(),
+      battery: login.show.battery !== false ? login.battery : "",
+      quote: login.show.quote !== false && login.quotes.length ? login.quotes[Math.floor(Date.UTC(now.getFullYear(),
         now.getMonth(), now.getDate()) / 86400000) % login.quotes.length] : ""
     })
     idleHint: login.selected ? qsTr("Press Enter to sign in")
@@ -276,6 +287,12 @@ FocusScope {
     onTextEdited: if (expiry.running) expiry.restart()
     Keys.onPressed: event => {
       const enter = event.key === Qt.Key_Return || event.key === Qt.Key_Enter
+      if ([Qt.Key_VolumeUp, Qt.Key_VolumeDown, Qt.Key_VolumeMute].includes(event.key)) {
+        event.accepted = true
+        if (login.show.audio !== false && !(event.isAutoRepeat && event.key === Qt.Key_VolumeMute))
+          login.volume(event.key === Qt.Key_VolumeUp ? 1 : event.key === Qt.Key_VolumeDown ? -1 : 0)
+        return
+      }
       if (event.key === Qt.Key_MonBrightnessUp || event.key === Qt.Key_MonBrightnessDown) {
         event.accepted = true
         login.brightness(event.key === Qt.Key_MonBrightnessUp ? 1 : -1)

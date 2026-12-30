@@ -83,7 +83,7 @@ choices=$(IFS=,; echo "${sessions[*]}")
 sed -i "s/^var available = .*/var available = [$choices]/" "$stage$dest/greeter/Sessions.js"
 files=(i3-session qs-greeter DesignTokens.js StatusProbe.qml quotes.txt greeter/Sessions.js greeter/native/qmldir
   greeter/native/keyboard.qmltypes greeter/native/libkeyboard.so greeter/Keyboard.qml
-  lock/LockScreen.qml lock/LockBackdrop.qml greeter/Login.qml greeter.qml)
+  lock/LockScreen.qml lock/LockBackdrop.qml greeter/widgets.json greeter/Login.qml greeter.qml)
 if $refresh; then
   for file in "${files[@]}"; do
     if ! cmp -s "$stage$dest/$file" "$dest/$file" || [[ -x "$stage$dest/$file" && ! -x "$dest/$file" ]]; then

@@ -1,0 +1,12 @@
+{
+  "clock": true,
+  "date": true,
+  "greeting": true,
+  "quote": true,
+  "battery": true,
+  "network": true,
+  "audio": true,
+  "layout": true,
+  "capsLock": true,
+  "power": true
+}

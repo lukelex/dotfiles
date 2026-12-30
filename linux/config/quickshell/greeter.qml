@@ -3,6 +3,8 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Services.Greetd
 import Quickshell.Services.UPower
+import Quickshell.Services.Pipewire
+import Quickshell.Networking
 import "greeter"
 import "greeter/Sessions.js" as Sessions
 
@@ -14,7 +16,38 @@ ShellRoot {
     color: "#25384c"
     readonly property string helper: Quickshell.shellPath("qs-greeter")
     readonly property string mode: Quickshell.env("GREETER_WALLPAPER") || ""
-    readonly property var device: UPower.displayDevice
+    FileView {
+      id: config
+      path: Quickshell.shellPath("greeter/widgets.json")
+      blockLoading: true
+    }
+    readonly property var show: {
+      try { return JSON.parse(config.text()) ?? ({}) }
+      catch (_) { return {} }
+    }
+    readonly property var device: show.battery !== false ? UPower.displayDevice : null
+    // Only the greeter account's own PipeWire server is eligible.
+    readonly property var sink: show.audio !== false ? Pipewire.defaultAudioSink : null
+    PwObjectTracker { objects: window.sink ? [window.sink] : [] }
+    readonly property var output: sink?.ready ? sink.audio : null
+    readonly property int volume: output ? Math.round(output.volume * 100) : 0
+    readonly property string network: {
+      if (show.network === false || Networking.backend !== NetworkBackendType.NetworkManager) return ""
+      const devices = Networking.devices.values
+      if (devices.some(d => d.type === DeviceType.Wired && d.connected)) return qsTr("Ethernet")
+      if (devices.some(d => d.type === DeviceType.Wifi && d.connected)) return qsTr("Wi-Fi")
+      return ""
+    }
+    Connections {
+      target: window.output
+      function onVolumeChanged() { volumeFeedback.restart() }
+      function onMutedChanged() { volumeFeedback.restart() }
+    }
+    Timer {
+      id: volumeFeedback
+      interval: 50
+      onTriggered: if (window.output) login.volumeLevel(window.volume, window.output.muted)
+    }
     readonly property int hour: login.now.getHours()
     readonly property string frame: mode === "daylight"
       ? (hour < 5 || hour >= 20 ? "night-" : hour < 8 ? "dawn-" : hour < 17 ? "day-" : "dusk-")
@@ -29,7 +62,7 @@ ShellRoot {
     }
     StatusProbe {
       probeCommand: [window.helper, "actions"]
-      running: true
+      running: window.show.power !== false
       onSampled: text => login.actions = text.trim().split(" ").filter(Boolean)
     }
     StatusProbe {
@@ -66,8 +99,17 @@ ShellRoot {
       available: Greetd.available
       defaultUser: Quickshell.env("GREETER_USER") || ""
       Component.onCompleted: Qt.callLater(() => login.begin(login.defaultUser))
-      keyboardLayout: window.modifiers?.layout ?? ""
-      capsLock: window.modifiers?.capsLock ?? false
+      show: window.show
+      keyboardLayout: window.show.layout !== false ? window.modifiers?.layout ?? "" : ""
+      capsLock: window.show.capsLock !== false && !!window.modifiers?.capsLock
+      network: window.network
+      audio: !window.output ? "" : window.output.muted ? qsTr("Muted") : qsTr("Volume %1%").arg(window.volume)
+      onVolume: steps => {
+        const output = window.output
+        if (!output) return
+        if (!steps) output.muted = !output.muted
+        else output.volume = Math.max(0, Math.min(1, output.volume + steps * 0.05))
+      }
       quotes: sayings.text().split("\n").filter(Boolean)
       battery: !window.device?.ready || !window.device.isPresent ? ""
         : Math.round(window.device.percentage * 100) + "%  ·  "
