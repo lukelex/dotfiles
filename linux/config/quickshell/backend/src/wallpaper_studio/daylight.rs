@@ -5,6 +5,7 @@ use gdk_pixbuf::{prelude::PixbufLoaderExt, PixbufLoader};
 #[cfg(test)]
 mod bench;
 mod canyon;
+mod fog;
 mod fuji;
 mod illustration;
 mod relief;
@@ -258,6 +259,8 @@ struct Request {
   temperature: Option<f64>,
   #[serde(skip)]
   pack: Option<snow::Pack>,
+  #[serde(skip)]
+  mist: f64,
   #[serde(skip)]
   damp: f64,
   #[serde(default, rename = "seasonDate")]
@@ -811,6 +814,7 @@ pub(super) fn render(request: &str) -> io::Result<()> {
   ensure(&dir)?;
   r.damp = dampness(&r, &dir);
   r.pack = snow::load(&r, &dir);
+  r.mist = fog::remaining(&r, &dir);
   if let Some(pack) = r.pack {
     r.damp = r.damp.max(pack.wet);
   }
@@ -1040,6 +1044,11 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
   let aurora = terrain.aurora(alt, direct, lunar, r.time + ambient.aurora_ms, w);
   let width = w as usize;
   let rows = h as usize;
+  let mist = if r.mist > 0. && photo.is_none() {
+    fog::columns(&ridges, &view, shore, r.mist)
+  } else {
+    vec![]
+  };
   // Low mist pools toward the shore, above the nearest ridges. Its shape
   // is stable between the same slow ambient updates as the other mist.
   let fog_centers: Vec<_> = if weather.fog > 0. && photo.is_none() {
@@ -1131,6 +1140,17 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
       let y = row as f64 / h as f64;
       let scene_y = view.y(y);
       let water = scene_y > shore;
+      let mist_y = scene_y - shore.min(0.75);
+      // The two overlapping layers use the same vertical profile across a row.
+      let low_mist = !mist.is_empty() && (-0.17..0.03).contains(&mist_y);
+      let (upper, lower) = if low_mist {
+        (
+          smooth(1. - (mist_y + 0.09).abs() / 0.08),
+          smooth(1. - (mist_y + 0.05).abs() / 0.08),
+        )
+      } else {
+        (0., 0.)
+      };
       let damp = 0.22 * r.damp * smooth((y - 0.29) / 0.57);
       let (depth, phase, ripple) = water_row(scene_y, shore);
       let edge = smooth(depth / 0.055);
@@ -1475,6 +1495,10 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
           }
           c
         };
+        if low_mist {
+          let (high, low) = mist[col];
+          color = mix(color, air, high * upper + low * lower);
+        }
         if weather.cover > 0. {
           let bank = fog_centers
             .get(col)
@@ -1880,6 +1904,7 @@ mod tests {
       observation: None,
       temperature: None,
       pack: None,
+      mist: 0.,
       damp: 0.,
       season_date: String::new(),
       ambient: false,
@@ -1919,6 +1944,7 @@ mod tests {
       observation: None,
       temperature: None,
       pack: None,
+      mist: 0.,
       damp: 0.,
       season_date: String::new(),
       ambient: false,

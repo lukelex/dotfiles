@@ -133,7 +133,22 @@ fn landscape_frames() {
   compare(&scenes, 2, &samples);
 }
 
+#[test]
+#[ignore = "paired clear frames 10 minutes after fog lifts"]
+fn clearing_frames() {
+  paired(
+    &["", "scene:fuji", "scene:milford", "scene:highlands"],
+    4,
+    &[("", "", -4), ("", "sun", -4), ("2026-10-17", "sun", -4)],
+    true,
+  );
+}
+
 fn compare(scenes: &[&str], runs: usize, samples: &[(&str, &str, i64)]) {
+  paired(scenes, runs, samples, false)
+}
+
+fn paired(scenes: &[&str], runs: usize, samples: &[(&str, &str, i64)], clearing: bool) {
   let root = tempfile::tempdir().unwrap();
   let baseline = env::var_os("DAYLIGHT_BASELINE").expect("set DAYLIGHT_BASELINE to the old binary");
   let current = env::var_os("DAYLIGHT_BIN").unwrap_or_else(|| "target/release/qs-wallpaper".into());
@@ -155,7 +170,29 @@ fn compare(scenes: &[&str], runs: usize, samples: &[(&str, &str, i64)]) {
           if !weather.is_empty() {
             request["weather"] = json!(weather);
           }
+          if clearing && !weather.is_empty() {
+            let stamp = request["time"].as_i64().unwrap() / 1000 - 600;
+            request["observation"] = json!([stamp, "Test"]);
+            request["temperatureC"] = json!(7);
+            for (name, _) in &builds {
+              let dir = root.path().join(name).join("qs-daylight");
+              std::fs::create_dir_all(&dir).unwrap();
+              std::fs::write(
+                dir.join("mist.json"),
+                json!({
+                  "city":"Test","stamp":stamp-1200,"initial_c":5,"cleared":0,"rate":0
+                })
+                .to_string(),
+              )
+              .unwrap();
+            }
+          }
           let req = request.to_string();
+          let date = if clearing && weather.is_empty() {
+            "default"
+          } else {
+            date
+          };
           for (name, bin) in builds {
             run(
               Path::new(bin),
