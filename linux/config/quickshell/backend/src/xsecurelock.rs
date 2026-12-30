@@ -1,10 +1,11 @@
 //! Concurrent password and fingerprint PAM conversations. The renderer
 //! receives presentation states and never authorizes an unlock.
+mod sleep;
 use std::{
   io::{self, Read, Write},
   os::fd::{AsFd, AsRawFd},
   process::{Child, Command, Stdio},
-  time::Duration,
+  time::{Duration, Instant},
 };
 
 struct Helper(Child);
@@ -18,6 +19,8 @@ impl Drop for Helper {
 
 #[derive(PartialEq, Debug)]
 enum Action {
+  Clear,
+  Ignore,
   Edit,
   Cancel,
   Submit,
@@ -25,7 +28,14 @@ enum Action {
 
 fn edit(input: &mut [u8], len: &mut usize, byte: u8) -> Action {
   match byte {
-    27 | 0 => return Action::Cancel,
+    27 if *len == 0 => return Action::Ignore,
+    27 => {
+      // SAFETY: the entire password buffer is exclusively borrowed here.
+      unsafe { libc::explicit_bzero(input.as_mut_ptr().cast(), input.len()) };
+      *len = 0;
+      return Action::Clear;
+    }
+    0 => return Action::Cancel,
     b'\n' | b'\r' if *len > 0 => return Action::Submit,
     8 | 127 => {
       while *len > 0 {
@@ -148,33 +158,85 @@ fn respond(mut pam: impl Write, view: &mut Child, retry: bool) -> io::Result<Res
   }
   let mut len = 0;
   let mut input = std::fs::File::from(io::stdin().as_fd().try_clone_to_owned()?);
-  let mut reader = fingerprint();
+  let mut sleep = sleep::Sleep::subscribe().ok();
+  let mut suspended = false;
+  let mut start = true;
+  let mut reader: Option<Helper> = None;
   let mut prompted = false;
   if retry {
     view.stdin.as_mut().unwrap().write_all(b"E")?;
   }
   let mut editing = false;
+  let idle = Duration::from_secs(15);
+  let mut deadline = Some(Instant::now() + idle);
   loop {
+    // Drain queued transitions before starting a scan or accepting a match.
+    if let Some(watch) = &mut sleep {
+      match watch.next() {
+        Ok(Some(true)) => {
+          suspended = true;
+          drop(reader.take());
+          prompted = false;
+          watch.released();
+          view.stdin.as_mut().unwrap().write_all(b"D")?;
+          continue;
+        }
+        Ok(Some(false)) => {
+          watch.resume();
+          suspended = false;
+          start = true;
+          continue;
+        }
+        Err(()) => {
+          sleep = None;
+          suspended = false;
+          start = reader.is_none();
+        }
+        Ok(None) => (),
+      }
+    }
+    if start && !suspended {
+      reader = fingerprint();
+      prompted = false;
+      start = false;
+      deadline.get_or_insert_with(|| Instant::now() + idle);
+    }
+    // Expire keyboard input independently of scanner events and ignored keys.
+    if deadline.is_some_and(|end| Instant::now() >= end) {
+      if !suspended && (reader.is_none() || !prompted) {
+        drop(secret);
+        hide(view);
+        return Ok(Response::Cancelled);
+      }
+      // SAFETY: the locked allocation is live and exclusively owned here.
+      unsafe { libc::explicit_bzero(secret.0.as_mut_ptr().cast(), secret.0.len()) };
+      len = 0;
+      editing = false;
+      deadline = None;
+      view.stdin.as_mut().unwrap().write_all(b"I")?;
+    }
     let scan = reader
       .as_ref()
       .and_then(|r| r.0.stdout.as_ref())
       .map_or(-1, AsRawFd::as_raw_fd);
-    let mut fds = [input.as_raw_fd(), watcher.as_raw_fd(), scan].map(|fd| libc::pollfd {
+    let bus = sleep.as_ref().map_or(-1, sleep::Sleep::fd);
+    let mut fds = [input.as_raw_fd(), watcher.as_raw_fd(), scan, bus].map(|fd| libc::pollfd {
       fd,
       events: libc::POLLIN,
       revents: 0,
     });
+    let timeout = deadline.map_or(-1, |end| {
+      end.saturating_duration_since(Instant::now()).as_millis() as i32 + 1
+    });
     // SAFETY: all descriptors remain live until poll returns; -1 disables scanning.
-    let events = unsafe { libc::poll(fds.as_mut_ptr(), 3, 15000) };
-    if events == 0 {
-      drop(secret);
-      hide(view);
-      return Ok(Response::Cancelled);
+    let events = unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as _, timeout) };
+    if events == 0 || (events > 0 && fds[3].revents != 0) {
+      continue;
     }
     if events < 0 || fds[1].revents != 0 || fds[0].revents & !libc::POLLIN != 0 {
       return Ok(Response::Cancelled);
     }
-    // Prefer keyboard input (including Escape) when both become ready.
+    // Prefer keyboard input when both become ready.
     if fds[0].revents == 0 {
       let Some(mut worker) = reader.take() else {
         continue;
@@ -199,7 +261,10 @@ fn respond(mut pam: impl Write, view: &mut Child, retry: bool) -> io::Result<Res
             Response::Cancelled
           });
         }
-        _ => view.stdin.as_mut().unwrap().write_all(b"D")?,
+        _ => {
+          view.stdin.as_mut().unwrap().write_all(b"D")?;
+          deadline.get_or_insert_with(|| Instant::now() + idle);
+        }
       }
       continue;
     }
@@ -207,20 +272,22 @@ fn respond(mut pam: impl Write, view: &mut Child, retry: bool) -> io::Result<Res
     input.read_exact(&mut byte)?;
     // A scan can expire while the password prompt is still open.
     if len == 0 && matches!(byte[0], b'\r' | b'\n') && reader.is_none() {
-      prompted = false;
-      reader = fingerprint();
+      start = true;
     }
     let previous = len;
     let action = edit(&mut secret.0, &mut len, byte[0]);
     // SAFETY: clear the temporary input byte even on cancellation.
     unsafe { libc::explicit_bzero(byte.as_mut_ptr().cast(), 1) };
     match action {
+      Action::Ignore => continue,
+      Action::Clear => view.stdin.as_mut().unwrap().write_all(&[mask(&[])])?,
       Action::Cancel => {
         drop(secret);
         hide(view);
         return Ok(Response::Cancelled);
       }
       Action::Edit => {
+        deadline = Some(Instant::now() + idle);
         if !editing {
           view.stdin.as_mut().unwrap().write_all(b"P")?;
           editing = true;
@@ -350,7 +417,10 @@ mod tests {
     }
     assert_eq!(&buf[..len], b"a");
     assert_eq!(edit(&mut buf, &mut len, 13), Action::Submit);
-    assert_eq!(edit(&mut buf, &mut len, 27), Action::Cancel);
+    assert_eq!(edit(&mut buf, &mut len, 27), Action::Clear);
+    assert_eq!(len, 0);
+    assert_eq!(buf, [0; 3]);
+    assert_eq!(edit(&mut buf, &mut len, 27), Action::Ignore);
   }
 }
 pub fn microphone_active() -> std::io::Result<bool> {

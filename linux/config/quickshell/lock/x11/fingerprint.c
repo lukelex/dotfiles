@@ -13,6 +13,8 @@ static int converse(int count, const struct pam_message **messages,
   for (int i = 0; i < count; ++i) {
     int style = messages[i]->msg_style;
     if (style != PAM_TEXT_INFO && style != PAM_ERROR_MSG) return PAM_CONV_ERR;
+    // A ready reader can wait indefinitely for a touch.
+    if (style == PAM_TEXT_INFO) alarm(0);
     if (write(STDOUT_FILENO, style == PAM_TEXT_INFO ? "F" : "N", 1) != 1)
       return PAM_CONV_ERR;
   }
@@ -34,6 +36,7 @@ int main(int argc, char **argv) {
   status = pam_set_item(pam, PAM_RUSER, user);
   if (status == PAM_SUCCESS) status = pam_set_item(pam, PAM_TTY, getenv("DISPLAY"));
   if (status == PAM_SUCCESS) status = pam_authenticate(pam, PAM_DISALLOW_NULL_AUTHTOK);
+  alarm(20);
   if (status == PAM_SUCCESS) status = pam_acct_mgmt(pam, 0);
   const void *identity = NULL;
   int matched = status == PAM_SUCCESS && pam_get_item(pam, PAM_USER, &identity) == PAM_SUCCESS

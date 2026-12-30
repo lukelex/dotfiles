@@ -16,6 +16,7 @@ test -x "$qs/backend/target/release/qs-fingerprint"
 cat >"$lab/reader.c" <<'EOF'
 #include <security/pam_modules.h>
 #include <security/pam_ext.h>
+#include <fcntl.h>
 #include <unistd.h>
 int pam_sm_authenticate(pam_handle_t *p, int flags, int argc, const char **argv) {
   if (!access("/etc/pam.d/fixture-unavailable", F_OK)) return PAM_AUTHINFO_UNAVAIL;
@@ -24,12 +25,25 @@ int pam_sm_authenticate(pam_handle_t *p, int flags, int argc, const char **argv)
   pam_error(p, "Retry");
   sleep(1);
   pam_info(p, "Reader ready");
-  sleep(3);
+  if (!access("/etc/pam.d/fixture-idle", F_OK)) {
+    int fd = open("/etc/pam.d/fixture-idle", O_RDONLY);
+    char signal;
+    if (fd < 0 || read(fd, &signal, 1) != 1) return PAM_AUTH_ERR;
+    close(fd);
+  } else sleep(3);
   return access("/etc/pam.d/fixture-match", F_OK) == 0 ? PAM_SUCCESS : PAM_AUTH_ERR;
 }
 EOF
 cc -shared -fPIC "$lab/reader.c" -lpam -o "$lab/reader.so"
-if [[ ${1:-} == --fingerprint ]]; then touch "$lab/pam/fixture-match"; fi
+if [[ ${1:-} == --sleep ]]; then
+  cc "$qs/lock/x11/test-login.c" -lsystemd -o "$lab/login"
+  touch "$lab/pam/fixture-match"
+  mkfifo "$lab/pam/fixture-idle"
+fi
+if [[ ${1:-} == --fingerprint ]]; then
+  touch "$lab/pam/fixture-match"
+  mkfifo "$lab/pam/fixture-idle"
+fi
 if [[ ${1:-} == --no-reader ]]; then touch "$lab/pam/fixture-unavailable"; fi
 if [[ ${1:-} == --resize ]]; then touch "$lab/resize" "$lab/pam/fixture-unavailable"; fi
 if [[ ${1:-} == --blank ]]; then
@@ -216,7 +230,15 @@ if [[ ${1:-} == --denied ]]; then
 fi
 limit=35
 if [[ ${BENCH_LONG:-} == 1 ]]; then limit=110; fi
-timeout -k 2 "$limit" xvfb-run -a -s '-screen 0 1280x720x24' bash -eu <<'SESSION'
+private=()
+if [[ -x login ]]; then private=(dbus-run-session --); fi
+timeout -k 2 "$limit" xvfb-run -a -s '-screen 0 1280x720x24' "${private[@]}" bash -eu <<'SESSION'
+if [[ -x login ]]; then
+  export DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS"
+  ./login </dev/null &
+  login=$!
+  unset DBUS_SESSION_BUS_ADDRESS
+fi
 i3 -c "$PWD/i3config" >i3.log 2>&1 &
 wm=$!
 sleep .5
@@ -439,11 +461,38 @@ fi
 if [[ -f pam/fixture-match ]]; then
   owner=$(pgrep -P "$locker" -x xsecurelock)
   auth=$(pgrep -P "$owner" -x auth_qs)
-  pgrep -P "$auth" -x qs-fingerprint >/dev/null
-  # Successful scanner authentication while the password is incomplete.
+  scanner=$(pgrep -P "$auth" -x qs-fingerprint)
+  if [[ -x login ]]; then
+    kill -USR1 "$login"
+    sleep .5
+    ! kill -0 "$scanner" 2>/dev/null || exit 1
+    kill -0 "$auth"
+    ./check
+    kill -USR2 "$login"
+    sleep .8
+    pgrep -P "$auth" -x qs-fingerprint >/dev/null
+    echo match >pam/fixture-idle
+    wait "$locker"
+    echo 'Scanner released on sleep and unlocked after resume'
+    exit 0
+  fi
+  if [[ -p pam/fixture-idle ]]; then
+    xdotool key Escape Escape
+    sleep .7
+    kill -0 "$scanner"
+    xdotool type test
+    xdotool key Escape Escape
+  fi
+  # Leave a partial password for the idle timeout or scanner match.
   xdotool type test
   sleep .3
   snap fingerprint
+  if [[ -p pam/fixture-idle ]]; then
+    sleep 20
+    kill -0 "$scanner"
+    xdotool key Escape
+    echo match >pam/fixture-idle
+  fi
   wait "$locker"
   echo 'X11 fingerprint fixture unlocked'
   exit 0
@@ -462,8 +511,13 @@ if cmp -s "$CAPTURE_DIR/auth.png" "$CAPTURE_DIR/typing.png"; then
   echo "No masked input feedback" >&2
   exit 1
 fi
-xdotool key BackSpace ctrl+u
+xdotool key BackSpace Escape
 sleep .25
+snap cleared-password
+for frame in auth cleared-password; do
+  magick "$CAPTURE_DIR/$frame.png" -crop 340x52+470+415 +repage "rgb:$frame.rgb"
+done
+cmp auth.rgb cleared-password.rgb
 ./check dismissal &
 monitor=$!
 sleep .08
