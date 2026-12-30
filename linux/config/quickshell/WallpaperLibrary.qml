@@ -337,8 +337,13 @@ Scope {
   }
   onIntervalsChanged: restartRotation()
   onSuspendedChanged: {
-    if (!suspended) { deadlines = {}; restartRotation() }
+    if (!suspended) {
+      deadlines = {}
+      restartRotation()
+      Qt.callLater(library.checkRule)
+    }
   }
+  onOnBatteryChanged: now = Date.now()
   function retry(target) {
     if (!target && mode !== "shuffle") {
       lastRule = ""
@@ -359,8 +364,11 @@ Scope {
   }
   Timer {
     id: rotation
-    interval: 15000
-    running: library.scheduled
+    // Timed pauses need a clock tick to expire. Indefinite and battery
+    // pauses end via property changes alone.
+    interval: library.onBattery && library.mode === "daylight" && !library.nextChange ? 60000 : 15000
+    running: library.scheduled && library.state.pausedUntil !== -1
+      && !(library.state.pauseBattery && library.onBattery)
     repeat: true
     onTriggered: library.rotateIfDue()
   }

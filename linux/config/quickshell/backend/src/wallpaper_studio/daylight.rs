@@ -862,6 +862,21 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
   };
   let sample_radius = (0.005 * w as f64 / view.span).round().max(1.) as usize;
   let snowline = terrain.snowline() + season.snow_shift;
+  // A ridge's exposure is shared by every row, including its reflection.
+  let snow_cover: Vec<[f64; 5]> = if weather.snow && photo.is_none() {
+    (0..ridges.len())
+      .map(|col| {
+        let left = ridges[col.saturating_sub(sample_radius)];
+        let right = ridges[(col + sample_radius).min(ridges.len() - 1)];
+        std::array::from_fn(|k| {
+          let rise = (right[k] - left[k]).abs();
+          0.89 * (1. - 0.75 * smooth(rise / 0.055)) * (1. - 0.105 * k as f64)
+        })
+      })
+      .collect()
+  } else {
+    vec![]
+  };
   let snow_light = mix(highlight, ice, season.winter * daylight * 0.86);
   let base = mix([8., 16., 34.], season.base(terrain.base()), daylight);
   let ambient = Ambient::at(r.time, r.ambient && photo.is_none());
@@ -1040,11 +1055,15 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
                 if d < 1. {
                   let [a, b, z] = moon.direction;
                   let lit = smooth(0.5 + 18. * (dx * a + dy * b + (1. - d).sqrt() * z));
-                  let disk = mix(mix(top, horizon, smooth(v / 0.63)), light, lit);
+                  // Let the actual twilight sky show through the unlit side.
                   c = mix(
                     c,
-                    disk,
-                    moon.visible * night * smooth((1. - d) * 10.) * smooth(moon.fraction * 100.),
+                    light,
+                    lit
+                      * moon.visible
+                      * night
+                      * smooth((1. - d) * 10.)
+                      * smooth(moon.fraction * 100.),
                   );
                 }
               }
@@ -1073,14 +1092,11 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
                 snow * (0.04 + 0.15 * lunar * night + 0.64 * daylight),
               );
               if weather.snow {
-                let rise = (ridges[(col + sample_radius).min(width - 1)][k]
-                  - ridges[col.saturating_sub(sample_radius)][k])
-                  .abs();
-                let retention = 1. - 0.75 * smooth(rise / 0.055);
+                let retention = snow_cover[col][k] * (0.45 + 0.55 * slope);
                 c = mix(
                   c,
                   ice,
-                  0.82 * retention * smooth(1. - (v - height) / (0.025 + 0.11 * slope)),
+                  retention * smooth(1. - (v - height) / (0.012 + 0.16 * slope * slope)),
                 );
               }
               let shade = if moonlight > 0. {
