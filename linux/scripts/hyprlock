@@ -4,6 +4,19 @@ set -Eeuo pipefail
 
 dotfiles="$HOME/dotfiles"
 if [[ ${1:-} != --render ]]; then
+  root="$dotfiles/linux/config/quickshell"
+  release="$root/backend/target/release"
+  if [[ $# == 0 && ${QS_WAYLAND_LOCK:-quickshell} == quickshell &&
+        -n ${WAYLAND_DISPLAY:-} && -r "$root/wayland-lock.qml" &&
+        -x "$release/qs-lock-pam" && -x "$release/qs-backend" ]] && command -v qs >/dev/null; then
+    # Only the authenticated transition exits with 42. Even a clean
+    # unsolicited shutdown must fall back to the independent locker.
+    status=0
+    (ulimit -c 0; exec env QT_QPA_PLATFORM=wayland qs -p "$root/wayland-lock.qml") || status=$?
+    if [[ $status == 42 ]]; then exit 0; fi
+    echo "Wayland lock exited unexpectedly ($status); starting Hyprlock" >&2
+    exec hyprlock --config "$dotfiles/linux/config/hypr/hyprlock-minimal.conf" --grace 0 --immediate-render
+  fi
   # Bound the entire optional render pipeline, including IPC and subprocesses.
   config="$dotfiles/linux/config/hypr/hyprlock-minimal.conf"
   generated=$(mktemp "${XDG_RUNTIME_DIR:-/run/user/$UID}/hyprlock.XXXXXX.conf" 2> /dev/null || true)

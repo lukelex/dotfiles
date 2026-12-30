@@ -33,6 +33,15 @@ for command in fprintd-list magick qs; do
 done
 chmod +x "$temporary/bin/"*
 
+touch "$release/../../../wayland-lock.qml"
+cp "$temporary/bin/qs" "$release/qs-lock-pam"
+printf '#!/usr/bin/bash\nexit "${MOCK_EXIT:-0}"\n' > "$temporary/bin/qs"
+WAYLAND_DISPLAY=fixture MOCK_EXIT=42 "$repo_root/linux/scripts/hyprlock"
+test ! -e "$LOCK_ARGUMENTS"
+WAYLAND_DISPLAY=fixture MOCK_EXIT=0 "$repo_root/linux/scripts/hyprlock"
+grep -F 'hyprlock-minimal.conf' "$LOCK_ARGUMENTS" >/dev/null
+rm "$release/qs-lock-pam" "$LOCK_ARGUMENTS" "$LOCK_ARGUMENTS.config"
+
 # A stalled compositor query is bounded as part of the full render budget.
 HANG_RENDER=1 timeout -k 1 5 "$repo_root/linux/scripts/hyprlock"
 grep -F 'placeholder_text = Password' "$LOCK_ARGUMENTS.config" > /dev/null

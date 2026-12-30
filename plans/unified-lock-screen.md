@@ -2,7 +2,37 @@
 
 Replace i3lock-color and Hyprlock with the same Qt Quick scene, authentication
 experience, settings and widgets. Keep session locking independent of the bar.
-X11 now defaults to XSecureLock with Qt Quick. Hyprland still uses Hyprlock.
+X11 uses XSecureLock with Qt Quick. Hyprland uses the same scene through
+`wayland-lock.qml` after the desktop backend build. Keep Hyprlock installed.
+
+### Wayland operation
+
+Run `./linux/install/sync --desktop` with the Hyprland selection. The normal
+resource pass links Quickshell and the on-demand lock unit, installs `u_exit`,
+and runs `scripts/backend build`. That build installs and checks the PAM
+helper and private policy under `backend/target/release`. No extra service
+enablement or system PAM edits are needed. Package-only sync skips this step.
+
+`linux/scripts/hyprlock` keeps the existing supervisor entry point and
+hypridle readiness check. Quickshell runs separately from the bar, with
+file reload disabled. `WlSessionLock` creates a surface per output and
+shares one input buffer, PAM pair and set of widget subscriptions. Only
+a successful PAM exit with a secure lock starts dismissal. The helper
+checks the current UID's username and account policy for both methods.
+Password input goes over stdin and supports one hidden PAM prompt. An
+unanswered entry clears after 15 seconds. No system PAM files are installed.
+
+Missing builds use Hyprlock. An unexpected exit or failure to acquire the
+lock in 3.5 seconds launches minimal Hyprlock. Recovery after a compositor
+has orphaned a secure lock depends on that compositor. To force rollback:
+`systemctl --user set-environment QS_WAYLAND_LOCK=hyprlock`. Undo with
+`systemctl --user unset-environment QS_WAYLAND_LOCK`.
+
+Run `linux/config/quickshell/lock/test-wayland` after building, with Sway,
+wtype, Bubblewrap and OpenSSL. This uses a private compositor, disposable
+password and PAM policy. It checks rejection, retry, Escape, output addition,
+scanner account denial and simulated fingerprint success. Physical Hyprland
+readiness, crash recovery, reader hardware and suspend remain to be tested.
 
 ### X11 daylight backgrounds
 

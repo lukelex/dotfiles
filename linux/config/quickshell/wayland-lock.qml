@@ -1,0 +1,277 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import Quickshell.Wayland
+import Quickshell.Hyprland
+import Quickshell.Services.Mpris
+import "lock"
+
+ShellRoot {
+  id: root
+  settings.watchFiles: false
+  readonly property string bin: Quickshell.shellPath("backend/target/release/")
+  readonly property string home: Quickshell.env("HOME")
+  property bool authenticated: false
+  property string entry: ""
+  property string feedback: ""
+  property string scanner: ""
+  property var frame: null
+  property var status: ({})
+  readonly property var options: frame?.options ?? preferences
+  property var preferences: ({})
+  readonly property bool hypr: !!Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")
+  readonly property bool privacy: options.showPrivacy !== false
+  Connections {
+    target: root.hypr ? Hyprland : null
+    function onRawEvent(event) {
+      if (event.name === "activelayout") keyboardUpdate.restart()
+    }
+  }
+  Timer {
+    id: keyboardUpdate
+    interval: 80
+    running: root.hypr
+    onTriggered: if (!keyboard.running) keyboard.running = true
+  }
+  Process {
+    id: keyboard
+    property var state: ({})
+    command: ["/usr/bin/timeout", "1", "hyprctl", "-j", "devices"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        const devices = JSON.parse(text.trim() || "{}").keyboards ?? []
+        keyboard.state = devices.find(k => k.main) ?? devices[0] ?? ({})
+      }
+    }
+  }
+  Variants {
+    model: root.options.showMedia ? Mpris.players.values : []
+    delegate: Connections {
+      required property var modelData
+      target: modelData
+      function onMetadataChanged() { update.restart() }
+      function onPlaybackStateChanged() { update.restart() }
+      Component.onCompleted: update.restart()
+      Component.onDestruction: update.restart()
+    }
+  }
+  FileView {
+    path: Quickshell.env("DOTFILES_PREFERENCES") || root.home + "/dotfiles/linux/config/system-settings/preferences.json"
+    onLoaded: root.preferences = JSON.parse(text()).lockScreen ?? ({})
+  }
+
+  function accept(): void {
+    if (!session.secure || authenticated) return
+    authenticated = true
+    entry = ""
+    dismiss.start()
+  }
+  Timer {
+    // Leave time for Hyprlock inside the supervisor's readiness budget.
+    interval: 3500
+    running: !session.secure && !root.authenticated
+    onTriggered: Qt.exit(1)
+  }
+  Timer {
+    id: dismiss
+    interval: 210
+    onTriggered: {
+      session.locked = false
+      Qt.callLater(() => Qt.exit(42))
+    }
+  }
+  Timer {
+    id: clear
+    interval: 15000
+    onTriggered: {
+      root.entry = ""
+      root.feedback = ""
+    }
+  }
+  function key(event): void {
+    event.accepted = true
+    if (hypr && event.key === Qt.Key_CapsLock) keyboardUpdate.restart()
+    const action = ({
+      [Qt.Key_MediaPlay]: "toggle", [Qt.Key_MediaPause]: "pause",
+      [Qt.Key_MediaTogglePlayPause]: "toggle", [Qt.Key_MediaNext]: "next",
+      [Qt.Key_MediaPrevious]: "previous"
+    })[event.key]
+    if (action) {
+      if (options.allowMediaKeys && !event.isAutoRepeat && !playback.running) {
+        playback.command = [bin + "qs-backend", "session-lock", "media-" + action]
+        playback.running = true
+      }
+      return
+    }
+    if (authenticated || password.running) return
+    if (event.key === Qt.Key_Escape) {
+      entry = ""
+    } else if (event.key === Qt.Key_Backspace) {
+      entry = Array.from(entry).slice(0, -1).join("")
+    } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+      if (!entry || event.isAutoRepeat || !session.secure) return
+      clear.stop()
+      feedback = qsTr("Verifying…")
+      password.running = true
+      return
+    } else if (event.text && !/[\x00-\x1f\x7f]/.test(event.text) && entry.length < 512) {
+      entry += event.text
+    } else return
+    feedback = ""
+    clear.restart()
+  }
+  Process {
+    id: playback
+    onExited: update.restart()
+  }
+  Process {
+    id: password
+    command: [root.bin + "qs-lock-pam", "--password"]
+    stdinEnabled: true
+    onStarted: {
+      write(root.entry + "\n")
+      root.entry = ""
+    }
+    onExited: (code, status) => {
+      if (code === 0 && status === 0) root.accept()
+      else {
+        root.feedback = qsTr("Authentication failed")
+        clear.restart()
+      }
+    }
+  }
+  Process {
+    id: fingerprint
+    command: [root.bin + "qs-lock-pam", root.bin + "lock-pam"]
+    stdout: SplitParser {
+      splitMarker: ""
+      onRead: data => root.scanner = data.endsWith("F") ? "ready" : "retry"
+    }
+    onExited: (code, status) => {
+      root.scanner = code === 0 && status === 0 ? "matched" : ""
+      if (code === 0 && status === 0) root.accept()
+    }
+  }
+  WlSessionLock {
+    id: session
+    locked: true
+    onSecureStateChanged: if (secure) fingerprint.running = true
+    WlSessionLockSurface {
+      LockScreen {
+        anchors.fill: parent
+        focus: true
+        Keys.onPressed: event => root.key(event)
+        wallpaper: root.frame
+        widgets: Object.assign({}, root.preferences, root.status)
+        fingerprint: root.scanner
+        fingerprintIcon: "file://" + Quickshell.shellPath("../lucide/svg/fingerprint.svg")
+        unlocking: root.authenticated
+        rejected: root.feedback === qsTr("Authentication failed") && !root.entry
+        message: root.entry ? qsTr("Password") : root.feedback
+        dotCount: Math.min(16, Array.from(root.entry).length)
+        capsLock: root.options.showCapsLock !== false && !!keyboard.state.capsLock
+        keyboardLayout: root.options.showLayout !== false ? keyboard.state.active_keymap ?? "" : ""
+        cameraActive: root.privacy && root.options.showCamera === true && camera.active
+        microphoneActive: root.privacy && root.options.showMicrophone === true && mic.active
+      }
+    }
+  }
+  Timer {
+    id: refresh
+    interval: 60000
+    repeat: true
+    running: true
+    triggeredOnStart: true
+    onTriggered: {
+      widgets.running = true
+      if (!root.frame) wallpaper.running = true
+      if (root.privacy && root.options.showMicrophone) mic.running = true
+    }
+  }
+  FileView {
+    path: root.home + "/wallpaper.png"
+    watchChanges: root.options.followWallpaper !== false
+    onFileChanged: schedule.restart()
+  }
+  Timer {
+    id: schedule
+    interval: 200
+    onTriggered: {
+      if (wallpaper.running) restart()
+      else wallpaper.running = true
+    }
+  }
+  Timer {
+    id: nextFrame
+    onTriggered: schedule.restart()
+  }
+  Process {
+    id: wallpaper
+    command: ["/usr/bin/timeout", "-k", "1", "8", root.bin + "qs-wallpaper", "lock-frame"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        if (!text.trim()) return
+        const value = JSON.parse(text)
+        if (value.key && value.key !== root.frame?.key) {
+          value.sharp = "file://" + value.sharp
+          value.blur = "file://" + value.blur
+          root.frame = value
+        }
+        if (value.next > 0) {
+          nextFrame.interval = Math.max(250, Math.min(60000, value.next * 1000 - Date.now()))
+          nextFrame.restart()
+        }
+      }
+    }
+  }
+  FileView {
+    path: (Quickshell.env("XDG_STATE_HOME") || root.home + "/.local/state") + "/dotfiles/notifications.conf"
+    watchChanges: true
+    onFileChanged: update.restart()
+  }
+  Timer {
+    id: update
+    interval: 200
+    onTriggered: {
+      if (widgets.running) restart()
+      else widgets.running = true
+    }
+  }
+  Process {
+    id: widgets
+    command: ["/usr/bin/timeout", "-k", "1", "5", root.bin + "qs-backend", "session-lock", "widgets"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        root.status = {}
+        const data = JSON.parse(text.trim() || "{}")
+        if (data.art) data.art = "file://" + data.art + "?v=" + encodeURIComponent(data.artRevision)
+        root.status = data
+      }
+    }
+  }
+  Process {
+    id: camera
+    property bool active: false
+    running: root.privacy && root.options.showCamera === true
+    command: [root.bin + "qs-backend", "session-lock", "camera-activity"]
+    stdout: SplitParser { onRead: data => camera.active = data.trim() === "true" }
+  }
+  Process {
+    id: mic
+    property bool active: false
+    command: [root.bin + "qs-backend", "session-lock", "microphone-active"]
+    stdout: StdioCollector { onStreamFinished: mic.active = text.trim() === "true" }
+  }
+  Process {
+    running: (root.privacy && root.options.showMicrophone === true) || root.options.showAudio === true
+    onStarted: if (root.privacy && root.options.showMicrophone) mic.running = true
+    command: ["/usr/bin/env", "LC_ALL=C", "pactl", "subscribe"]
+    stdout: SplitParser {
+      onRead: data => {
+        if (root.privacy && root.options.showMicrophone && data.includes(" on source")) mic.running = true
+        if (root.options.showAudio && data.includes(" on sink #")) update.restart()
+      }
+    }
+  }
+}

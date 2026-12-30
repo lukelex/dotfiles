@@ -1,0 +1,65 @@
+#!/usr/bin/bash
+# Disposable headless Wayland session and PAM identity. Never send keys to
+# the invoking user's compositor or run PAM against the host configuration.
+set -euo pipefail
+cd "$(dirname "$(realpath "$0")")/.."
+lab=$(mktemp -d)
+trap 'if [[ -n ${pid:-} ]]; then kill "$pid" 2>/dev/null || true; fi; rm -rf "$lab"' EXIT
+unset WAYLAND_DISPLAY WAYLAND_SOCKET SWAYSOCK HYPRLAND_INSTANCE_SIGNATURE
+export XDG_RUNTIME_DIR="$lab" WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1
+export QT_QPA_PLATFORM=wayland QT_QUICK_BACKEND=software
+if [[ ${1:-} == --capture ]]; then
+  # Only capture an explicitly supplied private Xvfb display.
+  export DISPLAY="${TEST_XVFB:?Private Xvfb display required}" WLR_BACKENDS=x11
+else
+  unset DISPLAY
+fi
+mkdir "$lab/pam"
+printf 'fixture:%s:%s:%s::/tmp:/bin/sh\n' "$(echo sample | openssl passwd -6 -stdin)" "$UID" "$(id -g)" > "$lab/passwd"
+printf 'auth required pam_unix.so nodelay\naccount required pam_unix.so\n' > "$lab/pam/system-local-login"
+printf 'output * resolution 1280x720\n' > "$lab/config"
+sway -c "$lab/config" >"$lab/sway.log" 2>&1 &
+pid=$!
+sleep .5
+kill -0 "$pid"
+socket=$(find "$lab" -type s -name 'wayland-*' -print -quit)
+[[ -S $socket ]]
+export WAYLAND_DISPLAY="${socket##*/}"
+bin=$PWD/backend/target/release
+[[ -x $bin/qs-lock-pam ]]
+if [[ ${1:-} == --capture ]]; then
+  # Image loaders may require their own sandbox outside the PAM namespace.
+  XDG_CACHE_HOME="$lab/cache" "$bin/qs-wallpaper" lock-frame >/dev/null
+fi
+mkdir "$lab/policy"
+start() {
+  timeout 12 bwrap --die-with-parent --ro-bind / / --dev /dev --proc /proc \
+    --bind "$lab" "$lab" --ro-bind "$lab/pam" /etc/pam.d --ro-bind "$lab/passwd" /etc/passwd \
+    --ro-bind "$lab/policy" "$bin/lock-pam" --setenv XDG_CACHE_HOME "$lab/cache" \
+    qs -p "$PWD/wayland-lock.qml" >"$lab/log" 2>&1 &
+  locker=$!
+  sleep 1
+}
+finish() {
+  local status=0
+  wait "$locker" || status=$?
+  if [[ $status != 42 ]]; then cat "$lab/log"; exit 1; fi
+  if grep -E 'WARN scene:|ERROR scene:' "$lab/log"; then exit 1; fi
+}
+echo -e 'auth required pam_permit.so\naccount required pam_deny.so' > "$lab/policy/qs-fingerprint"
+start
+if [[ ${1:-} == --capture ]]; then
+  sleep 2
+  magick import -window root "$CAPTURE_DIR/wayland.png"
+fi
+wtype -s 200 wrong -k Return
+sleep .5
+kill -0 "$locker"
+swaymsg -s "$lab/sway-ipc.$UID.$pid.sock" create_output >/dev/null
+wtype -s 200 abc -k Escape sample -k Return
+finish
+echo 'Password retry, scanner account denial, Escape and output addition passed'
+echo -e 'auth required pam_permit.so\naccount required pam_permit.so' > "$lab/policy/qs-fingerprint"
+start
+finish
+echo 'Simulated fingerprint unlock passed'
