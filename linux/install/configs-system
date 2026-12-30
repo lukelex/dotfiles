@@ -21,12 +21,6 @@ fi
 run sudo mkdir -p "/etc/ly"
 install_link "$DOT_CONFIG/ly.ini" "/etc/ly/config.ini"
 
-# nwg-hello runs as the unprivileged greetd user, so install copies of its
-# theme rather than symlinks into the user's dotfiles (which may be private).
-run sudo install -d "/etc/nwg-hello"
-install_copy "$DOT_CONFIG/nwg-hello/nwg-hello.json" "/etc/nwg-hello/nwg-hello.json"
-install_copy "$DOT_CONFIG/nwg-hello/nwg-hello.css" "/etc/nwg-hello/nwg-hello.css"
-
 # NetworkManager's default backend is preferred. Remove only our old override;
 # an administrator's file or differently targeted link remains theirs.
 wifi_override=/etc/NetworkManager/conf.d/wifi_backend.conf

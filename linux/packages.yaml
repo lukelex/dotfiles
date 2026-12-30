@@ -403,6 +403,8 @@ profiles:
         qt6-multimedia-ffmpeg:
         qt6-svg:
         qt6-wayland:
+        cage:
+        greetd:
         quickshell:
           configs:
             - linux/config/quickshell:$XDG_CONFIG_HOME/quickshell
@@ -451,7 +453,6 @@ profiles:
         awww:
         grim:
         hypridle:
-        nwg-hello:
         hyprland:
           configs:
             - linux/config/hypr:$XDG_CONFIG_HOME/hypr
@@ -494,8 +495,6 @@ profiles:
           configs:
             - linux/config/rofi:$XDG_CONFIG_HOME/rofi
         rofi-bluetooth-git:
-        cage:
-        greetd:
         simplescreenrecorder:
         sxhkd:
         xautolock:

@@ -94,7 +94,7 @@ case "$1" in mkdir|ln|mv|install|mktemp|rm) exec "$@" ;; *) exit 0 ;; esac
   assert "points to" in result.stderr
 
   config = root / "linux/config"
-  for name in ("tmpfiles.d/platform-profile.conf", "ly.ini", "nwg-hello/nwg-hello.json", "nwg-hello/nwg-hello.css"):
+  for name in ("tmpfiles.d/platform-profile.conf", "ly.ini"):
     put(config / name, "repo config")
   put(root / "linux/devices/pointers.conf", "pointers")
   put(root / "linux/system/system-sleep/90-bluetooth-resume", "bluetooth")
@@ -105,14 +105,16 @@ case "$1" in mkdir|ln|mv|install|mktemp|rm) exec "$@" ;; *) exit 0 ;; esac
   put(wifi, "user backend")
   theme = etc / "nwg-hello/nwg-hello.css"
   put(theme, "user theme")
+  recovery = etc / "systemd/system/dotfiles-fprint-recovery.service"
+  put(recovery, "previous recovery")
   run("configs-system", ok=False)
   assert wifi.read_text() == "user backend" and theme.read_text() == "user theme"
   run("configs-system", "--replace")
-  assert theme.read_text() == "repo config"
+  assert theme.read_text() == "user theme"
   for target in (etc / "systemd/system/dotfiles-fprint-recovery.service",
                  base / "system/usr/share/polkit-1/rules.d/50-dotfiles-fprint-recovery.rules"):
     assert not target.is_symlink() and target.read_text() == "recovery"
-  assert next(theme.parent.glob(".dotfiles-backup-*/nwg-hello.css")).read_text() == "user theme"
+  assert next(recovery.parent.glob(".dotfiles-backup-*/dotfiles-fprint-recovery.service")).read_text() == "previous recovery"
   wifi.unlink()
   wifi.symlink_to(config / "network-manager.conf")
   run("configs-system")

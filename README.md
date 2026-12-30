@@ -162,6 +162,9 @@ version of Bibata Modern Amber and links `~/.xprofile`. The default size is
 ### Quickshell login for Arch (i3 and Hyprland)
 
 Run `./linux/install/greeter` as your normal user after desktop setup.
+Desktop profiles now include Cage and greetd for both i3 and Hyprland.
+If you use nwg-hello, keep it installed until you have tested the new
+greeter. Sync leaves existing `/etc/nwg-hello` files alone.
 This selects greetd for **next boot** and leaves the running desktop alone.
 The installer makes your username public and preselects it. Use `--manual-user`
 for a shared machine. Cage uses the US Mac layout. Only the primary display
