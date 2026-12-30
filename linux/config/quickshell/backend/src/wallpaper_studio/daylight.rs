@@ -246,6 +246,10 @@ struct Request {
   scheduled: bool,
   #[serde(default)]
   weather: String,
+  #[serde(default)]
+  observation: Option<(i64, String)>,
+  #[serde(skip)]
+  damp: f64,
   #[serde(default, rename = "seasonDate")]
   season_date: String,
   #[serde(default)]
@@ -710,10 +714,53 @@ pub(super) fn gallery(request: &str, inspect: bool) -> io::Result<()> {
   Ok(())
 }
 
+// Keep only the last rain observation, shared by all monitors.
+// Cache failures must never prevent a scheduled frame.
+fn dampness(r: &Request, dir: &Path) -> f64 {
+  let Some((observed, city)) = &r.observation else {
+    return 0.;
+  };
+  let now = r.time.div_euclid(1000);
+  let weather = Weather::from_icon(&r.weather);
+  if !r.scheduled
+    || r.preview
+    || city.is_empty()
+    || *observed > now
+    || (!weather.clear && weather.cover == 0.)
+  {
+    return 0.;
+  }
+  let path = dir.join("last-rain.json");
+  let previous: Option<(i64, String, f64)> = fs::read(&path)
+    .ok()
+    .and_then(|bytes| serde_json::from_slice(&bytes).ok());
+  if weather.rain > 0. {
+    let record = (*observed, city.clone(), weather.rain);
+    if previous.as_ref() != Some(&record) {
+      // Disposable cache: atomic replacement without forcing a disk flush.
+      if let Ok(mut tmp) = tempfile::NamedTempFile::new_in(dir) {
+        if serde_json::to_writer(&mut tmp, &record).is_ok() {
+          let _ = tmp.persist(path);
+        }
+      }
+    }
+    return 0.;
+  }
+  let Some((last, location, amount)) = previous else {
+    return 0.;
+  };
+  if location != *city || last > *observed || weather.snow {
+    return 0.;
+  }
+  let age = now.saturating_sub(last) as f64;
+  amount.clamp(0., 1.) * smooth(1. - age / 5400.)
+}
+
 pub(super) fn render(request: &str) -> io::Result<()> {
-  let r = request_at_location(request)?;
+  let mut r = request_at_location(request)?;
   let dir = xdg("XDG_CACHE_HOME", ".cache")?.join("qs-daylight");
   ensure(&dir)?;
+  r.damp = dampness(&r, &dir);
   let path = dir.join(if r.preview {
     "preview.png"
   } else {
@@ -1003,6 +1050,8 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
       let y = row as f64 / h as f64;
       let scene_y = view.y(y);
       let water = scene_y > shore;
+      let damp = 0.22 * r.damp * smooth((y - 0.29) / 0.57);
+      let ridge_brightness = if water { 0.93 } else { 0.93 - damp };
       let (depth, phase, ripple) = water_row(scene_y, shore);
       let edge = smooth(depth / 0.055);
       let tint = terrain.water_tint(top, gain, depth);
@@ -1176,7 +1225,7 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
               } else {
                 0.
               };
-              c = c.map(|channel| channel * (0.93 + 0.14 * slope + 0.18 * shade));
+              c = c.map(|channel| channel * (ridge_brightness + 0.14 * slope + 0.18 * shade));
               if !r.season_date.is_empty() && depth > 0. {
                 let leaves = 0.36 * slope + 0.64 * texture(x * 210., v * 125.);
                 c = season.foliage(c, depth * (1. - snow), leaves, gain);
@@ -1247,7 +1296,9 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
               } else {
                 texture(x * 260., y * 145.) - 0.5
               };
-              let shade = 0.90 + detail * 0.12 + 0.07 * texture(x * 95., y * 30.)
+              let shade = 0.90 - if ground { damp } else { 0. }
+                + detail * 0.12
+                + 0.07 * texture(x * 95., y * 30.)
                 - 0.16 * smooth((y - 0.78) / 0.22);
               foreground = foreground.map(|channel| channel * shade);
               if !pool {
@@ -1593,6 +1644,32 @@ mod tests {
   }
 
   #[test]
+  fn rain_dries_only_on_scheduled_local_frames() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut r: Request = serde_json::from_value(json!({
+      "time":10000000, "preview":true, "scheduled":true, "source":"",
+      "weather":"cloud-rain", "observation":[10000,"Oslo"]
+    }))
+    .unwrap();
+    let sample = |r: &Request| dampness(r, dir.path());
+    assert_eq!(sample(&r), 0.);
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+    r.preview = false;
+    assert_eq!(sample(&r), 0.);
+    r.weather = "sun".into();
+    r.time += 2700000;
+    r.observation = Some((12700, "Oslo".into()));
+    assert_eq!(sample(&r), 0.36);
+    r.observation = Some((12700, "Bergen".into()));
+    assert_eq!(sample(&r), 0.);
+    r.observation = None;
+    assert_eq!(sample(&r), 0.);
+    r.time += 2700000;
+    r.observation = Some((15400, "Oslo".into()));
+    assert_eq!(sample(&r), 0.);
+  }
+
+  #[test]
   fn weather_fallback_preserves_the_original_and_conditions_are_distinct() {
     let sample = |icon| {
       Weather::from_icon(icon).surface([60., 80., 100.], 0.5, 0.95, [150.; 3], [250.; 3], true, 0.5)
@@ -1651,6 +1728,8 @@ mod tests {
       preview: false,
       scheduled: true,
       weather: String::new(),
+      observation: None,
+      damp: 0.,
       season_date: String::new(),
       ambient: false,
       displays: vec![],
@@ -1686,6 +1765,8 @@ mod tests {
       preview: true,
       scheduled: false,
       weather: String::new(),
+      observation: None,
+      damp: 0.,
       season_date: String::new(),
       ambient: false,
       displays: vec![],

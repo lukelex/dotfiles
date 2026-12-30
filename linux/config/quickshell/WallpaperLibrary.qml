@@ -31,6 +31,7 @@ Scope {
   function daylightCommand(time, preview, weather = condition) {
     return ["timeout", "-k", "2", preview ? "15" : "50", studio, "daylight", JSON.stringify({
       time, preview, scheduled: !preview, source: scene, weather, seasonDate, ambient,
+      observation: !preview && condition ? [weatherService.updatedAt, weatherService.city] : null,
       displays: preview ? [] : daylightDisplays
     })]
   }
