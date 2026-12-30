@@ -237,6 +237,8 @@ ShellRoot {
   }
   FileView {
     path: root.home + "/wallpaper.png"
+    // Only watch replacements. The frame helper decodes the image.
+    preload: false
     watchChanges: root.options.followWallpaper !== false
     onFileChanged: schedule.restart()
   }
@@ -273,6 +275,8 @@ ShellRoot {
   }
   FileView {
     path: (Quickshell.env("XDG_STATE_HOME") || root.home + "/.local/state") + "/dotfiles/notifications.conf"
+    // Leave private history in the helper, which applies the preview policy.
+    preload: false
     watchChanges: !!(root.options.showDnd || root.options.showNotificationCount || root.options.showNotificationPreviews)
     onFileChanged: alerts.restart()
   }
