@@ -182,8 +182,12 @@ QtObject {
       profileFinished(profileId, text, diagnostics)
       profileId = 0
     } else if (action === "describe") {
-      if (acceptSnapshot(text, !!diagnostics, diagnostics))
+      if (acceptSnapshot(text, !!diagnostics, diagnostics)) {
         acceptedDescription = requestId
+        restartedForSchema = false
+      }
+      unknownKey = diagnostics === "Unknown preference key"
+      if (unknownKey && !restartedForSchema) validator.running = true
     } else if (action === "describe-input") {
       if (!watchingInput) {
         acceptInput(diagnostics ? JSON.stringify({ devices: [], keys: [], error: diagnostics }) : text)
@@ -206,6 +210,26 @@ QtObject {
     current = []
     if (!reloadPending || !settingsChannel.generation) busy = false
     runNext()
+  }
+
+  // The resident process embeds its schema. A build may replace its executable
+  // either before or after the preferences file changes.
+  property bool unknownKey: false
+  property bool restartedForSchema: false
+  readonly property string executable: Quickshell.shellPath("backend/target/release/qs-backend")
+  readonly property FileView buildWatcher: FileView {
+    path: preferences.unknownKey ? preferences.executable : ""
+    watchChanges: true
+    onFileChanged: preferences.reloadTimer.restart()
+  }
+  readonly property Process validator: Process {
+    command: [preferences.executable, "settings", "validate"]
+    onExited: (code, status) => preferences.finishValidation(!code && !status)
+  }
+  function finishValidation(valid) {
+    if (!valid || !unknownKey || restartedForSchema || current.length) return
+    restartedForSchema = true
+    backend.restart()
   }
 
   property bool reloadPending: false

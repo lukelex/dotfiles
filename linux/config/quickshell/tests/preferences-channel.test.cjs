@@ -12,14 +12,36 @@ function fixture() {
     backend: { enabled: true }, current: [], queue: [], requestId: 0, acceptedDescription: 0,
     reloadPending: false, reloadTimer: { stop() {} }, errorKeys: [], busy: false,
     settingsChannel: { generation: 1, request(data) { sent.push(data.command); return true; } },
+    unknownKey: false, restartedForSchema: false, validator: { running: false },
     acceptSnapshot() {}, sent,
   });
-  for (const name of ['runNext', 'complete']) {
+  for (const name of ['runNext', 'complete', 'finishValidation']) {
     const fn = source.match(new RegExp(`  function ${name}\\([^]*?\\n  \\}`));
     vm.runInContext(fn[0], prefs);
   }
   return prefs;
 }
+
+test('unknown keys reconnect once only when the installed backend validates the file', () => {
+  const p = fixture();
+  let restarts = 0;
+  p.backend.restart = () => restarts++;
+  const fail = () => {
+    p.reloadPending = true;
+    p.runNext();
+    p.complete('', 'Unknown preference key');
+  };
+  fail();
+  assert.equal(p.validator.running, true);
+  p.finishValidation(false);
+  assert.equal(restarts, 0);
+  fail();
+  p.finishValidation(true);
+  assert.equal(restarts, 1);
+  fail();
+  p.finishValidation(true);
+  assert.equal(restarts, 1);
+});
 
 test('an interrupted patch is reconciled before pending actions without replay', () => {
   const p = fixture();
