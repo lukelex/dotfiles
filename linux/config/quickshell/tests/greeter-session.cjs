@@ -50,7 +50,9 @@ const server = net.createServer(stream => {
         reply({ type: 'auth_message', auth_message_type: 'secret', auth_message: 'Password:' });
         setTimeout(() => keys('a', 'b', 'c', step === 0 ? 'Escape' : 'Return'), 250);
       } else if (request.type === 'cancel_session') {
-        reply({ type: 'success' });
+        reply(step === 2
+          ? { type: 'error', error_type: 'error', description: 'Session already closed' }
+          : { type: 'success' });
         if (step === 0) {
           step++;
           setTimeout(() => keys('F2', 'F2', 'd', 'e', 'm', 'o', 'Return'), 400);

@@ -79,6 +79,9 @@ FocusScope {
   }
 
   function failed(reason, denied = true) {
+    // greetd can reject cleanup after PAM has already ended the session.
+    // Keep retry input out of the visible username field.
+    if (rejected && selected && !inSession) return
     if (cancelling) {
       cancelled()
       return
