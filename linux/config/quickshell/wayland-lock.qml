@@ -157,7 +157,17 @@ ShellRoot {
     }
   }
   Process {
+    id: recover
+    command: ["/usr/bin/systemctl", "--no-ask-password", "--no-block", "start", "dotfiles-fprint-recovery.service"]
+  }
+  Timer {
+    id: retry
+    onTriggered: if (session.secure && !root.authenticated) fingerprint.running = true
+  }
+  Process {
     id: fingerprint
+    property int outages: 0
+    readonly property list<int> backoff: [350, 1000, 2000, 4000]
     command: [root.bin + "qs-lock-pam", root.bin + "lock-pam"]
     stdout: SplitParser {
       splitMarker: ""
@@ -166,6 +176,13 @@ ShellRoot {
     onExited: (code, status) => {
       root.scanner = code === 0 && status === 0 ? "matched" : ""
       if (code === 0 && status === 0) root.accept()
+      // Only PAM_AUTHINFO_UNAVAIL maps to 2. Never repeat an account
+      // denial, failed match, signal or unexpected process exit.
+      if (status === 0 && code === 2 && outages < backoff.length && !root.authenticated) {
+        if (!outages) recover.running = true
+        retry.interval = backoff[outages++]
+        retry.restart()
+      }
     }
   }
   WlSessionLock {

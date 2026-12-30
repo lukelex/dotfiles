@@ -35,9 +35,16 @@ if [[ ${1:-} == --capture ]]; then
   XDG_CACHE_HOME="$lab/cache" "$bin/qs-wallpaper" lock-frame >/dev/null
 fi
 mkdir "$lab/policy"
+cat > "$lab/recover" <<'EOF'
+#!/bin/sh
+test "$4" = dotfiles-fprint-recovery.service || exit 1
+echo recovery >> "$XDG_RUNTIME_DIR/recovered"
+EOF
+chmod +x "$lab/recover"
 start() {
   timeout 12 bwrap --die-with-parent --ro-bind / / --dev /dev --proc /proc \
     --bind "$lab" "$lab" --ro-bind "$lab/pam" /etc/pam.d --ro-bind "$lab/passwd" /etc/passwd \
+    --ro-bind "$lab/recover" /usr/bin/systemctl \
     --ro-bind "$lab/policy" "$bin/lock-pam" --setenv XDG_CACHE_HOME "$lab/cache" \
     qs -p "$PWD/wayland-lock.qml" >"$lab/log" 2>&1 &
   locker=$!
@@ -67,8 +74,18 @@ kill -0 "$locker"
 swaymsg -s "$lab/sway-ipc.$UID.$pid.sock" create_output >/dev/null
 wtype -s 200 abc -k Escape sample -k Return
 finish
+test ! -e "$lab/recovered"
 echo 'Password retry, scanner account denial, Escape and output addition passed'
-echo -e 'auth required pam_permit.so\naccount required pam_permit.so' > "$lab/policy/qs-fingerprint"
+cat > "$lab/reader.c" <<'EOF'
+#include <security/pam_modules.h>
+#include <unistd.h>
+int pam_sm_authenticate(pam_handle_t *p, int flags, int argc, const char **argv) {
+  return access(argv[0], F_OK) ? PAM_AUTHINFO_UNAVAIL : PAM_SUCCESS;
+}
+EOF
+cc -shared -fPIC "$lab/reader.c" -o "$lab/reader.so"
+printf 'auth required %s/reader.so %s/recovered\naccount required pam_permit.so\n' "$lab" "$lab" > "$lab/policy/qs-fingerprint"
 start
 finish
-echo 'Simulated fingerprint unlock passed'
+cmp <(echo recovery) "$lab/recovered"
+echo 'Scanner recovery and simulated fingerprint unlock passed'
