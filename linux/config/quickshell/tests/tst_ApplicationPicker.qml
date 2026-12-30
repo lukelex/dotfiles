@@ -660,12 +660,16 @@ TestCase {
 
     const apps = ["Finder", "Files", "Firefox", "Film", "First"]
     picker.start(catalog(apps))
-    verify(!findChild(picker, "pickerShortcut4").visible)
     for (let i = 0; i < 4; ++i) {
       const label = findChild(picker, "pickerShortcut" + i)
+      verify(!label.visible)
+      keyPress(Qt.Key_Control)
+      verify(!findChild(picker, "pickerShortcut4").visible)
       verify(label.visible)
       compare(label.text, "Ctrl+" + (i + 1))
       verify(label.mapToItem(picker, 0, label.height).y <= picker.surfaceHeight)
+      keyRelease(Qt.Key_Control)
+      verify(!label.visible)
       keyClick(Qt.Key_1 + i, Qt.ControlModifier)
       compare(launched.count, i + 1)
       compare(launched.signalArguments[i][0].id, apps[i])

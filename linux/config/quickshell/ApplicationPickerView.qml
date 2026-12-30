@@ -371,7 +371,15 @@ FocusScope {
         }
         picker.reset()
       }
-      Keys.onPressed: event => picker.handleKey(event)
+      property bool ctrlHeld: false
+      onActiveFocusChanged: if (!activeFocus) ctrlHeld = false
+      Keys.onPressed: event => {
+        if (event.key === Qt.Key_Control) ctrlHeld = true
+        picker.handleKey(event)
+      }
+      Keys.onReleased: event => {
+        if (event.key === Qt.Key_Control && !event.isAutoRepeat) ctrlHeld = false
+      }
     }
     NotificationButton {
       id: closeButton
@@ -556,7 +564,7 @@ FocusScope {
       objectName: row.compact ? "pickerShortcut" + row.position : ""
       anchors.horizontalCenter: parent.horizontalCenter
       anchors.top: parent.bottom
-      visible: !!row.shortcut
+      visible: input.ctrlHeld && !!row.shortcut
       width: Math.max(1, row.width - Design.spacing.small)
       horizontalAlignment: Text.AlignHCenter
       TextMetrics {
@@ -667,7 +675,7 @@ FocusScope {
       requested: row.compact ? picker.shelfHintIndex === row.position
         : !["file:", "clip:"].includes(picker.registry.prefix) && (area.containsMouse || row.chosen)
           && (title.truncated || (subtitle.visible && subtitle.truncated))
-      text: row.name + (shortcutLabel.text !== row.shortcut ? " (" + row.shortcut + ")" : "")
+      text: row.name + (shortcutLabel.visible && shortcutLabel.text !== row.shortcut ? " (" + row.shortcut + ")" : "")
         + (subtitle.visible && subtitle.truncated ? "\n" + row.detail : "")
     }
   }
