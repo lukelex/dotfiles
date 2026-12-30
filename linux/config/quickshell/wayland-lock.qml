@@ -119,7 +119,9 @@ ShellRoot {
       }
       return
     }
-    if (authenticated || password.running) return
+    // A locked desktop shortcut can still deliver printable text to Qt.
+    // Keep Super chords out of the password while preserving AltGr input.
+    if (authenticated || password.running || (event.modifiers & Qt.MetaModifier)) return
     if (event.key === Qt.Key_Escape) {
       entry = ""
     } else if (event.key === Qt.Key_Backspace) {
