@@ -570,7 +570,7 @@ TestCase {
     tryCompare(surface, "height", picker.height)
     picker.prepare(apps)
     compare(picker.opacity, 0)
-    compare(picker.choices.length, 6)
+    compare(picker.choices.length, 5)
     compare(surface.height, picker.header + picker.shelfHeight)
     picker.start(apps)
     // No wait for an animation, callLater or another frame before typing.
@@ -658,13 +658,13 @@ TestCase {
     keyClick(Qt.Key_3, Qt.ControlModifier)
     compare(launched.count, 0)
 
-    const apps = ["Finder", "Files", "Firefox", "Film", "First"]
+    const apps = ["Finder", "Files", "Firefox", "Film", "First", "Fish"]
     picker.start(catalog(apps))
-    for (let i = 0; i < 4; ++i) {
+    compare(picker.shelfApps.length, 5)
+    for (let i = 0; i < 5; ++i) {
       const label = findChild(picker, "pickerShortcut" + i)
       verify(!label.visible)
       keyPress(Qt.Key_Control)
-      verify(!findChild(picker, "pickerShortcut4").visible)
       verify(label.visible)
       compare(label.text, "Ctrl+" + (i + 1))
       verify(label.mapToItem(picker, 0, label.height).y <= picker.surfaceHeight)
@@ -675,11 +675,11 @@ TestCase {
       compare(launched.signalArguments[i][0].id, apps[i])
     }
     picker.width = 200
-    compare(findChild(picker, "pickerShortcut3").text, "4")
-    keyClick(Qt.Key_5, Qt.ControlModifier)
+    compare(findChild(picker, "pickerShortcut4").text, "5")
+    keyClick(Qt.Key_6, Qt.ControlModifier)
     keyClick(Qt.Key_F)
     keyClick(Qt.Key_1, Qt.ControlModifier)
-    compare(launched.count, 4)
+    compare(launched.count, 5)
   }
 
   function test_shelfHintsFollowInteraction() {

@@ -48,12 +48,12 @@ test('fuzzy words match whole Unicode code points and keep catalog order on ties
   assert.deepEqual(names('😀'), ['A😀 tool', 'A😀 task', 'A😃😀 tool']);
 });
 
-test('empty search uses at most six available apps, by frequency then recency', () => {
+test('empty search uses at most five available apps, by frequency then recency', () => {
   const entries = Array.from('abcdefgh', name => entry(name));
   assert.equal(search.results(search.catalog(entries, []), '').length, 0);
   const history = Array.from('abcdefghax').reduce(search.record, []);
   const catalog = search.catalog(entries, history);
-  assert.deepEqual(Array.from(search.results(catalog, '  '), app => app.id), ['a', 'h', 'g', 'f', 'e', 'd']);
+  assert.deepEqual(Array.from(search.results(catalog, '  '), app => app.id), ['a', 'h', 'g', 'f', 'e']);
   assert.equal(history.length, 9);
   assert.equal(history[1].count, 2);
 });

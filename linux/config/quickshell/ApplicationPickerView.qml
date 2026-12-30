@@ -70,7 +70,6 @@ FocusScope {
   readonly property int rowHeight: 42
   readonly property int selectedHeight: 64
   readonly property int shelfHeight: 80
-  readonly property int shelfShortcutCount: 4
   readonly property bool hasShelf: shelfApps.length > 0
   readonly property real resultsHeight: selectedHeight + (answer ? 5 : error ? 0 : Math.min(5, Math.max(0, choices.length - 1))) * rowHeight
   readonly property real shelfWidth: Math.min(width - 24, Math.max(128, shelfApps.length * 64 + 32))
@@ -213,7 +212,7 @@ FocusScope {
       } else if (actionApp) back()
       else dismiss()
     } else if (!expanded && hasShelf && event.modifiers === Qt.ControlModifier
-               && key >= Qt.Key_1 && key < Qt.Key_1 + shelfShortcutCount) {
+               && key >= Qt.Key_1 && key < Qt.Key_1 + shelfApps.length) {
       if (!event.isAutoRepeat) activate(matches[key - Qt.Key_1])
     } else if (ctrl && key === Qt.Key_O) {
       if (!event.isAutoRepeat) {
@@ -480,7 +479,7 @@ FocusScope {
     property bool compact: false
     property bool pooled: false
     readonly property bool chosen: !pooled && position === picker.selected
-    readonly property string shortcut: compact && position < picker.shelfShortcutCount ? "Ctrl+" + (position + 1) : ""
+    readonly property string shortcut: compact ? "Ctrl+" + (position + 1) : ""
     // Pooled delegates stay alive. Drop thumbnails, text and press targets
     // until the view assigns the row a new position.
     readonly property var choice: pooled ? null : compact ? picker.shelfApps[position] : picker.choices[position]

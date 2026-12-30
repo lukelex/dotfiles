@@ -66,7 +66,7 @@ function score(title, aliases, word, chars) {
 function results(apps, query) {
   const words = query.trim().toLowerCase().split(/\s+/)
   // The catalog is already sorted by usage.
-  if (!words[0]) return apps.slice(0, 6).filter(app => app.usage > 0)
+  if (!words[0]) return apps.slice(0, 5).filter(app => app.usage > 0)
   // Split into Unicode code points once per query.
   const characters = words.map(word => Array.from(word))
   const tiers = new Map()
