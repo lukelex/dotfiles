@@ -1,0 +1,25 @@
+[Unit]
+Description=Recover a fingerprint reader stuck after USB or sleep failure
+StartLimitIntervalSec=5min
+StartLimitBurst=1
+
+[Service]
+Type=oneshot
+TimeoutStartSec=8s
+# Ignore failures from previous daemon instances and ordinary reader contention.
+# Only trusted journal fields identify the daemon. No client data is executed.
+ExecCondition=:/usr/bin/bash -ec '\
+  id=$(systemctl show fprintd.service -p InvocationID --value); \
+  [[ $id =~ ^[a-f0-9]{32}$ ]] || exit 1; \
+  logs=(journalctl -b --quiet --no-pager -o cat _EXE=/usr/lib/fprintd "_SYSTEMD_INVOCATION_ID=$id"); \
+  "${logs[@]}" -g "USB error on device .*No such device|Unexpected error while suspending device" -n 1 -q | grep -q . || exit 1; \
+  count=$("${logs[@]}" --since=-15s -g "Device was already claimed" -n 3 | grep -c "Device was already claimed"); \
+  [[ $count == 3 && $id == "$(systemctl show fprintd.service -p InvocationID --value)" ]]'
+ExecStart=/usr/bin/systemctl --no-block try-restart fprintd.service
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=

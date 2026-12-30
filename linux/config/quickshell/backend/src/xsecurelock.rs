@@ -148,6 +148,33 @@ fn fingerprint() -> Option<Helper> {
     .map(Helper)
 }
 
+// The root-owned unit checks the daemon's own journal before restarting it.
+// Never wait for systemd or prompt for privileges in the password path.
+fn request_recovery() -> Option<Helper> {
+  Command::new("/usr/bin/systemctl")
+    .args([
+      "--no-ask-password",
+      "--no-block",
+      "start",
+      "dotfiles-fprint-recovery.service",
+    ])
+    .stdin(Stdio::null())
+    .stdout(Stdio::null())
+    .spawn()
+    .ok()
+    .map(Helper)
+}
+
+fn retry_delay(code: Option<i32>, failures: usize) -> Option<Duration> {
+  if code != Some(2) {
+    return None;
+  }
+  [350, 1000, 2000, 4000]
+    .get(failures)
+    .copied()
+    .map(Duration::from_millis)
+}
+
 fn respond(mut pam: impl Write, view: &mut Child, retry: bool) -> io::Result<Response> {
   let pid = rustix::process::Pid::from_raw(view.id() as i32).ok_or(io::ErrorKind::InvalidData)?;
   let watcher = rustix::process::pidfd_open(pid, rustix::process::PidfdFlags::empty())?;
@@ -162,6 +189,9 @@ fn respond(mut pam: impl Write, view: &mut Child, retry: bool) -> io::Result<Res
   let mut suspended = false;
   let mut start = true;
   let mut reader: Option<Helper> = None;
+  let mut failures = 0;
+  let mut retry_at = None;
+  let mut recovery: Option<Helper> = None;
   let mut prompted = false;
   if retry {
     view.stdin.as_mut().unwrap().write_all(b"E")?;
@@ -175,6 +205,8 @@ fn respond(mut pam: impl Write, view: &mut Child, retry: bool) -> io::Result<Res
       match watch.next() {
         Ok(Some(true)) => {
           suspended = true;
+          retry_at = None;
+          failures = 0;
           drop(reader.take());
           prompted = false;
           watch.released();
@@ -195,7 +227,14 @@ fn respond(mut pam: impl Write, view: &mut Child, retry: bool) -> io::Result<Res
         Ok(None) => (),
       }
     }
+    if retry_at.is_some_and(|when| Instant::now() >= when) {
+      start = true;
+    }
     if start && !suspended {
+      retry_at = None;
+      if let Some(mut request) = recovery.take() {
+        let _ = request.0.try_wait();
+      }
       reader = fingerprint();
       prompted = false;
       start = false;
@@ -203,7 +242,7 @@ fn respond(mut pam: impl Write, view: &mut Child, retry: bool) -> io::Result<Res
     }
     // Expire keyboard input independently of scanner events and ignored keys.
     if deadline.is_some_and(|end| Instant::now() >= end) {
-      if !suspended && (reader.is_none() || !prompted) {
+      if !suspended && retry_at.is_none() && (reader.is_none() || !prompted) {
         drop(secret);
         hide(view);
         return Ok(Response::Cancelled);
@@ -225,9 +264,13 @@ fn respond(mut pam: impl Write, view: &mut Child, retry: bool) -> io::Result<Res
       events: libc::POLLIN,
       revents: 0,
     });
-    let timeout = deadline.map_or(-1, |end| {
-      end.saturating_duration_since(Instant::now()).as_millis() as i32 + 1
-    });
+    let timeout = deadline
+      .into_iter()
+      .chain(retry_at)
+      .min()
+      .map_or(-1, |end| {
+        end.saturating_duration_since(Instant::now()).as_millis() as i32 + 1
+      });
     // SAFETY: all descriptors remain live until poll returns; -1 disables scanning.
     let events = unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as _, timeout) };
     if events == 0 || (events > 0 && fds[3].revents != 0) {
@@ -248,7 +291,20 @@ fn respond(mut pam: impl Write, view: &mut Child, retry: bool) -> io::Result<Res
           view.stdin.as_mut().unwrap().write_all(&event)?;
           reader = Some(worker);
         }
-        Ok(0) if prompted && worker.0.wait().is_ok_and(|s| s.success()) => {
+        Ok(0) => {
+          let code = worker.0.wait().ok().and_then(|status| status.code());
+          if !prompted || code != Some(0) {
+            view.stdin.as_mut().unwrap().write_all(b"D")?;
+            if let Some(delay) = retry_delay(code, failures) {
+              failures += 1;
+              if failures == 3 {
+                recovery = request_recovery();
+              }
+              retry_at = Some(Instant::now() + delay);
+            }
+            deadline.get_or_insert_with(|| Instant::now() + idle);
+            continue;
+          }
           drop(secret);
           if view.try_wait()?.is_some() {
             return Ok(Response::Cancelled);
@@ -271,7 +327,7 @@ fn respond(mut pam: impl Write, view: &mut Child, retry: bool) -> io::Result<Res
     let mut byte = [0];
     input.read_exact(&mut byte)?;
     // A scan can expire while the password prompt is still open.
-    if len == 0 && matches!(byte[0], b'\r' | b'\n') && reader.is_none() {
+    if len == 0 && matches!(byte[0], b'\r' | b'\n') && reader.is_none() && retry_at.is_none() {
       start = true;
     }
     let previous = len;
@@ -392,6 +448,15 @@ fn attempt(view: &mut Child, retry: bool) -> io::Result<Attempt> {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn only_retry_unavailability_with_a_finite_budget() {
+    for code in [Some(0), Some(1), None] {
+      assert_eq!(retry_delay(code, 0), None);
+    }
+    assert_eq!(retry_delay(Some(2), 0), Some(Duration::from_millis(350)));
+    assert_eq!(retry_delay(Some(2), 4), None);
+  }
 
   #[test]
   fn framing() {

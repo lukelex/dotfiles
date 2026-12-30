@@ -36,6 +36,13 @@ fi
 run sudo mkdir -p "/etc/systemd/system-sleep"
 install_link "$DOTFILES/linux/system/system-sleep/90-bluetooth-resume" "/etc/systemd/system-sleep/90-bluetooth-resume"
 
+# Both files run with system privileges. Always install root-owned copies.
+install_copy "$DOTFILES/linux/system/dotfiles-fprint-recovery.service" "/etc/systemd/system/dotfiles-fprint-recovery.service"
+install_copy "$DOTFILES/linux/system/50-dotfiles-fprint-recovery.rules" "/usr/share/polkit-1/rules.d/50-dotfiles-fprint-recovery.rules"
+if [ "$path_conflicts" -eq 0 ]; then
+  run sudo systemctl daemon-reload
+fi
+
 install_link "$DOTFILES/linux/devices/pointers.conf" "/etc/X11/xorg.conf.d/30-pointers.conf"
 # sudo ln -fvs "$DOT_CONFIG/kernel_modules.conf" "/etc/modules-load.d/modules.conf"
 # sudo ln -fvs "$DOT_CONFIG/bluetooth.conf" "/etc/bluetooth/main.conf"

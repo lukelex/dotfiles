@@ -80,10 +80,11 @@ case "$1" in mkdir|ln|mv|install|mktemp|rm) exec "$@" ;; *) exit 0 ;; esac
 
   service = home / ".config/systemd/user/quickshell.service"
   put(service, "fixture")
-  for name in ("dotfiles-idle", "dotfiles-lock"):
-    source = root / f"linux/config/session/{name}.service"
+  for name in ("dotfiles-idle.service", "dotfiles-lock.service",
+               "dotfiles-desktop.target", "dotfiles-notifications.target"):
+    source = root / f"linux/config/session/{name}"
     put(source, "fixture")
-    (service.parent / f"{name}.service").symlink_to(source)
+    (service.parent / name).symlink_to(source)
   run("verify")
   assert not (base / "log").exists()
   run("verify", "--session", ok=False)
@@ -97,6 +98,8 @@ case "$1" in mkdir|ln|mv|install|mktemp|rm) exec "$@" ;; *) exit 0 ;; esac
     put(config / name, "repo config")
   put(root / "linux/devices/pointers.conf", "pointers")
   put(root / "linux/system/system-sleep/90-bluetooth-resume", "bluetooth")
+  for name in ("dotfiles-fprint-recovery.service", "50-dotfiles-fprint-recovery.rules"):
+    put(root / "linux/system" / name, "recovery")
   etc = base / "system/etc"
   wifi = etc / "NetworkManager/conf.d/wifi_backend.conf"
   put(wifi, "user backend")
@@ -106,6 +109,9 @@ case "$1" in mkdir|ln|mv|install|mktemp|rm) exec "$@" ;; *) exit 0 ;; esac
   assert wifi.read_text() == "user backend" and theme.read_text() == "user theme"
   run("configs-system", "--replace")
   assert theme.read_text() == "repo config"
+  for target in (etc / "systemd/system/dotfiles-fprint-recovery.service",
+                 base / "system/usr/share/polkit-1/rules.d/50-dotfiles-fprint-recovery.rules"):
+    assert not target.is_symlink() and target.read_text() == "recovery"
   assert next(theme.parent.glob(".dotfiles-backup-*/nwg-hello.css")).read_text() == "user theme"
   wifi.unlink()
   wifi.symlink_to(config / "network-manager.conf")

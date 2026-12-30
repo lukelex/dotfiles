@@ -19,6 +19,8 @@ cat >"$lab/reader.c" <<'EOF'
 #include <fcntl.h>
 #include <unistd.h>
 int pam_sm_authenticate(pam_handle_t *p, int flags, int argc, const char **argv) {
+  if (!access("/etc/pam.d/fixture-recovery", F_OK) && access("/etc/pam.d/recovered-reader", F_OK))
+    return PAM_AUTHINFO_UNAVAIL;
   if (!access("/etc/pam.d/fixture-unavailable", F_OK)) return PAM_AUTHINFO_UNAVAIL;
   pam_info(p, "Reader ready");
   sleep(1);
@@ -35,6 +37,9 @@ int pam_sm_authenticate(pam_handle_t *p, int flags, int argc, const char **argv)
 }
 EOF
 cc -shared -fPIC "$lab/reader.c" -lpam -o "$lab/reader.so"
+if [[ ${1:-} == --recovery ]]; then
+  touch "$lab/pam/fixture-recovery" "$lab/pam/fixture-match"
+fi
 if [[ ${1:-} == --sleep ]]; then
   cc "$qs/lock/x11/test-login.c" -lsystemd -o "$lab/login"
   touch "$lab/pam/fixture-match"
@@ -253,6 +258,15 @@ mkfifo readiness
 (cat readiness >/dev/null && ./check && touch ready) &
 ./check enter &
 entrance=$!
+# Never let an unavailable test reader request recovery on the host.
+cat >systemctl <<'MOCK'
+#!/usr/bin/bash
+[[ $* == "--no-ask-password --no-block start dotfiles-fprint-recovery.service" ]] || exit 1
+echo requested >>"$LOCK_LAB/recovery.log"
+touch "$LOCK_LAB/pam/recovered-reader"
+MOCK
+chmod +x systemctl
+export LOCK_LAB="$PWD"
 camera=()
 if [[ -f media ]]; then
   camera=(--ro-bind "$PWD/playerctl" /usr/bin/playerctl)
@@ -266,6 +280,7 @@ fi
 bwrap --die-with-parent --ro-bind / / \
   --dev /dev --proc /proc --bind "$PWD" "$PWD" \
   "${camera[@]}" \
+  --ro-bind "$PWD/systemctl" /usr/bin/systemctl \
   --ro-bind "$PWD/reader.so" /usr/lib/security/pam_fprintd.so \
   --ro-bind "$PWD/pam" /etc/pam.d --ro-bind "$PWD/passwd" /etc/passwd \
   --ro-bind /dev/null /etc/shadow bash -ec '
@@ -457,6 +472,12 @@ if [[ -d home && ! -f entrance ]]; then
     test "$(channel "$color" "${color:0:1}")" = 1
   done
   echo 'Two atomic wallpaper replacements displayed while locked'
+fi
+if [[ -f pam/fixture-recovery ]]; then
+  wait "$locker"
+  [[ $(cat recovery.log) == requested ]]
+  echo 'Scanner recovered after one bounded service request'
+  exit 0
 fi
 if [[ -f pam/fixture-match ]]; then
   owner=$(pgrep -P "$locker" -x xsecurelock)

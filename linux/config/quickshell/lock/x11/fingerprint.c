@@ -36,11 +36,15 @@ int main(int argc, char **argv) {
   status = pam_set_item(pam, PAM_RUSER, user);
   if (status == PAM_SUCCESS) status = pam_set_item(pam, PAM_TTY, getenv("DISPLAY"));
   if (status == PAM_SUCCESS) status = pam_authenticate(pam, PAM_DISALLOW_NULL_AUTHTOK);
+  // Only a scanner outage is retryable. Never retry an account denial.
+  int unavailable = status == PAM_AUTHINFO_UNAVAIL;
   alarm(20);
   if (status == PAM_SUCCESS) status = pam_acct_mgmt(pam, 0);
   const void *identity = NULL;
   int matched = status == PAM_SUCCESS && pam_get_item(pam, PAM_USER, &identity) == PAM_SUCCESS
                 && identity && strcmp(identity, user) == 0;
   free(user);
-  return pam_end(pam, status) == PAM_SUCCESS && matched ? 0 : 1;
+  if (pam_end(pam, status) != PAM_SUCCESS) return 1;
+  if (unavailable) return 2;
+  return matched ? 0 : 1;
 }

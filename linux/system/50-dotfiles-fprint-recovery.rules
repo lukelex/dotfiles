@@ -1,0 +1,8 @@
+// A local session may request the checked oneshot, never manage fprintd itself.
+polkit.addRule(function(action, subject) {
+  if (subject.local && subject.active &&
+      action.id === "org.freedesktop.systemd1.manage-units" &&
+      action.lookup("unit") === "dotfiles-fprint-recovery.service" &&
+      action.lookup("verb") === "start")
+    return polkit.Result.YES;
+});
