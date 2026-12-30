@@ -34,6 +34,14 @@ password and PAM policy. It checks rejection, retry, Escape, output addition,
 scanner account denial and simulated fingerprint success. Physical Hyprland
 readiness, crash recovery, reader hardware and suspend remain to be tested.
 
+`--bench` measures Quickshell plus completed child commands in CPU ticks
+and Quickshell alone in KiB PSS. `BENCH_VIEW` optionally selects another
+host file. In two paired software-rendered runs, 15 notification replacements
+led to 15 lightweight alert reads each time. The full-snapshot version
+coalesced updates and completed only 5–10 total widget reads including
+startup. Timings varied too much to claim an overall CPU reduction. The new
+host used zero measured CPU ticks in both five-second idle intervals.
+
 ### X11 daylight backgrounds
 
 The saver and prompt watch `~/wallpaper.png` for atomic replacements. The

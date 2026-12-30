@@ -7,6 +7,10 @@ lab=$(mktemp -d)
 trap 'if [[ -n ${pid:-} ]]; then kill "$pid" 2>/dev/null || true; fi; rm -rf "$lab"' EXIT
 unset WAYLAND_DISPLAY WAYLAND_SOCKET SWAYSOCK HYPRLAND_INSTANCE_SIGNATURE
 export XDG_RUNTIME_DIR="$lab" WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1
+export XDG_STATE_HOME="$lab/state"
+mkdir -p "$XDG_STATE_HOME/dotfiles"
+history="$XDG_STATE_HOME/dotfiles/notifications.conf"
+echo 'historyJson="[]"' > "$history"
 export QT_QPA_PLATFORM=wayland QT_QUICK_BACKEND=software
 if [[ ${1:-} == --capture ]]; then
   # Only capture an explicitly supplied private Xvfb display.
@@ -30,7 +34,20 @@ mkdir "$lab/qs-lock-osd"
 echo '{}' > "$lab/qs-lock-osd/wayland"
 bin=$PWD/backend/target/release
 [[ -x $bin/qs-lock-pam ]]
-if [[ ${1:-} == --capture ]]; then
+extra=()
+if [[ ${1:-} == --bench ]]; then
+  cat > "$lab/status" <<'EOF'
+#!/usr/bin/bash
+echo "$2" >> "$XDG_RUNTIME_DIR/calls"
+exec "$XDG_RUNTIME_DIR/backend" "$@"
+EOF
+  chmod +x "$lab/status"
+  extra=(--ro-bind "$bin/qs-backend" "$lab/backend" --ro-bind "$lab/status" "$bin/qs-backend")
+  if [[ -n ${BENCH_VIEW:-} ]]; then
+    extra+=(--ro-bind "$BENCH_VIEW" "$PWD/wayland-lock.qml")
+  fi
+fi
+if [[ ${1:-} == --capture || ${1:-} == --bench ]]; then
   # Image loaders may require their own sandbox outside the PAM namespace.
   XDG_CACHE_HOME="$lab/cache" "$bin/qs-wallpaper" lock-frame >/dev/null
 fi
@@ -42,8 +59,9 @@ echo recovery >> "$XDG_RUNTIME_DIR/recovered"
 EOF
 chmod +x "$lab/recover"
 start() {
-  timeout 12 bwrap --die-with-parent --ro-bind / / --dev /dev --proc /proc \
+  timeout 30 bwrap --die-with-parent --ro-bind / / --dev /dev --proc /proc \
     --bind "$lab" "$lab" --ro-bind "$lab/pam" /etc/pam.d --ro-bind "$lab/passwd" /etc/passwd \
+    "${extra[@]}" \
     --ro-bind "$lab/recover" /usr/bin/systemctl \
     --ro-bind "$lab/policy" "$bin/lock-pam" --setenv XDG_CACHE_HOME "$lab/cache" \
     qs -p "$PWD/wayland-lock.qml" >"$lab/log" 2>&1 &
@@ -58,6 +76,28 @@ finish() {
 }
 echo -e 'auth required pam_permit.so\naccount required pam_deny.so' > "$lab/policy/qs-fingerprint"
 start
+if [[ ${1:-} == --bench ]]; then
+  # Include reaped status commands in Quickshell's CPU time; exclude the
+  # compositor and test driver. Do not measure the entrance or idle hint.
+  sandbox=$(pgrep -P "$locker" -x bwrap) || { cat "$lab/log"; exit 1; }
+  shell=$(pgrep -P "$sandbox" -x qs) || { cat "$lab/log"; exit 1; }
+  ticks() { awk '{ print $14+$15+$16+$17 }' "/proc/$shell/stat"; }
+  memory() { awk '/^Pss:/ {print $2}' "/proc/$shell/smaps_rollup"; }
+  echo "startup: $(ticks) ticks, $(memory) KiB PSS"
+  sleep 6
+  before=$(ticks)
+  sleep 5
+  after=$(ticks)
+  echo "idle 5s: $((after-before)) ticks, $(memory) KiB PSS"
+  for i in {1..15}; do
+    printf 'historyJson="[{\\"summary\\":\\"fixture %s\\"}]"\n' "$i" > "$lab/next"
+    mv "$lab/next" "$history"
+    sleep .36
+  done
+  sleep .5
+  echo "15 alert changes: $(($(ticks)-after)) ticks, $(memory) KiB PSS"
+  sort "$lab/calls" | uniq -c
+fi
 if [[ ${1:-} == --capture ]]; then
   sleep 2
   magick import -window root "$CAPTURE_DIR/wayland.png"

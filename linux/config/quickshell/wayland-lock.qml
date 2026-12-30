@@ -223,7 +223,7 @@ ShellRoot {
     running: true
     triggeredOnStart: true
     onTriggered: {
-      widgets.running = true
+      widgets.collect(false)
       if (!root.frame) wallpaper.running = true
       if (root.privacy && root.options.showMicrophone) mic.running = true
     }
@@ -266,24 +266,44 @@ ShellRoot {
   }
   FileView {
     path: (Quickshell.env("XDG_STATE_HOME") || root.home + "/.local/state") + "/dotfiles/notifications.conf"
-    watchChanges: true
-    onFileChanged: update.restart()
+    watchChanges: !!(root.options.showDnd || root.options.showNotificationCount || root.options.showNotificationPreviews)
+    onFileChanged: alerts.restart()
+  }
+  Timer {
+    id: alerts
+    interval: 200
+    onTriggered: widgets.collect(true)
   }
   Timer {
     id: update
     interval: 200
-    onTriggered: {
-      if (widgets.running) restart()
-      else widgets.running = true
-    }
+    onTriggered: widgets.collect(false)
   }
   Process {
     id: widgets
-    command: ["/usr/bin/timeout", "-k", "1", "5", root.bin + "qs-backend", "session-lock", "widgets"]
+    property bool partial: false
+    function collect(onlyAlerts: bool): void {
+      if (running) {
+        if (onlyAlerts) alerts.restart()
+        else update.restart()
+        return
+      }
+      if (!onlyAlerts) alerts.stop()
+      partial = onlyAlerts
+      running = true
+    }
+    command: ["/usr/bin/timeout", "-k", "1", "5", root.bin + "qs-backend", "session-lock", partial ? "alerts" : "widgets"]
     stdout: StdioCollector {
       onStreamFinished: {
-        root.status = {}
-        const data = JSON.parse(text.trim() || "{}")
+        let data = {}
+        try { data = JSON.parse(text.trim() || "{}") }
+        catch (_) { /* Clear stale notification content on invalid output. */ }
+        if (widgets.partial) {
+          root.status = Object.assign({}, root.status, {
+            notifications: data.notifications ?? "", previews: data.previews ?? [], dnd: data.dnd ?? ""
+          })
+          return
+        }
         if (data.art) data.art = "file://" + data.art + "?v=" + encodeURIComponent(data.artRevision)
         root.status = data
       }
