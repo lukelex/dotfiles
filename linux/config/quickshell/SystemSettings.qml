@@ -319,8 +319,7 @@ FloatingWindow {
       id: library
       weatherService: window.controller.weatherService
       folder: wallpaperAction.folder
-      latitude: Number(window.controller.preferences.value("display.latitude", NaN))
-      longitude: Number(window.controller.preferences.value("display.longitude", NaN))
+      systemZone: window.controller.timezoneService?.currentZone ?? ""
       browsing: window.visible && window.section === "wallpaper"
       applying: wallpaperAction.busy
       browseOriginal: wallpaperAction.browseSource

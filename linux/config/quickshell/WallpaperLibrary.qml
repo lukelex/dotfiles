@@ -16,8 +16,7 @@ Scope {
     && (state.daylightScenes ?? []).includes(scene)
   property bool previewing: false
   property bool dark: true
-  property real latitude: NaN
-  property real longitude: NaN
+  property string systemZone: ""
   readonly property string scene: rules.daylight ? resolve(rules.daylight) : ""
   property var weatherService: null
   readonly property var activeWeather: state.dynamicWeather && mode === "daylight" ? weatherService : null
@@ -31,11 +30,13 @@ Scope {
     }))
   function daylightCommand(time, preview, weather = condition) {
     return ["timeout", "-k", "2", preview ? "15" : "50", studio, "daylight", JSON.stringify({
-      time, preview, scheduled: !preview, latitude, longitude, source: scene, weather, seasonDate, ambient,
+      time, preview, scheduled: !preview, source: scene, weather, seasonDate, ambient,
       displays: preview ? [] : daylightDisplays
     })]
   }
-  readonly property string daylightKey: JSON.stringify([folder, scene, latitude, longitude, condition, seasonDate, ambient, daylightDisplays])
+  readonly property string daylightKey: JSON.stringify([folder, scene, systemZone,
+    new Date(now).getTimezoneOffset(), condition, seasonDate, ambient, daylightDisplays])
+  onSystemZoneChanged: if (mode === "daylight") Qt.callLater(library.checkRule)
   Process {
     id: daylight
     property string key

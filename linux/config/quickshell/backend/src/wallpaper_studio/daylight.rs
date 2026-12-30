@@ -236,7 +236,9 @@ struct Output {
 #[derive(Deserialize)]
 struct Request {
   time: i64,
+  #[serde(default = "unspecified")]
   latitude: f64,
+  #[serde(default = "unspecified")]
   longitude: f64,
   source: String,
   preview: bool,
@@ -250,6 +252,52 @@ struct Request {
   ambient: bool,
   #[serde(default)]
   displays: Vec<Output>,
+}
+
+fn unspecified() -> f64 {
+  f64::NAN
+}
+
+// zone.tab uses signed DDMM[SS] latitude and DDDMM[SS] longitude.
+fn zone_location(table: &str, zone: &str) -> Option<(f64, f64)> {
+  fn degrees(value: &str, width: usize) -> Option<f64> {
+    let sign = match value.as_bytes().first()? {
+      b'-' => -1.,
+      b'+' => 1.,
+      _ => return None,
+    };
+    let d = value.get(1..=width)?.parse::<f64>().ok()?;
+    let m = value.get(width + 1..width + 3)?.parse::<f64>().ok()?;
+    let s = match value.get(width + 3..)? {
+      "" => 0.,
+      seconds => seconds.parse::<f64>().ok()?,
+    };
+    Some(sign * (d + m / 60. + s / 3600.))
+  }
+  let coords = table.lines().find_map(|line| {
+    let mut fields = line.split('\t');
+    let coords = fields.nth(1)?;
+    (fields.next()? == zone).then_some(coords)
+  })?;
+  let (lat, lon) = coords.split_at(coords.get(1..)?.find(['+', '-'])? + 1);
+  Some((degrees(lat, 2)?, degrees(lon, 3)?))
+}
+
+fn request_at_location(input: &str) -> io::Result<Request> {
+  let mut r: Request = serde_json::from_str(input)?;
+  if r.latitude.is_nan() && r.longitude.is_nan() {
+    let zone = gdk_pixbuf::glib::TimeZone::local();
+    let table = fs::read_to_string("/usr/share/zoneinfo/zone.tab").unwrap_or_default();
+    (r.latitude, r.longitude) = zone_location(&table, &zone.identifier()).unwrap_or_else(|| {
+      // Fixed-offset zones have no representative city. Center daylight on local noon.
+      let interval = zone.find_interval(gdk_pixbuf::glib::TimeType::Universal, r.time / 1000);
+      let longitude = zone.offset(interval) as f64 / 240.;
+      (0., (longitude + 180.).rem_euclid(360.) - 180.)
+    });
+  } else if r.latitude.is_nan() || r.longitude.is_nan() {
+    return Err(invalid("Expected both latitude and longitude"));
+  }
+  Ok(r)
 }
 
 // Prefer the active physical mode: fractional scaling can round Qt's
@@ -613,7 +661,7 @@ fn ridge(x: f64, layer: u32) -> f64 {
 }
 
 pub(super) fn gallery(request: &str, inspect: bool) -> io::Result<()> {
-  let mut r: Request = serde_json::from_str(request)?;
+  let mut r = request_at_location(request)?;
   let dir = xdg("XDG_CACHE_HOME", ".cache")?.join("qs-daylight/gallery");
   ensure(&dir)?;
   let _guard = lock(&dir.join("gallery.lock"))?;
@@ -663,7 +711,7 @@ pub(super) fn gallery(request: &str, inspect: bool) -> io::Result<()> {
 }
 
 pub(super) fn render(request: &str) -> io::Result<()> {
-  let r: Request = serde_json::from_str(request)?;
+  let r = request_at_location(request)?;
   let dir = xdg("XDG_CACHE_HOME", ".cache")?.join("qs-daylight");
   ensure(&dir)?;
   let path = dir.join(if r.preview {
@@ -1579,6 +1627,18 @@ mod tests {
       assert!((b.clouds - a.clouds).abs() < 0.0032);
       assert!((b.water - a.water).abs() < 0.0006);
     }
+  }
+
+  #[test]
+  fn timezone_coordinates() {
+    let table = "DK\t+5540+01235\tEurope/Copenhagen\nBR\t-2332-04637\tAmerica/Sao_Paulo\tBrazil\nUS\t+404251-0740023\tAmerica/New_York";
+    let (lat, lon) = zone_location(table, "America/Sao_Paulo").unwrap();
+    assert!((lat + 23.53333).abs() < 0.00001);
+    assert!((lon + 46.61667).abs() < 0.00001);
+    let (lat, lon) = zone_location(table, "America/New_York").unwrap();
+    assert!((lat - 40.71417).abs() < 0.00001);
+    assert!((lon + 74.00639).abs() < 0.00001);
+    assert_eq!(zone_location(table, "UTC"), None);
   }
 
   #[test]
