@@ -25,6 +25,9 @@ kill -0 "$pid"
 socket=$(find "$lab" -type s -name 'wayland-*' -print -quit)
 [[ -S $socket ]]
 export WAYLAND_DISPLAY="${socket##*/}"
+export QS_LOCK_EPOCH="$EPOCHSECONDS"
+mkdir "$lab/qs-lock-osd"
+echo '{}' > "$lab/qs-lock-osd/wayland"
 bin=$PWD/backend/target/release
 [[ -x $bin/qs-lock-pam ]]
 if [[ ${1:-} == --capture ]]; then
@@ -51,6 +54,12 @@ start
 if [[ ${1:-} == --capture ]]; then
   sleep 2
   magick import -window root "$CAPTURE_DIR/wayland.png"
+  echo '{"level":42,"kind":"Volume","muted":false}' > "$lab/next"
+  mv "$lab/next" "$lab/qs-lock-osd/wayland"
+  sleep .3
+  magick import -window root "$CAPTURE_DIR/wayland-osd.png"
+  magick "$CAPTURE_DIR/wayland-osd.png" -crop 280x95+500+0 +repage \
+    -format '%[fx:maxima>0.95]' info: | grep -qx 1
 fi
 wtype -s 200 wrong -k Return
 sleep .5

@@ -12,7 +12,16 @@ if [[ ${1:-} != --render ]]; then
     # Only the authenticated transition exits with 42. Even a clean
     # unsolicited shutdown must fall back to the independent locker.
     status=0
+    export QS_LOCK_EPOCH="$EPOCHSECONDS"
+    levels="${XDG_RUNTIME_DIR:-/run/user/$UID}/qs-lock-osd"
+    # Hyprland's locked hardware bindings run outside the lock process.
+    # Give those commands a destination only while this instance is alive.
+    if mkdir -p -m700 "$levels" && printf '{}\n' > "$levels/wayland"; then
+      trap 'rm -f "$levels/wayland"' EXIT
+    fi
     (ulimit -c 0; exec env QT_QPA_PLATFORM=wayland qs -p "$root/wayland-lock.qml") || status=$?
+    rm -f "$levels/wayland" || true
+    trap - EXIT
     if [[ $status == 42 ]]; then exit 0; fi
     echo "Wayland lock exited unexpectedly ($status); starting Hyprlock" >&2
     exec hyprlock --config "$dotfiles/linux/config/hypr/hyprlock-minimal.conf" --grace 0 --immediate-render

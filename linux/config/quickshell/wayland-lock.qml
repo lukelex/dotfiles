@@ -20,6 +20,17 @@ ShellRoot {
   property var status: ({})
   readonly property var options: frame?.options ?? preferences
   property var preferences: ({})
+  property int levelDuration: 1500
+  signal level(string kind, int value, bool muted)
+  FileView {
+    path: Quickshell.env("QS_LOCK_EPOCH") ? Quickshell.env("XDG_RUNTIME_DIR") + "/qs-lock-osd/wayland" : ""
+    watchChanges: true
+    onFileChanged: reload()
+    onLoaded: {
+      const reading = JSON.parse(text() || "{}")
+      if (Number.isInteger(reading.level)) root.level(reading.kind, reading.level, !!reading.muted)
+    }
+  }
   readonly property bool hypr: !!Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")
   readonly property bool privacy: options.showPrivacy !== false
   Connections {
@@ -58,7 +69,11 @@ ShellRoot {
   }
   FileView {
     path: Quickshell.env("DOTFILES_PREFERENCES") || root.home + "/dotfiles/linux/config/system-settings/preferences.json"
-    onLoaded: root.preferences = JSON.parse(text()).lockScreen ?? ({})
+    onLoaded: {
+      const prefs = JSON.parse(text())
+      root.preferences = prefs.lockScreen ?? ({})
+      root.levelDuration = Math.max(500, Math.min(10000, prefs.display?.osdDurationMs ?? 1500))
+    }
   }
 
   function accept(): void {
@@ -159,6 +174,13 @@ ShellRoot {
     onSecureStateChanged: if (secure) fingerprint.running = true
     WlSessionLockSurface {
       LockScreen {
+        id: scene
+        Connections {
+          target: root
+          function onLevel(kind, value, muted) {
+            scene.showLevel(kind, value, muted, root.levelDuration)
+          }
+        }
         anchors.fill: parent
         focus: true
         Keys.onPressed: event => root.key(event)

@@ -124,9 +124,10 @@ hardware_key("XF86AudioRaiseVolume", "u_audio volume inc &", true)
 hardware_key("XF86AudioLowerVolume", "u_audio volume dec &", true)
 hl.bind("XF86AudioMicMute", hl.dsp.exec_cmd("u_audio microphone toggle"), { locked = true })
 hardware_key("XF86AudioMute", "u_audio volume toggle")
-hl.bind("XF86AudioPlay", hl.dsp.exec_cmd("u_music toggle"), { locked = true })
-hl.bind("XF86AudioNext", hl.dsp.exec_cmd("u_music next"), { locked = true })
-hl.bind("XF86AudioPrev", hl.dsp.exec_cmd("u_music previous"), { locked = true })
+-- While locked, leave playback to the locker's opt-in handler.
+hl.bind("XF86AudioPlay", hl.dsp.exec_cmd("u_music toggle"))
+hl.bind("XF86AudioNext", hl.dsp.exec_cmd("u_music next"))
+hl.bind("XF86AudioPrev", hl.dsp.exec_cmd("u_music previous"))
 
 -- System
 hardware_key("XF86MonBrightnessUp", "u_backlight inc")

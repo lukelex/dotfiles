@@ -48,11 +48,14 @@ fn lock_levels_distinguish_zero_from_mute() {
 fn osd(label: &str, icon: &str, value: i64) {
   // XSecureLock key commands inherit the launch epoch. Keep the last
   // reading available across the saver-to-prompt handoff.
-  if let (Ok(epoch), Some(dir)) = (env::var("QS_LOCK_EPOCH"), env::var_os("XDG_RUNTIME_DIR")) {
-    let dir = PathBuf::from(dir);
-    if dir.is_absolute() && !epoch.is_empty() {
-      let reading = lock_reading(&epoch, label, icon, value);
-      let _ = qs_backend::atomic(&dir.join("qs-lock-osd/current"), &reading);
+  if let Some(dir) = env::var_os("XDG_RUNTIME_DIR") {
+    let dir = PathBuf::from(dir).join("qs-lock-osd");
+    if dir.is_absolute() {
+      if let Ok(epoch) = env::var("QS_LOCK_EPOCH") {
+        let _ = qs_backend::atomic(&dir.join("current"), &lock_reading(&epoch, label, icon, value));
+      } else if env::var_os("WAYLAND_DISPLAY").is_some() && dir.join("wayland").is_file() {
+        let _ = qs_backend::atomic(&dir.join("wayland"), &lock_reading("", label, icon, value));
+      }
     }
   }
   let mut notice = qs_backend::notify::Notice::new("System", label);

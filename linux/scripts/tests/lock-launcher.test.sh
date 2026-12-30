@@ -35,9 +35,10 @@ chmod +x "$temporary/bin/"*
 
 touch "$release/../../../wayland-lock.qml"
 cp "$temporary/bin/qs" "$release/qs-lock-pam"
-printf '#!/usr/bin/bash\nexit "${MOCK_EXIT:-0}"\n' > "$temporary/bin/qs"
+printf '#!/usr/bin/bash\n[[ -n $QS_LOCK_EPOCH && -s $XDG_RUNTIME_DIR/qs-lock-osd/wayland ]] || exit 1\nexit "${MOCK_EXIT:-0}"\n' > "$temporary/bin/qs"
 WAYLAND_DISPLAY=fixture MOCK_EXIT=42 "$repo_root/linux/scripts/hyprlock"
 test ! -e "$LOCK_ARGUMENTS"
+test ! -e "$XDG_RUNTIME_DIR/qs-lock-osd/wayland"
 WAYLAND_DISPLAY=fixture MOCK_EXIT=0 "$repo_root/linux/scripts/hyprlock"
 grep -F 'hyprlock-minimal.conf' "$LOCK_ARGUMENTS" >/dev/null
 rm "$release/qs-lock-pam" "$LOCK_ARGUMENTS" "$LOCK_ARGUMENTS.config"
