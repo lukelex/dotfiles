@@ -103,6 +103,30 @@ TestCase {
     compare(login.account, "")
     compare(login.selected, "")
   }
+  function test_rememberDesktop() {
+    const choices = ["i3", "debug", "start-hyprland"]
+    compare(Sessions.preferred(choices, "hyprland"), 2)
+    compare(Sessions.preferred(choices, "debug"), 0)
+    compare(Sessions.preferred(choices, "unknown"), 0)
+    compare(Sessions.preferred(["i3"], "hyprland"), 0)
+    compare(Sessions.desktop("debug"), "i3")
+    compare(Sessions.desktop("start-hyprland"), "hyprland")
+    compare(Sessions.desktop("/bin/other"), "")
+    try {
+      login.sessions = choices
+      login.lastDesktop = "hyprland"
+      login.reset("")
+      compare(login.session, "start-hyprland")
+      keyClick(Qt.Key_F2)
+      compare(login.session, "i3")
+      login.reset("")
+      compare(login.session, "start-hyprland")
+    } finally {
+      login.lastDesktop = ""
+      login.sessions = Sessions.available
+      login.reset("")
+    }
+  }
   function test_compactFooter() {
     const original = width
     try {

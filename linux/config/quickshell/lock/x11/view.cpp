@@ -133,9 +133,9 @@ int main(int argc, char **argv) {
   auto *d = keyboard.get();
   QTimer grace;
   grace.setSingleShot(true);
-  grace.setInterval(30000);
+  grace.setInterval(15000);
   auto wake = [&] {
-    scene->setProperty("idle", false);
+    scene->setProperty("quiet", false);
     grace.start();
   };
   int syncBase = -1, syncError, syncMajor, syncMinor;
@@ -163,7 +163,7 @@ int main(int argc, char **argv) {
       QObject::connect(&grace, &QTimer::timeout, [=] {
         XSyncValue idle;
         if (XSyncQueryCounter(d, counter, &idle))
-          scene->setProperty("idle", bool(XSyncValueGreaterOrEqual(idle, attrs.trigger.wait_value)));
+          scene->setProperty("quiet", bool(XSyncValueGreaterOrEqual(idle, attrs.trigger.wait_value)));
       });
       grace.start();
       break;
@@ -206,8 +206,8 @@ int main(int argc, char **argv) {
         XNextEvent(d, &event);
         if (dim && event.type == syncBase + XSyncAlarmNotify) {
           const auto alarm = reinterpret_cast<XSyncAlarmNotifyEvent *>(&event)->alarm;
-          if (alarm == resume) scene->setProperty("idle", false);
-          if (alarm == dim && !grace.isActive()) scene->setProperty("idle", true);
+          if (alarm == resume) scene->setProperty("quiet", false);
+          if (alarm == dim && !grace.isActive()) scene->setProperty("quiet", true);
         }
       }
       if (xkb) refreshKeyboard();

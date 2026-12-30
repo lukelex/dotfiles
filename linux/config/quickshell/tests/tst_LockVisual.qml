@@ -1,0 +1,97 @@
+import QtQuick
+import QtTest
+import "../lock" as Lock
+
+TestCase {
+  id: test
+  name: "LockVisual"
+  when: windowShown
+  visible: true
+  width: 1280
+  height: 960
+
+  Component {
+    id: fixture
+    Lock.LockScreen {
+      promptHost: true
+      liveClock: false
+      now: new Date(2026, 0, 1, 12, 34)
+      motion: "off"
+      widgets: ({ greeting: "Hello", battery: "80%", quote: "Example" })
+    }
+  }
+  function test_stages_data() {
+    return [
+      { tag: "landscape", w: 1280, h: 720 },
+      { tag: "portrait", w: 540, h: 960 },
+      { tag: "wide", w: 1280, h: 540 }
+    ]
+  }
+  function test_stages(data) {
+    const host = createTemporaryObject(fixture, test, { width: data.w, height: data.h })
+    const deadline = findChild(host, "dimDeadline")
+    const clock = findChild(host, "lockClock")
+    const date = findChild(host, "lockDate")
+    const system = findChild(host, "systemGroup")
+    const greeting = findChild(host, "greetingGroup")
+    const field = findChild(host, "passwordField")
+    const grid = Array.from({ length: 63 }, (_, n) => n % 9 < 4 ? 245 : 25)
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="900" height="700">'
+      + '<rect width="900" height="700" fill="#191919"/><rect width="400" height="700" fill="#f5f5f5"/></svg>'
+    host.wallpaper = { sharp: "data:image/svg+xml," + encodeURIComponent(svg), luma: grid,
+      aspect: 9 / 7, shade: 0.1, options: { hideInstructions: false } }
+    tryVerify(() => host.wallpaperReady)
+    waitForRendering(host)
+    const full = grabImage(host)
+    verify(full.red(5, 5) > full.red(data.w - 5, 5))
+    const y = clock.mapToItem(host, 0, 0).y
+    verify(y > 0 && y + clock.height < data.h)
+    verify(host.brightBehind(greeting.children[0].children[1]))
+    verify(!host.brightBehind(date.children[1]))
+    host.quiet = true
+    compare(deadline.interval, 45000)
+    verify(deadline.running)
+    tryCompare(greeting, "opacity", 0)
+    compare(system.opacity, 1)
+    compare(date.opacity, 1)
+    waitForRendering(host)
+    verify(!grabImage(host).equals(full))
+    deadline.triggered()
+    tryCompare(date, "opacity", 0)
+    tryCompare(system, "opacity", 0)
+    compare(clock.mapToItem(host, 0, 0).y, y)
+    waitForRendering(host)
+    const dim = grabImage(host)
+    verify(dim.red(5, 5) < full.red(5, 5) * 0.65)
+    host.quiet = false
+    tryCompare(date, "opacity", 1)
+    waitForRendering(host)
+    verify(grabImage(host).equals(full))
+    host.message = "Password"
+    host.showCount(6)
+    tryCompare(field, "opacity", 1)
+    verify(field.mapToItem(host, 0, field.height).y < data.h)
+    host.unlocking = true
+    tryCompare(host, "reveal", 0)
+    waitForRendering(host)
+    verify(grabImage(host).red(5, 5) > full.red(5, 5))
+  }
+  Lock.LockScreen {
+    id: bench
+    width: 960
+    height: 540
+    visible: false
+    promptHost: true
+    liveClock: false
+    motion: "off"
+    widgets: ({ greeting: "Hello", network: "Wi-Fi", battery: "80%" })
+  }
+  function benchmark_wakeAndShowPrompt() {
+    bench.quiet = true
+    bench.idle = true
+    bench.quiet = false
+    bench.message = "Password"
+    bench.showCount(6)
+    bench.dismissPrompt()
+  }
+}

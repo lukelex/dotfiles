@@ -239,7 +239,7 @@ if [[ ${1:-} == --denied ]]; then
 fi
 limit=35
 if [[ ${1:-} == --idle-dim ]]; then
-  limit=50
+  limit=85
   touch "$lab/idle-dim" "$lab/pam/fixture-unavailable"
 fi
 if [[ ${BENCH_LONG:-} == 1 ]]; then limit=110; fi
@@ -316,7 +316,7 @@ snap() {
 }
 snap saver
 if [[ -f idle-dim ]]; then
-  sleep 30
+  sleep 62
   snap dim
   xdotool mousemove_relative -- 12 0
   sleep .5

@@ -43,7 +43,9 @@ FocusScope {
   property bool secret: false
   property bool cancelling: false
   property list<string> sessions: Sessions.available
-  property int sessionIndex: 0
+  property string lastDesktop: ""
+  readonly property int defaultIndex: Sessions.preferred(sessions, lastDesktop)
+  property int sessionIndex: defaultIndex
   readonly property string session: sessions[sessionIndex]
   readonly property bool debugSession: session === "debug"
   readonly property string sessionName: debugSession ? qsTr("i3 (debug log)") : session === "i3" ? "i3" : "Hyprland"
@@ -138,7 +140,7 @@ FocusScope {
     objectName: "expiry"
     interval: 60000
     running: !login.cancelling && !login.launchRequested && !login.powerPending
-      && (login.inSession || input.length > 0 || login.sessionIndex !== 0 || !!login.confirmation
+      && (login.inSession || input.length > 0 || login.sessionIndex !== login.defaultIndex || !!login.confirmation
           || (!!login.selected && login.selected !== login.defaultUser) || !!login.notice)
     onTriggered: {
       login.abandon()
@@ -159,7 +161,7 @@ FocusScope {
     account = ""
     secret = false
     cancelling = false
-    sessionIndex = 0
+    sessionIndex = defaultIndex
     notice = reason
   }
 

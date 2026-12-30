@@ -14,7 +14,7 @@ ShellRoot {
   readonly property string home: Quickshell.env("HOME")
   property bool authenticated: false
   // One deadline for all outputs, including ones added while locked.
-  Timer { id: activePeriod; interval: 30000; running: true }
+  Timer { id: activePeriod; interval: 15000; running: true }
   onScannerChanged: if (scanner === "retry" || scanner === "matched") activePeriod.restart()
   onLevel: activePeriod.restart()
   property string entry: ""
@@ -223,7 +223,7 @@ ShellRoot {
         }
         anchors.fill: parent
         focus: true
-        idle: !activePeriod.running
+        quiet: !activePeriod.running
         Keys.onPressed: event => {
           activePeriod.restart()
           root.key(event)

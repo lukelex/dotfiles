@@ -5,6 +5,8 @@ Item {
   id: backdrop
   property string motion: "normal"
   property bool editing: false
+  // Only the wallpaper is revealed; the lock surface stays opaque.
+  property real exitProgress: 0
   property Component previewEffect: null
   property var current: null
   property var pending: null
@@ -93,7 +95,7 @@ Item {
     property var frame
     sourceComponent: Item {
       readonly property var settings: slot.frame.options ?? ({})
-      readonly property real amount: settings.sharpIdle === false ? 1 : backdrop.focusAmount
+      readonly property real amount: (settings.sharpIdle === false ? 1 : backdrop.focusAmount) * (1 - backdrop.exitProgress)
       readonly property real shade: settings.adaptiveContrast === false ? 0 : (slot.frame.shade ?? 0.12)
       readonly property real brightness: (settings.wallpaperBrightness ?? 78) / 100
       readonly property real dim: 1 - brightness * (1 - shade) * (1 - 0.32 * amount)
@@ -132,8 +134,8 @@ Item {
     anchors.fill: parent
     z: 2
     color: "black"
-    opacity: transition.running && transition.target?.item
+    opacity: (1 - backdrop.exitProgress) * (transition.running && transition.target?.item
       ? backdrop.dim + (transition.target.item.dim - backdrop.dim) * transition.target.opacity
-      : backdrop.dim
+      : backdrop.dim)
   }
 }

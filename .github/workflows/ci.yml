@@ -107,6 +107,24 @@ jobs:
             exit 1
           fi
 
+  lock-visual:
+    runs-on: ubuntu-latest
+    container: archlinux:base
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Qt Quick test dependencies
+        run: pacman -Syu --noconfirm --needed qt6-declarative qt6-svg ttf-dejavu
+      - name: Check lock screen rendering and benchmark wake feedback
+        env:
+          QT_QPA_PLATFORM: offscreen
+          QT_QUICK_BACKEND: software
+        run: |
+          cd linux/config/quickshell/tests
+          /usr/lib/qt6/bin/qmltestrunner -input tst_LockVisual.qml -iterations 100
+          /usr/lib/qt6/bin/qmltestrunner -input tst_LockBackdrop.qml
+          /usr/lib/qt6/bin/qmltestrunner -input tst_Greeter.qml
+
   qml-lint:
     runs-on: ubuntu-latest
     steps:

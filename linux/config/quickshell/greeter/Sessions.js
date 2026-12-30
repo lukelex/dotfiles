@@ -3,6 +3,17 @@
 // The installer replaces this list with the available fixed launchers.
 var available = ["i3", "debug"]
 
+// Store desktop families only. The installed launcher can change on upgrade.
+function desktop(name) {
+  if (name === "i3" || name === "debug") return "i3"
+  return name === "hyprland" || name === "start-hyprland" ? "hyprland" : ""
+}
+
+function preferred(choices, saved) {
+  if (saved !== "i3" && saved !== "hyprland") return 0
+  return Math.max(0, choices.findIndex(name => name !== "debug" && desktop(name) === saved))
+}
+
 function launch(name) {
   if (name === "hyprland" || name === "start-hyprland") {
     return {

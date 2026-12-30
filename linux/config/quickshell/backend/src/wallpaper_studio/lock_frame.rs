@@ -86,7 +86,24 @@ fn treatment(pix: &Pixbuf) -> Value {
     }
   }
   let [r, g, b] = rgb.map(|v| 168 + v * 87 / (16 * 255));
+  // A small grid travels with the cached frame. Each cell averages four
+  // samples so a single highlight cannot change an entire label's outline.
+  let mut luma = [0u8; 9 * 7];
+  for (cell, value) in luma.iter_mut().enumerate() {
+    let mut sum = 0u32;
+    for dy in [1, 3] {
+      for dx in [1, 3] {
+        let x = pix.width() * (cell as i32 % 9 * 4 + dx) / 36;
+        let y = pix.height() * (cell as i32 / 9 * 4 + dy) / 28;
+        let i = (y * pix.rowstride() + x * pix.n_channels()) as usize;
+        sum += 21 * u32::from(bytes[i]) + 72 * u32::from(bytes[i + 1]) + 7 * u32::from(bytes[i + 2]);
+      }
+    }
+    *value = (sum / 400) as u8;
+  }
   json!({
+    "luma": luma.as_slice(),
+    "aspect": f64::from(pix.width()) / f64::from(pix.height()),
     "shade": (light / (16. * 255.) * 0.54).clamp(0.05, 0.52),
     "accent": format!("#{r:02x}{g:02x}{b:02x}"),
     "upper": bands[0][1] - bands[0][0] + 40. < bands[1][1] - bands[1][0]
@@ -198,7 +215,7 @@ fn prepare(dir: &Path, desktop: &Path, options: &Value, request: &Value) -> io::
     dir.join("showcase.png")
   };
   let blurred = dir.join("prompt.jpg");
-  if frame["key"] != key || frame["accent"].is_null() || !source.is_file() || !blurred.is_file() {
+  if frame["key"] != key || frame["luma"].is_null() || !source.is_file() || !blurred.is_file() {
     if !live {
       daylight::showcase(request.clone(), &source)?;
     }
@@ -247,6 +264,17 @@ mod tests {
     assert_eq!(frame["upper"], false);
     pix.new_subpixbuf(3, 5, 2, 2).fill(0xffffffff);
     assert_eq!(treatment(&pix)["upper"], true);
+  }
+  #[test]
+  fn contrast_grid_keeps_opposite_corners_independent() {
+    let pix = Pixbuf::new(gdk_pixbuf::Colorspace::Rgb, true, 8, 36, 28).unwrap();
+    pix.fill(0x000000ff);
+    pix.new_subpixbuf(0, 0, 4, 4).fill(0xffffffff);
+    let frame = treatment(&pix);
+    assert_eq!(frame["luma"][0], 255);
+    assert_eq!(frame["luma"][1], 0);
+    assert_eq!(frame["luma"][62], 0);
+    assert_eq!(frame["aspect"], 36. / 28.);
   }
   #[test]
   fn showcase_starts_after_one_minute_and_advances_in_steps() {

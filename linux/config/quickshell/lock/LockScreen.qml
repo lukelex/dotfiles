@@ -7,6 +7,30 @@ Rectangle {
   property bool secondary: false
   property url iconDirectory: Qt.resolvedUrl("../../lucide/svg/")
   readonly property var displayedFrame: background.current?.frame ?? wallpaper
+  // Map the label's ink, not its full-width container, through the same
+  // centered PreserveAspectCrop used by the wallpaper.
+  function brightBehind(label: Text): bool {
+    const frame = displayedFrame
+    if (!frame || frame.options?.adaptiveContrast === false) return false
+    if (frame.luma?.length !== 63 || !frame.aspect || !width || !height)
+      return (frame.shade ?? 0) > 0.3
+    const w = Math.max(width, height * frame.aspect)
+    const h = w / frame.aspect
+    const span = Math.min(label.width, label.contentWidth)
+    let x = label.horizontalAlignment === Text.AlignRight ? label.width - span
+      : label.horizontalAlignment === Text.AlignHCenter ? (label.width - span) / 2 : 0
+    let y = label.height / 2
+    for (let node = label; node && node !== scene; node = node.parent) {
+      x += node.x
+      y += node.y
+    }
+    const row = Math.max(0, Math.min(6, Math.floor((0.5 + (y - height / 2) / h) * 7)))
+    for (const offset of [0.15, 0.5, 0.85]) {
+      const col = Math.max(0, Math.min(8, Math.floor((0.5 + (x + span * offset - width / 2) / w) * 9)))
+      if (frame.luma[row * 9 + col] > 140) return true
+    }
+    return false
+  }
   property color accent: displayedFrame?.accent ?? "#c6dcf6"
   Behavior on accent { ColorAnimation { duration: scene.timing(220) } }
   readonly property bool statusLeft: widgets.statusPosition === "left"
@@ -109,7 +133,23 @@ Rectangle {
   // The prompt replaces an already visible saver; don't replay its entrance.
   property bool promptHost: false
   property bool unlocking: false
+  // Both hosts signal the first 15 seconds of inactivity. The remaining
+  // 45 seconds need one deadline, with no polling or display power writes.
+  property bool quiet: false
   property bool idle: false
+  readonly property bool ambient: (quiet || idle) && !editing && !unlocking
+  readonly property bool dimmed: idle && ambient
+  onQuietChanged: {
+    idle = false
+    if (quiet) dimDeadline.restart()
+    else dimDeadline.stop()
+  }
+  Timer {
+    id: dimDeadline
+    objectName: "dimDeadline"
+    interval: 45000
+    onTriggered: if (scene.quiet) scene.idle = true
+  }
   property real reveal: promptHost ? 1 : 0
   // One short timeline for the corners and footer. The clock leads; the
   // other groups settle before XSecureLock swaps in the fingerprint prompt.
@@ -182,7 +222,7 @@ Rectangle {
     return (widgets[key] ?? wallpaper?.options?.[key]) !== false
   }
   property bool liveClock: true
-  color: "#25384c"
+  color: "#111820"
   Timer {
     interval: Math.max(1, 60000 - (scene.now.getTime() % 60000))
     running: scene.liveClock
@@ -194,6 +234,7 @@ Rectangle {
     motion: scene.motion
     anchors.fill: parent
     editing: scene.editing
+    exitProgress: scene.unlocking ? 1 - scene.reveal : 0
   }
   // Decoding can finish after the clock animation. Fade from the opaque
   // fallback only once the first image is ready. The authentication window
@@ -203,19 +244,19 @@ Rectangle {
     color: scene.color
     opacity: scene.promptHost || scene.wallpaperReady ? 0 : 1
     Behavior on opacity {
-      enabled: !scene.promptHost
+      enabled: !scene.promptHost && scene.reveal === 1
       NumberAnimation { duration: scene.timing(300); easing.type: Easing.InOutQuad }
     }
   }
   component Caption: Text {
+    id: caption
     width: parent.width
     horizontalAlignment: Text.AlignHCenter
     font.family: Design.typography.family
     font.pixelSize: Design.typography.heading
     color: "white"
-    style: scene.displayedFrame?.options?.adaptiveContrast !== false && (scene.displayedFrame?.shade ?? 0) > 0.3
-      ? Text.Outline : Text.Raised
-    styleColor: "#99000000"
+    style: scene.brightBehind(caption) ? Text.Outline : Text.Raised
+    styleColor: style === Text.Outline ? "#d9000000" : "#99000000"
     textFormat: Text.PlainText
     wrapMode: Text.Wrap
   }
@@ -335,7 +376,10 @@ Rectangle {
   component WidgetGroup: Column {
     id: group
     property real delay: 0.1
-    opacity: scene.widgetReveal(delay)
+    property bool essential: false
+    property real presence: scene.dimmed || (scene.ambient && !essential) ? 0 : 1
+    Behavior on presence { NumberAnimation { duration: scene.timing(scene.ambient ? 320 : 140) } }
+    opacity: scene.widgetReveal(delay) * presence
     transform: Translate { y: !scene.travel ? 0 : 8 * (1 - group.opacity) + 4 * (1 - margins.opacity) }
     move: Transition {
       enabled: !handoff.running
@@ -347,8 +391,9 @@ Rectangle {
     anchors.fill: parent
     anchors.margins: Math.min(40, scene.width / 24, scene.height / 20)
     visible: !scene.secondary && height >= 430 && width >= 350
-    opacity: scene.editing ? 0 : 1
+    opacity: scene.editing ? 0 : scene.unlocking ? scene.reveal : 1
     Behavior on opacity {
+      enabled: !scene.unlocking
       NumberAnimation { duration: scene.timing(scene.editing ? 160 : 240); easing.type: Easing.InOutQuad }
     }
     WidgetGroup {
@@ -367,6 +412,7 @@ Rectangle {
     }
     WidgetGroup {
       objectName: "systemGroup"
+      essential: true
       delay: 0.18
       x: scene.statusLeft ? 0 : margins.width - width
       width: margins.width * 0.48
@@ -388,7 +434,7 @@ Rectangle {
       }
       Reading {
         horizontalAlignment: scene.statusLeft ? Text.AlignLeft : Text.AlignRight
-        text: [scene.widgets.vpn, scene.widgets.audio].filter(Boolean).join("  ·  ")
+        text: scene.ambient ? "" : [scene.widgets.vpn, scene.widgets.audio].filter(Boolean).join("  ·  ")
       }
     }
     WidgetGroup {
@@ -480,6 +526,7 @@ Rectangle {
   }
   Column {
     id: content
+    opacity: scene.unlocking ? scene.reveal : 1
     anchors.centerIn: parent
     // Keep the prompt centered until the login actions need the space.
     readonly property real roomBelow: (scene.height - height) / 2
@@ -507,6 +554,8 @@ Rectangle {
     }
     Reading {
       objectName: "lockDate"
+      opacity: scene.dimmed ? 0 : 1
+      Behavior on opacity { NumberAnimation { duration: scene.timing(180) } }
       horizontalAlignment: Text.AlignHCenter
       font.pixelSize: Design.typography.section
       font.weight: Font.Medium
@@ -531,7 +580,7 @@ Rectangle {
         anchors.centerIn: parent
         width: parent.width - 32
         text: scene.idleHint
-        property real idleOpacity: instructions.running || scene.wallpaper?.options?.hideInstructions === false ? 1 : 0
+        property real idleOpacity: !scene.ambient && (instructions.running || scene.wallpaper?.options?.hideInstructions === false) ? 1 : 0
         Behavior on idleOpacity { NumberAnimation { duration: scene.timing(420) } }
         opacity: scene.enabledWidget("showInstructions") ? idleOpacity * Math.max(0, 1 - parent.progress * 2) : 0
         anchors.verticalCenterOffset: !scene.travel ? 0 : -6 * parent.progress
@@ -608,7 +657,7 @@ Rectangle {
     horizontalAlignment: Text.AlignHCenter
     color: "#ffdb97"
     font.bold: true
-    text: scene.secondary ? "" : [scene.microphoneActive ? qsTr("Microphone active") : "",
+    text: scene.secondary || scene.unlocking ? "" : [scene.microphoneActive ? qsTr("Microphone active") : "",
            scene.cameraActive ? qsTr("Camera active") : ""].filter(Boolean).join("  ·  ")
   }
   IncomingStatus {
@@ -620,7 +669,7 @@ Rectangle {
     width: content.width
     horizontalAlignment: Text.AlignHCenter
     color: scene.capsLock ? "#ffdb97" : "white"
-    text: scene.secondary ? "" : [scene.capsLock ? qsTr("Caps Lock") : "",
+    text: scene.secondary || scene.dimmed || scene.unlocking ? "" : [scene.capsLock ? qsTr("Caps Lock") : "",
            scene.editing || scene.showLayoutWhileIdle ? scene.keyboardLayout : ""].filter(Boolean).join("  ·  ")
   }
   Row {
@@ -629,9 +678,12 @@ Rectangle {
     anchors.topMargin: Design.spacing.section + (keyboard.visible ? keyboard.height + 8 : 0)
     anchors.horizontalCenter: parent.horizontalCenter
     spacing: 8
-    opacity: !scene.secondary && scene.fingerprint && (scene.fingerprint !== "ready" || retryHint.running
-      || scene.enabledWidget("showFingerprintHint")) ? 1 : 0
-    Behavior on opacity { NumberAnimation { duration: scene.timing(130) } }
+    opacity: !scene.secondary && !scene.ambient && scene.fingerprint && (scene.fingerprint !== "ready" || retryHint.running
+      || scene.enabledWidget("showFingerprintHint")) ? (scene.unlocking ? scene.reveal : 1) : 0
+    Behavior on opacity {
+      enabled: !scene.unlocking
+      NumberAnimation { duration: scene.timing(130) }
+    }
     Image {
       id: readerIcon
       objectName: "readerIcon"
@@ -662,7 +714,7 @@ Rectangle {
     anchors.fill: parent
     z: 9
     color: "black"
-    opacity: scene.idle && !scene.unlocking ? 0.45 : 0
+    opacity: scene.dimmed ? 0.45 : 0
     visible: opacity > 0
     Behavior on opacity {
       id: shadeChange
@@ -676,7 +728,9 @@ Rectangle {
   Rectangle {
     anchors.fill: parent
     color: "black"
-    opacity: 1 - scene.reveal
+    // On success leave the opaque landscape in place until the compositor
+    // removes the secure surface, instead of inserting a black frame.
+    opacity: scene.unlocking && scene.wallpaperReady ? 0 : 1 - scene.reveal
     visible: opacity > 0
   }
 }

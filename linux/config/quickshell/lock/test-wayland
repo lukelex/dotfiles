@@ -59,7 +59,7 @@ echo recovery >> "$XDG_RUNTIME_DIR/recovered"
 EOF
 chmod +x "$lab/recover"
 start() {
-  timeout 50 bwrap --die-with-parent --ro-bind / / --dev /dev --proc /proc \
+  timeout 85 bwrap --die-with-parent --ro-bind / / --dev /dev --proc /proc \
     --bind "$lab" "$lab" --ro-bind "$lab/pam" /etc/pam.d --ro-bind "$lab/passwd" /etc/passwd \
     "${extra[@]}" \
     --ro-bind "$lab/recover" /usr/bin/systemctl \
@@ -102,7 +102,7 @@ if [[ ${1:-} == --capture ]]; then
   sleep 2
   magick import -window root "$CAPTURE_DIR/wayland.png"
   if [[ ${CHECK_IDLE_DIM:-} == 1 ]]; then
-    sleep 31
+    sleep 63
     kill -0 "$locker"
     magick import -window root "$CAPTURE_DIR/dim.png"
     wtype -k Escape

@@ -14,6 +14,10 @@ const audio = process.argv.includes('--audio');
 assert.ok(process.env.XAUTHORITY && process.env.XAUTHORITY.includes('xvfb-run'),
   'Use a private xvfb-run display');
 fs.cpSync(process.argv[2], directory, { recursive: true });
+const history = path.join(lab, 'desktop');
+const shell = path.join(directory, 'greeter.qml');
+fs.writeFileSync(shell, fs.readFileSync(shell, 'utf8').replace('/var/lib/dotfiles-greeter/desktop', history));
+if (cage) fs.writeFileSync(history, 'i3');
 const choices = path.join(directory, 'greeter/Sessions.js');
 fs.writeFileSync(choices, fs.readFileSync(choices, 'utf8').replace(/^var available = .*$/m,
   'var available = ["i3","debug","start-hyprland"]'));
@@ -69,6 +73,8 @@ const server = net.createServer(stream => {
       } else {
         assert.equal(step, 2);
         assert.equal(request.type, 'start_session');
+        if (cage) assert.equal(fs.readFileSync(history, 'utf8'), 'i3');
+        else assert.ok(!fs.existsSync(history));
         assert.deepEqual(request.cmd, ['/usr/bin/start-hyprland']);
         assert.deepEqual(request.env, ['XDG_SESSION_TYPE=wayland', 'XDG_CURRENT_DESKTOP=Hyprland', 'XDG_SESSION_DESKTOP=Hyprland']);
         step++;
@@ -131,6 +137,7 @@ server.listen(socket, () => {
   child.on('exit', (code, signal) => {
     assert.equal(code, 0, `Unexpected exit: ${signal || code}`);
     assert.equal(step, 3);
+    assert.equal(fs.readFileSync(history, 'utf8'), 'hyprland');
     console.log('Greeter cancellation, rejection, retry and Hyprland launch request passed');
   });
   setTimeout(() => {

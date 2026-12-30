@@ -27,6 +27,7 @@ for name in i3 i3-with-shmlog startx; do ln -s /bin/true "$stage/bin/$name"; don
 sed -i 's/"i3", "debug"/"i3","debug"/' "$dest/greeter/Sessions.js"
 ln -s "$PWD/linux/config/quickshell" "$stage/linux/config/quickshell"
 sed -e "s|^dest=.*|dest=$dest|" -e "s|^config=.*|config=$stage/etc/greetd/config.toml|" \
+  -e "s|^state=/var/lib/dotfiles-greeter|state=$stage/session-state|" \
   -e "s|-x /usr/bin/|-x $stage/bin/|g" \
   -e "s|^pam=.*|pam=$stage/greetd.pam|" \
   -e 's|\$stage\$dest|$stage/usr/share/dotfiles/greeter|g' \
@@ -45,6 +46,10 @@ make() {
 install -Dm755 /bin/true "$dest/qs-greeter"
 install -Dm755 /bin/true "$dest/greeter/native/libkeyboard.so"
 sudo() {
+  if [[ $* == "install -d -m700 -o greeter $fixture/session-state" ]]; then
+    mkdir -m700 "$fixture/session-state"
+    return
+  fi
   [[ $1 == install && ${!#} == "$dest/"* ]] || exit 1
   echo "$1" >> "$fixture/calls"
   "$@"
@@ -55,9 +60,12 @@ echo stale > "$dest/greeter/Login.qml"
 echo unrelated > "$stage/etc/greetd/config.toml"
 refresh
 test ! -e "$stage/calls"
+test ! -d "$stage/session-state"
 echo "$dest/greeter.qml" > "$stage/etc/greetd/config.toml"
 refresh
+echo hyprland > "$stage/session-state/desktop"
 refresh
+grep -qx hyprland "$stage/session-state/desktop"
 cmp linux/config/quickshell/greeter/Login.qml "$dest/greeter/Login.qml"
 cmp <(echo install) "$stage/calls"
 grep -qx public "$dest/sharp.jpg"

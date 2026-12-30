@@ -15,8 +15,17 @@ ShellRoot {
     id: window
     visible: true
     visibility: Window.FullScreen
-    color: "#25384c"
+    color: "#111820"
     readonly property string helper: Quickshell.shellPath("qs-greeter")
+    FileView {
+      id: history
+      path: "/var/lib/dotfiles-greeter/desktop"
+      printErrors: false
+      blockLoading: true
+      atomicWrites: true
+      blockWrites: true
+    }
+    property string requestedDesktop: ""
     readonly property string mode: Quickshell.env("GREETER_WALLPAPER") || ""
     FileView {
       id: config
@@ -76,8 +85,7 @@ ShellRoot {
         if (!text) return
         const data = JSON.parse(text)
         if (data.sharp && data.blur)
-          window.landscape = { sharp: data.sharp, blur: data.blur, shade: data.shade,
-            accent: data.accent, upper: data.upper, options: { hideInstructions: false } }
+          window.landscape = Object.assign({}, data, { options: { hideInstructions: false } })
       }
     }
     // Keep one input owner across Cage output changes. A failed optional
@@ -153,6 +161,7 @@ ShellRoot {
     }
     Login {
       id: login
+      lastDesktop: history.text().trim()
       iconDirectory: Qt.resolvedUrl("icons/")
       x: (window.primary?.x ?? 0) - window.originX
       y: (window.primary?.y ?? 0) - window.originY
@@ -217,12 +226,19 @@ ShellRoot {
         if (!login.cancelling && login.inSession) {
           login.launchRequested = true
           const target = Sessions.launch(login.session)
-          if (target) Greetd.launch(target.command, target.environment, false)
+          if (target) {
+            window.requestedDesktop = Sessions.desktop(login.session)
+            Greetd.launch(target.command, target.environment, false)
+          }
           else Greetd.cancelSession()
         } else
           Greetd.cancelSession()
       }
-      function onLaunched() { login.launching = true }
+      function onLaunched() {
+        if (window.requestedDesktop && window.requestedDesktop !== login.lastDesktop)
+          history.setText(window.requestedDesktop)
+        login.launching = true
+      }
     }
   }
 }
