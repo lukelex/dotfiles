@@ -13,6 +13,7 @@ codegen-units = 1
 rusqlite = "0.32.1"
 mime_guess = "2.0"
 percent-encoding = "2.3"
+png = "0.17.16"
 dbus = "0.9"
 fastrand = "2"
 gio = { version = "0.20", default-features = false, features = ["v2_66"] }
