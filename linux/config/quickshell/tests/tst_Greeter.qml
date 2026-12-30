@@ -170,6 +170,26 @@ TestCase {
     compare(login.selected, "demo")
     compare(answered.count, 0)
   }
+  function test_powerSessionCheck() {
+    login.reset("")
+    login.actions = ["Reboot", "PowerOff"]
+    const warning = findChild(login, "sessionWarning")
+    for (const status of ["occupied", "unknown", "clear"]) {
+      keyClick(Qt.Key_F10)
+      verify(login.checking)
+      keyClick(Qt.Key_Return)
+      compare(power.count, 0)
+      login.sessionStatus = status
+      compare(warning.visible, status !== "clear")
+      keyClick(Qt.Key_Escape)
+      compare(login.sessionStatus, "")
+    }
+    keyClick(Qt.Key_F9)
+    login.sessionStatus = "occupied"
+    keyClick(Qt.Key_Return)
+    compare(power.count, 1)
+    compare(power.signalArguments[0][0], "Reboot")
+  }
   function test_power() {
     login.actions = ["Reboot", "Suspend"]
     login.prompt("Password", true, false)

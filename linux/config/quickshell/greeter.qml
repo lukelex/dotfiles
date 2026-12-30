@@ -37,6 +37,11 @@ ShellRoot {
       catch (_) { return {} }
     }
     readonly property var device: show.battery !== false ? UPower.displayDevice : null
+    FileView {
+      id: hostFile
+      path: window.show.hostname === true ? "/proc/sys/kernel/hostname" : ""
+      printErrors: false
+    }
     // Only the greeter account's own PipeWire server is eligible.
     readonly property var sink: show.audio !== false ? Pipewire.defaultAudioSink : null
     PwObjectTracker { objects: window.sink ? [window.sink] : [] }
@@ -100,6 +105,15 @@ ShellRoot {
       probeCommand: [window.helper, "actions"]
       running: window.show.power !== false
       onSampled: text => login.actions = text.trim().split(" ").filter(Boolean)
+    }
+    // Destroy the probe on dismissal so a late reply cannot clear a new warning.
+    Loader {
+      active: login.checkSessions && !login.cancelling
+      sourceComponent: StatusProbe {
+        running: true
+        probeCommand: [window.helper, "sessions"]
+        onSampled: text => login.sessionStatus = text.trim() || "unknown"
+      }
     }
     StatusProbe {
       id: powerRequest
@@ -172,7 +186,9 @@ ShellRoot {
       defaultUser: Quickshell.env("GREETER_USER") || ""
       Component.onCompleted: Qt.callLater(() => login.begin(login.defaultUser))
       show: window.show
-      keyboardLayout: window.show.layout !== false ? window.modifiers?.layout ?? "" : ""
+      hostname: window.show.hostname === true ? hostFile.text().trim() : ""
+      keyboardLayout: window.show.layout !== false || window.show.switchLayout === true
+        ? window.modifiers?.layout ?? "" : ""
       capsLock: window.show.capsLock !== false && !!window.modifiers?.capsLock
       network: window.network
       audio: !window.output ? "" : window.output.muted ? qsTr("Muted") : qsTr("Volume %1%").arg(window.volume)

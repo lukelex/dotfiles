@@ -7,6 +7,8 @@
   "network": true,
   "audio": true,
   "layout": true,
+  "switchLayout": false,
+  "hostname": false,
   "capsLock": true,
   "power": true
 }

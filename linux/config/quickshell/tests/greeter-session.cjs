@@ -10,6 +10,7 @@ const lab = fs.mkdtempSync('/tmp/qs-login-');
 const socket = path.join(lab, 'greetd.sock');
 const directory = path.join(lab, 'greeter');
 const cage = process.argv[3] === '--cage';
+const layouts = cage && process.argv.includes('--layouts');
 const audio = process.argv.includes('--audio');
 assert.ok(process.env.XAUTHORITY && process.env.XAUTHORITY.includes('xvfb-run'),
   'Use a private xvfb-run display');
@@ -18,6 +19,16 @@ const history = path.join(lab, 'desktop');
 const shell = path.join(directory, 'greeter.qml');
 fs.writeFileSync(shell, fs.readFileSync(shell, 'utf8').replace('/var/lib/dotfiles-greeter/desktop', history));
 if (cage) fs.writeFileSync(history, 'i3');
+if (layouts) {
+  fs.writeFileSync(shell, fs.readFileSync(shell, 'utf8').replace('id: login',
+    `id: login
+      FileView { id: switched; path: "${lab}/switched"; blockWrites: true; printErrors: false }
+      property bool sawMac: false
+      onKeyboardLayoutChanged: {
+        if (keyboardLayout.includes("Macintosh")) sawMac = true
+        if (sawMac && keyboardLayout.includes("English (US)")) switched.setText("US")
+      }`));
+}
 const choices = path.join(directory, 'greeter/Sessions.js');
 fs.writeFileSync(choices, fs.readFileSync(choices, 'utf8').replace(/^var available = .*$/m,
   'var available = ["i3","debug","start-hyprland"]'));
@@ -133,10 +144,18 @@ server.listen(socket, () => {
     });
     command.unshift('cage', '-s', '-m', 'extend', '--');
   }
+  if (layouts) Object.assign(env, {
+    XKB_DEFAULT_LAYOUT: 'us,us', XKB_DEFAULT_VARIANT: 'mac,', XKB_DEFAULT_OPTIONS: 'grp:win_space_toggle',
+  });
   child = spawn(command.shift(), command, { env, stdio: 'inherit' });
   child.on('exit', (code, signal) => {
     assert.equal(code, 0, `Unexpected exit: ${signal || code}`);
     assert.equal(step, 3);
+    if (layouts) {
+      // Nested X11 may restore its own group on release. This checks that
+      // the greeter reports the compositor's change to the second group.
+      assert.equal(fs.readFileSync(path.join(lab, 'switched'), 'utf8'), 'US');
+    }
     assert.equal(fs.readFileSync(history, 'utf8'), 'hyprland');
     console.log('Greeter cancellation, rejection, retry and Hyprland launch request passed');
   });
@@ -147,6 +166,7 @@ server.listen(socket, () => {
       assert.equal(outputs.length, 2);
       const target = outputs.at(-1);
       execFileSync('xdotool', ['windowfocus', '--sync', target], { env, timeout: 1000 });
+      if (layouts) keys('Super_L+space');
       if (process.env.CAPTURE_DIR) outputs.forEach((id, index) => {
         execFileSync('xdotool', ['windowraise', id, 'windowsize', id, '1024', '768', 'sleep', '0.5'], { env });
         execFileSync('magick', ['import', '-window', id,

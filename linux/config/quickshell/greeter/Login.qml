@@ -16,6 +16,7 @@ FocusScope {
   readonly property alias now: scene.now
   property string battery: ""
   property string network: ""
+  property string hostname: ""
   property string audio: ""
   property var show: ({})
   property list<string> quotes: []
@@ -29,6 +30,10 @@ FocusScope {
   readonly property bool canSwitch: sessions.length > 1 && !submitted && (!inSession || account === defaultUser)
   property list<string> actions: []
   property string confirmation: ""
+  readonly property bool checkSessions: confirmation === "Reboot" || confirmation === "PowerOff"
+  property string sessionStatus: ""
+  onConfirmationChanged: if (!confirmation) sessionStatus = ""
+  readonly property bool checking: checkSessions && !sessionStatus
   property bool powerPending: false
   property bool powerMenu: false
   onActionsChanged: if (!actions.length) powerMenu = false
@@ -116,7 +121,7 @@ FocusScope {
   }
 
   function confirmPower(): void {
-    if (cancelling || powerPending || !confirmation || inSession) return
+    if (checking || cancelling || powerPending || !confirmation || inSession) return
     powerPending = true
     power(confirmation)
   }
@@ -195,6 +200,7 @@ FocusScope {
       showDate: login.show.date !== false,
       network: login.show.network !== false ? login.network : "",
       audio: login.show.audio !== false ? login.audio : "",
+      security: login.show.hostname === true ? login.hostname : "",
       greeting: login.show.greeting === false ? "" : now.getHours() < 12 ? qsTr("Good morning")
         : now.getHours() < 18 ? qsTr("Good afternoon") : qsTr("Good evening"),
       battery: login.show.battery !== false ? login.battery : "",
@@ -336,12 +342,25 @@ FocusScope {
         }
       }
     }
+    Text {
+      objectName: "sessionWarning"
+      visible: login.checkSessions && login.sessionStatus !== "clear" && !login.powerPending
+      width: parent.width
+      horizontalAlignment: Text.AlignHCenter
+      wrapMode: Text.Wrap
+      font.family: Design.typography.family
+      font.pixelSize: Design.typography.body
+      color: "white"
+      text: login.checking ? qsTr("Checking for other sessions…")
+        : login.sessionStatus === "occupied" ? qsTr("Other sessions are open. Unsaved work may be lost.")
+        : qsTr("Couldn’t check for other sessions. Unsaved work may be lost.")
+    }
     Row {
       anchors.horizontalCenter: parent.horizontalCenter
       visible: !!login.confirmation && !login.powerPending
       spacing: Design.spacing.small
       Action { text: qsTr("Esc Cancel"); onClicked: login.abandon() }
-      Action { text: qsTr("Enter Confirm"); onClicked: login.confirmPower() }
+      Action { visible: !login.checking; text: qsTr("Enter Confirm"); onClicked: login.confirmPower() }
     }
   }
 

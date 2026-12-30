@@ -54,6 +54,20 @@ pub fn run(args: &[String]) -> io::Result<String> {
     matches!(reply, Ok((result,)) if result == "yes")
   };
   match args {
+    [cmd] if cmd == "sessions" => {
+      type Session = (String, u32, String, String, dbus::Path<'static>);
+      let (sessions,): (Vec<Session>,) = manager
+        .method_call(MANAGER, "ListSessions", ())
+        .map_err(io::Error::other)?;
+      // Include locked, remote and switched-away sessions. Only publish a flag.
+      let greeter = rustix::process::getuid().as_raw();
+      Ok(if sessions.iter().any(|s| s.1 != greeter) {
+        "occupied"
+      } else {
+        "clear"
+      }
+      .into())
+    }
     [cmd] if cmd == "actions" => Ok(
       ACTIONS
         .into_iter()

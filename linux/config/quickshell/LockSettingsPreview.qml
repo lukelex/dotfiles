@@ -52,7 +52,17 @@ SettingsSection {
   }
   title: loginMode ? "Login screen sample" : "Lock screen sample"
   property bool loginMode: false
-  onLoginModeChanged: sampleStep = 0
+  onLoginModeChanged: {
+    sampleStep = 0
+    if (loginMode && managed) deployment.running = true
+  }
+  readonly property string installer: Quickshell.env("HOME") + "/dotfiles/linux/install/greeter"
+  StatusProbe {
+    id: deployment
+    property string state: ""
+    probeCommand: [preview.installer, "--check-ui"]
+    onSampled: text => state = text.trim()
+  }
   readonly property string publicPath: "/usr/share/dotfiles/greeter/"
   FileView { id: config; path: "/etc/greetd/config.toml"; printErrors: false; watchChanges: true; onFileChanged: reload() }
   FileView { id: installed; path: preview.publicPath + "greeter/widgets.json"; printErrors: false; watchChanges: true; onFileChanged: reload() }
@@ -64,11 +74,13 @@ SettingsSection {
     try { return JSON.parse(installed.text()) ?? ({}) } catch (_) { return {} }
   }
   property var edits: ({})
-  readonly property var draft: Object.assign({ motion: "normal" }, saved, edits)
+  readonly property var draft: Object.assign({ motion: "normal", hostname: false, switchLayout: false }, saved, edits)
   property string account: "Keep"
   property string reader: "Keep"
   property string background: "Keep"
-  readonly property bool dirty: Object.keys(edits).length > 0 || account !== "Keep" || reader !== "Keep" || background !== "Keep"
+  readonly property bool dirty: Object.keys(edits).some(key => edits[key] !== (saved[key]
+    ?? (key === "motion" ? "normal" : !["hostname", "switchLayout"].includes(key))))
+    || account !== "Keep" || reader !== "Keep" || background !== "Keep"
   function discard() {
     edits = {}
     account = reader = background = "Keep"
@@ -82,7 +94,7 @@ SettingsSection {
     if (background === "Solid") args.push("--solid")
     if (background === "Fuji") args.push("--daylight")
     if (background === "Match") args.push("--scene", landscape)
-    apply.command = [Quickshell.env("HOME") + "/dotfiles/linux/install/greeter", "--terminal", ...args]
+    apply.command = [installer, "--terminal", ...args]
     apply.result = ""
     apply.running = true
   }
@@ -94,6 +106,7 @@ SettingsSection {
       failed = code !== 0 || status !== 0
       config.reload()
       installed.reload()
+      deployment.running = true
       if (code === 0 && status === 0) preview.discard()
       result = code === 0 && status === 0 ? "Applied for the next login." : "Apply failed or was cancelled."
     }
@@ -178,7 +191,8 @@ SettingsSection {
         audio: "Volume 42%"
         quotes: ["Every day is a new beginning."]
         actions: show.power === false ? [] : ["Suspend", "Reboot", "PowerOff"]
-        keyboardLayout: show.layout === false ? "" : "US Mac"
+        hostname: "workstation"
+        keyboardLayout: show.switchLayout ? "US Mac · Super+Space" : show.layout === false ? "" : "US Mac"
         capsLock: show.capsLock !== false
         account: preview.account === "Manual" ? "" : preview.account === "Keep" ? preview.currentUser : preview.user
         question: account ? "Password:" : ""
@@ -518,16 +532,36 @@ SettingsSection {
       Layout.fillWidth: true
       columns: width < 340 ? 1 : 2
       Repeater {
-        model: ["clock", "date", "greeting", "quote", "battery", "network", "audio", "layout", "capsLock", "power"]
+        model: ["clock", "date", "greeting", "quote", "battery", "network", "audio", "layout", "capsLock", "power", "hostname", "switchLayout"]
         delegate: SettingsToggle {
           required property string modelData
           required property int index
           Layout.fillWidth: true
           controller: preview.controller
-          text: ["Clock", "Date", "Greeting", "Daily quote", "Battery", "Network", "Audio", "Layout", "Caps Lock", "Power actions"][index]
-          checked: preview.draft[modelData] !== false
+          text: ["Clock", "Date", "Greeting", "Daily quote", "Battery", "Network", "Audio", "Layout", "Caps Lock", "Power actions", "Hostname", "Switch layouts"][index]
+          enabled: modelData !== "layout" || !preview.draft.switchLayout
+          checked: (modelData === "layout" && preview.draft.switchLayout) || preview.draft[modelData] !== false
           onToggled: preview.edits = Object.assign({}, preview.edits, { [modelData]: checked })
         }
+      }
+    }
+    Caption {
+      visible: preview.draft.switchLayout
+      text: "Super+Space switches between US Mac and US. The active layout stays visible."
+    }
+    Caption {
+      visible: preview.managed && !deployment.running && deployment.state !== "current"
+      text: deployment.state === "pending" ? "Login interface files need updating."
+        : "Couldn’t check the installed login interface."
+    }
+    SettingsButton {
+      visible: preview.managed && !preview.dirty && deployment.state === "pending"
+      controller: preview.controller
+      text: "Update login interface"
+      onClicked: {
+        apply.command = [preview.installer, "--terminal", "--refresh"]
+        apply.result = ""
+        apply.running = true
       }
     }
     Caption {
@@ -537,7 +571,8 @@ SettingsSection {
           ? "Choose Manual or your account before applying."
         : apply.running ? "Complete authorization in the terminal."
         : (!preview.dirty || apply.failed) && apply.result ? apply.result
-        : "Apply updates public login files in a terminal. Changing fingerprint login also updates greetd PAM."
+        : preview.dirty ? "Unapplied changes. Apply updates public login files in a terminal. Changing fingerprint login also updates greetd PAM."
+        : "No unapplied login settings."
     }
     RowLayout {
       SettingsButton {

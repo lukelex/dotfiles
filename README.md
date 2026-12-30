@@ -175,10 +175,14 @@ shows the login form. Other displays show the public background and clock.
   F2 cycles through installed sessions: i3, i3 with debug logging and
   Hyprland. Desktop sync refreshes this list. Hyprland uses `start-hyprland`
   when available and otherwise starts `Hyprland` directly.
-- Edit `linux/config/quickshell/greeter/widgets.json` and run desktop sync
-  to select public widgets. Network status shows only the connection type.
+- Open **Settings → Lock screen → Login** to choose public widgets.
+  Hostname is off by default. Enable **Switch layouts** to use Super+Space
+  for US Mac and standard US. Apply login settings in the authorization
+  terminal. **Update login interface** refreshes changed UI files separately.
+  Network status shows only the connection type.
   Volume keys require a PipeWire output in the greeter's own session.
 - F8 suspends, F9 restarts and F10 shuts down, where permitted by logind.
+  Restart and shutdown check for other sessions before confirmation.
   Confirm with Enter or cancel with Escape. Brightness keys adjust a single
   laptop backlight in 5% steps.
 - `--daylight` follows local time with a public Fuji scene updated every five
@@ -198,8 +202,13 @@ After setup, `./linux/install/sync` refreshes changed greeter files on
 desktop resource syncs, using sudo only for files that need updating.
 It preserves the public wallpaper and greetd configuration and leaves
 the running session alone. The original greetd configuration is
-saved at `/etc/greetd/config.toml.original`. For recovery from a TTY on
-an SDDM machine, run `sudo systemctl enable --force sddm.service` and reboot.
+saved at `/etc/greetd/config.toml.original`. If the graphical login fails,
+press Ctrl+Alt+F3 and sign in on the text console. Check
+`journalctl -b -u greetd` and inspect the backup. If it points to a working
+greeter, restore it with `sudo cp /etc/greetd/config.toml.original /etc/greetd/config.toml`.
+Alternatively, on a machine with SDDM installed, run
+`sudo systemctl enable --force sddm.service`. Reboot after saving work in
+any other sessions. Restoring the config leaves the PAM policy unchanged.
 
 ### Manifest and sync options
 

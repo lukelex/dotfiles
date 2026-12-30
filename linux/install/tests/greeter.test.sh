@@ -107,11 +107,20 @@ grep -qF 'auth       include      system-local-login' "$stage/greetd.pam"
 deploy --manual-user --password-only
 ! grep -q GREETER_USER "$stage/etc/greetd/config.toml"
 cmp "$stock" "$stage/greetd.pam"
-deploy --settings '{"motion":"reduced","clock":false}' --manual-user --solid
+deploy --settings '{"motion":"reduced","clock":false,"switchLayout":true,"hostname":true}' --manual-user --solid
+grep -qF 'XKB_DEFAULT_LAYOUT=us,us XKB_DEFAULT_VARIANT=mac, XKB_DEFAULT_OPTIONS=grp:win_space_toggle ' "$config"
+jq -e '.hostname and .switchLayout' "$dest/greeter/widgets.json"
+check_ui() ( BASH_ARGV0="$fixture/linux/install/greeter"; source "$fixture/linux/install/greeter" --check-ui )
+[[ $(check_ui) == current ]]
+echo stale >> "$dest/greeter/Login.qml"
+[[ $(check_ui) == pending ]]
 grep -qF 'GREETER_WALLPAPER=solid ' "$stage/etc/greetd/config.toml"
 jq -e '.motion == "reduced" and .clock == false' "$dest/greeter/widgets.json"
 if deploy --settings '{"motion":"off","notifications":true}'; then exit 1; fi
 refresh
+[[ $(check_ui) == current ]]
+deploy --settings '{"motion":"reduced","clock":false,"switchLayout":false}' --manual-user --solid
+grep -qF 'XKB_DEFAULT_LAYOUT=us XKB_DEFAULT_VARIANT=mac /usr/bin/cage' "$config"
 jq -e '.motion == "reduced" and .clock == false' "$dest/greeter/widgets.json"
 echo custom > "$stage/greetd.pam"
 if deploy --fingerprint; then exit 1; fi
