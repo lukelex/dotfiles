@@ -89,6 +89,16 @@ if [[ ${1:-} == --bench ]]; then
   sleep 5
   after=$(ticks)
   echo "idle 5s: $((after-before)) ticks, $(memory) KiB PSS"
+  calls=$(grep -cx widgets "$lab/calls")
+  echo '{"wake":true}' > "$lab/next"
+  mv "$lab/next" "$lab/qs-lock-osd/wayland"
+  # An in-flight collection can take up to five seconds before the retry.
+  for _ in {1..60}; do
+    if [[ $(grep -cx widgets "$lab/calls") -gt $calls ]]; then break; fi
+    sleep .1
+  done
+  test "$(grep -cx widgets "$lab/calls")" -gt "$calls" || { cat "$lab/log"; exit 1; }
+  after=$(ticks)
   for i in {1..15}; do
     printf 'historyJson="[{\\"summary\\":\\"fixture %s\\"}]"\n' "$i" > "$lab/next"
     mv "$lab/next" "$history"

@@ -47,6 +47,7 @@ function fieldGroups() {
       { title: "Postpone locking", icon: "lock", keys: ["idle.deferFullscreen", "idle.deferMicrophone", "idle.deferCamera"] }
     ],
     lockScreen: [
+      { title: "Authentication", icon: "monitor", keys: ["lockScreen.promptOutput"] },
       { title: "Motion", icon: "monitor", keys: ["lockScreen.motion"] },
       { title: "Landscape", icon: "gallery-horizontal-end", keys: ["lockScreen.followWallpaper", "lockScreen.acceleratedDaylight", "lockScreen.smoothWallpaper", "lockScreen.sharpIdle", "lockScreen.adaptiveContrast"] },
       { title: "Clock and hints", icon: "clock", keys: ["lockScreen.showClock", "lockScreen.clockSize", "lockScreen.clockPosition", "lockScreen.showDate", "lockScreen.showInstructions", "lockScreen.hideInstructions", "lockScreen.showFingerprintHint"] },
@@ -83,6 +84,7 @@ function groupsFor(section, fields) {
 }
 
 var help = {
+  "lockScreen.promptOutput": "Focused uses the active monitor on Hyprland or the pointer on X11. If a saved display is disconnected, the prompt moves to an available display.",
   "desktop.clipboardEnabled": "Save copies on this computer. Unmarked passwords may be saved. Pausing keeps existing entries.",
   "desktop.clipboardLimit": "1–500 entries. Lower limits remove older unpinned entries immediately.",
   "desktop.clipboardMiB": "1–1024 MiB for copied data and thumbnails. File references use little space.",

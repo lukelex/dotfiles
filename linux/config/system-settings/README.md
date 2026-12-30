@@ -131,16 +131,21 @@ reconnects. Device IDs remain runtime-only. Without Quickshell, run
   managed legacy udiskie process before retiring it. Login starts the watcher
   only if enabled.
 
-- **Session & lock screen:** configure Hyprlock's greeting/username, daily quote,
+- **Session & lock screen:** choose **Authentication → Unlock on** to place the
+  Quickshell prompt on the focused display (the default), the primary display,
+  or a named connector. Focus follows Hyprland's active monitor or the X11
+  pointer when the prompt opens. Wayland uses the first reported screen as
+  primary. The prompt stays put during entry unless its output disappears.
+  The public login greeter selects its display independently.
+  Configure the greeting/username, daily quote,
   battery widgets, network/VPN/audio/DND status, capture activity, failed-unlock
   status, weather and media text/artwork. Each hidden widget is removed from the
   generated config so its helper is not invoked. Disabling media also hides its
   artwork; artwork can independently be hidden. Blur size/passes and brightness
   tune the existing wallpaper backdrop, preserving bright-wallpaper protection
   and the shared lock/greeter palette. All defaults reproduce the current look.
-  Changes apply on the next lock, never restart an active locker, and only expose
-  supported controls on Wayland. The X11 locker remains unchanged. Authentication,
-  fingerprint enrollment detection, date/time and lock-before-suspend are not
+  Changes apply on the next lock without restarting an active locker.
+  Authentication methods, fingerprint enrollment detection and lock-before-suspend are not
   configurable here. Idle timers remain in Lock & idle, and notification privacy
   remains in Notifications. Invalid preferences fall back to safe presentation
   defaults instead of stopping lock acquisition.

@@ -383,8 +383,14 @@ def main(binary, desktop):
     env['HYPRLAND_INSTANCE_SIGNATURE']='fixture'
     run('hypr-cycle-layout')
     run('hypr-focus-mode-toggle')
+    marker = root/'qs-lock-osd'/'wayland'
+    marker.parent.mkdir(exist_ok=True)
+    marker.write_text('{}')
     run('hypr-dpms','off')
+    assert json.loads(marker.read_text()) == {}
     run('hypr-dpms','on')
+    assert json.loads(marker.read_text()) == {'wake': True}
+    marker.unlink()
     assert (root/'hypr-actions').read_text().splitlines()==[
       '/keyword general:layout monocle','/dispatch focuswindow address:0x1',
       '/dispatch hl.dsp.dpms(false)','/dispatch hl.dsp.dpms(true)']

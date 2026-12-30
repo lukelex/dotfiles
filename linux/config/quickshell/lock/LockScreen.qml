@@ -62,7 +62,7 @@ Rectangle {
     radius: 16
     color: "#ec252b35"
     visible: expiry.running || opacity > 0
-    opacity: expiry.running ? 1 : 0
+    opacity: expiry.running && !scene.unlocking ? 1 : 0
     Behavior on opacity {
       NumberAnimation {
         duration: scene.timing(expiry.running ? Design.motion.enter : Design.motion.exit)
@@ -141,6 +141,7 @@ Rectangle {
   readonly property bool dimmed: idle && ambient
   onQuietChanged: {
     idle = false
+    if (!quiet && liveClock) now = new Date()
     if (quiet) dimDeadline.restart()
     else dimDeadline.stop()
   }
@@ -211,6 +212,12 @@ Rectangle {
     running: !scene.editing
   }
   property date now: new Date()
+  signal resumed()
+  function prepareForSleep(sleeping: bool): void {
+    if (sleeping) return
+    if (liveClock) now = new Date()
+    resumed()
+  }
   property var widgets: ({})
   property bool capsLock: false
   property string keyboardLayout: ""
@@ -271,17 +278,19 @@ Rectangle {
   // Standalone labels, including private previews, never retain old text.
   component IncomingStatus: Status {
     id: label
+    property real entrance: 1
+    opacity: entrance * (scene.unlocking ? scene.reveal : 1)
     transform: Translate { y: !scene.travel ? 0 : 4 * (1 - label.opacity) }
     Component.onCompleted: if (visible && !handoff.running) appear.restart()
     onVisibleChanged: {
       appear.stop()
       if (visible && !handoff.running) appear.start()
-      else opacity = 1
+      else entrance = 1
     }
     NumberAnimation {
       id: appear
       target: label
-      property: "opacity"
+      property: "entrance"
       from: 0
       to: 1
       duration: scene.timing(Design.motion.enter)
@@ -657,7 +666,7 @@ Rectangle {
     horizontalAlignment: Text.AlignHCenter
     color: "#ffdb97"
     font.bold: true
-    text: scene.secondary || scene.unlocking ? "" : [scene.microphoneActive ? qsTr("Microphone active") : "",
+    text: scene.secondary ? "" : [scene.microphoneActive ? qsTr("Microphone active") : "",
            scene.cameraActive ? qsTr("Camera active") : ""].filter(Boolean).join("  ·  ")
   }
   IncomingStatus {
@@ -669,7 +678,7 @@ Rectangle {
     width: content.width
     horizontalAlignment: Text.AlignHCenter
     color: scene.capsLock ? "#ffdb97" : "white"
-    text: scene.secondary || scene.dimmed || scene.unlocking ? "" : [scene.capsLock ? qsTr("Caps Lock") : "",
+    text: scene.secondary || scene.dimmed ? "" : [scene.capsLock ? qsTr("Caps Lock") : "",
            scene.editing || scene.showLayoutWhileIdle ? scene.keyboardLayout : ""].filter(Boolean).join("  ·  ")
   }
   Row {

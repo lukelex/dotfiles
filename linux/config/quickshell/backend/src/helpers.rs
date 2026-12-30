@@ -125,6 +125,14 @@ pub fn run(args: &[OsString]) -> io::Result<()> {
     ["i3-scratchpad-toggle"] => windows::scratchpad(),
     ["hypr-cycle-layout"] => windows::layout(),
     ["hypr-dpms", state @ ("on" | "off")] => {
+      if *state == "on" {
+        if let Some(runtime) = std::env::var_os("XDG_RUNTIME_DIR") {
+          let path = std::path::PathBuf::from(runtime).join("qs-lock-osd/wayland");
+          if path.is_absolute() && path.is_file() {
+            let _ = qs_backend::atomic(&path, r#"{"wake":true}"#);
+          }
+        }
+      }
       qs_backend::hypr::command(&format!("dispatch hl.dsp.dpms({})", *state == "on"), 3)
     }
     ["hypr-focus-mode-toggle"] => windows::opposite(),

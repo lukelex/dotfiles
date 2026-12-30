@@ -37,6 +37,7 @@
     {"key": "lockScreen.showDate", "label": "Date", "kind": "boolean", "values": [], "session": "", "resetValue": true},
     {"key": "lockScreen.showInstructions", "label": "Typing hint", "kind": "boolean", "values": [], "session": "", "resetValue": true},
     {"key": "lockScreen.showFingerprintHint", "label": "Fingerprint reader hint", "kind": "boolean", "values": [], "session": "", "resetValue": true},
+    {"key": "lockScreen.promptOutput", "label": "Unlock on", "kind": "text", "values": [], "session": "", "resetValue": "focused"},
     {"key": "lockScreen.motion", "label": "Animation level", "kind": "choice", "values": ["normal", "reduced", "off"], "session": "", "resetValue": "normal"},
     {"key": "lockScreen.showNotificationCount", "label": "Notification count", "kind": "boolean", "values": [], "session": "", "resetValue": true},
     {"key": "lockScreen.wallpaperBlur", "label": "Wallpaper blur size", "kind": "number", "values": [0, 20], "session": "", "resetValue": 7},

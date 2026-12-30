@@ -151,9 +151,14 @@ ColumnLayout {
     sourceComponent: GridLayout {
       id: fieldLayout
       readonly property bool density: preferenceRow.modelData.key === "desktop.density"
-      readonly property real editorWidth: density ? 244 : preferenceRow.modelData.kind === "choice"
+      readonly property bool output: preferenceRow.modelData.key === "lockScreen.promptOutput"
+      readonly property var choices: output
+        ? Array.from(new Set(["focused", "primary", ...Quickshell.screens.map(s => s.name), preferenceRow.currentValue].filter(Boolean)))
+        : preferenceRow.modelData.values
+      readonly property bool choice: output || preferenceRow.modelData.kind === "choice"
+      readonly property real editorWidth: density ? 244 : choice
         ? Math.max(140, selectedMetrics.advanceWidth + 56,
-          ...preferenceRow.modelData.values.map(value => fieldMetrics.advanceWidth(labelFor(value)) + 56))
+          ...choices.map(value => fieldMetrics.advanceWidth(labelFor(value)) + 56))
         : preferenceRow.modelData.kind === "number"
         ? Math.max(112, ...preferenceRow.modelData.values.map(value => fieldMetrics.advanceWidth(String(value) + preferenceRow.unit) + 36))
         : Math.max(180, fieldMetrics.advanceWidth(String(preferenceRow.currentValue)) + 28)
@@ -170,7 +175,7 @@ ColumnLayout {
       TextMetrics {
         id: selectedMetrics
         font: fieldMetrics.font
-        text: preferenceRow.modelData.kind === "choice" ? fieldLayout.labelFor(preferenceRow.currentValue) : ""
+        text: fieldLayout.choice ? fieldLayout.labelFor(preferenceRow.currentValue) : ""
       }
       Label {
         Layout.fillWidth: true
@@ -184,7 +189,7 @@ ColumnLayout {
         Layout.preferredWidth: fieldLayout.inlineEditor ? fieldLayout.editorWidth : -1
         Layout.alignment: Qt.AlignRight
         focus: true
-        sourceComponent: fieldLayout.density ? densityEditor : preferenceRow.modelData.kind === "choice" ? choiceEditor : textEditor
+        sourceComponent: fieldLayout.density ? densityEditor : fieldLayout.choice ? choiceEditor : textEditor
       }
       Component {
         id: densityEditor
@@ -208,7 +213,7 @@ ColumnLayout {
       Component {
         id: choiceEditor
         Choice {
-          model: preferenceRow.modelData.values.map(value => ({ label: fieldLayout.labelFor(value), value }))
+          model: fieldLayout.choices.map(value => ({ label: fieldLayout.labelFor(value), value }))
           selectedValue: preferenceRow.currentValue
           Accessible.name: preferenceRow.modelData.label
           onChosen: value => preferenceRow.history.edit(preferenceRow.modelData, value)
@@ -288,6 +293,8 @@ ColumnLayout {
     color: preferenceRow.problem ? preferenceRow.settingsWindow.controller.controlWarningText : preferenceRow.settingsWindow.controller.controlSecondaryText
   }
   function choiceLabel(value) {
+    if (modelData.key === "lockScreen.promptOutput")
+      return value === "focused" ? "Focused display" : value === "primary" ? "Primary display" : String(value)
     const labels = {
       automatic: "Automatic (IP location)", fixed: "Fixed city",
       metric: "Celsius · metres/second", imperial: "Fahrenheit · miles/hour",

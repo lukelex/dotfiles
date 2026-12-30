@@ -25,12 +25,15 @@ ShellRoot {
   onConnectorsChanged: {
     if (frame) schedule.restart()
     if (pinned && connectors.length && !connectors.includes(pinned))
-      pinned = connectors.includes(focused) ? focused : connectors[0]
+      pinned = preferred?.name ?? connectors[0]
   }
   property string pinned: ""
   readonly property string focused: hypr ? Hyprland.focusedMonitor?.name ?? "" : ""
-  readonly property var primary: Quickshell.screens.find(s => s.name === pinned && !!pinned)
-    ?? Quickshell.screens.find(s => s.name === focused) ?? Quickshell.screens[0]
+  readonly property string targetOutput: preferences.promptOutput ?? "focused"
+  readonly property var preferred: targetOutput === "primary" ? Quickshell.screens[0]
+    : Quickshell.screens.find(s => s.name === targetOutput)
+      ?? Quickshell.screens.find(s => s.name === focused) ?? Quickshell.screens[0]
+  readonly property var primary: Quickshell.screens.find(s => s.name === pinned && !!pinned) ?? preferred
   onEntryChanged: {
     if (entry && !pinned) pinned = primary?.name ?? ""
     if (!entry && !password.running && !authenticated) pinned = ""
@@ -40,12 +43,21 @@ ShellRoot {
   property var preferences: ({})
   property int levelDuration: 1500
   signal level(string kind, int value, bool muted)
+  signal resumed()
+  onResumed: {
+    activePeriod.restart()
+    update.restart()
+    if (hypr) keyboardUpdate.restart()
+    if (privacy && options.showMicrophone) mic.running = true
+    if (options.followWallpaper !== false) schedule.restart()
+  }
   FileView {
     path: Quickshell.env("QS_LOCK_EPOCH") ? Quickshell.env("XDG_RUNTIME_DIR") + "/qs-lock-osd/wayland" : ""
     watchChanges: true
     onFileChanged: reload()
     onLoaded: {
       const reading = JSON.parse(text() || "{}")
+      if (reading.wake === true) root.resumed()
       if (Number.isInteger(reading.level)) root.level(reading.kind, reading.level, !!reading.muted)
     }
   }
@@ -217,6 +229,7 @@ ShellRoot {
         secondary: surface.screen !== root.primary
         Connections {
           target: root
+          function onResumed() { scene.now = new Date() }
           function onLevel(kind, value, muted) {
             if (!scene.secondary) scene.showLevel(kind, value, muted, root.levelDuration)
           }

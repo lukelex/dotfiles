@@ -109,6 +109,22 @@ TestCase {
     }
   }
 
+  function test_resumeAndUnlockStatus() {
+    const host = createTemporaryObject(prompt, this, {capsLock: true, cameraActive: true})
+    host.now = new Date(0)
+    host.prepareForSleep(true)
+    compare(host.now.getTime(), 0)
+    host.prepareForSleep(false)
+    verify(Math.abs(host.now.getTime() - Date.now()) < 1000)
+    host.showLevel("Volume", 30, false, 5000)
+    const popup = findChild(host, "levelPopup")
+    tryCompare(popup, "opacity", 1)
+    host.unlocking = true
+    tryCompare(host, "reveal", 0)
+    for (const name of ["captureStatus", "keyboardStatus", "levelPopup"])
+      tryCompare(findChild(host, name), "opacity", 0)
+  }
+
   function test_idleShade() {
     const host = createTemporaryObject(prompt, this)
     const shade = findChild(host, "idleShade")

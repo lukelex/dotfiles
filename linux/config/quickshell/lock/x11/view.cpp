@@ -89,6 +89,12 @@ int main(int argc, char **argv) {
   if (preferences.open(QIODevice::ReadOnly)) {
     const auto prefs = QJsonDocument::fromJson(preferences.read(1024 * 1024)).object();
     options = prefs.value("lockScreen").toObject();
+    const auto target = options.value("promptOutput").toString("focused");
+    if (target == "primary") active = app.primaryScreen();
+    else if (target != "focused") {
+      for (auto screen : app.screens())
+        if (screen->name() == target) active = screen;
+    }
     osdDuration = qBound(500, prefs["display"].toObject()["osdDurationMs"].toInt(1500), 10000);
     for (auto key : {"showClock", "showDate", "showInstructions", "showFingerprintHint"})
       initial.insert(key, options.value(key).toBool(true));
@@ -336,6 +342,16 @@ int main(int argc, char **argv) {
       refresh.start(100);
     }
   };
+  // The shared feed already refreshes widgets when the clock changes.
+  QTimer resumed;
+  resumed.setSingleShot(true);
+  QObject::connect(scene, SIGNAL(resumed()), &resumed, SLOT(start()));
+  QObject::connect(&resumed, &QTimer::timeout, [&] {
+    wake();
+    changed();
+  });
+  QDBusConnection::systemBus().connect("org.freedesktop.login1", "/org/freedesktop/login1",
+    "org.freedesktop.login1.Manager", "PrepareForSleep", scene, SLOT(prepareForSleep(bool)));
   QObject::connect(&changes, &QFileSystemWatcher::fileChanged, changed);
   QObject::connect(&changes, &QFileSystemWatcher::directoryChanged, changed);
   QObject::connect(&layoutChanges, &QFileSystemWatcher::directoryChanged, changed);

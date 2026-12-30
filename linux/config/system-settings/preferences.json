@@ -33,6 +33,7 @@
     "showClock": true,
     "clockSize": "standard",
     "clockPosition": "auto",
+    "promptOutput": "focused",
     "statusPosition": "right",
     "showDate": true,
     "showInstructions": true,
