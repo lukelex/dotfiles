@@ -16,7 +16,7 @@ case "$1" in
   logout)
     case "$XDG_SESSION_DESKTOP" in
       i3|i3wm) i3-msg exit ;;
-      Hyprland) hyprctl dispatch exit 1 ;;
+      Hyprland) hyprctl dispatch 'hl.dsp.exit()' ;;
       *) loginctl terminate-session "$(loginctl session-status | awk 'NR==1{print $1}')" ;;
     esac ;;
   sleep|suspend)

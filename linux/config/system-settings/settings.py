@@ -134,12 +134,12 @@ def night_config(data):
 def idle_config(data):
   d = data['idle']
   path = CACHE / 'hypridle.conf'
-  text = "general {\n  lock_cmd = u_exit lock\n  inhibit_sleep = 3\n  before_sleep_cmd = u_lock-before-sleep\n  after_sleep_cmd = hyprctl dispatch dpms on\n  ignore_dbus_inhibit = false\n}\n"
+  text = "general {\n  lock_cmd = u_exit lock\n  inhibit_sleep = 3\n  before_sleep_cmd = u_lock-before-sleep\n  after_sleep_cmd = hyprctl dispatch 'hl.dsp.dpms(true)'\n  ignore_dbus_inhibit = false\n}\n"
   listeners = [(d['dimSeconds'], 'u_backlight dim', 'u_backlight restore'),
     (d['lockSeconds'] - 60, 'u_autolocking warn 60', 'u_autolocking clear-warning'),
     (d['lockSeconds'] - 10, 'u_autolocking warn 10', 'u_autolocking clear-warning'),
     (d['lockSeconds'], 'u_autolocking lock', ''),
-    (d['screenOffSeconds'], 'hyprctl dispatch dpms off', 'hyprctl dispatch dpms on')]
+    (d['screenOffSeconds'], "hyprctl dispatch 'hl.dsp.dpms(false)'", "hyprctl dispatch 'hl.dsp.dpms(true)'")]
   for seconds, action, resume in listeners:
     if seconds > 0:
       text += f"listener {{\n  timeout = {seconds}\n  on-timeout = {action}\n"

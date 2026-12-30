@@ -125,7 +125,7 @@ pub fn run(args: &[OsString]) -> io::Result<()> {
     ["i3-scratchpad-toggle"] => windows::scratchpad(),
     ["hypr-cycle-layout"] => windows::layout(),
     ["hypr-dpms", state @ ("on" | "off")] => {
-      qs_backend::hypr::command(&format!("dispatch dpms {state}"), 3)
+      qs_backend::hypr::command(&format!("dispatch hl.dsp.dpms({})", *state == "on"), 3)
     }
     ["hypr-focus-mode-toggle"] => windows::opposite(),
     ["focus", kind, class] => windows::focus(kind, class),

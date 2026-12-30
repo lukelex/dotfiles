@@ -387,7 +387,7 @@ def main(binary, desktop):
     run('hypr-dpms','on')
     assert (root/'hypr-actions').read_text().splitlines()==[
       '/keyword general:layout monocle','/dispatch focuswindow address:0x1',
-      '/dispatch dpms off','/dispatch dpms on']
+      '/dispatch hl.dsp.dpms(false)','/dispatch hl.dsp.dpms(true)']
     executable(root/'wl-copy','if [ $# = 0 ]; then cat > "$HOME/path-copied"; fi')
     for name in ['play','satty']:
       executable(root/name,'exit 1')

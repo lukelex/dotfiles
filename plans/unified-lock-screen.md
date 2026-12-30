@@ -37,6 +37,10 @@ readiness, crash recovery, reader hardware and suspend remain to be tested.
 Nested Hyprland 0.57.2 under Niri and Weston, launched by start-hyprland
 with a disposable PAM identity, reported Hypridle GetActive false before
 locking, true while locked and after rejection, then false after success.
+The release backend switched `dpmsStatus` off and on with the lock still
+active and then logged out cleanly after unlock. The Lua compositor rejected
+the old `dispatch dpms off` syntax. This exercise used virtual outputs and
+a private bus, so physical panel wake and logind sleep remain unverified.
 Killing Quickshell left the compositor locked. The default policy refused
 Hyprlock's replacement surface. Setting `misc.allow_session_lock_restore`
 to true in the test compositor allowed Hyprlock to take over and verify
