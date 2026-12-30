@@ -28,6 +28,48 @@ TestCase {
     Lock.LockScreen { width: 640; height: 480; promptHost: true }
   }
 
+  Component {
+    id: saver
+    Lock.LockScreen {
+      width: 960
+      height: 720
+      widgets: ({ greeting: "Hello", battery: "80%", quote: "Today" })
+    }
+  }
+
+  function test_widgetEntrance() {
+    const host = createTemporaryObject(saver, this)
+    const greeting = findChild(host, "greetingGroup")
+    const system = findChild(host, "systemGroup")
+    const bottom = findChild(host, "bottomGroup")
+    compare(greeting.opacity, 0)
+    tryVerify(() => greeting.opacity > system.opacity && system.opacity > bottom.opacity
+      && bottom.opacity > 0 && greeting.opacity < 1, 500)
+    tryCompare(bottom, "opacity", 1)
+    compare(ink(host, "Hello"), 1)
+    compare(ink(host, "80%"), 1)
+    compare(ink(host, "Today"), 1)
+    host.message = "Password"
+    tryVerify(() => ink(host, "Hello") > 0 && ink(host, "Hello") < 1)
+    host.dismissPrompt()
+    tryVerify(() => ink(host, "Hello") === 1)
+    compare(host.widgetProgress, 1)
+  }
+
+  function test_lateWidgets() {
+    const host = createTemporaryObject(prompt, this)
+    wait(400)
+    host.widgets = { media: "New track", previews: ["Preview"] }
+    tryVerify(() => ink(host, "New track") > 0 && ink(host, "New track") < 1
+      && ink(host, "Preview") > 0 && ink(host, "Preview") < 1, 500)
+    tryVerify(() => ink(host, "New track") === 1 && ink(host, "Preview") === 1)
+    host.widgets = { media: "Changed", previews: ["Preview"] }
+    compare(ink(host, "Preview"), 1)
+    host.widgets = {}
+    compare(ink(host, "Preview"), 0)
+    tryVerify(() => ink(host, "New track") === 0 && ink(host, "Changed") === 0)
+  }
+
   function test_repeatedEscape() {
     for (let i = 0; i < 3; ++i) {
       const host = createTemporaryObject(prompt, this)
@@ -35,8 +77,28 @@ TestCase {
       host.dismissPrompt()
       wait(16)
       compare(ink(host, "80%"), 1)
+      compare(ink(host, Qt.formatTime(host.now, "HH:mm")), 1)
       host.destroy()
     }
+  }
+
+  function test_authFeedback() {
+    const host = createTemporaryObject(prompt, this)
+    const field = findChild(host, "passwordField")
+    const icon = findChild(host, "readerIcon")
+    host.message = "Authentication failed"
+    host.rejected = true
+    tryVerify(() => field.anchors.horizontalCenterOffset !== 0)
+    host.rejected = false
+    compare(field.anchors.horizontalCenterOffset, 0)
+    host.showCount(3)
+    host.fingerprint = "retry"
+    tryVerify(() => icon.scale < 1)
+    host.fingerprint = "matched"
+    tryVerify(() => icon.scale > 1)
+    tryCompare(icon, "scale", 1)
+    compare(host.dotCount, 3)
+    verify(!host.unlocking)
   }
 
   function test_resume() {
@@ -57,12 +119,16 @@ TestCase {
 
   function test_levelDuringPrompt() {
     const label = findChild(scene, "lockLevel")
+    const popup = findChild(scene, "levelPopup")
     scene.message = "Password"
     scene.showCount(2)
     scene.showLevel("Brightness", 0, false, 1500)
     verify(label.visible)
+    tryVerify(() => popup.opacity > 0 && popup.opacity < 1)
+    tryCompare(popup, "opacity", 1)
     compare(label.text, "Brightness  0%")
     scene.showLevel("Volume", 55, false, 1500)
+    compare(popup.opacity, 1)
     compare(label.text, "Volume  55%")
     scene.showLevel("Microphone", 0, true, 80)
     scene.showLevel("Notification", 10, false, 1500)

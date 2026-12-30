@@ -15,14 +15,22 @@ Rectangle {
   }
   Timer { id: expiry }
   Rectangle {
+    objectName: "levelPopup"
     z: 10
     anchors.horizontalCenter: parent.horizontalCenter
-    y: Math.min(Design.osd.offset, scene.height * 0.05)
+    y: Math.min(Design.osd.offset, scene.height * 0.05) - 6 * (1 - opacity)
     width: Math.min(Design.osd.width, scene.width)
     height: 62
     radius: 16
     color: "#ec252b35"
-    visible: expiry.running
+    visible: expiry.running || opacity > 0
+    opacity: expiry.running ? 1 : 0
+    Behavior on opacity {
+      NumberAnimation {
+        duration: expiry.running ? Design.motion.enter : Design.motion.exit
+        easing.type: Easing.OutCubic
+      }
+    }
     Caption {
       id: levelText
       objectName: "lockLevel"
@@ -41,13 +49,29 @@ Rectangle {
         height: parent.height
         radius: parent.radius
         color: "#8caed8"
+        Behavior on width { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
       }
     }
   }
   property string message: ""
+  property bool rejected: false
+  onRejectedChanged: {
+    shake.stop()
+    field.anchors.horizontalCenterOffset = 0
+    if (rejected && !unlocking) shake.start()
+  }
+  SequentialAnimation {
+    id: shake
+    NumberAnimation { target: field.anchors; property: "horizontalCenterOffset"; to: -5; duration: 55; easing.type: Easing.OutQuad }
+    NumberAnimation { target: field.anchors; property: "horizontalCenterOffset"; to: 4; duration: 85; easing.type: Easing.InOutQuad }
+    NumberAnimation { target: field.anchors; property: "horizontalCenterOffset"; to: 0; duration: 90; easing.type: Easing.OutQuad }
+  }
   property string idleHint: qsTr("Start typing to unlock")
   property string fingerprint: ""
+  property url fingerprintIcon: Qt.resolvedUrl("../../lucide/svg/fingerprint.svg")
   onFingerprintChanged: {
+    if (fingerprint && (fingerprint !== "ready" || !retryHint.running))
+      scanPulse.restart()
     if (fingerprint === "retry")
       retryHint.restart()
     else if (fingerprint !== "ready")
@@ -72,14 +96,36 @@ Rectangle {
   property bool promptHost: false
   property bool unlocking: false
   property real reveal: promptHost ? 1 : 0
+  // One short timeline for the corners and footer. The clock leads; the
+  // other groups settle before XSecureLock swaps in the fingerprint prompt.
+  property real widgetProgress: promptHost ? 1 : 0
+  function widgetReveal(delay: real): real {
+    const t = Math.max(0, Math.min(1, (widgetProgress - delay) / 0.7))
+    return t * t * (3 - 2 * t)
+  }
+  NumberAnimation {
+    id: widgetEntrance
+    target: scene
+    property: "widgetProgress"
+    to: 1
+    duration: 380
+  }
+  // During the X11 surface swap, copy initial readings at full opacity.
+  // Later arrivals (including a newly started player) animate normally.
+  Timer { id: handoff; interval: 350; running: scene.promptHost }
   signal exitFinished()
   Component.onCompleted: {
-    if (!promptHost)
+    if (!promptHost) {
       enter.start()
+      widgetEntrance.start()
+    }
   }
   onUnlockingChanged: {
     if (unlocking) {
+      shake.stop()
+      field.anchors.horizontalCenterOffset = 0
       enter.stop()
+      widgetEntrance.stop()
       leave.start()
     }
   }
@@ -112,6 +158,8 @@ Rectangle {
   property var widgets: ({})
   property bool capsLock: false
   property string keyboardLayout: ""
+  property bool showLayoutWhileIdle: false
+  property real footerHeight: 0
   property bool cameraActive: false
   property bool microphoneActive: false
   function enabledWidget(key) {
@@ -161,33 +209,52 @@ Rectangle {
     elide: Text.ElideRight
     maximumLineCount: 1
   }
+  // Standalone labels, including private previews, never retain old text.
+  component IncomingStatus: Status {
+    id: label
+    transform: Translate { y: 4 * (1 - label.opacity) }
+    Component.onCompleted: if (visible && !handoff.running) appear.restart()
+    onVisibleChanged: {
+      appear.stop()
+      if (visible && !handoff.running) appear.start()
+      else opacity = 1
+    }
+    NumberAnimation {
+      id: appear
+      target: label
+      property: "opacity"
+      from: 0
+      to: 1
+      duration: Design.motion.enter
+      easing.type: Easing.OutCubic
+    }
+  }
   component Reading: Item {
     id: reading
     property string text: ""
     property alias font: current.font
     property alias horizontalAlignment: current.horizontalAlignment
-    property bool hasReading: false
+    property bool initialized: false
     width: parent.width
     implicitHeight: Math.max(current.implicitHeight, outgoing.implicitHeight)
     readonly property bool occupied: text.length > 0 || outgoing.text.length > 0
     visible: occupied
     Component.onCompleted: {
       current.text = text
-      hasReading = !scene.promptHost || text.length > 0
+      initialized = true
     }
     onTextChanged: {
       // Escape can create and dismiss a prompt over an identical saver.
       // Its first asynchronous readings must match the saver immediately.
-      if (!hasReading) {
+      if (!initialized || (!current.text && handoff.running && !fade.running)) {
         current.text = text
-        hasReading = text.length > 0
         return
       }
       // Keep the stronger layer when another snapshot arrives mid-fade.
       fade.stop()
       if (current.opacity >= outgoing.opacity) {
         outgoing.text = current.text
-        current.opacity = 0
+        current.opacity = 1 - current.opacity
       }
       current.text = text
       fade.restart()
@@ -198,7 +265,12 @@ Rectangle {
       horizontalAlignment: current.horizontalAlignment
       opacity: 1 - current.opacity
     }
-    Status { id: current }
+    Status {
+      id: current
+      // Slide only when filling an empty slot. Keep ordinary value updates
+      // (especially the minute tick) aligned throughout the crossfade.
+      transform: Translate { y: outgoing.text ? 0 : 5 * (1 - current.opacity) }
+    }
     NumberAnimation {
       id: fade
       target: current
@@ -209,14 +281,27 @@ Rectangle {
       onFinished: outgoing.text = ""
     }
   }
+  component WidgetGroup: Column {
+    id: group
+    property real delay: 0.1
+    opacity: scene.widgetReveal(delay)
+    transform: Translate { y: 8 * (1 - group.opacity) + 4 * (1 - margins.opacity) }
+    move: Transition {
+      enabled: !handoff.running
+      NumberAnimation { property: "y"; duration: 180; easing.type: Easing.OutCubic }
+    }
+  }
   Item {
     id: margins
     anchors.fill: parent
     anchors.margins: Math.min(40, scene.width / 24, scene.height / 20)
     visible: height >= 430 && width >= 350
     opacity: scene.editing ? 0 : 1
-    Behavior on opacity { NumberAnimation { duration: 220 } }
-    Column {
+    Behavior on opacity {
+      NumberAnimation { duration: scene.editing ? 160 : 240; easing.type: Easing.InOutQuad }
+    }
+    WidgetGroup {
+      objectName: "greetingGroup"
       width: margins.width * 0.48
       spacing: Design.spacing.small
       Reading {
@@ -227,7 +312,9 @@ Rectangle {
       Reading { text: scene.widgets.weather ?? "" }
       Reading { text: scene.widgets.security ?? "" }
     }
-    Column {
+    WidgetGroup {
+      objectName: "systemGroup"
+      delay: 0.18
       anchors.right: parent.right
       width: margins.width * 0.48
       spacing: Design.spacing.small
@@ -244,8 +331,16 @@ Rectangle {
         text: [scene.widgets.vpn, scene.widgets.audio].filter(Boolean).join("  ·  ")
       }
     }
-    Column {
+    WidgetGroup {
+      objectName: "bottomGroup"
+      delay: 0.26
+      height: implicitHeight
+      Behavior on height {
+        enabled: !handoff.running && scene.widgetProgress === 1
+        NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+      }
       anchors.bottom: parent.bottom
+      anchors.bottomMargin: Math.max(0, scene.footerHeight - margins.anchors.margins)
       width: parent.width
       spacing: Design.spacing.section
       Reading {
@@ -263,11 +358,21 @@ Rectangle {
           width: inbox.visible ? parent.width * 0.48 : parent.width
           visible: track.occupied
           spacing: Design.spacing.related
+          move: Transition {
+            enabled: !handoff.running
+            NumberAnimation { property: "x"; duration: 180; easing.type: Easing.OutCubic }
+          }
           Image {
             id: cover
             width: 48
-            height: width
+            height: 48
             visible: status === Image.Ready
+            opacity: visible ? 1 : 0
+            scale: 0.94 + 0.06 * opacity
+            Behavior on opacity {
+              enabled: !handoff.running
+              NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+            }
             source: scene.widgets.art ?? ""
             sourceSize.width: 96
             asynchronous: true
@@ -282,7 +387,7 @@ Rectangle {
               id: track
               text: scene.widgets.media ?? ""
             }
-            Status {
+            IncomingStatus {
               text: scene.widgets.mediaKeys ? qsTr("Media keys: previous · play/pause · next") : ""
               font.pixelSize: Design.typography.body
             }
@@ -301,11 +406,11 @@ Rectangle {
             text: [scene.widgets.dnd, scene.widgets.notifications].filter(Boolean).join("  ·  ")
           }
           Repeater {
-            model: scene.widgets.previews ?? []
-            delegate: Status {
-              required property string modelData
+            model: scene.widgets.previews?.length ?? 0
+            delegate: IncomingStatus {
+              required property int index
               horizontalAlignment: Text.AlignRight
-              text: modelData
+              text: scene.widgets.previews?.[index] ?? ""
             }
           }
         }
@@ -365,12 +470,13 @@ Rectangle {
         clip: true
         opacity: parent.progress
         color: "#66000000"
-        border.color: scene.dotCount ? "#c0ffffff" : "#80ffffff"
+        border.color: scene.unlocking ? "#83e6b2" : scene.rejected ? "#ffdb97"
+          : scene.dotCount ? "#c0ffffff" : "#80ffffff"
         Behavior on border.color { ColorAnimation { duration: 130 } }
         Caption {
           anchors.centerIn: parent
           width: parent.width - 24
-          text: scene.message
+          text: scene.unlocking ? qsTr("Accepted") : scene.message
           opacity: scene.dotCount ? 0 : 1
           Behavior on opacity { NumberAnimation { duration: 90 } }
         }
@@ -416,7 +522,7 @@ Rectangle {
       }
     }
   }
-  Status {
+  IncomingStatus {
     objectName: "captureStatus"
     anchors.horizontalCenter: parent.horizontalCenter
     anchors.top: parent.top
@@ -428,7 +534,7 @@ Rectangle {
     text: [scene.microphoneActive ? qsTr("Microphone active") : "",
            scene.cameraActive ? qsTr("Camera active") : ""].filter(Boolean).join("  ·  ")
   }
-  Status {
+  IncomingStatus {
     objectName: "keyboardStatus"
     anchors.horizontalCenter: parent.horizontalCenter
     anchors.bottom: content.top
@@ -437,7 +543,7 @@ Rectangle {
     horizontalAlignment: Text.AlignHCenter
     color: scene.capsLock ? "#ffdb97" : "white"
     text: [scene.capsLock ? qsTr("Caps Lock") : "",
-           scene.editing ? scene.keyboardLayout : ""].filter(Boolean).join("  ·  ")
+           scene.editing || scene.showLayoutWhileIdle ? scene.keyboardLayout : ""].filter(Boolean).join("  ·  ")
   }
   Row {
     objectName: "fingerprintHint"
@@ -449,7 +555,14 @@ Rectangle {
       || scene.enabledWidget("showFingerprintHint")) ? 1 : 0
     Behavior on opacity { NumberAnimation { duration: 130 } }
     Image {
-      source: parent.opacity > 0 ? Qt.resolvedUrl("../../lucide/svg/fingerprint.svg") : ""
+      id: readerIcon
+      objectName: "readerIcon"
+      SequentialAnimation {
+        id: scanPulse
+        NumberAnimation { target: readerIcon; property: "scale"; to: scene.fingerprint === "retry" ? 0.86 : 1.13; duration: 100; easing.type: Easing.OutQuad }
+        NumberAnimation { target: readerIcon; property: "scale"; to: 1; duration: 155; easing.type: Easing.InOutQuad }
+      }
+      source: parent.opacity > 0 ? scene.fingerprintIcon : ""
       sourceSize.width: 24
       sourceSize.height: 24
     }
@@ -457,7 +570,9 @@ Rectangle {
       anchors.verticalCenter: parent.verticalCenter
       font.family: Design.typography.family
       font.pixelSize: Design.typography.section
-      color: "white"
+      color: scene.fingerprint === "matched" ? "#83e6b2"
+        : retryHint.running || scene.fingerprint === "retry" ? "#ffdb97" : "white"
+      Behavior on color { ColorAnimation { duration: 100 } }
       text: scene.fingerprint === "matched" ? qsTr("Fingerprint accepted")
         : retryHint.running || scene.fingerprint === "retry" ? qsTr("Try your finger again")
         : qsTr("Touch the fingerprint reader")

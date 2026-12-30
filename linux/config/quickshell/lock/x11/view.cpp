@@ -315,6 +315,7 @@ int main(int argc, char **argv) {
       return;
     }
     scene->setProperty("dotCount", 0);
+    scene->setProperty("rejected", state == 'E');
     switch (state) {
       case 'P': scene->setProperty("message", "Password"); break;
       case 'I': scene->setProperty("message", ""); break;

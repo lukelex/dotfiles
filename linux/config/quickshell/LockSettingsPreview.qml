@@ -43,6 +43,14 @@ SettingsSection {
     }
   }
   title: "Lock screen sample"
+  property int sampleStep: 0
+  Timer {
+    interval: 850
+    running: preview.sampleStep > 0
+    repeat: true
+    onTriggered: preview.sampleStep = (preview.sampleStep + 1) % 4
+  }
+  onVisibleChanged: if (!visible) sampleStep = 0
   iconName: "lock"
   function setting(name, fallback = true) {
     return controller.preferences.value("lockScreen." + name, fallback)
@@ -81,14 +89,17 @@ SettingsSection {
     clip: true
     color: "black"
     Lock.LockScreen {
-      visible: preview.x11
+      visible: preview.x11 || preview.sampleStep > 0
       width: 1100
       height: width / frame.aspect
       anchors.centerIn: parent
       scale: frame.width / width
       promptHost: true
       liveClock: false
-      fingerprint: "ready"
+      message: rejected ? qsTr("Authentication failed") : ""
+      rejected: preview.sampleStep === 1
+      fingerprint: preview.sampleStep === 2 ? "retry" : preview.sampleStep === 3 ? "matched" : "ready"
+      fingerprintIcon: "file://" + Quickshell.shellPath("../lucide/svg/fingerprint.svg")
       capsLock: preview.setting("showCapsLock")
       microphoneActive: preview.setting("showMicrophone")
       cameraActive: preview.setting("showCamera")
@@ -123,7 +134,7 @@ SettingsSection {
       })
     }
     Image {
-      visible: !preview.x11
+      visible: !preview.x11 && !preview.sampleStep
       anchors.fill: parent
       source: preview.wallpaper
       sourceSize.width: 768
@@ -138,7 +149,7 @@ SettingsSection {
     }
     ColumnLayout {
       id: contents
-      visible: !preview.x11
+      visible: !preview.x11 && !preview.sampleStep
       anchors.centerIn: parent
       scale: Math.min(1, parent.height / (implicitHeight + 24))
       width: parent.width - 24
@@ -162,6 +173,13 @@ SettingsSection {
         text: (preview.setting("showMediaArtwork") ? "▣  " : "") + "Track title — Artist"
       }
     }
+  }
+  SettingsButton {
+    controller: preview.controller
+    Layout.alignment: Qt.AlignHCenter
+    text: preview.sampleStep ? "Stop preview" : "Preview authentication feedback"
+    description: "Simulate a failed password, fingerprint retry and accepted scan"
+    onClicked: preview.sampleStep = preview.sampleStep ? 0 : 1
   }
   Caption {
     visible: preview.daylight
