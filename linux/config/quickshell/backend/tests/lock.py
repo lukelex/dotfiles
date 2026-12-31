@@ -79,7 +79,10 @@ def prepare(root):
   data['display']['lockBrightness']=5
   (settings/'preferences.json').write_text(json.dumps(data))
   executable(scripts/'monitors', 'echo /dev/i2c-7')
-  executable(root/'light', '''if [ "$1" = -G ]; then echo 71.0; exit 0; fi
+  executable(root/'light', '''if [ "$1" = -G ]; then
+      if [ -f "$HOME/panel" ]; then cat "$HOME/panel"; else echo 71.0; fi
+      exit 0
+    fi
     # After supervisor EOF, systemd can send TERM before the restore write.
     if [ "$2" = 71 ] && [ -f "$HOME/interrupt-restore" ]; then
       kill -TERM "$$"
@@ -125,7 +128,9 @@ sys.stdin.buffer.read(1)
     NOTIFY_SOCKET=str(root/'notify'), PYTHONDONTWRITEBYTECODE='1')
 
 
-def service(root, cmd, env, notify):
+def service(root, cmd, env, notify, panel=None, adjusted=None):
+  if panel is not None:
+    (root/'panel').write_text(str(panel))
   levels = root/'levels'
   levels.unlink(missing_ok=True)
   (root/'side-effects').unlink(missing_ok=True)
@@ -139,16 +144,21 @@ def service(root, cmd, env, notify):
     else:
       (root/'ack').touch()
     assert select.select([notify], [], [], 3)[0] and notify.recv(128)==b'READY=1'
-    until(lambda: levels.exists() and len(levels.read_text().splitlines())==2)
-    assert levels.read_text().splitlines()==['panel 5','external 5']
+    dimmed = ['panel 5','external 5'] if panel is None else ['external 5']
+    until(lambda: levels.exists() and 'external 5' in levels.read_text())
+    assert levels.read_text().splitlines()==dimmed
+    if panel is not None:
+      (root/'panel').write_text(str(adjusted))
     until(lambda: (root/'side-effects').exists() and len((root/'side-effects').read_text().splitlines())==2)
     (root/'interrupt-restore').touch()
     # Closing stdin unlocks. Wait for the dim process to close its inherited
     # stdout too, so a late duplicate write cannot escape the assertion.
     proc.communicate(timeout=3)
     assert proc.returncode==0
-    restored = levels.read_text().splitlines()[2:]
-    assert restored==['panel 71','external 42'], restored
+    restored = levels.read_text().splitlines()[len(dimmed):]
+    expected = ['panel 71'] if panel is None else ([f'panel {panel}'] if adjusted==0 else [])
+    assert restored==expected+['external 42'], restored
+  (root/'panel').unlink(missing_ok=True)
   (root/'locker').unlink()
 
 
@@ -158,6 +168,8 @@ def test(root, cmd, env, manager, notify):
     assert not (root/'levels').exists()
   (root/'locker').unlink()
   service(root,cmd,env,notify)
+  service(root,cmd,env,notify,4,0)
+  service(root,cmd,env,notify,4,2)
   # The fake service has the same basename as hypridle. A foreign
   # compositor cannot acknowledge even when its GetActive reports true.
   shutil.copy(sys.executable,root/'hypridle')
@@ -178,7 +190,7 @@ GLib.MainLoop().run()
   with spawn([root/'hypridle','-c',peer],env,stdout=subprocess.PIPE) as owner:
     assert owner.stdout.readline()==b'registered\n'
     wayland = dict(env,XDG_SESSION_TYPE='wayland')
-    service(root,cmd,wayland,notify)
+    service(root,cmd,wayland,notify,5,0)
     with spawn(cmd+['serve'],dict(wayland, HYPRLAND_INSTANCE_SIGNATURE='other'),stdin=subprocess.PIPE) as proc:
       until(lambda: (root/'locker').exists())
       assert not select.select([notify], [], [], .2)[0]

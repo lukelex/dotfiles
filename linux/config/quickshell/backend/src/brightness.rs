@@ -382,7 +382,7 @@ fn transaction(
     .ok_or_else(|| io::Error::other("Brightness unavailable"))
 }
 
-fn restore_level(device: &Device, level: Level) -> bool {
+fn restore_level(device: &Device, level: Level, limit: u32) -> bool {
   let calls = Calls::seconds(1);
   if matches!(device, Device::Ddc(_, id) if id.starts_with("cli:"))
     && !calls
@@ -390,6 +390,14 @@ fn restore_level(device: &Device, level: Level) -> bool {
       .is_ok_and(|devices| devices.contains(device))
   {
     return false;
+  }
+  // Preserve manual adjustments on displays we didn't dim, unless blacked out.
+  if level.percentage() <= limit {
+    match calls.get(device) {
+      Ok(0) => (),
+      Ok(_) => return true,
+      Err(_) => return false,
+    }
   }
   calls.access(device, Some(level)).is_ok()
 }
@@ -417,13 +425,15 @@ pub fn dim() -> io::Result<()> {
       .seconds(1)
       .access(&device, None)
       .ok()
-      .filter(|v| v.percentage() > limit)
+      .filter(|v| v.percentage() > 0)
     {
       if ended() {
         return false;
       }
       restore.push((device.clone(), level));
-      let _ = session.seconds(1).set(&device, limit);
+      if level.percentage() > limit {
+        let _ = session.seconds(1).set(&device, limit);
+      }
     }
     !ended()
   };
@@ -448,7 +458,7 @@ pub fn dim() -> io::Result<()> {
   // exits after restoration and no longer needs the shutdown pipe.
   unsafe { libc::signal(libc::SIGTERM, libc::SIG_IGN) };
   for (device, level) in restore {
-    if !restore_level(&device, level) {
+    if !restore_level(&device, level, limit) {
       eprintln!("Failed to restore display brightness after unlock");
     }
   }
