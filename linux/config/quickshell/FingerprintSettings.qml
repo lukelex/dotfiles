@@ -13,6 +13,7 @@ SettingsSection {
   property string action: ""
   property string target: ""
   property string confirmation: ""
+  property string selected: ""
   property string message: ""
   property bool failed: false
   property bool cancelled: false
@@ -26,6 +27,8 @@ SettingsSection {
   readonly property var names: ["thumb", "index-finger", "middle-finger", "ring-finger", "little-finger"]
   readonly property var options: names.map(n => "right-" + n).concat(names.map(n => "left-" + n))
   readonly property var available: options.filter(n => !fingers.includes(n))
+  readonly property bool rowFeedback: !!target && fingers.includes(target)
+  readonly property bool idle: !busy && !confirmation && !completed
 
   signal start(string operation, string payload)
   signal stop()
@@ -54,6 +57,7 @@ SettingsSection {
       card.failed = true
       card.message = code === 124 ? "Request timed out." : error.trim() || "Fingerprint request failed."
       if (!card.target) card.snapshot = null
+      else if (!rowFeedback) add.forceActiveFocus(Qt.TabFocusReason)
     }
   }
 
@@ -78,6 +82,7 @@ SettingsSection {
 
   function cancel() {
     confirmation = ""
+    if (completed) message = ""
     completed = false
     if (busy) {
       cancelled = true
@@ -99,31 +104,43 @@ SettingsSection {
     Layout.fillWidth: true
     PageText {
       controller: card.controller
-      text: card.snapshot ? (card.fingers.length ? "Enrolled: " + card.fingers.length : "No fingerprints enrolled.") : "Fingerprint reader"
+      color: card.controller.controlSecondaryText
+      text: !card.snapshot ? card.message : !card.fingers.length ? "Choose a finger to enroll your first print."
+        : card.fingers.length === 1 ? "1 fingerprint enrolled" : card.fingers.length + " fingerprints enrolled"
     }
     SettingsButton {
       controller: card.controller
       description: "Refresh fingerprints"
+      quiet: true
       iconName: "refresh-cw"
-      enabled: !card.busy
+      enabled: card.idle
       onClicked: card.run("read")
     }
   }
   GridLayout {
+    id: enrollmentControls
     Layout.fillWidth: true
-    visible: !!card.snapshot && card.available.length > 0 && !card.busy && !card.confirmation && !card.completed
+    visible: !!card.snapshot && card.available.length > 0 && !card.enrolling
+    enabled: card.idle
+    columnSpacing: Design.spacing.related
+    rowSpacing: Design.spacing.small
     columns: width >= choice.implicitWidth + add.implicitWidth + columnSpacing ? 2 : 1
     SettingsChoice {
       id: choice
+      objectName: "enrollmentChoice"
+      Layout.fillWidth: true
       controller: card.controller
       Accessible.name: "Finger to enroll"
       model: card.available.map(name => card.label(name))
+      currentIndex: Math.max(0, card.available.indexOf(card.selected))
+      onActivated: index => card.selected = card.available[index]
     }
     SettingsButton {
       id: add
+      Layout.fillWidth: enrollmentControls.columns === 1
       controller: card.controller
       primary: true
-      text: "Add fingerprint"
+      text: card.failed && card.target === card.available[choice.currentIndex] ? "Try again" : "Add fingerprint"
       enabled: choice.currentIndex >= 0
       onClicked: card.run("enroll", card.available[choice.currentIndex])
     }
@@ -169,50 +186,59 @@ SettingsSection {
   }
   PageText {
     controller: card.controller
-    visible: !!text && !card.enrolling
+    visible: !!card.snapshot && !!text && !card.enrolling && !card.rowFeedback && !card.confirmation
     color: card.failed ? card.controller.controlWarningText : card.controller.controlPrimaryText
-    text: card.confirmation ? "Remove " + card.label(card.confirmation) + "? You’ll need to enroll it again to use it."
-      : (card.target && card.message ? card.label(card.target) + ": " : "") + card.message
-  }
-  RowLayout {
-    visible: !!card.confirmation || card.action === "verify"
-    SettingsButton {
-      id: cancelButton
-      controller: card.controller
-      text: "Cancel"
-      onClicked: card.cancel()
-    }
-    SettingsButton {
-      controller: card.controller
-      visible: !!card.confirmation
-      destructive: true
-      text: "Remove"
-      onClicked: card.run("remove", card.confirmation)
-    }
+    text: (card.target && card.message ? card.label(card.target) + ": " : "") + card.message
   }
   Repeater {
     model: card.options
     delegate: ColumnLayout {
       id: row
       required property string modelData
+      readonly property bool confirming: card.confirmation === modelData
+      readonly property bool targeted: card.target === modelData && !card.confirmation
+      readonly property bool verifying: targeted && card.action === "verify"
       Layout.fillWidth: true
+      spacing: Design.spacing.small
       visible: !card.enrolling && card.fingers.includes(modelData)
-      enabled: !card.busy && !card.confirmation
       Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: card.controller.controlSurfaceBorder }
       GridLayout {
         Layout.fillWidth: true
-        columns: width >= finger.implicitWidth + buttons.implicitWidth + columnSpacing ? 2 : 1
-        PageText { id: finger; controller: card.controller; text: card.label(row.modelData) }
+        columns: width >= identity.implicitWidth + buttons.implicitWidth + columnSpacing ? 2 : 1
+        RowLayout {
+          id: identity
+          Layout.fillWidth: true
+          spacing: Design.spacing.related
+          LucideIcon {
+            Layout.preferredWidth: Design.icon.section
+            Layout.preferredHeight: Design.icon.section
+            source: card.controller.icon("fingerprint")
+            color: row.verifying ? card.controller.controlActiveIcon : card.controller.controlSecondaryText
+          }
+          PageText {
+            id: finger
+            controller: card.controller
+            text: card.label(row.modelData)
+          }
+        }
         RowLayout {
           id: buttons
+          visible: !row.confirming
+          spacing: Design.spacing.small
           SettingsButton {
+            objectName: "verify:" + row.modelData
             controller: card.controller
-            text: "Verify"
-            description: "Verify " + finger.text
-            onClicked: card.run("verify", row.modelData)
+            enabled: card.idle || row.verifying
+            text: row.verifying ? "Cancel" : "Verify"
+            description: (row.verifying ? "Cancel verification of " : "Verify ") + finger.text
+            onClicked: row.verifying ? card.cancel() : card.run("verify", row.modelData)
           }
           SettingsButton {
+            id: remove
+            objectName: "remove:" + row.modelData
             controller: card.controller
+            enabled: card.idle
+            quiet: true
             iconName: "trash"
             description: "Remove " + finger.text
             onClicked: {
@@ -220,6 +246,34 @@ SettingsSection {
               cancelButton.forceActiveFocus(Qt.TabFocusReason)
             }
           }
+        }
+      }
+      PageText {
+        objectName: "feedback:" + row.modelData
+        controller: card.controller
+        visible: row.confirming || (row.targeted && !!card.message)
+        color: row.targeted && card.failed ? card.controller.controlWarningText : card.controller.controlSecondaryText
+        text: row.confirming ? "Remove this fingerprint? You’ll need to scan it again to add it back." : card.message
+      }
+      RowLayout {
+        visible: row.confirming
+        Layout.alignment: Qt.AlignRight
+        spacing: Design.spacing.small
+        SettingsButton {
+          id: cancelButton
+          controller: card.controller
+          text: "Cancel"
+          onClicked: {
+            card.cancel()
+            remove.forceActiveFocus(Qt.TabFocusReason)
+          }
+        }
+        SettingsButton {
+          controller: card.controller
+          destructive: true
+          text: "Remove"
+          description: "Confirm removal of " + finger.text
+          onClicked: card.run("remove", row.modelData)
         }
       }
     }

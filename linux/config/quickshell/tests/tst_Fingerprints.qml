@@ -76,4 +76,30 @@ TestCase {
     verify(!view.visible)
     card.visible = false
   }
+  function test_rowActions() {
+    card.visible = true
+    const snapshot = '{"reader":"/device","fingers":["right-thumb","left-thumb"]}'
+    card.receive(snapshot)
+    card.finish(0, "")
+    const choice = findChild(card, "enrollmentChoice")
+    choice.activated(2)
+    const selected = card.selected
+    const verifyLeft = findChild(card, "verify:left-thumb")
+    verifyLeft.click()
+    compare(verifyLeft.text, "Cancel")
+    verify(!findChild(card, "verify:right-thumb").enabled)
+    card.receive('{"progress":"Scan now"}')
+    verify(findChild(card, "feedback:left-thumb").visible)
+    verify(!findChild(card, "feedback:right-thumb").visible)
+    card.receive(snapshot)
+    card.finish(0, "")
+    compare(card.available[choice.currentIndex], selected)
+    findChild(card, "remove:right-thumb").click()
+    compare(card.confirmation, "right-thumb")
+    verify(findChild(card, "feedback:right-thumb").visible)
+    verify(!findChild(card, "feedback:left-thumb").visible)
+    card.cancel()
+    compare(card.fingers.length, 2)
+    card.visible = false
+  }
 }
