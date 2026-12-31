@@ -1257,6 +1257,15 @@ fn paint_frame<const CLEARING: bool>(r: &Request, path: &Path, w: i32, h: i32) -
       r.pack.map_or(weather.settled, |p| p.sheltered),
     )
   });
+  // Only the bright end of the snow palette catches the moon. The existing
+  // gully and rock masks keep shaded snow blue, including in reflections.
+  let silver = moonlight * smooth(moon.altitude / 25.) * smooth((-alt - 5.) / 5.);
+  if silver > 0. {
+    relief.silver_snow(silver);
+    if let Some(scene) = &mut fuji {
+      scene.silver_snow(silver);
+    }
+  }
   // Grade palette entries once: a linear color transform commutes with
   // interpolation across a face, including the reflected landscape.
   let grade_faces =

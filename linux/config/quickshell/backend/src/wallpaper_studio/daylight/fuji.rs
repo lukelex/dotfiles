@@ -63,6 +63,10 @@ pub(super) struct Scene {
 }
 
 impl Scene {
+  pub(super) fn silver_snow(&mut self, strength: f64) {
+    super::sunlight::silver_snow(&mut self.snow, strength);
+  }
+
   pub(super) fn grade(&mut self, cover: f64) {
     let grade = |c| super::clouds::grade(c, cover);
     self.rock = self.rock.map(grade);

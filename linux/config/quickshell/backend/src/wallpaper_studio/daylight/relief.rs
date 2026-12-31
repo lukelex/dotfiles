@@ -80,6 +80,10 @@ pub(super) fn scanline<'a>(
 }
 
 impl Relief {
+  pub(super) fn silver_snow(&mut self, strength: f64) {
+    super::sunlight::silver_snow(&mut self.snow, strength);
+  }
+
   pub(super) fn grade(&mut self, cover: f64) {
     for layer in &mut self.layers {
       layer.shade = super::clouds::grade(layer.shade, cover);

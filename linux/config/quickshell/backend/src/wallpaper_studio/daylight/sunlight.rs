@@ -1,5 +1,9 @@
 use super::{mix, smooth, Color, View};
 
+pub(super) fn silver_snow(palette: &mut [Color; 2], strength: f64) {
+  palette[1] = mix(palette[1], [205., 226., 252.], 0.42 * strength);
+}
+
 #[derive(Clone, Copy, Default)]
 struct Face {
   contrast: f64,
@@ -155,6 +159,17 @@ impl Sunlight {
 mod tests {
   use super::*;
   use crate::wallpaper_studio::daylight::Terrain;
+
+  #[test]
+  fn silver_keeps_snow_in_shadow_blue() {
+    let mut snow = [[42., 58., 85.], [88., 112., 166.]];
+    let original = snow;
+    silver_snow(&mut snow, 0.);
+    assert_eq!(snow, original);
+    silver_snow(&mut snow, 1.);
+    assert_eq!(snow[0], original[0]);
+    assert!(snow[1][0] > original[1][0] && snow[1][2] > snow[1][0]);
+  }
 
   #[test]
   fn lunar_exposure_tracks_the_face_and_phase() {
