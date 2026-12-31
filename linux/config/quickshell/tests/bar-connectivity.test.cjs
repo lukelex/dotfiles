@@ -16,6 +16,7 @@ test('wired connectivity is exposed and replaces a disconnected Wi-Fi icon', () 
 
 test('power widget replaces the battery tooltip and supports profile-only systems', () => {
   const widget = source.match(/id: batteryWidget[^]*?\n        \}/)[0];
+  assert.doesNotMatch(widget, /batteryWatts|batteryRateAvailable/);
   assert.match(widget, /visible: root\.batteryAvailable \|\| root\.powerProfileAvailable/);
   assert.match(widget, /BatteryIcon \{[^}]*visible: root\.batteryAvailable[^}]*percentage: root\.batteryPercentage/);
   assert.match(widget, /visible: !root\.batteryAvailable\s+source: root\.icon\("gauge"\)/);
@@ -79,6 +80,8 @@ test('power-source changes notify once per transition after the battery is ready
   const root = {
     previousOnBattery: null, quickshellScripts: '/scripts', batteryState: 'discharging',
     batteryPercentage: 72,
+    refreshes: 0,
+    refreshPanel() { this.refreshes++; },
     notificationService: { dismissTag: tag => dismissed.push(tag) },
     updateBatteryStatus() { this.batteryAvailable = UPower.displayDevice.ready; },
   };
@@ -101,6 +104,7 @@ test('power-source changes notify once per transition after the battery is ready
   powerNotification.running = false;
   updatePowerSource();
   assert.equal(powerNotification.running, false);
+  assert.equal(root.refreshes, 1);
   UPower.onBattery = false;
   updatePowerSource();
   assert.deepEqual(Array.from(powerNotification.command), ['/scripts/battery', 'power', 'plugged', '72', 'discharging']);

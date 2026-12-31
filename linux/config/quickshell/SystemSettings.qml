@@ -1148,10 +1148,9 @@ FloatingWindow {
             Label { Layout.fillWidth: true; text: window.controller.batteryState === "charging" ? "Estimated time to full" : "Estimated time remaining" }
             Label { text: window.controller.batteryTime }
           }
-          RowLayout {
-            visible: window.controller.batteryRateAvailable && ["charging", "discharging"].includes(window.controller.batteryState)
-            Label { Layout.fillWidth: true; text: window.controller.batteryState === "charging" ? "Charging rate" : "Discharge rate" }
-            Label { text: window.controller.batteryWatts.toFixed(1) + " W" }
+          BatteryFlow {
+            Layout.fillWidth: true
+            controller: window.controller
           }
           RowLayout {
             visible: window.controller.batteryCapacity > 0 && window.controller.batteryEnergy >= 0

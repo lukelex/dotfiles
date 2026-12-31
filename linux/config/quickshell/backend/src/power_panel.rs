@@ -60,6 +60,46 @@ fn samples(rows: Vec<Row>, now: i64) -> Value {
   json!(valid)
 }
 
+fn input(events: impl Iterator<Item = String>) -> Value {
+  let mut sources = events.filter_map(|event| {
+    let field = |key: &str| {
+      event.lines().find_map(|line| {
+        let (name, value) = line.strip_prefix("POWER_SUPPLY_")?.split_once('=')?;
+        (name == key).then_some(value)
+      })
+    };
+    if field("ONLINE") != Some("1") || field("SCOPE") == Some("Device") {
+      return None;
+    }
+    let number = |key| {
+      field(key)?
+        .parse::<u32>()
+        .ok()
+        .filter(|v| *v > 0)
+        .map(f64::from)
+    };
+    let watts = number("POWER_NOW").map(|v| v / 1e6);
+    // UCSI reports the negotiated contract, not metered consumption.
+    let limit = if field("NAME")?.starts_with("ucsi-source-psy-") {
+      number("VOLTAGE_NOW")
+        .zip(number("CURRENT_NOW"))
+        .map(|(v, a)| v * a / 1e12)
+    } else {
+      None
+    };
+    match field("TYPE")? {
+      "USB" | "USB_C" | "USB_PD" | "Mains" if watts.is_some() || limit.is_some() => {
+        Some(json!({"watts": watts, "limit": limit}))
+      }
+      _ => None,
+    }
+  });
+  match (sources.next(), sources.next()) {
+    (Some(source), None) => source,
+    _ => Value::Null,
+  }
+}
+
 fn read(bus: &Connection, request: Option<Request>) -> Result<Value, dbus::Error> {
   let root = bus.with_proxy(SERVICE, "/org/freedesktop/UPower", TIMEOUT);
   let (paths,): (Vec<Path<'static>>,) = root.method_call(SERVICE, "EnumerateDevices", ())?;
@@ -84,6 +124,13 @@ fn read(bus: &Connection, request: Option<Request>) -> Result<Value, dbus::Error
     return Ok(json!({}));
   };
   let mut data = panel(&proxy.path, &props);
+  if let Ok(entries) = std::fs::read_dir("/sys/class/power_supply") {
+    data["input"] = input(
+      entries
+        .flatten()
+        .filter_map(|e| std::fs::read_to_string(e.path().join("uevent")).ok()),
+    );
+  }
   if let Some(action) = request {
     if data["device"] == action.device {
       proxy.method_call::<(), _, _, _>(DEVICE, "EnableChargeThreshold", (action.limited,))?;
@@ -113,6 +160,21 @@ pub fn snapshot(raw: Option<&str>) -> io::Result<Value> {
 mod tests {
   use super::*;
   use dbus::arg::Variant;
+
+  #[test]
+  fn contract_is_not_draw() {
+    let usb = "POWER_SUPPLY_NAME=ucsi-source-psy-1\nPOWER_SUPPLY_TYPE=USB\nPOWER_SUPPLY_ONLINE=1\nPOWER_SUPPLY_VOLTAGE_NOW=5000000\nPOWER_SUPPLY_CURRENT_NOW=3000000";
+    assert_eq!(
+      input([usb.into()].into_iter()),
+      json!({"limit":15.0,"watts":null})
+    );
+    assert_eq!(
+      input([usb.replace("ONLINE=1", "ONLINE=0")].into_iter()),
+      Value::Null
+    );
+    let measured = format!("{usb}\nPOWER_SUPPLY_POWER_NOW=12000000");
+    assert_eq!(input([measured].into_iter())["watts"], 12.0);
+  }
 
   #[test]
   fn history_is_recent_sorted_and_finite() {

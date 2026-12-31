@@ -1772,6 +1772,8 @@ Scope {
             panelOpen: batteryCenter.visible
             Accessible.role: Accessible.Button
             Accessible.name: root.batteryAvailable ? "Battery " + root.batteryPercentage + "%"
+              + (root.batteryState === "discharging" ? ", discharging"
+                : root.batteryState === "charging" ? ", charging" : root.batteryState === "pending-charge" ? ", charging paused" : "")
               + (root.batteryTime ? ", " + root.batteryTime
                 + (root.batteryState === "charging" ? " until full" : root.batteryState === "discharging" ? " remaining" : "") : "")
               : "Power profile: " + root.powerProfile

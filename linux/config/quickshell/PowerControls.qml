@@ -85,11 +85,14 @@ Column {
           color: controls.battery.controlPrimaryText
           font.family: controls.battery.fontFamily
           font.pixelSize: Design.typography.body
-          text: ["charging", "discharging"].includes(controls.battery.batteryState)
-            ? (controls.battery.batteryRateAvailable ? controls.battery.batteryWatts.toFixed(1) + " W" : "Rate unavailable")
-            : controls.battery.batteryState === "pending-charge" && controls.snapshot.limited && controls.snapshot.limit
+          text: controls.battery.batteryState === "pending-charge" && controls.snapshot.limited && controls.snapshot.limit
               ? controls.snapshot.limit + "% limit" : ""
         }
+      }
+
+      BatteryFlow {
+        width: parent.width
+        controller: controls.battery
       }
 
       Text {

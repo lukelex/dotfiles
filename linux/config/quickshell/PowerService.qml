@@ -30,6 +30,7 @@ Scope {
   property string batteryTime: ""
   property bool batteryAvailable: false
   property var panelData: ({})
+  readonly property bool onBattery: UPower.onBattery
   property var limitRequest: null
   property string limitError: ""
   readonly property bool panelBusy: panelProbe.running || limitRequest !== null
@@ -271,6 +272,7 @@ Scope {
 
     const onBattery = UPower.onBattery
     if (root.previousOnBattery !== null && root.previousOnBattery !== onBattery) {
+      root.refreshPanel()
       if (!onBattery)
         root.notificationService?.dismissTag("battery")
       const args = ["power", onBattery ? "unplugged" : "plugged", String(root.batteryPercentage), root.batteryState]
