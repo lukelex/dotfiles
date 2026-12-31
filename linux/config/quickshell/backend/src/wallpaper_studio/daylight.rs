@@ -1602,7 +1602,8 @@ fn paint_frame<const CLEARING: bool>(r: &Request, path: &Path, w: i32, h: i32) -
                   c = mix(
                     c,
                     [255.; 3],
-                    night * (0.9 - 0.38 * lunar) * smooth((star - 0.9988) / 0.0012),
+                    night * moonlight::star(column.moon_dx, moon_dy, moon.visible, lunar)
+                      * smooth((star - 0.9988) / 0.0012),
                   );
                 }
               }
