@@ -151,7 +151,7 @@ fn graphics() -> io::Result<Vec<Value>> {
   Ok(rows)
 }
 
-fn capacity(mount: &str) -> Option<(u64, u64)> {
+pub(crate) fn capacity(mount: &str) -> Option<(u64, u64)> {
   let stat = rustix::fs::statvfs(mount).ok()?;
   if stat.f_frsize == 0 {
     return None;

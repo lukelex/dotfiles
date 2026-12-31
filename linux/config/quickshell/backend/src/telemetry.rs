@@ -121,7 +121,12 @@ pub fn system(root: &Path) -> String {
     .iter()
     .find_map(|p| attribute(p.join("device/gpu_busy_percent")).ok());
   let gpu = gpu.as_deref().map(str::trim).unwrap_or("absent");
-  json!({"status":format!("{cpu}\n{mem}\n{load}\n{gpu}"),"sensors":temperatures(&root.join("sys/class/hwmon"))}).to_string()
+  let disk = root.to_str().and_then(crate::information::capacity);
+  json!({
+    "status": format!("{cpu}\n{mem}\n{load}\n{gpu}"),
+    "disk": disk.map(|(total, free)| json!({"total": total, "free": free})),
+    "sensors": temperatures(&root.join("sys/class/hwmon"))
+  }).to_string()
 }
 
 const SYSTEMD: &str = "org.freedesktop.systemd1";
@@ -233,6 +238,11 @@ mod tests {
     write("sys/class/hwmon/hwmon0/name", "coretemp\n");
     write("sys/class/hwmon/hwmon0/temp1_input", "67375\n");
     let sample = || serde_json::from_str::<Value>(&system(root)).unwrap();
+    let disk = &sample()["disk"];
+    assert!(disk["total"].as_u64().unwrap() > 0);
+    assert!(disk["free"].as_u64().unwrap() <= disk["total"].as_u64().unwrap());
+    let missing: Value = serde_json::from_str(&system(&root.join("missing"))).unwrap();
+    assert!(missing["disk"].is_null());
     assert_eq!(sample()["status"], "5000000035 9\n1024 0\n0.42\nabsent");
     assert_eq!(
       sample()["sensors"]["coretemp-hwmon0"]["temp1"]["temp1_input"],

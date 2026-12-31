@@ -486,6 +486,16 @@ Scope {
             }
 
             SystemUsage {
+              readonly property var disk: popup.controller.diskUsage
+              controller: popup.controller
+              iconName: "hard-drive"
+              title: "Disk (/)"
+              percentage: disk ? disk.usedGib / disk.totalGib * 100 : NaN
+              value: disk ? disk.usedGib.toFixed(1) + " / " + disk.totalGib.toFixed(1) + " GiB" : "—"
+              width: parent.width
+            }
+
+            SystemUsage {
               controller: popup.controller
               iconName: "microchip"
               visible: Number.isFinite(popup.controller.gpuUsage)

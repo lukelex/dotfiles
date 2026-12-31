@@ -359,6 +359,7 @@ Scope {
   property real cpuUsage: NaN
   property int memoryPercentage: 0
   property real memoryUsedGib: 0
+  property var diskUsage: null
   property real memoryTotalGib: 0
   property real loadAverage: NaN
   property bool cpuTemperatureAvailable: false
@@ -805,7 +806,7 @@ Scope {
     onSampled: (text, code) => {
       let data = {}
       try { if (code === 0) data = JSON.parse(text) } catch (_) {}
-      root.applySystemSample(data.status ?? "")
+      root.applySystemSample(data.status ?? "", data.disk)
       root.applyTemperatures(data.sensors ?? {})
     }
   }
@@ -817,7 +818,7 @@ Scope {
     }
   }
 
-  function applySystemSample(text) {
+  function applySystemSample(text, disk) {
     const output = text.split("\n")
     const cpu = output[0].trim().split(/\s+/).map(Number)
     const memory = output[1]?.trim().split(/\s+/).map(Number)
@@ -835,6 +836,10 @@ Scope {
     root.memoryTotalGib = hasMemory ? memory[0] / 1048576 : 0
     root.memoryUsedGib = hasMemory ? (memory[0] - memory[1]) / 1048576 : 0
     root.memoryPercentage = hasMemory ? Math.round(root.memoryUsedGib / root.memoryTotalGib * 100) : 0
+    root.diskUsage = Number.isFinite(disk?.total) && disk.total > 0
+      && Number.isFinite(disk.free) && disk.free >= 0 && disk.free <= disk.total
+      ? { usedGib: (disk.total - disk.free) / 1073741824, totalGib: disk.total / 1073741824 }
+      : null
     root.loadAverage = Number.isFinite(load) && load >= 0 ? load : NaN
     root.gpuUsage = Math.round(root.readPercentage(output[3]))
   }

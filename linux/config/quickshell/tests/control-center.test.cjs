@@ -126,6 +126,21 @@ test('system probe excludes guest ticks and keeps fields aligned on partial read
   assert.deepEqual(sample(), ['', '', '0.42', '0']);
 });
 
+test('disk usage converts bytes to GiB and clears invalid or missing readings', () => {
+  const root = { readPercentage: loadFunction('Bar.qml', 'readPercentage', {}) };
+  const sample = loadFunction('Bar.qml', 'applySystemSample', { root });
+  const total = 4 * 1024 ** 3;
+  sample('', { total, free: total / 4 });
+  assert.equal(root.diskUsage.usedGib, 3);
+  assert.equal(root.diskUsage.totalGib, 4);
+  for (const invalid of [undefined, null, { total: 0, free: 0 }, { total, free: total + 1 }, { total, free: -1 }]) {
+    sample('', { total, free: 0 });
+    assert.equal(root.diskUsage.usedGib, 4);
+    sample('', invalid);
+    assert.equal(root.diskUsage, null);
+  }
+});
+
 test('failed system samples clear stale readings and break the CPU baseline', () => {
   const root = { previousCpuTotal: -1, readPercentage: loadFunction('Bar.qml', 'readPercentage', {}) };
   const sample = loadFunction('Bar.qml', 'applySystemSample', { root });
