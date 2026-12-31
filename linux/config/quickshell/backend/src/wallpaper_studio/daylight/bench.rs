@@ -188,6 +188,20 @@ fn pillar_frames() {
   );
 }
 
+#[test]
+#[ignore = "paired active, partly cloudy and quiet aurora nights"]
+fn aurora_frames() {
+  compare(
+    &["scene:lofoten", "scene:jokulsarlon"],
+    6,
+    &[
+      ("2026-06-24", "", 60),
+      ("", "cloud-moon", 60),
+      ("2026-06-25", "", 84),
+    ],
+  );
+}
+
 fn compare(scenes: &[&str], runs: usize, samples: &[(&str, &str, i64)]) {
   paired(scenes, runs, samples, None)
 }

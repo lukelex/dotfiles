@@ -568,8 +568,11 @@ impl Terrain {
   }
 
   pub(super) fn aurora(self, alt: f64, direct: f64, lunar: f64, time: i64, w: i32) -> Vec<Curtain> {
-    let strength = smooth((-alt - 4.) / 11.) * direct * (1. - 0.53 * lunar);
-    if !matches!(self, Lofoten | Glacier) || strength == 0. {
+    if !matches!(self, Lofoten | Glacier) || alt >= -6. || direct <= 0.25 {
+      return vec![];
+    }
+    let strength = aurora_strength(alt, direct, lunar, time);
+    if strength == 0. {
       return vec![];
     }
     // Slow drift on the existing daylight schedule, with no animation timer.
@@ -588,6 +591,37 @@ impl Terrain {
   }
 }
 
+// Illustrative activity, not a geomagnetic forecast. Blend daily samples
+// continuously so midnight, restarts and different displays agree.
+fn aurora_strength(alt: f64, direct: f64, lunar: f64, time: i64) -> f64 {
+  let day = time.div_euclid(86_400_000) as u32;
+  let t = smooth(time.rem_euclid(86_400_000) as f64 / 86_400_000.);
+  let activity = noise(day) * (1. - t) + noise(day.wrapping_add(1)) * t;
+  let darkness = smooth((-alt - 6.) / 10.);
+  let transmission = direct * smooth((direct - 0.25) / 0.55);
+  darkness * transmission * smooth((activity - 0.25) / 0.65) * (1. - 0.72 * lunar)
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn aurora_has_quiet_nights_and_fades_under_moon_clouds_and_twilight() {
+    let midnight = 20628 * 86_400_000_i64;
+    let clear = aurora_strength(-20., 1., 0., midnight);
+    assert!(clear > 0.9);
+    for (alt, direct, lunar) in [(-10., 1., 0.), (-20., 0.62, 0.), (-20., 1., 1.)] {
+      let dim = aurora_strength(alt, direct, lunar, midnight);
+      assert!(dim > 0. && dim < clear * 0.5);
+    }
+    assert_eq!(aurora_strength(-20., 1., 0., midnight + 86_400_000), 0.);
+    assert_eq!(aurora_strength(-20., 0.12, 0., midnight), 0.);
+    assert_eq!(aurora_strength(-6., 1., 0., midnight), 0.);
+    assert!((aurora_strength(-20., 1., 0., midnight - 1) - clear).abs() < 1e-8);
+  }
+}
+
 pub(super) struct Curtain {
   base: f64,
   strength: f64,
@@ -595,6 +629,9 @@ pub(super) struct Curtain {
 impl Curtain {
   pub(super) fn light(&self, c: Color, y: f64) -> Color {
     let h = self.base - y;
+    if h <= -0.035 || h >= 0.29 {
+      return c;
+    }
     let glow = smooth((h + 0.035) / 0.055) * smooth(1. - h / 0.29);
     let hue = mix([63., 245., 167.], [137., 92., 236.], smooth(h / 0.22));
     mix(c, hue, glow * self.strength)
