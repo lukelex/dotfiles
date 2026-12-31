@@ -160,6 +160,23 @@ TestCase {
     }
   }
 
+  function test_calendarJoinAcrossDifferentBackdrops() {
+    const original = surface.controller
+    try {
+      surface.controller = { controlBackground: "#D9171A20", controlBorder: "white" }
+      surface.trigger = Qt.rect(100, 4, 232, 32)
+      surface.progress = 1
+      bar.color = "skyblue"
+      bar.visible = true
+      waitForRendering(scene)
+      const image = grabImage(scene)
+      compare(image.pixel(216, 39), image.pixel(216, 40))
+    } finally {
+      surface.controller = original
+      bar.color = "black"
+    }
+  }
+
   function test_geometryAndInput() {
     surface.progress = 0.45
     compare(surface.contentItem.width, 432)

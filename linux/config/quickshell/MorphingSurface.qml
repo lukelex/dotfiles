@@ -129,7 +129,18 @@ FocusScope {
   // window mask for a blur would intercept clicks outside the panel.
   component Outline: Shape {
     preferredRendererType: Shape.CurveRenderer
-    MorphContour { hostSurface: surface }
+    MorphContour {
+      id: base
+      hostSurface: surface
+      // The bar and popup can have different backdrops. Keep their join
+      // opaque, then restore the panel's translucency below the shoulders.
+      fillGradient: LinearGradient {
+        y1: surface.body.y
+        y2: y1 + 24
+        GradientStop { position: 0; color: Qt.alpha(base.fillColor, 1) }
+        GradientStop { position: 1; color: base.fillColor }
+      }
+    }
     MorphContour {
       hostSurface: surface
       fillColor: "transparent"
