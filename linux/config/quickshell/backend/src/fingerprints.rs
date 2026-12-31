@@ -1,5 +1,5 @@
 use dbus::{
-  blocking::{Connection, Proxy},
+  blocking::{stdintf::org_freedesktop_dbus::Properties, Connection, Proxy},
   message::MatchRule,
   Path,
 };
@@ -70,7 +70,13 @@ fn scan(reader: &Reader, enroll: bool, finger: &str) -> Result<()> {
   reader
     .method_call::<(), _, _, _>(DEVICE, start, (finger,))
     .map_err(explain)?;
-  println!("{}", json!({"progress":"Scan your finger now."}));
+  // Some readers only expose their stage count once enrollment starts.
+  let total = if enroll {
+    reader.get::<i32>(DEVICE, "num-enroll-stages").ok().filter(|n| *n > 0)
+  } else {
+    None
+  };
+  println!("{}", json!({"progress":"Scan your finger now.", "total":total}));
   let deadline = Instant::now() + Duration::from_secs(90);
   let mut stages = 0;
   let result = loop {

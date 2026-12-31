@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Layouts
+import "DesignTokens.js" as Design
 
 SettingsSection {
   id: card
@@ -15,6 +16,11 @@ SettingsSection {
   property string message: ""
   property bool failed: false
   property bool cancelled: false
+  property int accepted: 0
+  property int total: 0
+  property bool completed: false
+  readonly property bool enrolling: action === "enroll" || completed
+  readonly property real progress: completed ? 1 : total > 0 ? Math.min(0.98, accepted / total) : 0
   readonly property bool busy: action !== ""
   readonly property var fingers: snapshot?.fingers ?? []
   readonly property var names: ["thumb", "index-finger", "middle-finger", "ring-finger", "little-finger"]
@@ -28,7 +34,9 @@ SettingsSection {
     try {
       const data = JSON.parse(line)
       if (data.progress) {
-        card.message = (data.stages ? "Scans accepted: " + data.stages + ". " : "") + data.progress
+        if (data.total > 0) total = data.total
+        if (data.stages > accepted) accepted = data.stages
+        card.message = data.progress
       } else if (data.reader && Array.isArray(data.fingers)) {
         card.snapshot = data
         card.message = ({read: "", enroll: "Fingerprint added.", verify: "Fingerprint matched.",
@@ -38,6 +46,7 @@ SettingsSection {
   }
   function finish(code, error) {
     const retry = card.cancelled
+    completed = action === "enroll" && !retry && !code && !failed && fingers.includes(target)
     card.action = ""
     if (retry) {
       if (card.visible) card.run("read")
@@ -57,14 +66,19 @@ SettingsSection {
     confirmation = ""
     failed = false
     cancelled = false
+    completed = false
+    accepted = 0
+    total = 0
     target = finger
     action = operation
+    if (operation === "enroll") enrollmentButton.forceActiveFocus(Qt.TabFocusReason)
     message = operation === "read" ? "Checking reader…" : operation === "remove" ? "Removing…" : "Preparing reader…"
     start(operation, JSON.stringify({reader: snapshot?.reader, finger: target}))
   }
 
   function cancel() {
     confirmation = ""
+    completed = false
     if (busy) {
       cancelled = true
       stop()
@@ -77,10 +91,11 @@ SettingsSection {
   }
   Component.onCompleted: if (visible) run("read")
   Keys.onEscapePressed: event => {
-    if (confirmation || action === "enroll" || action === "verify") cancel()
+    if (confirmation || enrolling || action === "verify") cancel()
     else event.accepted = false
   }
   RowLayout {
+    visible: !card.enrolling
     Layout.fillWidth: true
     PageText {
       controller: card.controller
@@ -96,7 +111,7 @@ SettingsSection {
   }
   GridLayout {
     Layout.fillWidth: true
-    visible: !!card.snapshot && card.available.length > 0 && !card.busy && !card.confirmation
+    visible: !!card.snapshot && card.available.length > 0 && !card.busy && !card.confirmation && !card.completed
     columns: width >= choice.implicitWidth + add.implicitWidth + columnSpacing ? 2 : 1
     SettingsChoice {
       id: choice
@@ -113,15 +128,54 @@ SettingsSection {
       onClicked: card.run("enroll", card.available[choice.currentIndex])
     }
   }
+  ColumnLayout {
+    Layout.fillWidth: true
+    visible: card.enrolling
+    spacing: Design.spacing.related
+    PageText {
+      controller: card.controller
+      horizontalAlignment: Text.AlignHCenter
+      font.bold: true
+      font.pixelSize: Design.typography.heading
+      text: card.label(card.target)
+    }
+    FingerprintProgress {
+      objectName: "enrollmentProgress"
+      Layout.alignment: Qt.AlignHCenter
+      controller: card.controller
+      progress: card.progress
+    }
+    PageText {
+      controller: card.controller
+      horizontalAlignment: Text.AlignHCenter
+      font.bold: true
+      text: card.message
+    }
+    PageText {
+      controller: card.controller
+      color: card.controller.controlSecondaryText
+      horizontalAlignment: Text.AlignHCenter
+      text: card.completed ? "100% complete" : card.total > 0
+        ? Math.floor(card.progress * 100) + "% complete" : "Scans accepted: " + card.accepted
+    }
+    SettingsButton {
+      id: enrollmentButton
+      Layout.alignment: Qt.AlignHCenter
+      controller: card.controller
+      primary: card.completed
+      text: card.completed ? "Done" : "Cancel"
+      onClicked: card.cancel()
+    }
+  }
   PageText {
     controller: card.controller
-    visible: !!text
+    visible: !!text && !card.enrolling
     color: card.failed ? card.controller.controlWarningText : card.controller.controlPrimaryText
     text: card.confirmation ? "Remove " + card.label(card.confirmation) + "? You’ll need to enroll it again to use it."
       : (card.target && card.message ? card.label(card.target) + ": " : "") + card.message
   }
   RowLayout {
-    visible: !!card.confirmation || card.action === "enroll" || card.action === "verify"
+    visible: !!card.confirmation || card.action === "verify"
     SettingsButton {
       id: cancelButton
       controller: card.controller
@@ -142,7 +196,7 @@ SettingsSection {
       id: row
       required property string modelData
       Layout.fillWidth: true
-      visible: card.fingers.includes(modelData)
+      visible: !card.enrolling && card.fingers.includes(modelData)
       enabled: !card.busy && !card.confirmation
       Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: card.controller.controlSurfaceBorder }
       GridLayout {
