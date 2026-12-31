@@ -284,6 +284,8 @@ struct Request {
   observation: Option<(i64, String)>,
   #[serde(default, rename = "temperatureC")]
   temperature: Option<f64>,
+  #[serde(default)]
+  humidity: Option<f64>,
   #[serde(skip)]
   pack: Option<snow::Pack>,
   #[serde(skip)]
@@ -985,6 +987,31 @@ fn disc_clearance(ridges: &[[f64; 5]], view: &View, x: f64, y: f64, aspect: f64)
   visible / 17.
 }
 
+// Surface readings only approximate the likelihood of suspended ice crystals.
+fn sun_pillar(r: &Request, alt: f64, direct: f64) -> f64 {
+  let (Some(temp), Some(humidity), Some((stamp, city))) =
+    (r.temperature, r.humidity, &r.observation)
+  else {
+    return 0.;
+  };
+  if !r.scheduled
+    || r.preview
+    || city.is_empty()
+    || !(0..1200).contains(&r.time.div_euclid(1000).saturating_sub(*stamp))
+    || !matches!(r.weather.as_str(), "sun" | "cloud-sun")
+    || !(-90. ..0.).contains(&temp)
+    || !(70. ..=100.).contains(&humidity)
+  {
+    return 0.;
+  }
+  0.36
+    * smooth(-temp / 10.)
+    * smooth((humidity - 70.) / 20.)
+    * smooth(alt / 3.)
+    * smooth((15. - alt) / 9.)
+    * direct
+}
+
 fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
   // Specialize the pixel loop: dispersing clouds don't need the regular
   // precipitation shader, and normal frames don't need a second sky path.
@@ -1091,8 +1118,13 @@ fn paint_frame<const CLEARING: bool>(r: &Request, path: &Path, w: i32, h: i32) -
   let shore = terrain.shore();
   let moonlight = lunar * night;
   let surface_moon = alt <= 0. && matches!(terrain, Terrain::Alpine | Terrain::Lagoon);
+  let clearance = if alt > 0. {
+    disc_clearance(&ridges, &view, sun_x, sun_y, aspect)
+  } else {
+    0.
+  };
   let reflection = if alt > 0. {
-    smooth(alt / 7.) * direct * disc_clearance(&ridges, &view, sun_x, sun_y, aspect)
+    smooth(alt / 7.) * direct * clearance
   } else if moonlight > 0. {
     let clear = disc_clearance(&ridges, &view, moon.x, moon.y * sky_scale, aspect);
     smooth(-alt / 7.) * moonlight * if surface_moon { clear } else { 0.08 + 0.92 * clear }
@@ -1216,6 +1248,12 @@ fn paint_frame<const CLEARING: bool>(r: &Request, path: &Path, w: i32, h: i32) -
       }
     }
   }
+  let visibility = if pillars && disc > 0. {
+    exposed / disc
+  } else {
+    clearance
+  };
+  let pillar = sun_pillar(r, alt, direct) * visibility;
   let ray_columns: Vec<_> = if exposed > 0. {
     (0..width).map(|col| ray_axis(col, width, sun_x)).collect()
   } else {
@@ -1345,7 +1383,17 @@ fn paint_frame<const CLEARING: bool>(r: &Request, path: &Path, w: i32, h: i32) -
         )
       };
       let bow_y = 0.57 * sky_scale + alt * 0.011 - v;
-      let arc = |c, x: f64| rainbow(c, (x - (1. - sun_x)) * aspect, bow_y, bow);
+      let rise = sun_y - v;
+      let shaft = pillar * smooth(rise / 0.05) * smooth(1. - rise / 0.26);
+      let sky_light = |c, x: f64| {
+        if shaft > 0. {
+          let dx = ((x - sun_x) * aspect).abs();
+          let glow = 0.7 * smooth(1. - dx / 0.025) + 0.3 * smooth(1. - dx / 0.065);
+          mix(c, [255., 211., 145.], shaft * glow)
+        } else {
+          rainbow(c, (x - (1. - sun_x)) * aspect, bow_y, bow)
+        }
+      };
       let mut fast_sky = clouds::sky(width, view.span, daylight, |i| {
         let x = i as f64 / w as f64;
         let mut c = background;
@@ -1376,7 +1424,7 @@ fn paint_frame<const CLEARING: bool>(r: &Request, path: &Path, w: i32, h: i32) -
             moonlight * (0.34 / (1. + 0.32 * d) + 0.12 / (1. + 0.046 * d)),
           );
         }
-        clouds::grade(arc(dispersing(i, c), x), cover)
+        clouds::grade(sky_light(dispersing(i, c), x), cover)
       });
       let mut weather_row = weather.row(y, air, ice);
       let mut mountain = fuji.as_ref().map(|scene| scene.row(terrain_v));
@@ -1517,7 +1565,7 @@ fn paint_frame<const CLEARING: bool>(r: &Request, path: &Path, w: i32, h: i32) -
                 let opacity = smooth((cloud + cover - 0.73) / 0.54) * cloud_fade;
                 c = mix(c, air.map(|k| k * (0.69 + cloud * 0.47)), opacity);
               }
-              c = arc(c, x);
+              c = sky_light(c, x);
             }
             // Even the illustrated foregrounds sit in the same layered atmosphere.
             if let Some(k) = ridge {
@@ -2031,6 +2079,28 @@ mod tests {
   }
 
   #[test]
+  fn ice_pillars_require_fresh_cold_humid_low_sun() {
+    let mut r: Request = serde_json::from_value(json!({
+      "time":10000000,"scheduled":true,"preview":false,"source":"",
+      "weather":"sun","observation":[10000,"Oslo"],"temperatureC":-12,"humidity":95
+    }))
+    .unwrap();
+    assert_eq!(sun_pillar(&r, 5., 1.), 0.36);
+    for alt in [-1., 0., 15., 40.] {
+      assert_eq!(sun_pillar(&r, alt, 1.), 0.);
+    }
+    assert_eq!(sun_pillar(&r, 5., 0.), 0.);
+    r.humidity = Some(55.);
+    assert_eq!(sun_pillar(&r, 5., 1.), 0.);
+    r.humidity = Some(95.);
+    r.temperature = Some(2.);
+    assert_eq!(sun_pillar(&r, 5., 1.), 0.);
+    r.temperature = Some(-12.);
+    r.time += 1200000;
+    assert_eq!(sun_pillar(&r, 5., 1.), 0.);
+  }
+
+  #[test]
   fn rain_dries_only_on_scheduled_local_frames() {
     let dir = tempfile::tempdir().unwrap();
     let mut r: Request = serde_json::from_value(json!({
@@ -2122,6 +2192,7 @@ mod tests {
       weather: String::new(),
       observation: None,
       temperature: None,
+      humidity: None,
       pack: None,
       mist: 0.,
       cloud_cover: None,
@@ -2164,6 +2235,7 @@ mod tests {
       weather: String::new(),
       observation: None,
       temperature: None,
+      humidity: None,
       pack: None,
       mist: 0.,
       cloud_cover: None,

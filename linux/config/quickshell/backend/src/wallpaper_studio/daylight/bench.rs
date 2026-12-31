@@ -172,6 +172,22 @@ fn rainbow_frames() {
   );
 }
 
+#[test]
+#[ignore = "paired cold sunrise frames"]
+fn pillar_frames() {
+  paired(
+    &[
+      "scene:fuji",
+      "scene:zhangjiajie",
+      "scene:anse",
+      "scene:bora-bora",
+    ],
+    4,
+    &[("", "", -7), ("", "sun", -7), ("", "cloud-sun", -7)],
+    Some("pillar"),
+  );
+}
+
 fn compare(scenes: &[&str], runs: usize, samples: &[(&str, &str, i64)]) {
   paired(scenes, runs, samples, None)
 }
@@ -201,8 +217,11 @@ fn paired(scenes: &[&str], runs: usize, samples: &[(&str, &str, i64)], history: 
           if let Some(kind) = history.filter(|_| !weather.is_empty()) {
             let stamp = request["time"].as_i64().unwrap() / 1000 - 600;
             request["observation"] = json!([stamp, "Test"]);
-            request["temperatureC"] = json!(7);
-            for (name, _) in &builds {
+            request["temperatureC"] = json!(if kind == "pillar" { -12 } else { 7 });
+            if kind == "pillar" {
+              request["humidity"] = json!(95);
+            }
+            for (name, _) in builds.iter().filter(|_| kind != "pillar") {
               let dir = root.path().join(name).join("qs-daylight");
               std::fs::create_dir_all(&dir).unwrap();
               let state = if kind == "last-rain" {
@@ -220,7 +239,7 @@ fn paired(scenes: &[&str], runs: usize, samples: &[(&str, &str, i64)], history: 
             }
           }
           let req = request.to_string();
-          let date = if matches!(history, Some("clouds" | "last-rain"))
+          let date = if matches!(history, Some("clouds" | "last-rain" | "pillar"))
             && date.is_empty()
             && !weather.is_empty()
           {
