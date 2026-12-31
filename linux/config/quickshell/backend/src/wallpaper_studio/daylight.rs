@@ -1367,6 +1367,15 @@ fn paint_frame<const CLEARING: bool>(r: &Request, path: &Path, w: i32, h: i32) -
       }
     })
     .collect();
+  // Each shadow tap projects independently along the two image axes.
+  let project = |p: f64, target: f64, size: usize| {
+    [0.015, 0.03, 0.045, 0.06].map(|t| ((p + (target - p) * t) * size as f64) as usize)
+  };
+  let shadow_columns: Vec<_> = if rgba.is_some() && moonlight > 0. {
+    columns.iter().map(|column| project(column.x, moon.x, width)).collect()
+  } else {
+    vec![]
+  };
   let paint_rows = |start_row: usize, chunk: &mut [u8], reflected: &[u8]| {
     for (local, line) in chunk.chunks_exact_mut(width * 3).enumerate() {
       let row = start_row + local;
@@ -1553,6 +1562,18 @@ fn paint_frame<const CLEARING: bool>(r: &Request, path: &Path, w: i32, h: i32) -
       };
       let mut samples = illustration::samples(terrain, y, h, &view);
       let mut mist_line = texture_line(scene_y * 34.);
+      let art_y = scene_y.max(0.);
+      let art_shade = 0.16 * smooth((art_y - 0.78) / 0.22);
+      let haze = if terrain == Terrain::Seychelles { 0.14 } else { 0.26 };
+      let art_haze = haze * smooth((0.92 - art_y) / 0.67);
+      let mist_band = if falls {
+        smooth((art_y - 0.55) / 0.28) * smooth((0.96 - art_y) / 0.15)
+      } else {
+        smooth((art_y - 0.25) / 0.39) * smooth((0.86 - art_y) / 0.25)
+      };
+      let art_mist = mist_band * if pillars || falls { 0.33 } else { 0.09 };
+      let mut rock = texture_line(art_y * 54.);
+      let shadow_rows = project(y, moon.y, rows).map(|sy| width * (4 * rows + sy));
       let branch = fuji.as_ref().map(|scene| scene.branch(row));
       let rays = exposed > 0. && y > sun_y + 0.043;
       let ray_rows = if rays {
@@ -1601,7 +1622,8 @@ fn paint_frame<const CLEARING: bool>(r: &Request, path: &Path, w: i32, h: i32) -
           } else {
             terrain_v
           };
-          let ridge = heights.iter().rposition(|height| surface >= *height);
+          // Opaque artwork supplies its own ground mask below.
+          let ridge = if opaque { None } else { heights.iter().rposition(|height| surface >= *height) };
           ground = !water && ridge.is_some();
           let mut c = background;
           if !opaque {
@@ -1753,28 +1775,22 @@ fn paint_frame<const CLEARING: bool>(r: &Request, path: &Path, w: i32, h: i32) -
               } else if dunes {
                 texture(u * 48., y * 420. + u * 32.) - 0.5
               } else if pillars {
-                texture(u * 410., y * 54.) - 0.5
+                rock(u * 410.) - 0.5
               } else {
                 0.
               };
               let shade = 0.965 - if ground { damp } else { 0. } + detail * 0.085
-                - 0.16 * smooth((y - 0.78) / 0.22);
+                - art_shade;
               foreground = foreground.map(|channel| channel * shade);
               if !pool {
                 foreground = sunlight.foreground(foreground, col, y);
               }
-              let distance = smooth((0.92 - y) / 0.67);
               foreground = mix(foreground, base, if dunes { 0.11 } else { 0.08 });
               let green = bytes[offset + 1];
               if !r.season_date.is_empty() && green > red && green > blue && red < 100 {
                 foreground = season.foliage(foreground, 0.66, green as f64 / 200., gain);
               }
-              let haze = if terrain == Terrain::Seychelles {
-                0.14
-              } else {
-                0.26
-              };
-              foreground = mix(foreground, horizon, haze * distance);
+              foreground = mix(foreground, horizon, art_haze);
               if pool {
                 foreground = glint(
                   mix(foreground, top, 0.32),
@@ -1791,17 +1807,9 @@ fn paint_frame<const CLEARING: bool>(r: &Request, path: &Path, w: i32, h: i32) -
                 let exposed = 1. - bytes[width * rows * 4 + above * width + col] as f64 / 255.;
                 foreground = mix(foreground, ice, 0.75 * weather.settled * exposed);
               }
-              let mist = if falls {
-                smooth((y - 0.55) / 0.28) * smooth((0.96 - y) / 0.15)
-              } else {
-                smooth((y - 0.25) / 0.39) * smooth((0.86 - y) / 0.25)
-              };
-              let density = if pillars || falls { 0.33 } else { 0.09 };
-              foreground = mix(
-                foreground,
-                horizon,
-                mist * density * mist_line((u + ambient.mist) * 8.),
-              );
+              if art_mist > 0. {
+                foreground = mix(foreground, horizon, art_mist * mist_line((u + ambient.mist) * 8.));
+              }
             }
             let alpha = bytes[offset + 3];
             let mut coverage = alpha as f64 / 255.;
@@ -1812,14 +1820,12 @@ fn paint_frame<const CLEARING: bool>(r: &Request, path: &Path, w: i32, h: i32) -
                 foreground = mix(haze, foreground, alpha as f64 / (255. * coverage));
               }
             }
-            c = mix(c, foreground, coverage);
+            c = if opaque { foreground } else { mix(c, foreground, coverage) };
             // Project nearby silhouettes into the mist toward the viewer.
-            if lunar * night > 0. && y > moon.y && coverage < 1. {
+            if !shadow_columns.is_empty() && y > moon.y && coverage < 1. {
               let mut shadow = 0.;
-              for t in [0.015, 0.03, 0.045, 0.06] {
-                let sx = ((x + (moon.x - x) * t) * w as f64) as usize;
-                let sy = ((y + (moon.y - y) * t) * h as f64) as usize;
-                let alpha = bytes[width * rows * 4 + sy * width + sx];
+              for (start, sx) in shadow_rows.into_iter().zip(shadow_columns[col]) {
+                let alpha = bytes[start + sx];
                 shadow += alpha.saturating_sub(bytes[offset + 3]) as f64 / 1020.;
               }
               c = c.map(|channel| channel * (1. - 0.35 * shadow * lunar * night));
