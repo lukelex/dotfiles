@@ -48,9 +48,12 @@ install_link() {
 }
 
 install_copy() {
-  local source="$1" target="$2" status
+  local source="$1" target="$2" mode="${3:-0644}" status
   if [ ! -L "$target" ] && [ -f "$target" ]; then
     if cmp -s "$source" "$target"; then
+      if [ "$(stat -c %a -- "$target")" != "${mode#0}" ]; then
+        run sudo chmod "$mode" -- "$target" || return 1
+      fi
       return 0
     else
       status=$?
@@ -58,7 +61,7 @@ install_copy() {
     fi
   fi
   if prepare_target "$target"; then
-    run sudo install -m 0644 -- "$source" "$target" || return 1
+    run sudo install -m "$mode" -- "$source" "$target" || return 1
   else
     status=$?
     [ "$status" -eq 3 ] || return "$status"

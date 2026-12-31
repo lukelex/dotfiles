@@ -30,7 +30,9 @@ fi
 run sudo mkdir -p "/etc/systemd/system-sleep"
 install_link "$DOTFILES/linux/system/system-sleep/90-bluetooth-resume" "/etc/systemd/system-sleep/90-bluetooth-resume"
 
-# Both files run with system privileges. Always install root-owned copies.
+# These files run with system privileges. Always install root-owned copies.
+run sudo mkdir -p /usr/lib/systemd/system-sleep
+install_copy "$DOTFILES/linux/system/system-sleep/80-fprint-stop" "/usr/lib/systemd/system-sleep/80-fprint-stop" 0755
 install_copy "$DOTFILES/linux/system/dotfiles-fprint-recovery.service" "/etc/systemd/system/dotfiles-fprint-recovery.service"
 install_copy "$DOTFILES/linux/system/50-dotfiles-fprint-recovery.rules" "/usr/share/polkit-1/rules.d/50-dotfiles-fprint-recovery.rules"
 if [ "$path_conflicts" -eq 0 ]; then

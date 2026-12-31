@@ -1,0 +1,6 @@
+#!/usr/bin/bash
+# Desktop clients are frozen here. Drop claims before USB re-enumeration;
+# the next PAM request will activate a fresh daemon over D-Bus.
+if [[ $1 == pre ]]; then
+  /usr/bin/systemctl stop fprintd.service
+fi

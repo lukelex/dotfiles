@@ -11,6 +11,22 @@ import tempfile
 
 REPO = Path(__file__).resolve().parents[3]
 
+# Replay the resume failure through the actual systemd condition.
+unit = (REPO / "linux/system/dotfiles-fprint-recovery.service").read_text()
+condition = unit.split("ExecCondition=:/usr/bin/bash -ec '", 1)[1].split("'\n", 1)[0]
+fixture = """
+systemctl() { echo 0123456789abcdef0123456789abcdef; }
+journalctl() {
+  while [[ $1 != -g && $# -gt 0 ]]; do shift; done
+  grep -E -- "$2" <<< "$EVENTS"
+}
+"""
+failure = "Ignoring device due to initialization error: unsupported firmware version\n"
+busy = "Device was already claimed\n"
+for events, expected in [(busy * 3, 1), (failure + busy * 2, 1), (failure + busy * 3, 0)]:
+  result = subprocess.run(["bash", "-ec", fixture + condition], env=dict(os.environ, EVENTS=events))
+  assert result.returncode == expected, events
+
 
 def put(path, text, executable=False):
   path.parent.mkdir(parents=True, exist_ok=True)
@@ -49,7 +65,7 @@ case "$1" in mkdir|ln|mv|install|mktemp|rm) exec "$@" ;; *) exit 0 ;; esac
   for name in ("binaries", "verify", "configs-system"):
     path = install / name
     text = path.read_text()
-    for prefix in ("/usr/local/bin", "/usr/share", "/etc"):
+    for prefix in ("/usr/local/bin", "/usr/share", "/usr/lib/systemd/system-sleep", "/etc"):
       text = text.replace(prefix, str(base / "system" / prefix.lstrip("/")))
     path.write_text(text)
   put(root / "linux/variables.env", 'XDG_CONFIG_HOME="$HOME/.config"\n')
@@ -98,6 +114,8 @@ case "$1" in mkdir|ln|mv|install|mktemp|rm) exec "$@" ;; *) exit 0 ;; esac
     put(config / name, "repo config")
   put(root / "linux/devices/pointers.conf", "pointers")
   put(root / "linux/system/system-sleep/90-bluetooth-resume", "bluetooth")
+  hook = Path("linux/system/system-sleep/80-fprint-stop")
+  put(root / hook, (REPO / hook).read_text())
   for name in ("dotfiles-fprint-recovery.service", "50-dotfiles-fprint-recovery.rules"):
     put(root / "linux/system" / name, "recovery")
   etc = base / "system/etc"
@@ -110,6 +128,11 @@ case "$1" in mkdir|ln|mv|install|mktemp|rm) exec "$@" ;; *) exit 0 ;; esac
   run("configs-system", ok=False)
   assert wifi.read_text() == "user backend" and theme.read_text() == "user theme"
   run("configs-system", "--replace")
+  installed = base / "system/usr/lib/systemd/system-sleep/80-fprint-stop"
+  assert not installed.is_symlink() and os.access(installed, os.X_OK)
+  script = installed.read_text().replace("/usr/bin/systemctl", "echo")
+  for phase, expected in [("pre", "stop fprintd.service"), ("post", "")]:
+    assert subprocess.check_output(["bash", "-c", script, "hook", phase, "suspend"], text=True).strip() == expected
   assert theme.read_text() == "user theme"
   for target in (etc / "systemd/system/dotfiles-fprint-recovery.service",
                  base / "system/usr/share/polkit-1/rules.d/50-dotfiles-fprint-recovery.rules"):
