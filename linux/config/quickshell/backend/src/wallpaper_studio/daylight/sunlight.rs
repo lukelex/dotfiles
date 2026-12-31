@@ -12,6 +12,46 @@ pub(super) struct Sunlight {
 }
 
 impl Sunlight {
+  pub(super) fn moonlit(
+    ridges: &[[f64; 5]],
+    art: Option<&[u8]>,
+    view: &View,
+    moon: &super::Moon,
+    strength: f64,
+  ) -> Self {
+    let width = ridges.len();
+    let step = view.span * (16. / 9.) / width as f64;
+    let radius = (0.018 / step).round().max(1.) as usize;
+    let side = (moon.x - 0.5) / 0.31;
+    let elevation = moon.altitude.to_radians().sin();
+    let mut faces = vec![[Face::default(); 6]; width];
+    let mut crest = vec![];
+    if let Some(bytes) = art {
+      crest.resize(width, 1.);
+      let height = bytes.len() / (width * 4);
+      // Sample the broad silhouette, not individual leaves.
+      for row in (0..height).step_by(4) {
+        let y = view.y(row as f64 / height as f64);
+        for (i, top) in crest.iter_mut().enumerate() {
+          if *top == 1. && bytes[(row * width + i) * 4 + 3] >= 96 {
+            *top = y;
+          }
+        }
+      }
+    }
+    for k in 0..if art.is_some() { 6 } else { 5 } {
+      let top = |i: usize| if k == 5 { crest[i] } else { ridges[i][k] };
+      for (i, column) in faces.iter_mut().enumerate() {
+        let left = i.saturating_sub(radius);
+        let right = (i + radius).min(width - 1);
+        let slope = (top(right) - top(left)) / (2. * radius as f64 * step);
+        let incidence = (elevation + side * slope) / (1. + slope * slope).sqrt();
+        column[k].contrast = strength * (0.22 * incidence.clamp(-0.6, 1.) - 0.04);
+      }
+    }
+    Self { faces, crest }
+  }
+
   pub(super) fn shade(&self, col: usize, k: usize) -> f64 {
     self
       .faces
@@ -107,6 +147,19 @@ impl Sunlight {
 mod tests {
   use super::*;
   use crate::wallpaper_studio::daylight::Terrain;
+
+  #[test]
+  fn lunar_exposure_tracks_the_face_and_phase() {
+    let ridges: Vec<_> = (0..160).map(|i| [0.2 + i as f64 * 0.01; 5]).collect();
+    let view = View::new(160, 90, Terrain::Alpine);
+    let sample = |x, strength| {
+      let moon = super::super::Moon { x, altitude: 20., ..super::super::moon(0, 0., 0.) };
+      Sunlight::moonlit(&ridges, None, &view, &moon, strength).light([100.; 3], 40, 0, 0., 0.)[0]
+    };
+    assert!(sample(0.75, 1.) > sample(0.25, 1.));
+    assert!(sample(0.75, 1.) > sample(0.75, 0.5));
+    assert_eq!(sample(0.75, 0.), 100.);
+  }
 
   #[test]
   fn peak_shadows_reverse_and_shorten_as_sun_rises() {

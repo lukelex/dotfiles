@@ -541,6 +541,7 @@ fn solar(r: &Request, time: i64) -> io::Result<(f64, f64)> {
 struct Moon {
   x: f64,
   y: f64,
+  altitude: f64,
   fraction: f64,
   visible: f64,
   direction: [f64; 3],
@@ -599,6 +600,7 @@ fn moon(time: i64, latitude: f64, longitude: f64) -> Moon {
   Moon {
     x: 0.5 + 0.31 * h.sin() * dec.cos(),
     y: 0.57 - 0.46 * (apparent / 55.).tanh(),
+    altitude: apparent,
     fraction: (1. + z) / 2.,
     visible: smooth(apparent / 5.),
     direction: [-side * (limb - tilt).sin(), -side * (limb - tilt).cos(), z],
@@ -1166,7 +1168,11 @@ fn paint_frame<const CLEARING: bool>(r: &Request, path: &Path, w: i32, h: i32) -
   };
   let sample_radius = (0.005 * w as f64 / view.span).round().max(1.) as usize;
   // A ridge's exposure is shared by every row, including its reflection.
-  let sunlight = sunlight::Sunlight::new(&ridges, rgba, h as usize, &view, alt, hour, direct);
+  let sunlight = if alt <= -5. && moonlight > 0. && photo.is_none() {
+    sunlight::Sunlight::moonlit(&ridges, rgba, &view, &moon, moonlight * smooth((-alt - 5.) / 5.))
+  } else {
+    sunlight::Sunlight::new(&ridges, rgba, h as usize, &view, alt, hour, direct)
+  };
   let snow_cover: Vec<[(f32, f32); 5]> = if snowy && photo.is_none() {
     (0..ridges.len())
       .map(|col| {
