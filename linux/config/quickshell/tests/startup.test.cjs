@@ -475,7 +475,9 @@ test('bar selects the native workspace model for the active session', () => {
   assert.match(arcade, /property real mouthAngle: 0\.42/);
   assert.match(arcade, /id: biteAnimation/);
   const left = bar.slice(bar.indexOf('id: leftWidgets'), bar.indexOf('id: resizeModeContent'));
-  assert.match(left, /PopupWindow \{\s+id: workspaceWindow[\s\S]*grabFocus: false[\s\S]*mask: Region \{[\s\S]*radius: height \/ 2[\s\S]*WorkspaceStrip \{[\s\S]*id: workspaceItem/);
+  // A separate popup bypasses i3's fullscreen stacking even when the dock is covered.
+  assert.doesNotMatch(left, /PopupWindow\s*\{/);
+  assert.match(left, /WorkspaceStrip \{\s+id: workspaceStrip[\s\S]*id: workspaceItem/);
   assert.match(left, /id: accountWidget[\s\S]*AccountAvatar \{[\s\S]*id: workspaceItem/);
   assert.equal(bar.match(/id: accountWidget/g)?.length, 1);
   assert.doesNotMatch(bar, /id: layoutWidget/);

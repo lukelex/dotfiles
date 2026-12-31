@@ -1333,28 +1333,8 @@ Scope {
           width: workspaceStrip.implicitWidth
           height: workspaceStrip.implicitHeight
           anchors.verticalCenter: parent.verticalCenter
-        }
 
-        // Picom excludes docks; both compositors blur Quickshell popups.
-        // Limit the surface and its input region to the workspace strip.
-        PopupWindow {
-          id: workspaceWindow
-          anchor.window: hostPanel
-          anchor.adjustment: PopupAdjustment.None
-          anchor.rect.x: leftWidgets.x + workspaceSlot.x
-          anchor.rect.y: leftWidgets.y + workspaceSlot.y
-          implicitWidth: workspaceSlot.width
-          implicitHeight: workspaceSlot.height
-          grabFocus: false
-          visible: hostPanel.visible && workspaceSlot.width > 0
-          color: "transparent"
-          surfaceFormat.opaque: false
-          mask: Region {
-            width: workspaceWindow.width
-            height: workspaceWindow.height
-            radius: height / 2
-          }
-
+          // Keep markers on the dock so fullscreen windows cover them with the bar.
           WorkspaceStrip {
             id: workspaceStrip
             controller: root
