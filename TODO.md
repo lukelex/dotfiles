@@ -4,7 +4,8 @@
 
 - [x] Add a private mode that hides notification titles.
 - [x] Add optional OLED protection with a black idle background and subtle clock movement between locks.
-- [ ] Consider authenticated emergency power controls.
+- [x] Require password authentication and confirmation for restart and shutdown while locked.
+- [x] Add high contrast, a larger password prompt and keyboard-only power controls.
 
 ## Plymouth boot splash
 

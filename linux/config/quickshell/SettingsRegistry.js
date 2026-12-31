@@ -48,7 +48,7 @@ function fieldGroups() {
     ],
     lockScreen: [
       { title: "Authentication", icon: "monitor", keys: ["lockScreen.promptOutput"] },
-      { title: "Motion", icon: "monitor", keys: ["lockScreen.motion"] },
+      { title: "Accessibility", icon: "monitor", keys: ["lockScreen.highContrast", "lockScreen.largePrompt", "lockScreen.motion"] },
       { title: "Landscape", icon: "gallery-horizontal-end", keys: ["lockScreen.followWallpaper", "lockScreen.acceleratedDaylight", "lockScreen.smoothWallpaper", "lockScreen.sharpIdle", "lockScreen.adaptiveContrast"] },
       { title: "Clock and hints", icon: "clock", keys: ["lockScreen.showClock", "lockScreen.clockSize", "lockScreen.clockPosition", "lockScreen.oledProtection", "lockScreen.showDate", "lockScreen.showInstructions", "lockScreen.hideInstructions", "lockScreen.showFingerprintHint"] },
       { title: "Wallpaper & backdrop", icon: "monitor", keys: ["lockScreen.wallpaperBlur", "lockScreen.wallpaperBlurPasses", "lockScreen.wallpaperBrightness"] },
@@ -84,6 +84,8 @@ function groupsFor(section, fields) {
 }
 
 var help = {
+  "lockScreen.highContrast": "Use a solid black background and a thick white password field outline.",
+  "lockScreen.largePrompt": "Enlarge the password field, dots, instructions and power confirmation. Type your password, then use Ctrl+R for restart or Ctrl+P for shutdown. Enter confirms and Esc cancels.",
   "lockScreen.oledProtection": "Vary the clock position between locks. After a minute of inactivity, turn the background black and shift the clock and active camera or microphone indicators slightly each minute.",
   "lockScreen.promptOutput": "Focused uses the active monitor on Hyprland or the pointer on X11. If a saved display is disconnected, the prompt moves to an available display.",
   "lockScreen.personalDetails": "Hide greetings, weather, quotes, login history, network names, media and notification previews. Built-in only treats unknown displays as external. Counts and capture indicators follow their own settings.",

@@ -41,11 +41,11 @@ done
 xvfb-run -a node tests/greeter-session.cjs "$stage"
 xvfb-run -a node tests/greeter-session.cjs "$stage" --cage --layouts
 
-for scenario in --sleep-password --sleep --recovery --exhausted --resize --blank --bench; do
+for scenario in --power --sleep-password --sleep --recovery --exhausted --resize --blank --bench; do
   echo "X11: $scenario"
   lock/x11/test "$scenario"
 done
-for scenario in --failures --bench; do
+for scenario in --power --failures --bench; do
   echo "Wayland: $scenario"
   lock/test-wayland "$scenario"
 done

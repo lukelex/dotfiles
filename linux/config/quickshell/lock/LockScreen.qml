@@ -97,6 +97,9 @@ Rectangle {
     }
   }
   property string message: ""
+  property string powerAction: ""
+  property bool highContrast: false
+  property bool largePrompt: false
   property bool rejected: false
   onRejectedChanged: {
     shake.stop()
@@ -289,7 +292,7 @@ Rectangle {
   Rectangle {
     anchors.fill: parent
     color: "black"
-    opacity: scene.protect && scene.dimmed ? 1 : 0
+    opacity: scene.highContrast || (scene.protect && scene.dimmed) ? 1 : 0
     visible: opacity > 0
     Behavior on opacity {
       id: oledFade
@@ -623,9 +626,9 @@ Rectangle {
     }
     Item {
       visible: !scene.secondary
-      width: Math.min(parent.width, 340)
+      width: Math.min(parent.width, scene.largePrompt ? 460 : 340)
       anchors.horizontalCenter: parent.horizontalCenter
-      height: Math.max(52, hint.implicitHeight + 28)
+      height: Math.max(scene.largePrompt ? 76 : 52, hint.implicitHeight + 28, promptText.implicitHeight + 20)
       property real progress: scene.editing ? 1 : 0
       Behavior on progress {
         NumberAnimation {
@@ -639,6 +642,7 @@ Rectangle {
         anchors.centerIn: parent
         width: parent.width - 32
         text: scene.idleHint
+        font.pixelSize: scene.largePrompt ? 24 : Design.typography.heading
         property real idleOpacity: !scene.ambient && (instructions.running || scene.wallpaper?.options?.hideInstructions === false) ? 1 : 0
         Behavior on idleOpacity { NumberAnimation { duration: scene.timing(420) } }
         opacity: scene.enabledWidget("showInstructions") ? idleOpacity * Math.max(0, 1 - parent.progress * 2) : 0
@@ -654,13 +658,16 @@ Rectangle {
         radius: height / 2
         clip: true
         opacity: parent.progress
-        color: "#99131b26"
+        color: scene.highContrast ? "black" : "#99131b26"
+        border.width: scene.highContrast ? 3 : 1
         border.color: scene.unlocking ? "#83e6b2" : scene.rejected ? "#ffdb97"
-          : scene.dotCount ? scene.accent : "#80ffffff"
+          : scene.highContrast ? "white" : scene.dotCount ? scene.accent : "#80ffffff"
         Behavior on border.color { ColorAnimation { duration: scene.timing(130) } }
         Caption {
           anchors.centerIn: parent
           width: parent.width - 24
+          id: promptText
+          font.pixelSize: scene.largePrompt ? 24 : Design.typography.heading
           text: scene.unlocking ? qsTr("✓ Accepted") : scene.message
           opacity: scene.dotCount && !scene.unlocking ? 0 : 1
           Behavior on opacity { NumberAnimation { duration: scene.timing(90) } }
@@ -691,7 +698,7 @@ Rectangle {
             required property int index
             objectName: "maskDot" + index
             property real presence: index < scene.dotCount ? 1 : 0
-            width: Math.min(9, field.pitch * 0.6)
+            width: scene.largePrompt ? Math.min(13, field.pitch * 0.8) : Math.min(9, field.pitch * 0.6)
             height: width
             radius: width / 2
             color: "white"
@@ -732,8 +739,24 @@ Rectangle {
     text: scene.secondary || scene.dimmed ? "" : [scene.capsLock ? qsTr("Caps Lock") : "",
            scene.editing || scene.showLayoutWhileIdle ? scene.keyboardLayout : ""].filter(Boolean).join("  ·  ")
   }
+  Caption {
+    objectName: "powerNotice"
+    anchors.top: content.bottom
+    anchors.topMargin: Design.spacing.section + (keyboard.visible ? keyboard.height + 8 : 0)
+    anchors.horizontalCenter: parent.horizontalCenter
+    width: content.width
+    visible: !scene.secondary && !scene.loginSurface && (!!scene.powerAction
+      || (scene.dotCount > 0 && scene.enabledWidget("showInstructions") && !scene.unlocking))
+    color: scene.powerAction ? "#ffdb97" : "white"
+    font.bold: !!scene.powerAction
+    font.pixelSize: scene.largePrompt ? 24 : Design.typography.heading
+    text: !scene.powerAction ? qsTr("Enter: Unlock · Ctrl+R: Restart · Ctrl+P: Shut down")
+      : scene.powerAction === "reboot" ? qsTr("Restart · Unsaved work may be lost")
+      : qsTr("Shut down · Unsaved work may be lost")
+  }
   Row {
     objectName: "fingerprintHint"
+    visible: !scene.powerAction && (!scene.dotCount || !scene.enabledWidget("showInstructions") || scene.loginSurface)
     anchors.top: content.bottom
     anchors.topMargin: Design.spacing.section + (keyboard.visible ? keyboard.height + 8 : 0)
     anchors.horizontalCenter: parent.horizontalCenter

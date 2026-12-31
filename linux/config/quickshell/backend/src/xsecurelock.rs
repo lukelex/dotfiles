@@ -198,7 +198,13 @@ fn retry_delay(code: Option<i32>, failures: usize) -> Option<Duration> {
     .map(Duration::from_millis)
 }
 
-fn respond(mut pam: impl Write, view: &mut Child, retry: bool) -> io::Result<Response> {
+fn respond(
+  mut pam: impl Write,
+  view: &mut Child,
+  retry: bool,
+  power: &mut Option<&'static str>,
+) -> io::Result<Response> {
+  *power = None;
   let pid = rustix::process::Pid::from_raw(view.id() as i32).ok_or(io::ErrorKind::InvalidData)?;
   let watcher = rustix::process::pidfd_open(pid, rustix::process::PidfdFlags::empty())?;
   let mut secret = Box::new(Secret([0; 512]));
@@ -232,6 +238,7 @@ fn respond(mut pam: impl Write, view: &mut Child, retry: bool) -> io::Result<Res
       match watch.next() {
         Ok(Some(true)) => {
           suspended = true;
+          *power = None;
           retry_at = None;
           failures = 0;
           drop(reader.take());
@@ -265,7 +272,7 @@ fn respond(mut pam: impl Write, view: &mut Child, retry: bool) -> io::Result<Res
     if retry_at.is_some_and(|when| Instant::now() >= when) {
       start = true;
     }
-    if start && !suspended {
+    if start && !suspended && power.is_none() {
       if let Some(mut request) = recovery.take() {
         history.event(match request.0.try_wait() {
           Ok(Some(status)) if status.success() => "service_request_accepted",
@@ -395,6 +402,24 @@ fn respond(mut pam: impl Write, view: &mut Child, retry: bool) -> io::Result<Res
     }
     let mut byte = [0];
     input.read_exact(&mut byte)?;
+    if !suspended && len > 0 && matches!(byte[0], 16 | 18) && power.is_none() {
+      // Ctrl+P / Ctrl+R. A scan must never authorize a power request.
+      drop(reader.take());
+      retry_at = None;
+      prompted = false;
+      *power = Some(if byte[0] == 16 { "poweroff" } else { "reboot" });
+      let notice = if byte[0] == 16 { b"DS" } else { b"DB" };
+      view.stdin.as_mut().unwrap().write_all(notice)?;
+      deadline = Some(Instant::now() + idle);
+      continue;
+    }
+    if power.is_some() && !matches!(byte[0], b'\r' | b'\n') {
+      // SAFETY: discard any additional input along with the password.
+      unsafe { libc::explicit_bzero(byte.as_mut_ptr().cast(), 1) };
+      drop(secret);
+      hide(view);
+      return Ok(Response::Cancelled);
+    }
     // A scan can expire while the password prompt is still open.
     if len == 0 && matches!(byte[0], b'\r' | b'\n') && reader.is_none() && retry_at.is_none() {
       start = true;
@@ -464,6 +489,17 @@ pub fn authenticate() -> io::Result<bool> {
   let mut retry = false;
   loop {
     match attempt(&mut renderer.0, retry)? {
+      Attempt::Power(action) => {
+        let result = Command::new("/usr/bin/systemctl")
+          .args(["--no-ask-password", "--no-block", action])
+          .stdin(Stdio::null())
+          .status();
+        let ok = result.is_ok_and(|status| status.success());
+        let notice = if ok { b"Y" } else { b"X" };
+        renderer.0.stdin.as_mut().unwrap().write_all(notice)?;
+        std::thread::sleep(Duration::from_secs(2));
+        return Ok(false);
+      }
       Attempt::Cancelled => return Ok(false),
       Attempt::Accepted => {
         // Allow the 180 ms exit transition one extra frame. Never depend on
@@ -479,6 +515,7 @@ pub fn authenticate() -> io::Result<bool> {
 }
 
 enum Attempt {
+  Power(&'static str),
   Cancelled,
   Accepted,
   Rejected,
@@ -492,11 +529,17 @@ fn attempt(view: &mut Child, retry: bool) -> io::Result<Attempt> {
       .spawn()?,
   );
   let mut submitted = false;
+  let mut power = None;
   while let Some(kind) = packet(pam.0.stdout.as_mut().unwrap())? {
     match kind {
       // authproto_pam can request another password before exiting. Keep the
       // renderer mapped, but allocate a fresh cleared input for each prompt.
-      b'P' => match respond(pam.0.stdin.as_mut().unwrap(), view, submitted || retry)? {
+      b'P' => match respond(
+        pam.0.stdin.as_mut().unwrap(),
+        view,
+        submitted || retry,
+        &mut power,
+      )? {
         Response::Cancelled => return Ok(Attempt::Cancelled),
         Response::Fingerprint => return Ok(Attempt::Accepted),
         Response::Submitted => submitted = true,
@@ -514,7 +557,7 @@ fn attempt(view: &mut Child, retry: bool) -> io::Result<Attempt> {
     return Ok(Attempt::Rejected);
   }
   Ok(if view.try_wait()?.is_none() {
-    Attempt::Accepted
+    power.map_or(Attempt::Accepted, Attempt::Power)
   } else {
     Attempt::Cancelled
   })

@@ -56,6 +56,7 @@ fi
 if [[ ${1:-} == --no-reader ]]; then touch "$lab/pam/fixture-unavailable"; fi
 if [[ ${1:-} == --exhausted ]]; then touch "$lab/exhausted" "$lab/pam/fixture-unavailable"; fi
 if [[ ${1:-} == --resize ]]; then touch "$lab/resize" "$lab/pam/fixture-unavailable"; fi
+if [[ ${1:-} == --power ]]; then touch "$lab/power" "$lab/pam/fixture-unavailable"; fi
 if [[ ${1:-} == --blank ]]; then
   touch "$lab/blank" "$lab/pam/fixture-unavailable"
   export XSECURELOCK_BLANK_TIMEOUT=2 XSECURELOCK_BLANK_DPMS_STATE=on
@@ -278,6 +279,11 @@ entrance=$!
 # Never let an unavailable test reader request recovery on the host.
 cat >systemctl <<'MOCK'
 #!/usr/bin/bash
+if [[ $* == "--no-ask-password --no-block reboot" || $* == "--no-ask-password --no-block poweroff" ]]; then
+  echo "$3" >>"$LOCK_LAB/actions"
+  [[ $3 == reboot ]]
+  exit
+fi
 [[ $* == "--no-ask-password --no-block start dotfiles-fprint-recovery.service" ]] || exit 1
 echo requested >>"$LOCK_LAB/recovery.log"
 touch "$LOCK_LAB/pam/recovered-reader"
@@ -317,6 +323,28 @@ snap() {
   magick import -window root "$CAPTURE_DIR/$1.png"
 }
 snap saver
+if [[ -f power ]]; then
+  xdotool type sample
+  xdotool key ctrl+p Escape
+  sleep 1
+  xdotool type wrong
+  xdotool key ctrl+r Return
+  sleep 2
+  ./check
+  test ! -e actions
+  for key in r p; do
+    xdotool type sample
+    xdotool key "ctrl+$key" Return
+    sleep 3
+    ./check
+  done
+  cmp <(printf 'reboot\npoweroff\n') actions
+  xdotool type sample
+  xdotool key Return
+  wait "$locker"
+  echo 'Power requests required password and retained X11 grabs'
+  exit 0
+fi
 if [[ -f idle-dim ]]; then
   sleep 62
   snap dim

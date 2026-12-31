@@ -31,6 +31,8 @@
     "adaptiveContrast": true,
     "hideInstructions": true,
     "showClock": true,
+    "highContrast": false,
+    "largePrompt": false,
     "oledProtection": false,
     "clockSize": "standard",
     "clockPosition": "auto",

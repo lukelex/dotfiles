@@ -37,6 +37,28 @@ Optional **Clock and hints → OLED protection** turns the backdrop black and
 shifts the clock and active capture indicators on the existing minute tick.
 Display power and lock delays live under **Lock & idle**.
 
+## Keyboard controls and accessibility
+
+On either Quickshell locker, type your password first. Then choose:
+
+| Keys | Action |
+| --- | --- |
+| Enter | Unlock |
+| Ctrl+R, then Enter | Confirm restart |
+| Ctrl+P, then Enter | Confirm shutdown |
+| Esc | Clear the password and cancel a pending choice |
+
+Restart and shutdown can discard unsaved work. The confirmation expires
+after 15 seconds. Only a successful password and account check can send a
+power request. Fingerprint unlock cannot authorize one. The session stays
+locked while systemd handles the request, including if it refuses the action.
+These shortcuts do not apply to the public login screen or fallback lockers.
+
+Under **Settings → Lock screen → Accessibility**, enable **High contrast**
+for a black backdrop and a stronger field outline, or **Large password prompt**
+for larger controls and hints. Both are off by default. Use the typing state
+in the fullscreen preview to check the size without entering a real password.
+
 ## Recovery
 
 - **Reader disconnected:** type your password. The Quickshell lockers allow

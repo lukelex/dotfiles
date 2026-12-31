@@ -18,6 +18,13 @@ ShellRoot {
   onScannerChanged: if (scanner === "retry" || scanner === "matched") activePeriod.restart()
   onLevel: activePeriod.restart()
   property string entry: ""
+  property string powerAction: ""
+  function cancelPower(): void {
+    powerAction = ""
+    entry = ""
+    feedback = ""
+    pinned = ""
+  }
   property string feedback: ""
   property string scanner: ""
   property var frame: null
@@ -36,7 +43,7 @@ ShellRoot {
   readonly property var primary: Quickshell.screens.find(s => s.name === pinned && !!pinned) ?? preferred
   onEntryChanged: {
     if (entry && !pinned) pinned = primary?.name ?? ""
-    if (!entry && !password.running && !authenticated) pinned = ""
+    if (!entry && !password.running && !authenticated && !powerAction) pinned = ""
   }
   property var status: ({})
   readonly property var options: frame?.options ?? preferences
@@ -45,6 +52,7 @@ ShellRoot {
   signal level(string kind, int value, bool muted)
   signal resumed()
   onResumed: {
+    if (powerAction && !password.running) cancelPower()
     activePeriod.restart()
     update.restart()
     if (hypr) keyboardUpdate.restart()
@@ -107,7 +115,7 @@ ShellRoot {
   }
 
   function accept(): void {
-    if (!session.secure || authenticated) return
+    if (!session.secure || authenticated || powerAction || power.running) return
     authenticated = true
     entry = ""
     dismiss.start()
@@ -130,9 +138,7 @@ ShellRoot {
     id: clear
     interval: 15000
     onTriggered: {
-      root.entry = ""
-      root.feedback = ""
-      root.pinned = ""
+      root.cancelPower()
     }
   }
   function key(event): void {
@@ -152,9 +158,20 @@ ShellRoot {
     }
     // A locked desktop shortcut can still deliver printable text to Qt.
     // Keep Super chords out of the password while preserving AltGr input.
-    if (authenticated || password.running || (event.modifiers & Qt.MetaModifier)) return
+    if (authenticated || password.running || power.running || (event.modifiers & Qt.MetaModifier)) return
+    if (entry && !powerAction && session.secure && !event.isAutoRepeat
+        && event.modifiers === Qt.ControlModifier && [Qt.Key_R, Qt.Key_P].includes(event.key)) {
+      powerAction = event.key === Qt.Key_R ? "reboot" : "poweroff"
+      pinned = primary?.name ?? ""
+      feedback = qsTr("Enter to confirm · Esc to cancel")
+      clear.restart()
+      return
+    }
     if (event.key === Qt.Key_Escape) {
-      entry = ""
+      cancelPower()
+    } else if (powerAction && ![Qt.Key_Return, Qt.Key_Enter].includes(event.key)) {
+      if (![Qt.Key_Control, Qt.Key_Shift].includes(event.key)) cancelPower()
+      return
     } else if (event.key === Qt.Key_Backspace) {
       entry = Array.from(entry).slice(0, -1).join("")
     } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
@@ -174,6 +191,14 @@ ShellRoot {
     onExited: update.restart()
   }
   Process {
+    id: power
+    onExited: (code, status) => {
+      root.cancelPower()
+      root.feedback = code === 0 && status === 0 ? qsTr("Power request sent") : qsTr("Power request failed")
+      clear.restart()
+    }
+  }
+  Process {
     id: password
     command: [root.bin + "qs-lock-pam", "--password"]
     stdinEnabled: true
@@ -182,8 +207,14 @@ ShellRoot {
       root.entry = ""
     }
     onExited: (code, status) => {
-      if (code === 0 && status === 0) root.accept()
-      else {
+      if (code === 0 && status === 0) {
+        if (!root.powerAction) root.accept()
+        else if (session.secure) {
+          power.command = ["/usr/bin/systemctl", "--no-ask-password", "--no-block", root.powerAction]
+          power.running = true
+        }
+      } else {
+        root.cancelPower()
         root.feedback = status !== 0 || code === 2 ? qsTr("Authentication unavailable")
           : code === 3 ? qsTr("Attempt limit reached") : qsTr("Authentication failed")
         clear.restart()
@@ -249,6 +280,9 @@ ShellRoot {
         readonly property string connector: root.connectors[Quickshell.screens.indexOf(surface.screen)] ?? ""
         outputName: connector
         oledProtection: root.preferences.oledProtection === true
+        highContrast: root.preferences.highContrast === true
+        largePrompt: root.preferences.largePrompt === true
+        powerAction: secondary ? "" : root.powerAction
         lockEpoch: Number(Quickshell.env("QS_LOCK_EPOCH")) || 0
         personalDetails: root.preferences.personalDetails ?? "built-in only"
         wallpaper: root.frame?.outputs?.[connector] ?? root.frame
@@ -257,9 +291,10 @@ ShellRoot {
         fingerprintIcon: "file://" + Quickshell.shellPath("../lucide/svg/fingerprint.svg")
         iconDirectory: "file://" + Quickshell.shellPath("../lucide/svg") + "/"
         unlocking: root.authenticated
-        rejected: !secondary && !!root.feedback && !password.running && !root.entry && !root.authenticated
-        message: secondary ? "" : root.entry ? qsTr("Password") : root.feedback
-        dotCount: secondary ? 0 : Math.min(16, Array.from(root.entry).length)
+        rejected: !secondary && !root.powerAction && !!root.feedback && root.feedback !== qsTr("Power request sent")
+          && !password.running && !root.entry && !root.authenticated
+        message: secondary ? "" : root.entry && !root.powerAction ? qsTr("Password") : root.feedback
+        dotCount: secondary || root.powerAction ? 0 : Math.min(16, Array.from(root.entry).length)
         capsLock: root.options.showCapsLock !== false && !!keyboard.state.capsLock
         keyboardLayout: root.options.showLayout !== false ? keyboard.state.active_keymap ?? "" : ""
         cameraActive: root.privacy && root.options.showCamera === true && camera.active

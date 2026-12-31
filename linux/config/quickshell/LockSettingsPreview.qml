@@ -234,6 +234,8 @@ SettingsSection {
       outputName: external ? "HDMI-A-1" : "eDP-1"
       personalDetails: preview.setting("personalDetails", "built-in only")
       oledProtection: preview.setting("oledProtection", false)
+      highContrast: preview.setting("highContrast", false)
+      largePrompt: preview.setting("largePrompt", false)
       quiet: phase === "Quiet" || phase === "Dim"
       automaticDimming: false
       idle: phase === "Dim"

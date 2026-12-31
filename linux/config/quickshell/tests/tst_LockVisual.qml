@@ -20,6 +20,25 @@ TestCase {
       widgets: ({ greeting: "Hello", battery: "80%", quote: "Example" })
     }
   }
+  function test_accessiblePowerPrompt() {
+    const host = createTemporaryObject(fixture, test, { width: 420, height: 480,
+      message: "Password", dotCount: 3, fingerprint: "ready" })
+    const field = findChild(host, "passwordField")
+    const notice = findChild(host, "powerNotice")
+    const originalHeight = field.height
+    verify(notice.visible && notice.text.includes("Ctrl+R"))
+    host.largePrompt = true
+    host.highContrast = true
+    verify(field.height > originalHeight)
+    compare(field.border.width, 3)
+    host.dotCount = 0
+    host.powerAction = "poweroff"
+    host.message = "Enter to confirm · Esc to cancel"
+    verify(notice.visible && notice.text.includes("Shut down"))
+    verify(notice.y + notice.height <= host.height)
+    host.secondary = true
+    verify(!notice.visible)
+  }
   function test_oledProtection() {
     const host = createTemporaryObject(fixture, test, { width: 960, height: 540,
       lockEpoch: 1000, cameraActive: true, microphoneActive: true })

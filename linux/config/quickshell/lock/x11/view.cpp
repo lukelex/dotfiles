@@ -106,6 +106,8 @@ int main(int argc, char **argv) {
   }
   view.setInitialProperties({{"promptHost", prompt}, {"widgets", initial},
     {"oledProtection", options.value("oledProtection").toBool(false)},
+    {"highContrast", options.value("highContrast").toBool(false)},
+    {"largePrompt", options.value("largePrompt").toBool(false)},
     {"lockEpoch", qEnvironmentVariable("QS_LOCK_EPOCH").toDouble()},
     {"personalDetails", options.value("personalDetails").toString("built-in only")},
     {"iconDirectory", QUrl("qrc:/lucide/svg/")},
@@ -421,8 +423,18 @@ int main(int argc, char **argv) {
       return;
     }
     scene->setProperty("dotCount", 0);
+    if (state == 'I' || state == 'H' || state == 'E' || state == 'Y' || state == 'X')
+      scene->setProperty("powerAction", "");
     scene->setProperty("rejected", state == 'E');
     switch (state) {
+      case 'S':
+      case 'B':
+        wake();
+        scene->setProperty("powerAction", state == 'S' ? "poweroff" : "reboot");
+        scene->setProperty("message", "Enter to confirm · Esc to cancel");
+        break;
+      case 'Y': scene->setProperty("message", "Power request sent"); break;
+      case 'X': scene->setProperty("message", "Power request failed"); break;
       case 'P': scene->setProperty("message", "Password"); break;
       case 'I': scene->setProperty("message", ""); break;
       case 'H':

@@ -72,6 +72,12 @@ fi
 mkdir "$lab/policy"
 cat > "$lab/recover" <<'EOF'
 #!/bin/sh
+case "$*" in
+  "--no-ask-password --no-block reboot"|"--no-ask-password --no-block poweroff")
+    echo "$3" >> "$XDG_RUNTIME_DIR/actions"
+    test "$3" = reboot
+    exit ;;
+esac
 test "$4" = dotfiles-fprint-recovery.service || exit 1
 echo recovery >> "$XDG_RUNTIME_DIR/recovered"
 EOF
@@ -168,6 +174,22 @@ if [[ ${1:-} == --capture ]]; then
   magick import -window root "$CAPTURE_DIR/wayland-osd.png"
   magick "$CAPTURE_DIR/wayland-osd.png" -crop 280x95+500+0 +repage \
     -format '%[fx:maxima>0.95]' info: | grep -qx 1
+fi
+if [[ ${1:-} == --power ]]; then
+  wtype -s 200 sample -M ctrl -k p -m ctrl -k Escape
+  wtype -s 200 wrong -M ctrl -k r -m ctrl -k Return
+  sleep 1
+  test ! -e "$lab/actions"
+  for key in r p; do
+    wtype -s 200 sample -M ctrl -k "$key" -m ctrl -k Return
+    sleep 1
+    kill -0 "$locker"
+  done
+  cmp <(printf 'reboot\npoweroff\n') "$lab/actions"
+  wtype -s 200 sample -k Return
+  finish
+  echo 'Power requests required password and retained the Wayland lock'
+  exit 0
 fi
 wtype -s 200 wrong -k Return
 sleep .5
