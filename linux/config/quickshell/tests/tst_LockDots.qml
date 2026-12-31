@@ -69,7 +69,6 @@ TestCase {
     id: barBattery
     visible: false
     controller: ({ icon: name => Qt.resolvedUrl("../../lucide/svg/" + name + ".svg") })
-    contrast: "black"
     percentage: 0
     charging: false
   }

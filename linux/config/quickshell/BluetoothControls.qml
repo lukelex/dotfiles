@@ -275,7 +275,7 @@ Column {
               spacing: 5
               BatteryIcon {
                 visible: !!deviceRow.single
-                width: 16
+                anchors.verticalCenter: parent.verticalCenter
                 height: 16
                 controller: controls.theme
                 percentage: deviceRow.single && !deviceRow.single.stale ? deviceRow.single.level * 100 : NaN

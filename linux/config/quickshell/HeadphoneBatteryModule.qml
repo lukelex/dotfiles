@@ -44,13 +44,10 @@ Row {
           font.pixelSize: module.controller.barFontSize
           color: module.controller.foreground
         }
-        BatteryIcon {
-          visible: deviceWidget.device.charging
-          width: module.controller.barFontSize
-          height: module.controller.barFontSize
+        ChargingBolt {
+          opacity: deviceWidget.device.charging ? 1 : 0
+          iconSize: module.controller.barFontSize
           controller: module.controller
-          percentage: deviceWidget.device.percentage ?? NaN
-          charging: true
           color: module.controller.foreground
         }
       }

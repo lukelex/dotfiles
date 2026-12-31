@@ -1746,13 +1746,15 @@ Scope {
         Item {
           id: batteryWidget
           height: root.barFontSize
-          width: root.barFontSize
+          width: root.batteryAvailable ? barBattery.width : height
           visible: root.batteryAvailable || root.powerProfileAvailable
           onVisibleChanged: if (!visible) batteryCenter.requestClose(true)
           readonly property color tint: batteryCenter.visible ? root.controlPrimaryText : root.foreground
 
           BatteryIcon {
-            anchors.fill: parent
+            id: barBattery
+            height: parent.height
+            width: charging ? implicitWidth : height
             visible: root.batteryAvailable
             percentage: root.batteryPercentage
             controller: root

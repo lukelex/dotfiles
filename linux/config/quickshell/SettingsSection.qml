@@ -54,7 +54,7 @@ Rectangle {
           color: subsection.controller.controlActiveIcon
         }
         Loader {
-          Layout.preferredWidth: Design.icon.section
+          Layout.preferredWidth: (item as Item)?.implicitWidth || Design.icon.section
           Layout.preferredHeight: Design.icon.section
           visible: !!subsection.headerIcon
           sourceComponent: subsection.headerIcon

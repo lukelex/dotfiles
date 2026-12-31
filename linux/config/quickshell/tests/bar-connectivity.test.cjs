@@ -19,6 +19,8 @@ test('power widget replaces the battery tooltip and supports profile-only system
   assert.doesNotMatch(widget, /batteryWatts|batteryRateAvailable/);
   assert.match(widget, /visible: root\.batteryAvailable \|\| root\.powerProfileAvailable/);
   assert.match(widget, /BatteryIcon \{[^}]*visible: root\.batteryAvailable[^}]*percentage: root\.batteryPercentage/);
+  assert.match(widget, /width: root\.batteryAvailable \? barBattery\.width : height/);
+  assert.match(widget, /id: barBattery\s+height: parent\.height\s+width: charging \? implicitWidth : height/);
   assert.match(widget, /visible: !root\.batteryAvailable\s+source: root\.icon\("gauge"\)/);
   assert.match(widget, /onClicked: hostPanel.openBattery\(true\)/);
   assert.doesNotMatch(widget, /SettingsHint|batteryHover/);

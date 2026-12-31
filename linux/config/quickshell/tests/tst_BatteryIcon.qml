@@ -6,7 +6,7 @@ TestCase {
   name: "BatteryIcon"
   when: windowShown
   visible: true
-  width: 24
+  width: 36
   height: 24
 
   BatteryIcon {
@@ -14,15 +14,20 @@ TestCase {
     percentage: 0
     charging: false
     controller: ({ icon: name => Qt.resolvedUrl("../../lucide/svg/" + name + ".svg") })
-    contrast: "black"
   }
 
   function test_level() {
     const fill = findChild(icon, "batteryFill")
-    for (const size of [16, 18, 20]) {
-      icon.width = icon.height = size
+    const bolt = findChild(icon, "chargingBolt")
+    for (const size of [14, 16, 18, 20]) {
+      icon.height = size
+      const reserved = icon.width
       for (const charging of [false, true]) {
         icon.charging = charging
+        compare(icon.width, reserved)
+        compare(bolt.visible, charging)
+        verify(bolt.x >= size + 2)
+        compare(bolt.x + bolt.width, reserved)
         for (const level of [0, 5, 14, 15, 40, 65, 89, 90, 100]) {
           icon.percentage = level
           compare(fill.width, size * level / 200)
@@ -43,7 +48,7 @@ TestCase {
     icon.percentage = 20
     icon.deviceLow = true
     compare(icon.iconName, "battery-warning")
-    compare(fill.width, icon.width / 10)
+    compare(fill.width, icon.height / 10)
     icon.deviceLow = undefined
   }
 }

@@ -25,9 +25,9 @@ Column {
         spacing: 8
 
         BatteryIcon {
+          id: chargeIcon
           anchors.verticalCenter: parent.verticalCenter
           height: Design.icon.section
-          width: height
           controller: controls.battery
           percentage: controller.batteryPercentage
           charging: controller.batteryState === "charging" || controller.batteryState === "pending-charge"
@@ -46,7 +46,7 @@ Column {
 
         Text {
           anchors.verticalCenter: parent.verticalCenter
-          width: Math.max(1, parent.width - Design.icon.section - batterySummary.width - parent.spacing * 2)
+          width: Math.max(1, parent.width - chargeIcon.width - batterySummary.width - parent.spacing * 2)
           horizontalAlignment: Text.AlignRight
           color: controls.battery.controlPrimaryText
           font.family: controls.popup.controller.fontFamily

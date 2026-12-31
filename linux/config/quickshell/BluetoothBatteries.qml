@@ -32,7 +32,6 @@ Flow {
       BatteryIcon {
         id: meter
         anchors.verticalCenter: parent.verticalCenter
-        width: 16
         height: 16
         visible: !part.modelData.stale
         controller: strip.controller
@@ -44,7 +43,7 @@ Flow {
       Text {
         id: label
         anchors.verticalCenter: parent.verticalCenter
-        width: Math.max(1, Math.min(implicitWidth, strip.width - 20 - (meter.visible ? 20 : 0)))
+        width: Math.max(1, Math.min(implicitWidth, strip.width - 20 - (meter.visible ? meter.width + part.spacing : 0)))
         text: part.modelData.label + " " + Math.round(part.modelData.level * 100) + "%" + (part.modelData.stale ? " (last known)" : "")
         font.bold: !part.modelData.stale
         textFormat: Text.PlainText
