@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import ".." as Shell
 import "../lock" as Lock
 
 TestCase {
@@ -49,7 +50,7 @@ TestCase {
     verify(clock.font.pixelSize < normalSize)
     compare(status.x, 0)
     const battery = findChild(host, "batteryReading")
-    compare(battery.symbol, "battery-low")
+    compare(battery.symbol, "battery-warning")
     host.widgets = { battery: "󰂄 12%", greeting: "Hello" }
     compare(battery.symbol, "battery-charging")
     verify(!battery.warning)
@@ -62,6 +63,30 @@ TestCase {
     verify(!findChild(host, "passwordField").visible)
     verify(!findChild(host, "keyboardStatus").visible)
     compare(findChild(host, "fingerprintHint").opacity, 0)
+  }
+
+  Shell.BatteryIcon {
+    id: barBattery
+    visible: false
+    controller: ({ icon: name => Qt.resolvedUrl("../../lucide/svg/" + name + ".svg") })
+    contrast: "black"
+    percentage: 0
+    charging: false
+  }
+
+  function test_barBatteryThreshold() {
+    const host = createTemporaryObject(saver, this)
+    const battery = findChild(host, "batteryReading")
+    for (const charging of [false, true]) {
+      barBattery.charging = charging
+      for (const level of [18, 15, 14, 0]) {
+        barBattery.percentage = level
+        host.widgets = { battery: (charging ? "󰂄 " : "󰁹 ") + level + "%", lowThreshold: 20 }
+        compare(battery.warning, barBattery.low)
+        compare(battery.symbol, barBattery.iconName)
+        compare(battery.warning, !charging && level < 15)
+      }
+    }
   }
 
   function test_widgetEntrance() {

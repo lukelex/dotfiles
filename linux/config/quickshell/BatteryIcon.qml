@@ -1,4 +1,5 @@
 import QtQuick
+import "DesignTokens.js" as Design
 
 LucideIcon {
   id: battery
@@ -6,10 +7,13 @@ LucideIcon {
   required property var controller
   required property real percentage
   required property bool charging
-  property bool low: percentage < 15
+  // Bluetooth devices supply their own warning state.
+  property var deviceLow
   property color contrast: controller.controlBackground
 
-  readonly property string iconName: charging ? "battery-charging" : low ? "battery-warning" : "battery"
+  readonly property var indicator: Design.batteryIndicator(percentage, charging, deviceLow)
+  readonly property bool low: indicator.warning
+  readonly property string iconName: indicator.symbol
   source: controller.icon(iconName)
 
   // Keep a one-unit gap inside the stroke in Lucide's 24×24 viewBox.

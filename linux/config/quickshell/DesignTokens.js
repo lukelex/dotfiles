@@ -1,5 +1,10 @@
 .pragma library
 
+function batteryIndicator(percentage, charging, deviceLow) {
+  const warning = !charging && (deviceLow ?? (Math.round(percentage) < 15))
+  return { warning, symbol: charging ? "battery-charging" : warning ? "battery-warning" : "battery" }
+}
+
 // The current shell's visual contract. QML consumers import this as Design.
 // Keep component-specific geometry local unless it is shared or a named recipe.
 var typography = Object.freeze({

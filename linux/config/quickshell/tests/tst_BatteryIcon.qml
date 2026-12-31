@@ -41,9 +41,9 @@ TestCase {
     icon.charging = false
     compare(icon.iconName, "battery")
     icon.percentage = 20
-    icon.low = true
+    icon.deviceLow = true
     compare(icon.iconName, "battery-warning")
     compare(fill.width, icon.width / 10)
-    icon.low = Qt.binding(() => icon.percentage < 15)
+    icon.deviceLow = undefined
   }
 }

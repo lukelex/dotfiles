@@ -5,7 +5,7 @@
     <file alias="DesignTokens.js">../../DesignTokens.js</file>
     <file alias="LucideIcon.qml">../../LucideIcon.qml</file>
     <file alias="lucide/svg/battery.svg">../../../lucide/svg/battery.svg</file>
-    <file alias="lucide/svg/battery-low.svg">../../../lucide/svg/battery-low.svg</file>
+    <file alias="lucide/svg/battery-warning.svg">../../../lucide/svg/battery-warning.svg</file>
     <file alias="lucide/svg/battery-charging.svg">../../../lucide/svg/battery-charging.svg</file>
     <file alias="lucide/svg/network.svg">../../../lucide/svg/network.svg</file>
     <file alias="lucide/svg/wifi.svg">../../../lucide/svg/wifi.svg</file>

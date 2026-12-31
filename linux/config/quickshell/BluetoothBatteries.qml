@@ -38,7 +38,7 @@ Flow {
         controller: strip.controller
         percentage: part.modelData.level * 100
         charging: !!part.modelData.charging
-        low: !!part.modelData.low
+        deviceLow: !!part.modelData.low
         color: part.tint
       }
       Text {

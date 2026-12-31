@@ -217,12 +217,12 @@ fn battery_info() -> Option<String> {
   if let Some(info) = battery_properties() {
     return info;
   }
-  let list = read(&["upower", "-e"])?;
-  read(&["upower", "-i", list.lines().find(|s| s.contains("BAT"))?])
+  read(&["upower", "-i", DISPLAY_DEVICE])
 }
 
-// An empty inventory is authoritative. Retain the CLI for incomplete
-// properties and unusual percentage formats that need libupower's formatter.
+// Use the aggregate reading shown by Quickshell's UPower.displayDevice.
+const DISPLAY_DEVICE: &str = "/org/freedesktop/UPower/devices/DisplayDevice";
+
 fn battery_properties() -> Option<Option<String>> {
   use dbus::{
     arg::prop_cast,
@@ -230,17 +230,13 @@ fn battery_properties() -> Option<Option<String>> {
   };
   const POWER: &str = "org.freedesktop.UPower";
   let bus = Connection::new_system().ok()?;
-  let proxy = |path| bus.with_proxy(POWER, path, Duration::from_millis(500));
-  let (paths,): (Vec<dbus::Path<'static>>,) = proxy("/org/freedesktop/UPower".into())
-    .method_call(POWER, "EnumerateDevices", ())
-    .ok()?;
-  let Some(path) = paths.into_iter().find(|p| p.contains("BAT")) else {
+  let proxy = bus.with_proxy(POWER, DISPLAY_DEVICE, Duration::from_millis(500));
+  let props = proxy.get_all("org.freedesktop.UPower.Device").ok()?;
+  if prop_cast::<bool>(&props, "IsPresent") == Some(&false) {
     return Some(None);
-  };
-  let props = proxy(path).get_all("org.freedesktop.UPower.Device").ok()?;
+  }
   let pct = *prop_cast::<f64>(&props, "Percentage")?;
   if !(0.0..=100.0).contains(&pct)
-    || pct.fract() != 0.0
     || prop_cast::<u32>(&props, "Type") != Some(&2)
     || prop_cast::<bool>(&props, "IsPresent") != Some(&true)
     || prop_cast::<u32>(&props, "BatteryLevel").is_some_and(|v| *v > 1)
@@ -248,12 +244,12 @@ fn battery_properties() -> Option<Option<String>> {
     return None;
   }
   let state = match prop_cast::<u32>(&props, "State")? {
-    1 => "charging",
+    1 | 5 => "charging",
     2 => "discharging",
     4 => "fully-charged",
     _ => "other",
   };
-  let mut text = format!("state: {state}\npercentage: {pct}%");
+  let mut text = format!("state: {state}\npercentage: {}%", pct.round());
   for (key, label) in [("TimeToEmpty", "empty"), ("TimeToFull", "full")] {
     let seconds = *prop_cast::<i64>(&props, key)?;
     if seconds > 0 {
@@ -269,7 +265,10 @@ fn battery_properties() -> Option<Option<String>> {
   Some(Some(text))
 }
 fn battery() -> Option<String> {
-  let text = battery_info()?;
+  Some(battery_label(&battery_info()?))
+}
+
+fn battery_label(text: &str) -> String {
   let get = |name: &str| {
     text
       .lines()
@@ -277,8 +276,8 @@ fn battery() -> Option<String> {
   };
   let pct = get("percentage:").unwrap_or("Battery");
   let time = get("time to empty:").or_else(|| get("time to full:"));
-  Some(match get("state:") {
-    Some("charging") => format!(
+  match get("state:") {
+    Some("charging" | "pending-charge") => format!(
       "󰂄 {pct}{}",
       time.map(|s| format!(" · full in {s}")).unwrap_or_default()
     ),
@@ -288,7 +287,21 @@ fn battery() -> Option<String> {
     ),
     Some("fully-charged") => format!("󰁹 {} · full", get("percentage:").unwrap_or("100%")),
     _ => format!("󰁹 {pct}"),
-  })
+  }
+}
+
+#[test]
+fn pending_charge_uses_the_charging_icon_even_at_low_levels() {
+  for state in ["charging", "pending-charge"] {
+    assert_eq!(
+      battery_label(&format!("state: {state}\npercentage: 12%")),
+      "󰂄 12%"
+    );
+  }
+  assert_eq!(
+    battery_label("state: discharging\npercentage: 12%"),
+    "󰁹 12%"
+  );
 }
 pub(super) fn microphone() -> bool {
   read(&["wpctl", "inspect", "@DEFAULT_AUDIO_SOURCE@"])
@@ -591,7 +604,6 @@ pub(super) fn snapshot(alerts_only: bool) -> io::Result<()> {
   let prefs = load()?;
   let mut result = serde_json::json!({});
   let private = prefs["lockScreen"]["personalDetails"] == "never";
-  result["lowThreshold"] = prefs["power"]["lowThreshold"].clone();
   for key in [
     "showClock",
     "clockSize",
@@ -727,9 +739,9 @@ fn ring(dir: &Path) -> io::Result<PathBuf> {
     value("percentage:").and_then(|s| s.trim_end_matches('%').parse::<u32>().ok())
   {
     let pct = pct.min(100);
-    let (color, label) = if value("state:") == Some("charging") {
+    let (color, label) = if matches!(value("state:"), Some("charging" | "pending-charge")) {
       ("#9BCB9B", "charging")
-    } else if pct <= 20 {
+    } else if pct < 15 {
       ("#DA4939", "battery")
     } else {
       ("#8CAED8", "battery")

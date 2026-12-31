@@ -20,7 +20,8 @@ if [[ -z $device || ! $percentage =~ ^[0-9]+$ ]]; then
 else
   percentage=$((percentage > 100 ? 100 : percentage))
   color="#8CAED8"
-  [[ $percentage -le 20 ]] && color="#DA4939"
+  [[ $percentage -lt 15 ]] && color="#DA4939"
+  [[ $state == pending-charge ]] && state=charging
   [[ $state == charging ]] && color="#9BCB9B"
   circumference=326.73
   dash=$(awk -v value="$percentage" -v total="$circumference" 'BEGIN { printf "%.2f", value * total / 100 }')

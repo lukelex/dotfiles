@@ -483,8 +483,9 @@ Rectangle {
         readonly property string raw: scene.widgets.battery ?? ""
         readonly property bool charging: raw.startsWith("󰂄 ") || raw.includes(qsTr("Charging"))
         readonly property string level: raw.replace(/^(󰂄|󰁹) /, "")
-        warning: !charging && parseFloat(level) <= (scene.widgets.lowThreshold ?? 20)
-        symbol: charging ? "battery-charging" : warning ? "battery-low" : "battery"
+        readonly property var indicator: Design.batteryIndicator(parseFloat(level), charging)
+        warning: indicator.warning
+        symbol: indicator.symbol
         value: warning ? qsTr("Low battery · %1").arg(level.split("·")[0].trim()) : level
       }
       SystemReading {

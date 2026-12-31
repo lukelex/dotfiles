@@ -265,7 +265,7 @@ Column {
                 controller: controls.theme
                 percentage: deviceRow.single && !deviceRow.single.stale ? deviceRow.single.level * 100 : NaN
                 charging: !!deviceRow.single?.charging && !deviceRow.single.stale
-                low: deviceRow.low
+                deviceLow: deviceRow.low
                 color: percent.color
               }
               Label {
