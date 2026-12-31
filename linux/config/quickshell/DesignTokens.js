@@ -1,7 +1,39 @@
 .pragma library
 
+var warningYellow = "#F0C674"
+
+function batteryLow(percentage, charging) {
+  return !charging && Number.isFinite(percentage) && percentage >= 0 && Math.round(percentage) < 20
+}
+
+function bluetoothBatteryLow(part) {
+  return !part.stale && !part.charging && (part.low || batteryLow(part.level * 100, false))
+}
+
+// Alert tags carry the configured policy. An unplug event is just a reading:
+// the battery-low glyph alone also represents ordinary levels up to 39%.
+function lowBatteryNotice(record) {
+  return record?.tag === "battery-low"
+    || (record?.tag === "battery" && batteryLow(record.value, false))
+    || (record?.appName === "Bluetooth" && record.summary === "Bluetooth battery low")
+}
+
+// Bluetooth low alerts use critical delivery to stay visible.
+function criticalNotice(record) {
+  return record?.tag === "battery-critical" || (record?.urgency === "critical" && !lowBatteryNotice(record))
+}
+
+function notificationColors(theme, record) {
+  if (lowBatteryNotice(record))
+    return { background: warningYellow, ink: "#20242A", meter: theme.controlWarningText }
+  if (criticalNotice(record))
+    return { background: theme.urgent, ink: theme.controlPrimaryText,
+      meter: record.tag === "battery-critical" ? theme.urgent : theme.controlSliderFill }
+  return { background: theme.controlActive, ink: theme.controlPrimaryText, meter: theme.controlSliderFill }
+}
+
 function batteryIndicator(percentage, charging, deviceLow) {
-  const warning = !charging && (deviceLow ?? (Math.round(percentage) < 15))
+  const warning = !charging && (deviceLow ?? batteryLow(percentage, charging))
   return { warning, symbol: charging ? "battery-charging" : warning ? "battery-warning" : "battery" }
 }
 
@@ -78,7 +110,7 @@ function palette(dark, accent) {
     controlActiveIcon: iconColor,
     controlDownloadIcon: dark ? "#83E6B2" : "#167044",
     controlUploadIcon: dark ? "#D6B4FF" : "#7442AD",
-    controlWarningText: dark ? "#F0C674" : "#805500",
+    controlWarningText: dark ? warningYellow : "#805500",
     controlBackground: dark ? "#D9171A20" : "#D9F8F9FB",
     controlPrimaryText: dark ? "#F8F9FB" : "#20242A",
     controlSecondaryText: dark ? "#C0C7D2" : "#555E69",

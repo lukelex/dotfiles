@@ -1728,7 +1728,7 @@ Scope {
             source: root.icon(!root.bluetooth?.bluetoothAvailable ? "info" : !root.bluetooth.bluetoothEnabled
               ? "bluetooth-off" : root.bluetooth.connectedBluetoothDevices.length ? "bluetooth-connected" : "bluetooth")
             color: !root.bluetooth ? root.muted : root.bluetooth.connectedBluetoothDevices.some(device => root.bluetooth.lowBattery(device))
-              ? (bluetoothCenter.visible ? root.controlWarningText : root.urgent) : bluetoothCenter.visible ? root.controlPrimaryText : root.bluetooth.connectedBluetoothDevices.length > 0 ? root.foreground : root.muted
+              ? (bluetoothCenter.visible ? root.controlWarningText : Design.warningYellow) : bluetoothCenter.visible ? root.controlPrimaryText : root.bluetooth.connectedBluetoothDevices.length > 0 ? root.foreground : root.muted
           }
           PanelTrigger {
             controller: root
@@ -1759,7 +1759,7 @@ Scope {
             percentage: root.batteryPercentage
             controller: root
             charging: root.batteryState === "charging" || root.batteryState === "pending-charge"
-            color: low ? (batteryCenter.visible ? root.controlWarningText : root.urgent) : batteryWidget.tint
+            color: low ? (batteryCenter.visible ? root.controlWarningText : Design.warningYellow) : batteryWidget.tint
           }
 
           LucideIcon {

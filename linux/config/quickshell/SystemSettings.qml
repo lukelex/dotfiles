@@ -1119,6 +1119,7 @@ FloatingWindow {
           RowLayout {
             Label {
               text: window.controller.batteryPercentage + "%"
+              color: batterySection.low ? window.controller.controlWarningText : window.controller.controlPrimaryText
               font.pixelSize: Design.settings.title
               font.bold: true
             }
@@ -1140,7 +1141,7 @@ FloatingWindow {
               width: parent.width * Math.max(0, Math.min(1, window.controller.batteryPercentage / 100))
               height: parent.height
               radius: 3
-              color: window.controller.controlSecondaryText
+              color: batterySection.low ? window.controller.controlWarningText : window.controller.controlSliderFill
             }
           }
           RowLayout {
@@ -1189,6 +1190,9 @@ FloatingWindow {
           }
         }
         SettingsSubsection {
+          id: batterySection
+          readonly property bool low: Design.batteryLow(window.controller.batteryPercentage,
+            ["charging", "pending-charge"].includes(window.controller.batteryState))
           Layout.fillWidth: true
           visible: window.section === "power" && window.controller.batteryAvailable
           title: "Battery warnings"

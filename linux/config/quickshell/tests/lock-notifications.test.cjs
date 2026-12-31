@@ -30,6 +30,20 @@ function render(history, theme = 'dark', privacy = '') {
   return { temporary, source, output };
 }
 
+test('low battery uses yellow even with critical Bluetooth delivery, respecting redaction', () => {
+  for (const privacy of ['show', 'redact']) {
+    const result = render([{ tag: 'battery-low', summary: 'Battery low' },
+      { appName: 'Bluetooth', summary: 'Bluetooth battery low', urgency: 'critical' },
+      { tag: 'battery-charging', value: 9 }, { tag: 'battery', value: 19 }], 'dark', privacy);
+    try {
+      assert.equal((result.source.match(/fill="#F0C674"/g) || []).length, privacy === 'show' ? 3 : 0);
+      if (privacy === 'show') assert.doesNotMatch(result.source, /#DA4939/);
+    } finally {
+      fs.rmSync(result.temporary, { recursive: true, force: true });
+    }
+  }
+});
+
 test('lock notification renderer emits themed cards with escaped content', () => {
   const result = render([{
     appName: 'Microsoft Teams',

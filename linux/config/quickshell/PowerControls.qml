@@ -37,7 +37,7 @@ Column {
         Text {
           id: batterySummary
           anchors.verticalCenter: parent.verticalCenter
-          color: controls.popup.controller.controlPrimaryText
+          color: chargeIcon.low ? chargeIcon.color : controls.battery.controlPrimaryText
           font.family: controls.popup.controller.fontFamily
           font.pixelSize: Design.typography.heading
           font.bold: true
@@ -62,7 +62,7 @@ Column {
         controller: controls.battery
         fraction: controls.battery.batteryPercentage / 100
         limit: controls.snapshot.device && controls.snapshot.limited ? controls.snapshot.limit / 100 : NaN
-        fill: fraction < 0.15 ? controller.urgent : controller.controlSliderFill
+        fill: chargeIcon.low ? chargeIcon.color : controller.controlSliderFill
       }
 
       Row {

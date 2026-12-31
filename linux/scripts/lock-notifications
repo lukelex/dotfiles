@@ -81,16 +81,16 @@ printf '%s\n' "$history" | jq -r --arg theme "$theme" --arg privacy "$privacy" '
     end;
 
    def card($record; $y; $colors):
-    (if $record.critical then $colors.urgent else $colors.active end) as $iconColor
+    (if $record.low then "#F0C674" elif $record.critical then $colors.urgent else $colors.active end) as $iconColor
     | (cardHeight($record)) as $height
      | "<rect x=\"24\" y=\"" + ($y | tostring) + "\" width=\"552\" height=\"" + ($height | tostring)
       + "\" rx=\"18\" fill=\"" + $colors.surface + "\"/>"
-    + (if $record.critical then
+    + (if $record.critical and ($record.low | not) then
         "<rect x=\"25\" y=\"" + (($y + 1) | tostring) + "\" width=\"550\" height=\"" + (($height - 2) | tostring)
           + "\" rx=\"17\" fill=\"" + $colors.urgent + "\" fill-opacity=\"0.12\"/>"
        else "" end)
      + "<rect x=\"36\" y=\"" + (($y + 12) | tostring) + "\" width=\"40\" height=\"40\" rx=\"12\" fill=\"" + $iconColor + "\"/>"
-     + icon($record; 46; ($y + 22); $colors.primary)
+     + icon($record; 46; ($y + 22); (if $record.low then "#20242A" else $colors.primary end))
      + "<text x=\"88\" y=\"" + (($y + 27) | tostring) + "\" fill=\"" + $colors.secondary + "\" font-size=\"10\">"
       + ($record.app | @html) + "</text>"
      + "<text x=\"562\" y=\"" + (($y + 27) | tostring) + "\" text-anchor=\"end\" fill=\"" + $colors.secondary + "\" font-size=\"10\">"
@@ -114,6 +114,9 @@ printf '%s\n' "$history" | jq -r --arg theme "$theme" --arg privacy "$privacy" '
        {
            app: ((.appName // "Notification") | tostring | clean | clip(32)),
             summary: (if $privacy == "redact" then "Content hidden" else ((.summary // "") | clean | clip(58)) end),
+           low: ($privacy == "show" and (.tag == "battery-low"
+             or (.tag == "battery" and (.value | type) == "number" and .value >= 0 and .value < 20)
+             or (.appName == "Bluetooth" and .summary == "Bluetooth battery low"))),
            critical: ((.urgency // "") == "critical"),
           time: age(.time)
         }

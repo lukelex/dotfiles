@@ -56,8 +56,12 @@ const Device = vm.createContext({});
 vm.runInContext(fs.readFileSync(path.join(__dirname, '../BluetoothDevice.js'), 'utf8'), Device);
 
 test('Bluetooth batteries require valid observations and use the configured warning threshold', () => {
+  const Design = {};
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../DesignTokens.js'), 'utf8')
+    .replace(/^\.pragma library/, ''), Design);
   const match = source.match(/  function lowBattery\([^]*?\n  \}/);
   const low = vm.runInNewContext(`(${match[0]})`, {
+    Design,
     batteries: device => Device.batteries({ connected: true, ...device }, null, 0.2),
   });
   for (const battery of [-1, NaN, 1.1, null]) {

@@ -24,7 +24,7 @@ Column {
       id: card
       required property int index
       readonly property var device: details.popup.service.devices[index]
-      readonly property bool low: device.percentage !== null && device.percentage < 15 && !device.charging
+      readonly property bool low: Design.batteryLow(device.percentage, device.charging)
       readonly property string batteryText: {
         const parts = []
         if (device.percentage !== null) parts.push(device.percentage + "%")

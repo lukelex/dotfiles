@@ -184,8 +184,18 @@ fn render(conf: &str, light: bool, privacy: &str) -> String {
       clean(row["summary"].as_str().unwrap_or(""), 58)
     };
     let time = age(&row["time"], now);
-    let critical = row["urgency"] == "critical";
-    let color = if critical { "#DA4939" } else { active };
+    let low = privacy == "show"
+      && (row["tag"] == "battery-low"
+        || (row["tag"] == "battery" && row["value"].as_u64().is_some_and(|v| v < 20))
+        || (app == "Bluetooth" && row["summary"] == "Bluetooth battery low"));
+    let critical = !low && row["urgency"] == "critical";
+    let (color, ink) = if low {
+      ("#F0C674", "#20242A")
+    } else if critical {
+      ("#DA4939", primary)
+    } else {
+      (active, primary)
+    };
     write!(svg,r#"<g transform="translate(0 {y})"><rect x="24" y="0" width="552" height="64" rx="18" fill="{surface}"/>"#).unwrap();
     if critical {
       svg.push_str(r##"<rect x="25" y="1" width="550" height="62" rx="17" fill="#DA4939" fill-opacity="0.12"/>"##);
@@ -198,7 +208,7 @@ fn render(conf: &str, light: bool, privacy: &str) -> String {
     if app.to_ascii_lowercase().contains("microsoft teams") {
       svg.push_str(r##"<g transform="translate(46 22) scale(0.3125)"><circle cx="49" cy="19" r="10" fill="#7b83eb"/><circle cx="51" cy="46" r="13" fill="#5059c9"/><path fill="#7b83eb" d="M19 18h26a7 7 0 0 1 7 7v21a7 7 0 0 1-7 7H19z"/><rect x="7" y="20" width="34" height="32" rx="6" fill="#5059c9"/><path fill="#fff" d="M14 27h20v5h-7v14h-6V32h-7z"/></g>"##);
     } else {
-      write!(svg,r#"<path d="M10.268 21a2 2 0 0 0 3.464 0M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326" transform="translate(46 22) scale(0.833333)" fill="none" stroke="{primary}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#).unwrap();
+      write!(svg,r#"<path d="M10.268 21a2 2 0 0 0 3.464 0M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326" transform="translate(46 22) scale(0.833333)" fill="none" stroke="{ink}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#).unwrap();
     }
     write!(svg,r#"<text x="88" y="27" fill="{secondary}" font-size="10">{app}</text><text x="562" y="27" text-anchor="end" fill="{secondary}" font-size="10">{time}</text>"#).unwrap();
     if !title.is_empty() {

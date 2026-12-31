@@ -78,12 +78,12 @@ TestCase {
     const battery = findChild(host, "batteryReading")
     for (const charging of [false, true]) {
       barBattery.charging = charging
-      for (const level of [18, 15, 14, 0]) {
+      for (const level of [20, 19, 14, 0]) {
         barBattery.percentage = level
         host.widgets = { battery: (charging ? "󰂄 " : "󰁹 ") + level + "%", lowThreshold: 20 }
         compare(battery.warning, barBattery.low)
         compare(battery.symbol, barBattery.iconName)
-        compare(battery.warning, !charging && level < 15)
+        compare(battery.warning, !charging && level < 20)
       }
     }
   }

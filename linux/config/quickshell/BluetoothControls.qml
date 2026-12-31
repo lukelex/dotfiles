@@ -142,7 +142,7 @@ Column {
       readonly property var routes: controls.service.routes(entry)
       readonly property var readings: controls.service.batteries(entry)
       readonly property var single: readings[0]?.key === "aggregate" ? readings[0] : null
-      readonly property bool low: readings.some(part => part.low && !part.stale)
+      readonly property bool low: readings.some(Design.bluetoothBatteryLow)
       readonly property string status: transition === "disconnect" || (pending && controls.manager.pendingAction === "disconnect")
         ? "Disconnecting…" : transition === "connect" || pending ? "Connecting…"
         : !entry?.adapter?.enabled ? "Adapter off"

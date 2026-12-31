@@ -41,6 +41,7 @@ ColumnLayout {
     id: fact
     required property string label
     required property string value
+    property bool low: false
     visible: value.length > 0
     Layout.fillWidth: true
     columns: width < 330 ? 1 : 2
@@ -58,7 +59,7 @@ ColumnLayout {
       Accessible.name: fact.label + ": " + text
       textFormat: TextEdit.PlainText
       wrapMode: TextEdit.Wrap
-      color: page.controller.controlPrimaryText
+      color: fact.low ? page.controller.controlWarningText : page.controller.controlPrimaryText
       font.family: page.controller.fontFamily
       font.pixelSize: Design.settings.label
     }
@@ -102,9 +103,10 @@ ColumnLayout {
       Fact { label: "Hardware ID"; value: card.pad.hardwareId ?? "" }
       Fact {
         label: "Battery"
+        low: Design.batteryLow(card.pad.percentage, card.pad.charging)
         value: card.pad.percentage === null
           ? (card.pad.charging ? "Charging" : "Unavailable")
-          : card.pad.percentage + "%" + (card.pad.charging ? " · Charging" : "")
+          : card.pad.percentage + "%" + (card.pad.charging ? " · Charging" : low ? " · Low" : "")
       }
       Rectangle {
         Layout.fillWidth: true

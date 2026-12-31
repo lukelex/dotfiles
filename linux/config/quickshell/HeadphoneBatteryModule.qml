@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "DesignTokens.js" as Design
 import QtQuick.Controls as Controls
 
 Row {
@@ -19,7 +20,7 @@ Row {
       id: deviceWidget
       required property int index
       readonly property var device: module.devices[index]
-      readonly property bool low: device.percentage !== null && device.percentage < 15 && !device.charging
+      readonly property bool low: Design.batteryLow(device.percentage, device.charging)
       readonly property string description: device.name + ": "
         + (device.percentage === null ? "Battery percentage unavailable" : device.percentage + "%")
         + (device.charging ? " · Charging" : low ? " · Battery low" : "")
@@ -35,14 +36,14 @@ Row {
           width: module.controller.barFontSize
           height: module.controller.barFontSize
           source: module.controller.icon(module.deviceIcon)
-          color: deviceWidget.low ? module.controller.urgent : module.controller.foreground
+          color: deviceWidget.low ? Design.warningYellow : module.controller.foreground
         }
         Text {
           visible: deviceWidget.device.percentage !== null
           text: deviceWidget.device.percentage === null ? "" : deviceWidget.device.percentage + "%"
           font.family: module.controller.fontFamily
           font.pixelSize: module.controller.barFontSize
-          color: module.controller.foreground
+          color: deviceWidget.low ? Design.warningYellow : module.controller.foreground
         }
         ChargingBolt {
           opacity: deviceWidget.device.charging ? 1 : 0

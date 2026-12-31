@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "DesignTokens.js" as Design
 import "BluetoothDevice.js" as Device
 
 Flow {
@@ -15,12 +16,13 @@ Flow {
     delegate: Row {
       id: part
       required property var modelData
-      readonly property color tint: modelData.low && !modelData.stale ? strip.controller.controlWarningText
+      readonly property bool low: Design.bluetoothBatteryLow(modelData)
+      readonly property color tint: low ? strip.controller.controlWarningText
         : strip.controller.controlSecondaryText
       spacing: 4
       Accessible.role: Accessible.StaticText
       Accessible.name: label.text + (modelData.stale ? "" :
-        (modelData.charging ? ", charging" : "") + (modelData.low ? ", low battery" : ""))
+        (modelData.charging ? ", charging" : "") + (part.low ? ", low battery" : ""))
       LucideIcon {
         anchors.verticalCenter: parent.verticalCenter
         width: 16
@@ -37,7 +39,7 @@ Flow {
         controller: strip.controller
         percentage: part.modelData.level * 100
         charging: !!part.modelData.charging
-        deviceLow: !!part.modelData.low
+        deviceLow: part.low
         color: part.tint
       }
       Text {

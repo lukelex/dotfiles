@@ -169,6 +169,7 @@ PinnableCenter {
     required property var service
 
     readonly property bool isLive: { void service.liveRevision; return Boolean(service.live[record.id]) }
+    readonly property var iconColors: Design.notificationColors(card.controller, card.record)
     readonly property var icon: service.iconFor(card.record)
     readonly property string body: service.displayBody(card.record)
     readonly property bool unread: service.unreadIds.has(record.id)
@@ -237,7 +238,7 @@ PinnableCenter {
         color: Qt.rgba(card.controller.urgent.r, card.controller.urgent.g, card.controller.urgent.b, 0.12)
         opacity: 0.18
         radius: 18
-        visible: card.isLive && card.record.urgency === "critical"
+        visible: card.isLive && Design.criticalNotice(card.record)
 
         SequentialAnimation {
           loops: 1
@@ -354,7 +355,7 @@ PinnableCenter {
           elide: Text.ElideRight
           font.family: card.controller.fontFamily
           font.pixelSize: Design.typography.body
-          text: (card.record.urgency === "critical" ? "Critical · " : "") + card.record.summary
+          text: (Design.criticalNotice(card.record) ? "Critical · " : "") + card.record.summary
           textFormat: Text.PlainText
           wrapMode: Text.Wrap
           maximumLineCount: card.expanded ? 2147483647 : 1
@@ -491,7 +492,7 @@ PinnableCenter {
           top: parent.top
           topMargin: 12
         }
-        color: card.record.urgency === "critical" ? card.controller.urgent : card.controller.controlActive
+        color: card.iconColors.background
         height: 40
         radius: 12
         width: 40
@@ -505,15 +506,13 @@ PinnableCenter {
           visible: card.icon.kind === "image"
         }
 
-        LucideIcon {
-          id: notificationIcon
-
+        NotificationIcon {
           anchors.centerIn: parent
-          color: card.controller.controlPrimaryText
           height: 20
-          source: card.icon.kind === "lucide" ? card.controller.icon(card.icon.source) : ""
-          visible: card.icon.kind === "lucide"
-          width: 20
+          controller: card.controller
+          record: card.record
+          icon: card.icon
+          colors: card.iconColors
         }
         Controls.AbstractButton {
           id: readButton
@@ -737,6 +736,7 @@ PinnableCenter {
       id: header
       readonly property var latest: notificationGroup.records[0] ?? null
       readonly property int unread: notificationGroup.records.filter(record => notificationGroup.service.unreadIds.has(record.id)).length
+      readonly property var iconColors: Design.notificationColors(notificationGroup.controller, header.latest)
       readonly property var icon: latest ? notificationGroup.service.iconFor(latest) : ({ kind: "lucide", source: "bell" })
 
       enabled: !notificationGroup.dismissing
@@ -778,7 +778,7 @@ PinnableCenter {
           leftMargin: 10
           verticalCenter: parent.verticalCenter
         }
-        color: notificationGroup.controller.controlActive
+        color: header.iconColors.background
         height: 36
         radius: 10
         width: 36
@@ -792,13 +792,13 @@ PinnableCenter {
           visible: header.icon.kind === "image"
         }
 
-        LucideIcon {
+        NotificationIcon {
           anchors.centerIn: parent
-          color: notificationGroup.controller.controlPrimaryText
           height: 18
-          source: header.icon.kind === "lucide" ? notificationGroup.controller.icon(header.icon.source) : ""
-          visible: header.icon.kind === "lucide"
-          width: 18
+          controller: notificationGroup.controller
+          record: header.latest
+          icon: header.icon
+          colors: header.iconColors
         }
         Rectangle {
           anchors.right: parent.right
@@ -862,7 +862,7 @@ PinnableCenter {
           wrapMode: Text.Wrap
           maximumLineCount: 2
           textFormat: Text.PlainText
-          text: (header.latest && header.latest.urgency === "critical" ? "Critical · " : "")
+          text: (Design.criticalNotice(header.latest) ? "Critical · " : "")
             + (header.unread ? header.unread + " unread · " : "")
             + popup.service.timeAgo(header.latest)
           Accessible.name: text + "; " + popup.service.exactTime(header.latest)

@@ -209,6 +209,7 @@ PopupWindow {
     }
 
     readonly property var displayRecord: service.popupDisplayRecord(toast.record)
+    readonly property var iconColors: Design.notificationColors(toast.controller, toast.displayRecord)
     readonly property var icon: service.iconFor(toast.displayRecord)
     readonly property string body: service.displayBody(toast.displayRecord)
     readonly property bool canActivate: service.canActivate(toast.record)
@@ -331,7 +332,7 @@ PopupWindow {
       color: Qt.rgba(toast.controller.urgent.r, toast.controller.urgent.g, toast.controller.urgent.b, 0.12)
       opacity: 0.18
       radius: Design.notification.radius
-      visible: toast.record.urgency === "critical" || toast.urgentAttention
+      visible: Design.criticalNotice(toast.displayRecord) || toast.urgentAttention
 
       SequentialAnimation {
         loops: 1
@@ -363,7 +364,7 @@ PopupWindow {
         top: parent.top
         topMargin: 8
       }
-      color: toast.record.urgency === "critical" ? toast.controller.urgent : toast.controller.controlActive
+      color: toast.iconColors.background
       height: 40
       radius: 12
       width: 40
@@ -377,15 +378,13 @@ PopupWindow {
         visible: toast.icon.kind === "image"
       }
 
-      LucideIcon {
-        id: notificationIcon
-
+      NotificationIcon {
         anchors.centerIn: parent
-        color: toast.controller.controlPrimaryText
         height: 20
-        source: toast.icon.kind === "lucide" ? toast.controller.icon(toast.icon.source) : ""
-        visible: toast.icon.kind === "lucide"
-        width: 20
+        controller: toast.controller
+        record: toast.displayRecord
+        icon: toast.icon
+        colors: toast.iconColors
       }
     }
 
@@ -430,7 +429,7 @@ PopupWindow {
           elide: Text.ElideRight
           font.family: toast.controller.fontFamily
           font.pixelSize: toast.titleInHeader ? 12 : 10
-          text: (toast.record.urgency === "critical" ? "Critical · " : "")
+          text: (Design.criticalNotice(toast.displayRecord) ? "Critical · " : "")
             + (toast.titleInHeader ? toast.displayRecord.summary : toast.record.appName)
           textFormat: Text.PlainText
           width: Math.max(0, parent.width - timeLabel.width - countLabelText.width - parent.spacing * 2)
@@ -505,7 +504,7 @@ PopupWindow {
         Accessible.role: Accessible.ProgressBar
         Accessible.name: toast.displayRecord.summary + ": " + toast.displayRecord.value + "%"
         Rectangle {
-          color: toast.controller.controlSliderFill
+          color: toast.iconColors.meter
           height: parent.height
           radius: parent.radius
           width: parent.width * Math.min(1, Math.max(0, toast.displayRecord.value / 100))
@@ -574,7 +573,7 @@ PopupWindow {
     readonly property var latestRecord: records[records.length - 1]
     readonly property bool grouped: records.length > 1
     readonly property bool showingExpanded: expanded && records.length > 0
-    readonly property bool hasCritical: records.some(record => record.urgency === "critical")
+    readonly property bool hasCritical: records.some(Design.criticalNotice)
     readonly property bool hoverProtected: stackHover.hovered || (popupView.interactive && viewportHover.hovered)
     property bool expanded: false
     property bool expiring: false
@@ -800,7 +799,7 @@ PopupWindow {
           dismissHandler: id => stack.dismissRecord(id)
           record: notification || popup.emptyRecord
           service: stack.service
-          urgentAttention: notification && notification.urgency === "critical"
+          urgentAttention: Design.criticalNotice(notification)
           unfoldOffset: stack.expanded ? 0 : 16 + expandedCard.index * 3
           y: expandedColumn.cardY(expandedCard.index, height)
           onHeightChanged: {

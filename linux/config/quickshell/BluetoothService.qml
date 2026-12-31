@@ -4,6 +4,7 @@ import Quickshell
 import Quickshell.Bluetooth
 import QtQml
 import QtQml.Models
+import "DesignTokens.js" as Design
 import "BluetoothDevice.js" as Device
 
 QtObject {
@@ -70,7 +71,7 @@ QtObject {
   }
 
   function lowBattery(device) {
-    return batteries(device).some(part => part.low && !part.stale)
+    return batteries(device).some(Design.bluetoothBatteryLow)
   }
 
   function routes(device) {

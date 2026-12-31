@@ -9,6 +9,27 @@ const design = {};
 vm.runInNewContext(fs.readFileSync(path.join(root, 'DesignTokens.js'), 'utf8')
   .replace(/^\.pragma library/, ''), design);
 
+test('battery notification colors distinguish low readings, charging and critical alerts', () => {
+  for (const dark of [true, false]) {
+    const theme = design.palette(dark);
+    const colors = record => design.notificationColors(theme, record);
+    for (const record of [{ tag: 'battery-low' }, { tag: 'battery', value: 19 },
+      { appName: 'Bluetooth', summary: 'Bluetooth battery low', urgency: 'critical' }]) {
+      assert.equal(colors(record).background, design.warningYellow);
+      assert.equal(colors(record).meter, theme.controlWarningText);
+      assert.equal(design.criticalNotice(record), false);
+    }
+    for (const record of [{ tag: 'battery', value: 20 }, { tag: 'battery', value: -1 },
+      { tag: 'battery-charging', value: 4 }, { value: 5 }, null]) {
+      assert.equal(colors(record).background, theme.controlActive);
+      assert.equal(colors(record).meter, theme.controlSliderFill);
+    }
+    const critical = colors({ tag: 'battery-critical', urgency: 'critical' });
+    assert.equal(critical.background, theme.urgent);
+    assert.equal(critical.meter, theme.urgent);
+  }
+});
+
 test('selection and pointer feedback remain independently visible', () => {
   for (const dark of [true, false]) {
     for (const accent of ['', 'ffffff', '000000', 'ff0000', '00ff00', '0000ff', '777777', 'ffcc00']) {

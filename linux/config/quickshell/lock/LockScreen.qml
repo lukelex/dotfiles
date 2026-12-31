@@ -407,6 +407,7 @@ Rectangle {
     required property string value
     required property string symbol
     property bool warning: false
+    property color warningInk: "#ffdb97"
     visible: reading.occupied
     width: parent.width
     implicitHeight: Math.max(18, reading.implicitHeight)
@@ -420,7 +421,7 @@ Rectangle {
       anchors.verticalCenter: parent.verticalCenter
       Component.onCompleted: setSource(Qt.resolvedUrl("../LucideIcon.qml"), {
         source: Qt.binding(() => scene.iconDirectory.toString() + systemReading.symbol + ".svg"),
-        color: Qt.binding(() => systemReading.warning ? "#ffdb97" : scene.accent)
+        color: Qt.binding(() => systemReading.warning ? systemReading.warningInk : scene.accent)
       })
     }
     Reading {
@@ -430,7 +431,7 @@ Rectangle {
       anchors.verticalCenter: parent.verticalCenter
       horizontalAlignment: scene.statusLeft ? Text.AlignLeft : Text.AlignRight
       text: systemReading.value
-      ink: systemReading.warning ? "#ffdb97" : "white"
+      ink: systemReading.warning ? systemReading.warningInk : "white"
     }
   }
   component WidgetGroup: Column {
@@ -485,6 +486,7 @@ Rectangle {
         readonly property string level: raw.replace(/^(󰂄|󰁹) /, "")
         readonly property var indicator: Design.batteryIndicator(parseFloat(level), charging)
         warning: indicator.warning
+        warningInk: Design.warningYellow
         symbol: indicator.symbol
         value: warning ? qsTr("Low battery · %1").arg(level.split("·")[0].trim()) : level
       }

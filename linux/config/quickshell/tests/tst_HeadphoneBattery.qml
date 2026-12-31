@@ -53,18 +53,19 @@ TestCase {
 
   function test_liveReadings() {
     const first = { name: "Headset", percentage: 90, charging: false }
-    bar.devices = [first, { name: "Headset", percentage: 15, charging: false }]
+    bar.devices = [first, { name: "Headset", percentage: 20, charging: false }]
     const second = bar.children[1]
-    compare(second.description, "Headset: 15%")
+    compare(second.description, "Headset: 20%")
     const bolt = findChild(second, "chargingBolt")
     compare(bolt.opacity, 0)
     const before = second.width
-    bar.devices = [first, { name: "Headset", percentage: 15, charging: true }]
+    bar.devices = [first, { name: "Headset", percentage: 20, charging: true }]
     compare(bolt.opacity, 1)
     compare(second.width, before)
-    bar.devices = [first, { name: "Headset", percentage: 14, charging: false }]
+    bar.devices = [first, { name: "Headset", percentage: 19, charging: false }]
     compare(bar.children[1], second)
-    compare(second.description, "Headset: 14% · Battery low")
+    compare(second.description, "Headset: 19% · Battery low")
+    verify(Qt.colorEqual(second.children[0].children[0].color, Design.warningYellow))
     bar.devices = [first, { name: "Headset", percentage: null, charging: true }]
     compare(second.description, "Headset: Battery percentage unavailable · Charging")
     compare(bolt.opacity, 1)

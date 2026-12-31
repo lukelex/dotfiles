@@ -740,9 +740,9 @@ fn ring(dir: &Path) -> io::Result<PathBuf> {
   {
     let pct = pct.min(100);
     let (color, label) = if matches!(value("state:"), Some("charging" | "pending-charge")) {
-      ("#9BCB9B", "charging")
-    } else if pct < 15 {
-      ("#DA4939", "battery")
+      ("#8CAED8", "charging")
+    } else if pct < 20 {
+      ("#F0C674", "battery")
     } else {
       ("#8CAED8", "battery")
     };
