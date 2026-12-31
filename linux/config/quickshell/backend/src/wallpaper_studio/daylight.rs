@@ -1327,10 +1327,11 @@ fn paint_frame<const CLEARING: bool>(r: &Request, path: &Path, w: i32, h: i32) -
     vec![]
   };
   let transmission: [f64; 256] = std::array::from_fn(|a| a as f64 / 255.);
-  // Shade broad areas of unobstructed sky in short spans on clear nights
-  // and during clearing. Aurora ribbons still need individual columns.
+  // Shade broad areas of moonlit sky in short spans, including thin cloud.
+  // Aurora ribbons, precipitation and fog still need individual columns.
   // Retain full resolution around the disc, stars and foreground artwork.
-  let moon_sky = moonlight > 0. && alt <= -5. && cover == 0. && aurora.is_empty();
+  let moon_sky = moonlight > 0. && alt <= -5. && weather.fog == 0.
+    && weather.rain == 0. && !weather.snow && aurora.is_empty();
   let sky_top: Vec<_> = if (CLEARING || moon_sky) && rgba.is_none() && pixels.is_none() {
     ridges
       .iter()
@@ -1519,8 +1520,13 @@ fn paint_frame<const CLEARING: bool>(r: &Request, path: &Path, w: i32, h: i32) -
             moonlight * moonlight::glow(d, halo),
           );
         }
-        if CLEARING {
-          clouds::grade(sky_light(dispersing(i, c), x), cover)
+        if CLEARING || cover > 0. {
+          let (mut cloud, opacity) = dispersing(i, c);
+          if moonlight > 0. {
+            let d = ((x - moon.x) * aspect / 0.041).powi(2) + moon_dy * moon_dy;
+            cloud = moonlight::cloud_edge(cloud, opacity, d, moonlight);
+          }
+          clouds::grade(sky_light(cloud, x), cover)
         } else {
           c
         }

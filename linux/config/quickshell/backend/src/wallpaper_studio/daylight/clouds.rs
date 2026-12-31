@@ -166,7 +166,7 @@ pub(super) fn sample(
   width: usize,
   cover: f64,
   air: Color,
-) -> impl FnMut(usize, Color) -> Color {
+) -> impl FnMut(usize, Color) -> (Color, f64) {
   let mut veil = texture_line(y * 11.);
   let mut billows = texture_line(y * 45.);
   let fade = smooth(cover / 0.38);
@@ -174,6 +174,6 @@ pub(super) fn sample(
     let u = i as f64 / width as f64 * span + offset;
     let cloud = 0.68 * veil(u * 5.) + 0.32 * billows(u * 20.);
     let opacity = smooth((cloud + cover - 0.73) / 0.54) * fade;
-    super::mix(c, air.map(|k| k * (0.69 + cloud * 0.47)), opacity)
+    (super::mix(c, air.map(|k| k * (0.69 + cloud * 0.47)), opacity), opacity)
   }
 }
