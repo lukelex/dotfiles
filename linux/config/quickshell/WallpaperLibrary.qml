@@ -296,7 +296,12 @@ Scope {
     if (suspended || previewing || busy || applying || now < retryAfter) return
     if (mode === "daylight") {
       if (state.midnightRotation && (state.daylightDate ?? "") < Qt.formatDate(new Date(now), "yyyy-MM-dd")) {
-        if (!daylight.running) run("advanceDaylight")
+        if (!daylight.running) {
+          const weather = state.landscapeShuffle && state.landscapeWeather ? weatherService : null
+          const fresh = weather?.available && !weather.stale && weather.updatedAt * 1000 <= now
+            && now - weather.updatedAt * 1000 < 1200000
+          run("advanceDaylight", fresh ? weather.conditionIcon : "")
+        }
         return
       }
       if (!daylight.running && (lastRule !== daylightKey || now >= daylight.nextFrame || now < daylight.requestedAt)) {

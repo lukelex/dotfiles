@@ -391,6 +391,7 @@ struct Library {
   rules: BTreeMap<String, String>,
   midnight_rotation: bool,
   landscape_shuffle: bool,
+  landscape_weather: bool,
   landscape_collection: String,
   landscape_favorites_only: bool,
   landscape_choices: BTreeMap<String, String>,

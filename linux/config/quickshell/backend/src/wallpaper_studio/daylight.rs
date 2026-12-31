@@ -123,9 +123,32 @@ pub(super) fn validate_pool(state: &Library) -> io::Result<()> {
   Ok(())
 }
 
+// Give matches three entries in the draw. Only duplicate scenes that
+// survived the collection, favorites, exclusions and current-scene filters.
+fn weight_weather(eligible: &mut Vec<&'static str>, icon: &str) {
+  let preferred: &[&str] = match icon {
+    "cloud-snow" => &["", "scene:fuji", "scene:dolomites"],
+    "cloud-fog" => &["scene:zhangjiajie", "scene:highlands", "scene:milford"],
+    "sun" | "moon" => &["scene:anse", "scene:bora-bora", "scene:tuscany"],
+    "cloud-drizzle" | "cloud-rain" | "cloud-lightning" => {
+      &["scene:iguazu", "scene:arashiyama", "scene:geiranger"]
+    }
+    "cloud" | "cloud-sun" | "cloud-moon" => {
+      &["scene:lofoten", "scene:reynisfjara", "scene:patagonia"]
+    }
+    _ => return,
+  };
+  for i in 0..eligible.len() {
+    let id = eligible[i];
+    if preferred.contains(&id) {
+      eligible.extend([id, id]);
+    }
+  }
+}
+
 // Persist the last local date alongside the rule under the collection lock.
 // A missed midnight advances once, even after several days away.
-pub(super) fn advance(state: &mut Library, date: String) {
+pub(super) fn advance(state: &mut Library, date: String, icon: &str) {
   if state.mode != "daylight" || !state.midnight_rotation || date <= state.daylight_date {
     return;
   }
@@ -133,6 +156,9 @@ pub(super) fn advance(state: &mut Library, date: String) {
   let mut eligible = pool(state);
   eligible.retain(|id| *id != current);
   let next = if state.landscape_shuffle {
+    if state.landscape_weather {
+      weight_weather(&mut eligible, icon);
+    }
     fastrand::choice(eligible)
   } else {
     let start = SCENES
@@ -1786,12 +1812,36 @@ mod tests {
       for day in 1..=8 {
         state.landscape_shuffle = day > 4;
         let last = state.rules.get("daylight").cloned().unwrap_or_default();
-        advance(&mut state, format!("2026-01-{day:02}"));
+        advance(&mut state, format!("2026-01-{day:02}"), "");
         let next = state.rules.get("daylight").map_or("", String::as_str);
         assert!(members.contains(&next));
         assert!(!state.landscape_choices.contains_key(next));
         assert_ne!(last, next);
       }
+    }
+  }
+
+  #[test]
+  fn weather_weights_keep_other_choices_and_never_restore_filtered_scenes() {
+    for (icon, id) in [
+      ("moon", "scene:anse"),
+      ("sun", "scene:tuscany"),
+      ("cloud-fog", "scene:milford"),
+      ("cloud-snow", ""),
+      ("cloud-rain", "scene:iguazu"),
+      ("cloud-drizzle", "scene:arashiyama"),
+      ("cloud-lightning", "scene:geiranger"),
+      ("cloud-moon", "scene:lofoten"),
+    ] {
+      assert!(SCENES.contains(&id));
+      let mut choices = vec![id, "scene:algonquin"];
+      weight_weather(&mut choices, icon);
+      assert_eq!(choices, [id, "scene:algonquin", id, id]);
+    }
+    for icon in ["", "unknown", "cloud-snow"] {
+      let mut choices = vec!["scene:anse", "scene:milford"];
+      weight_weather(&mut choices, icon);
+      assert_eq!(choices, ["scene:anse", "scene:milford"]);
     }
   }
 
@@ -1805,7 +1855,8 @@ mod tests {
     state
       .landscape_choices
       .insert(SCENES[1].into(), "exclude".into());
-    advance(&mut state, "2026-01-01".into());
+    state.landscape_weather = true;
+    advance(&mut state, "2026-01-01".into(), "cloud-rain");
     assert_eq!(state.rules["daylight"], SCENES[2]);
     state.landscape_favorites_only = true;
     state.landscape_choices.insert("".into(), "favorite".into());
@@ -1817,7 +1868,7 @@ mod tests {
     state.landscape_shuffle = true;
     for day in 2..25 {
       let before = state.rules.get("daylight").cloned();
-      advance(&mut state, format!("2026-01-{day:02}"));
+      advance(&mut state, format!("2026-01-{day:02}"), "cloud-snow");
       let after = state.rules.get("daylight").cloned();
       assert_ne!(before, after);
       assert!(after.is_none() || after.as_deref() == Some(SCENES[3]));
@@ -1831,16 +1882,16 @@ mod tests {
       daylight_date: "2026-12-31".into(),
       ..Default::default()
     };
-    advance(&mut state, "2027-01-01".into());
+    advance(&mut state, "2027-01-01".into(), "");
     assert!(state.rules.is_empty());
     state.midnight_rotation = true;
-    advance(&mut state, "2026-12-31".into());
+    advance(&mut state, "2026-12-31".into(), "");
     assert!(state.rules.is_empty());
     for (i, expected) in SCENES.iter().cycle().skip(1).take(SCENES.len()).enumerate() {
       let day = format!("2027-01-{:02}", i + 3);
-      advance(&mut state, day.clone());
+      advance(&mut state, day.clone(), "");
       let mut restored: Library = serde_json::from_value(json!(state)).unwrap();
-      advance(&mut restored, day);
+      advance(&mut restored, day, "");
       assert_eq!(
         restored.rules.get("daylight").map_or("", String::as_str),
         *expected

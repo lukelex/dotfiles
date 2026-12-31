@@ -106,6 +106,20 @@ ColumnLayout {
       onClicked: editor.library.run("landscapeShuffle", editor.library.state.landscapeShuffle ? 0 : 1)
     }
     SettingsToggle {
+      id: weatherShuffle
+      Layout.fillWidth: true
+      visible: !!editor.library.state.midnightRotation && !!editor.library.state.landscapeShuffle
+      controller: editor.controller
+      text: "Favor landscapes that match the weather"
+      enabled: !editor.library.busy && !editor.library.applying
+      checked: !!editor.library.state.landscapeWeather
+      onClicked: editor.library.run("landscapeWeather", editor.library.state.landscapeWeather ? 0 : 1)
+    }
+    Detail {
+      visible: weatherShuffle.visible && weatherShuffle.checked
+      text: "Matching landscapes are three times as likely to appear. If Clock & weather has no recent reading, all eligible landscapes have equal chances."
+    }
+    SettingsToggle {
       Layout.fillWidth: true
       visible: !!editor.library.state.midnightRotation
       controller: editor.controller

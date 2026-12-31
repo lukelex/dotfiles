@@ -239,8 +239,9 @@ impl Collection {
         state.midnight_rotation = flag()?;
         state.daylight_date = daylight::today()?;
       }
-      "advanceDaylight" => daylight::advance(state, daylight::today()?),
+      "advanceDaylight" => daylight::advance(state, daylight::today()?, value),
       "landscapeShuffle" => state.landscape_shuffle = flag()?,
+      "landscapeWeather" => state.landscape_weather = flag()?,
       "landscapeCollection" => {
         if !value.is_empty() && !daylight::COLLECTIONS.iter().any(|(name,_)|*name==value) {
           return Err(invalid("Unknown landscape collection."));

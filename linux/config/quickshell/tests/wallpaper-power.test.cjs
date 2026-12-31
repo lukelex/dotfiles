@@ -557,6 +557,20 @@ test('daylight groups physical modes and restores native frames alongside overri
   assert.deepEqual(dimensions(variant), [90, 160]);
 });
 
+test('weather weighting is opt-in and survives disabling midnight shuffle', t => {
+  const f = collectionFixture(t);
+  assert.equal(f.mirror('status').landscapeWeather, false);
+  f.mirror('landscapeShuffle', '1');
+  f.mirror('landscapeWeather', '1');
+  assert.notEqual(f.call('landscapeWeather', f.folder, 'invalid').status, 0);
+  f.mirror('landscapeShuffle', '0');
+  const state = f.mirror('status');
+  assert.equal(state.landscapeWeather, true);
+  assert.equal(state.landscapeShuffle, false);
+  assert.ok(!state.dynamicWeather);
+  assert.equal(f.mirror('landscapeWeather', '0').landscapeWeather, false);
+});
+
 test('midnight collection validates exclusions and favorites together', t => {
   const f = collectionFixture(t);
   const initial = f.mirror('status');
