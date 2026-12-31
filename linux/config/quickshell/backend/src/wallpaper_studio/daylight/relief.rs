@@ -80,6 +80,15 @@ pub(super) fn scanline<'a>(
 }
 
 impl Relief {
+  pub(super) fn grade(&mut self, cover: f64) {
+    for layer in &mut self.layers {
+      layer.shade = super::clouds::grade(layer.shade, cover);
+      layer.light = super::clouds::grade(layer.light, cover);
+    }
+    self.sky = super::clouds::grade(self.sky, cover);
+    self.snow = self.snow.map(|c| super::clouds::grade(c, cover));
+  }
+
   pub(super) fn new(
     terrain: Terrain,
     season: &Season,

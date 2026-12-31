@@ -140,15 +140,32 @@ fn clearing_frames() {
     &["", "scene:fuji", "scene:milford", "scene:highlands"],
     4,
     &[("", "", -4), ("", "sun", -4), ("2026-10-17", "sun", -4)],
-    true,
+    Some("mist"),
+  );
+}
+
+#[test]
+#[ignore = "paired frames 10 minutes into a cloud transition"]
+fn cloud_frames() {
+  paired(
+    &["", "scene:fuji", "scene:milford", "scene:highlands"],
+    4,
+    &[
+      ("", "", -4),
+      ("", "sun", -4),
+      ("2026-10-17", "sun", -4),
+      ("", "cloud", -4),
+      ("", "moon", -12),
+    ],
+    Some("clouds"),
   );
 }
 
 fn compare(scenes: &[&str], runs: usize, samples: &[(&str, &str, i64)]) {
-  paired(scenes, runs, samples, false)
+  paired(scenes, runs, samples, None)
 }
 
-fn paired(scenes: &[&str], runs: usize, samples: &[(&str, &str, i64)], clearing: bool) {
+fn paired(scenes: &[&str], runs: usize, samples: &[(&str, &str, i64)], history: Option<&str>) {
   let root = tempfile::tempdir().unwrap();
   let baseline = env::var_os("DAYLIGHT_BASELINE").expect("set DAYLIGHT_BASELINE to the old binary");
   let current = env::var_os("DAYLIGHT_BIN").unwrap_or_else(|| "target/release/qs-wallpaper".into());
@@ -170,25 +187,28 @@ fn paired(scenes: &[&str], runs: usize, samples: &[(&str, &str, i64)], clearing:
           if !weather.is_empty() {
             request["weather"] = json!(weather);
           }
-          if clearing && !weather.is_empty() {
+          if let Some(kind) = history.filter(|_| !weather.is_empty()) {
             let stamp = request["time"].as_i64().unwrap() / 1000 - 600;
             request["observation"] = json!([stamp, "Test"]);
             request["temperatureC"] = json!(7);
             for (name, _) in &builds {
               let dir = root.path().join(name).join("qs-daylight");
               std::fs::create_dir_all(&dir).unwrap();
-              std::fs::write(
-                dir.join("mist.json"),
+              let state = if kind == "clouds" {
+                let cover = if weather == "cloud" { 0. } else { 0.88 };
+                json!({"city":"Test","start":stamp-1200,"observed":stamp-1200,"from":cover,"to":cover})
+              } else {
                 json!({
                   "city":"Test","stamp":stamp-1200,"initial_c":5,"cleared":0,"rate":0
                 })
-                .to_string(),
-              )
-              .unwrap();
+              };
+              std::fs::write(dir.join(format!("{kind}.json")), state.to_string()).unwrap();
             }
           }
           let req = request.to_string();
-          let date = if clearing && weather.is_empty() {
+          let date = if history == Some("clouds") && date.is_empty() && !weather.is_empty() {
+            weather
+          } else if history.is_some() && weather.is_empty() {
             "default"
           } else {
             date

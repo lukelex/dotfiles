@@ -63,6 +63,17 @@ pub(super) struct Scene {
 }
 
 impl Scene {
+  pub(super) fn grade(&mut self, cover: f64) {
+    let grade = |c| super::clouds::grade(c, cover);
+    self.rock = self.rock.map(grade);
+    self.snow = self.snow.map(grade);
+    self.hills = self.hills.map(grade);
+    self.horizon = grade(self.horizon);
+    self.walls = grade(self.walls);
+    self.window = grade(self.window);
+    self.palette = self.palette.map(grade);
+  }
+
   pub(super) fn new(
     width: usize,
     height: usize,

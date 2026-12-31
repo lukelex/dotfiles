@@ -132,6 +132,9 @@ impl Season {
   }
 
   pub fn water(&self, c: Color, x: f64, y: f64, gain: Color) -> Color {
+    if self.water_tint == 0. && self.frost == 0. {
+      return c;
+    }
     let tint = std::array::from_fn(|i| [27., 157., 167.][i] * gain[i]);
     let water = mix(c, tint, self.water_tint);
     if self.frost == 0. {

@@ -5,6 +5,7 @@ use gdk_pixbuf::{prelude::PixbufLoaderExt, PixbufLoader};
 #[cfg(test)]
 mod bench;
 mod canyon;
+mod clouds;
 mod fog;
 mod fuji;
 mod illustration;
@@ -262,6 +263,8 @@ struct Request {
   #[serde(skip)]
   mist: f64,
   #[serde(skip)]
+  cloud_cover: Option<f64>,
+  #[serde(skip)]
   damp: f64,
   #[serde(default, rename = "seasonDate")]
   season_date: String,
@@ -433,11 +436,10 @@ impl Weather {
     let mut drift = texture_line(y * 43.);
     let mut flakes = texture_line(y * 220.);
     move |mut color, x, ground, fog_bank| {
-      if self.cover == 0. {
+      if self.cover == 0. && self.fog == 0. {
         return color;
       }
-      let gray = color[0] * 0.25 + color[1] * 0.65 + color[2] * 0.1;
-      color = mix(color, [gray * 0.78, gray * 0.87, gray], self.cover * 0.53);
+      color = clouds::grade(color, self.cover);
       if self.fog > 0. {
         let haze = self.fog
           * (0.65 + 0.35 * fog(x * 5.))
@@ -702,6 +704,9 @@ fn water_row(y: f64, shore: f64) -> (f64, f64, f64) {
 }
 
 fn glint(base: Color, light: Color, dx: f64, wave: f64, intensity: f64, scale: f64) -> Color {
+  if intensity == 0. {
+    return base;
+  }
   let reflection = smooth((wave - 0.38) / 0.55) / (1. + 220. * dx * dx * scale * scale);
   mix(base, light, intensity * (0.86 * reflection + 0.08 * wave))
 }
@@ -815,6 +820,7 @@ pub(super) fn render(request: &str) -> io::Result<()> {
   r.damp = dampness(&r, &dir);
   r.pack = snow::load(&r, &dir);
   r.mist = fog::remaining(&r, &dir);
+  r.cloud_cover = clouds::load(&r, &dir);
   if let Some(pack) = r.pack {
     r.damp = r.damp.max(pack.wet);
   }
@@ -917,13 +923,34 @@ fn disc_clearance(ridges: &[[f64; 5]], view: &View, x: f64, y: f64, aspect: f64)
 }
 
 fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
+  // Specialize the pixel loop: dispersing clouds don't need the regular
+  // precipitation shader, and normal frames don't need a second sky path.
+  if matches!(r.weather.as_str(), "sun" | "moon") && r.cloud_cover.is_some_and(|c| c > 0.) {
+    paint_frame::<true>(r, path, w, h)
+  } else {
+    paint_frame::<false>(r, path, w, h)
+  }
+}
+
+fn paint_frame<const CLEARING: bool>(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
   let (alt, hour) = solar(r, r.time)?;
   let mut weather = Weather::from_icon(&r.weather);
   if let Some(pack) = r.pack {
     weather.settled = pack.open;
   }
   let snowy = weather.snow || r.pack.is_some_and(|p| p.sheltered > 0.);
-  let direct = 1. - weather.cover;
+  let cover = r.cloud_cover.unwrap_or(weather.cover);
+  let direct = 1. - cover;
+  // Keep the fast clear-sky reflection path while the last clouds disperse.
+  if !CLEARING {
+    weather.cover = cover;
+  }
+  let surface_weather = !CLEARING && (weather.cover > 0. || weather.fog > 0.);
+  let cloud_fade = if r.cloud_cover.is_some() {
+    smooth(cover / 0.38)
+  } else {
+    1.
+  };
   let daylight = smooth((alt + 10.) / 26.);
   let gold = smooth((alt + 10.) / 10.) * smooth((21. - alt) / 21.);
   let moon = moon(r.time, r.latitude, r.longitude);
@@ -931,7 +958,7 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
   let air = mix([32., 43., 66.], [195., 209., 220.], daylight);
   let ice = mix([89., 110., 145.], [244., 249., 255.], daylight);
   let night = 1. - daylight;
-  let blue = twilight(alt) * (1. - weather.cover * 0.68);
+  let blue = twilight(alt) * (1. - cover * 0.68);
   let top = mix(
     mix([3., 5., 17.], [10., 17., 44.], lunar),
     [56., 143., 206.],
@@ -945,7 +972,7 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
       daylight,
     ),
     [255., 168. - 23. * hour.sin(), 97.],
-    gold * (1. - 0.65 * weather.cover),
+    gold * (1. - 0.65 * cover),
   );
   let horizon = mix(horizon, [242., 132., 141.], blue * 0.52);
   let pillars = r.source == "scene:zhangjiajie";
@@ -1067,12 +1094,12 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
   };
   let side = hour.sin() * daylight * direct + (moon.x - 0.5) * moonlight;
   let shore_art = shore::Shore::new(terrain, &view, width, gain, daylight, side);
-  let relief = relief::Relief::new(terrain, &season, gain, horizon, side, gold * direct);
+  let mut relief = relief::Relief::new(terrain, &season, gain, horizon, side, gold * direct);
   let tuscany =
     (terrain == Terrain::Tuscany).then(|| tuscany::Scene::new(&season, gain, horizon, side));
   let canyon =
     (terrain == Terrain::Canyon).then(|| canyon::Scene::new(gain, horizon, side, season.winter));
-  let fuji = (terrain == Terrain::Fuji).then(|| {
+  let mut fuji = (terrain == Terrain::Fuji).then(|| {
     fuji::Scene::new(
       width,
       rows,
@@ -1085,6 +1112,16 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
       r.pack.map_or(weather.settled, |p| p.sheltered),
     )
   });
+  // Grade palette entries once: a linear color transform commutes with
+  // interpolation across a face, including the reflected landscape.
+  let grade_faces =
+    CLEARING && canyon.is_none() && tuscany.is_none() && rgba.is_none() && pixels.is_none();
+  if grade_faces {
+    relief.grade(cover);
+    if let Some(scene) = &mut fuji {
+      scene.grade(cover);
+    }
+  }
   // Compute visibility before shading so ray sampling is independent of
   // the order in which worker threads paint the rows.
   let mut sky = Vec::new();
@@ -1121,12 +1158,22 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
     vec![]
   };
   let transmission: [f64; 256] = std::array::from_fn(|a| a as f64 / 255.);
+  // During clearing, shade broad areas of unobstructed sky in short spans.
+  // Retain full resolution around the disc, stars and foreground artwork.
+  let sky_top: Vec<_> = if CLEARING && rgba.is_none() && pixels.is_none() {
+    ridges
+      .iter()
+      .map(|r| r.iter().copied().fold(1., f64::min))
+      .collect()
+  } else {
+    vec![]
+  };
   // Reflect the completed land and sky in place. With precipitation or fog
   // the last pass includes effects between the camera and the landscape;
   // in that case shade the reflected rows directly. Fuji has a near branch
   // and the SVGs have foregrounds which must also stay out of the water.
   let mirror =
-    shore < 1. && pixels.is_none() && rgba.is_none() && fuji.is_none() && weather.cover == 0.;
+    shore < 1. && pixels.is_none() && rgba.is_none() && fuji.is_none() && !surface_weather;
   let bank = if mirror {
     (0..rows)
       .find(|&row| view.y(row as f64 / h as f64) > shore)
@@ -1217,6 +1264,47 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
       let mut clouds = cloud_line(v, ambient.clouds, view.span, width, fuji.is_some());
       let mut veil = texture_line(v * 11.);
       let mut billows = texture_line(v * 45.);
+      let mut dispersing = clouds::sample(v, view.span, ambient.clouds, width, cover, air);
+      let sky_span = CLEARING && !sky_top.is_empty() && !water && !low_mist;
+      let sun_row = (v - sun_y).abs() < 0.045;
+      let moon_row = moon.visible * night > 0. && (v - moon.y * sky_scale).abs() < 0.055;
+      let star_at = |x: f64| {
+        noise(
+          (x * 1600. * view.span) as u32 + (1600. * view.span).ceil() as u32 * (v * 900.) as u32,
+        )
+      };
+      let mut fast_sky = clouds::sky(width, view.span, daylight, |i| {
+        let x = i as f64 / w as f64;
+        let mut c = background;
+        if blush > 0. {
+          c = mix(
+            c,
+            [255., 166., 117.],
+            blush / (1. + 13. * (x - sun_x).powi(2)),
+          );
+        }
+        if let Some(bands) = aurora.get(i.min(width - 1)) {
+          c = bands.light(c, v);
+        }
+        if alt > -5. {
+          let d = ((x - sun_x) * aspect).powi(2) + (v - sun_y).powi(2);
+          c = mix(
+            c,
+            [255., 246., 206.],
+            smooth((alt + 5.) / 12.) * 0.55 / (1. + 180. * d),
+          );
+        }
+        if moonlight > 0. {
+          let d =
+            ((x - moon.x) * aspect / 0.041).powi(2) + ((v - moon.y * sky_scale) / 0.041).powi(2);
+          c = mix(
+            c,
+            [214., 232., 255.],
+            moonlight * (0.34 / (1. + 0.32 * d) + 0.12 / (1. + 0.046 * d)),
+          );
+        }
+        clouds::grade(dispersing(i, c), cover)
+      });
       let mut weather_row = weather.row(y, air, ice);
       let mut mountain = fuji.as_ref().map(|scene| scene.row(terrain_v));
       let mut fields = tuscany.as_ref().map(|scene| scene.row(terrain_v));
@@ -1248,6 +1336,22 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
         let mut color = if let Some(ink) = branch.as_ref().and_then(|sample| sample(col)) {
           ground = true;
           ink
+        } else if sky_span
+          && scene_y < sky_top[col]
+          && (!sun_row || ((x - sun_x) * aspect).abs() > 0.045)
+          && (!moon_row || ((x - moon.x) * aspect).abs() > 0.055)
+          && (night == 0. || star_at(x) <= 0.9988)
+          && shore_art
+            .as_ref()
+            .and_then(|art| art.sample(col, scene_y))
+            .is_none()
+        {
+          let color = fast_sky(col);
+          let grain = grain(row, col, i, fuji.is_some());
+          for (dst, channel) in out.iter_mut().zip(color) {
+            *dst = (channel + grain) as u8;
+          }
+          continue;
         } else if let Some((bytes, stride, channels)) = &pixels {
           let offset = row * stride + col * channels;
           std::array::from_fn(|k| bytes[offset + k] as f64 * gain[k])
@@ -1279,9 +1383,9 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
                   blush / (1. + 13. * (x - sun_x).powi(2)),
                 );
               }
-              if v < 0.63 * sky_scale && !weather.clear {
+              if !CLEARING && v < 0.63 * sky_scale && !weather.clear {
                 let clouds = clouds(col, cloud_x);
-                let veil = smooth((clouds - 0.48) / 0.36) * smooth(v / 0.24);
+                let veil = smooth((clouds - 0.48) / 0.36) * smooth(v / 0.24) * cloud_fade;
                 c = mix(
                   c,
                   highlight,
@@ -1292,10 +1396,7 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
                 c = bands.light(c, v);
               }
               if night > 0. {
-                let star = noise(
-                  (x * 1600. * view.span) as u32
-                    + (1600. * view.span).ceil() as u32 * (v * 900.) as u32,
-                );
+                let star = star_at(x);
                 if star > 0.9988 {
                   c = mix(
                     c,
@@ -1338,9 +1439,9 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
                   );
                 }
               }
-              if weather.cover > 0. {
+              if cover > 0. {
                 let cloud = 0.68 * veil(cloud_x * 5.) + 0.32 * billows(cloud_x * 20.);
-                let opacity = smooth((cloud + weather.cover - 0.73) / 0.54);
+                let opacity = smooth((cloud + cover - 0.73) / 0.54) * cloud_fade;
                 c = mix(c, air.map(|k| k * (0.69 + cloud * 0.47)), opacity);
               }
             }
@@ -1499,20 +1600,15 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
           let (high, low) = mist[col];
           color = mix(color, air, high * upper + low * lower);
         }
-        if weather.cover > 0. {
+        if CLEARING && !(grade_faces && (ground || water)) {
+          color = clouds::grade(color, cover);
+        } else if surface_weather {
           let bank = fog_centers
             .get(col)
             .map_or(0.5, |center| smooth(1. - (scene_y - center).abs() / 0.23));
           color = weather_row(color, x, ground, bank);
         }
-        // A small ordered dither keeps smooth gradients free of bands and
-        // lets the PNG sub filter compress large areas of quiet sky.
-        let grain = if fuji.is_some() || pixels.is_some() {
-          (noise(i as u32) - 0.5) * 2.
-        } else {
-          const DITHER: [u8; 16] = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-          DITHER[(row & 3) * 4 + (col & 3)] as f64 / 16. - 0.46875
-        };
+        let grain = grain(row, col, i, fuji.is_some() || pixels.is_some());
         for (dst, channel) in out.iter_mut().zip(color.iter_mut()) {
           *dst = (*channel + grain) as u8;
         }
@@ -1542,6 +1638,16 @@ fn paint(r: &Request, path: &Path, w: i32, h: i32) -> io::Result<f64> {
   writer.finish()?;
   tmp.persist(path)?;
   Ok(alt)
+}
+
+// Ordered dither keeps gradients free of bands and compresses well.
+fn grain(row: usize, col: usize, i: usize, random: bool) -> f64 {
+  if random {
+    (noise(i as u32) - 0.5) * 2.
+  } else {
+    const DITHER: [u8; 16] = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+    DITHER[(row & 3) * 4 + (col & 3)] as f64 / 16. - 0.46875
+  }
 }
 
 #[cfg(test)]
@@ -1905,6 +2011,7 @@ mod tests {
       temperature: None,
       pack: None,
       mist: 0.,
+      cloud_cover: None,
       damp: 0.,
       season_date: String::new(),
       ambient: false,
@@ -1945,6 +2052,7 @@ mod tests {
       temperature: None,
       pack: None,
       mist: 0.,
+      cloud_cover: None,
       damp: 0.,
       season_date: String::new(),
       ambient: false,
