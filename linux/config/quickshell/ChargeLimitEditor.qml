@@ -11,21 +11,28 @@ Column {
   visible: controller.batteryAvailable && (!!snapshot.device || !!service?.limitError)
   spacing: Design.spacing.small
 
-  SectionHeading {
+  Grid {
     width: parent.width
-    controller: editor.controller
-    title: "Charging limit"
-    iconName: "battery-charging"
-  }
-  SegmentedChoice {
-    width: parent.width
-    visible: !!editor.snapshot.device
-    controller: editor.controller
-    enabled: !editor.service?.panelBusy
-    choices: [{ value: true, label: editor.snapshot.limit ? editor.snapshot.limit + "%" : "Limited" },
-      { value: false, label: "100%" }]
-    selected: editor.snapshot.limited
-    onChosen: value => editor.service.setChargeLimit(value)
+    columns: width >= 360 && limits.visible ? 2 : 1
+    spacing: Design.spacing.small
+    verticalItemAlignment: Grid.AlignVCenter
+    SectionHeading {
+      width: parent.columns === 2 ? parent.width - limits.width - parent.spacing : parent.width
+      controller: editor.controller
+      title: "Charging limit"
+      iconName: "battery-charging"
+    }
+    SegmentedChoice {
+      id: limits
+      width: parent.columns === 2 ? 192 : parent.width
+      visible: !!editor.snapshot.device
+      controller: editor.controller
+      enabled: !editor.service?.panelBusy
+      choices: [{ value: true, label: editor.snapshot.limit ? editor.snapshot.limit + "%" : "Limited" },
+        { value: false, label: "100%" }]
+      selected: editor.snapshot.limited
+      onChosen: value => editor.service.setChargeLimit(value)
+    }
   }
   Text {
     width: parent.width

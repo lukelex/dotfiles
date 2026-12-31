@@ -39,14 +39,36 @@ ColumnLayout {
   property string helper
   property int timeoutSeconds
   property bool busy: false
+  property bool headerRefresh: false
   property string error: ""
   readonly property var snapshot: controller.snapshot
   function run(action, args) { controller.run(action, args) }
 }`);
   mock('Quickshell', {
+    Scope: 'QtObject { default property list<QtObject> children }',
     'singleton DesktopEntries': 'QtObject { function heuristicLookup(name) { return null } }',
     'singleton Quickshell': 'QtObject { property string clipboardText; function iconPath(name, check) { return "" } }',
   });
+  // Render the Control Center content without opening a window or attaching to the tray.
+  for (const [name, source] of Object.entries({
+    MorphPreview: 'QtObject { property var window; property var surface; property bool visible }',
+    BarMorph: `Item {
+      required property var host
+      property var previewWindow
+      property var sourceItem
+      property int bodyTop: 52
+      readonly property Item contentItem: host.panel.contentItem
+      function animate(open) {}
+      function reset() {}
+    }`,
+    TrayModule: `Item {
+      required property var controller
+      required property var panel
+      property bool available: false
+      property bool menuOpen: false
+      signal menuClosed()
+    }`
+  })) fs.writeFileSync(path.join(work, name + '.qml'), 'import QtQuick\n' + source);
   mock('Quickshell.Networking', { ConnectionState: 'QtObject { enum State { Connecting } }' });
   mock('Quickshell.Services.Mpris', {
     'singleton Mpris': 'QtObject { property var players: ({ values: [] }) }',
@@ -61,7 +83,7 @@ ColumnLayout {
   for (const [file, imports] of [[path.join(visual, 'Panels.qml'), ['-import', work]], [path.join(__dirname, 'BluetoothVisual.qml'), []]])
     execFileSync(runner, [...imports, '-input', file], { cwd: output, stdio: 'inherit', env });
   const images = fs.readdirSync(output).filter(name => name.endsWith('.png'));
-  assert.equal(images.length, 36 + 6 * 2 * 2 * 3);
+  assert.equal(images.length, 36 + 8 * 2 * 2 * 3);
   if (baseline) {
     const changed = images.filter(name => !fs.existsSync(path.join(baseline, name))
       || !fs.readFileSync(path.join(output, name)).equals(fs.readFileSync(path.join(baseline, name))));

@@ -26,32 +26,41 @@ Column {
     }
   }
 
-  Label {
+  Row {
     width: parent.width
-    visible: text !== ""
-    text: vpn.service.error || vpn.service.statusError || vpn.service.locationsError
-    color: vpn.popup.controller.urgent
-    elide: Text.ElideNone
-    wrapMode: Text.Wrap
+    spacing: 8
+    visible: !!failure.text || (vpn.service.installed && !vpn.service.statusKnown)
+    Label {
+      id: failure
+      anchors.verticalCenter: parent.verticalCenter
+      width: parent.width - (retry.visible ? retry.width + parent.spacing : 0)
+      text: vpn.service.error || vpn.service.statusError || vpn.service.locationsError || ""
+      color: vpn.popup.controller.controlWarningText
+      elide: Text.ElideNone
+      wrapMode: Text.Wrap
+    }
+    SettingsButton {
+      id: retry
+      controller: vpn.popup.controller
+      visible: vpn.service.installed && !vpn.service.statusKnown
+      focusPolicy: vpn.popup.pinned ? Qt.StrongFocus : Qt.NoFocus
+      iconName: "refresh-cw"
+      text: "Retry"
+      description: "Refresh VPN status"
+      onClicked: vpn.service.refresh()
+    }
   }
 
-  Action {
-    width: parent.width
-    title: "Refresh VPN status"
-    visible: vpn.service.installed && !vpn.service.statusKnown
-    height: visible ? 40 : 0
-    onActivated: vpn.service.refresh()
-  }
-
-  Label {
-    width: parent.width
-    visible: recent.count > 0
-    text: "Recent destinations"
-  }
   Flow {
     width: parent.width
     visible: recent.count > 0
     spacing: 6
+    Label {
+      text: "Recent"
+      height: 36
+      verticalAlignment: Text.AlignVCenter
+      Accessible.name: "Recent VPN destinations"
+    }
     Repeater {
       id: recent
       model: vpn.service.recentLocations.filter(location => vpn.service.locations.includes(location))

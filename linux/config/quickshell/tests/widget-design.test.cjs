@@ -9,6 +9,15 @@ const design = {};
 vm.runInNewContext(fs.readFileSync(path.join(root, 'DesignTokens.js'), 'utf8')
   .replace(/^\.pragma library/, ''), design);
 
+test('compact status icons keep adjacent trigger hit areas separate', () => {
+  const compact = design.barMetrics(true);
+  const comfortable = design.barMetrics(false);
+  const trigger = fs.readFileSync(path.join(root, 'PanelTrigger.qml'), 'utf8');
+  const outset = Number(trigger.match(/anchors\.margins: -(\d+)/)[1]);
+  assert.ok(compact.statusGap >= 2 * outset);
+  assert.ok(compact.statusGap < comfortable.statusGap);
+});
+
 test('battery notification colors distinguish low readings, charging and critical alerts', () => {
   for (const dark of [true, false]) {
     const theme = design.palette(dark);

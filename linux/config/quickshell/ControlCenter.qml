@@ -173,7 +173,7 @@ Scope {
     required property string title
     required property string value
 
-    height: 38
+    height: 30
 
     Row {
       anchors {
@@ -294,14 +294,28 @@ Scope {
       height: Design.panel.headerHeight
       Text {
         anchors.left: parent.left
-        anchors.right: settingsButton.left
+        anchors.right: lockButton.left
         anchors.rightMargin: 8
         anchors.verticalCenter: parent.verticalCenter
         color: popup.controller.controlPrimaryText
         font.family: popup.controller.fontFamily
         font.pixelSize: Design.typography.heading
         text: "Control Center"
+        font.bold: true
         elide: Text.ElideRight
+      }
+      SettingsButton {
+        id: lockButton
+        anchors.right: settingsButton.left
+        anchors.rightMargin: Design.spacing.small
+        anchors.verticalCenter: parent.verticalCenter
+        controller: popup.controller
+        focusPolicy: Qt.NoFocus
+        iconName: "lock"
+        quiet: true
+        text: header.width >= 340 ? "Lock" : ""
+        description: "Lock screen"
+        onClicked: popup.controller.lockScreen()
       }
       HeaderSettingsButton {
         id: settingsButton
@@ -337,14 +351,14 @@ Scope {
         Grid {
           width: parent.width
           spacing: Design.spacing.small
-          columns: width >= 288 ? 2 : 1
+          columns: width >= 268 ? 2 : 1
           readonly property real cellWidth: (width + spacing) / columns - spacing
 
           QuickAction {
             active: popup.controller.darkMode
             showState: true
             controller: popup.controller
-            height: 60
+            height: 48
             width: parent.cellWidth
             iconName: active ? "moon" : "sun"
             title: "Dark mode"
@@ -355,23 +369,12 @@ Scope {
             active: popup.controller.keepAwake
             showState: true
             controller: popup.controller
-            height: 60
+            height: 48
             width: parent.cellWidth
             iconName: active ? "monitor" : "monitor-off"
             title: "Keep awake"
             onActivated: popup.controller.toggleKeepAwake()
           }
-        }
-
-        QuickAction {
-          active: false
-          checkableAction: false
-          controller: popup.controller
-          height: Design.settings.control
-          width: parent.width
-          iconName: "lock"
-          title: "Lock screen"
-          onActivated: popup.controller.lockScreen()
         }
 
         Rectangle {
@@ -429,15 +432,25 @@ Scope {
             width: parent.width - 2 * Design.spacing.card
             spacing: Design.spacing.related
 
-            Text {
+            Row {
               width: parent.width
-              height: Design.panel.headerHeight
-              color: popup.controller.controlPrimaryText
-              font.family: popup.controller.fontFamily
-              font.pixelSize: Design.typography.section
-              font.bold: true
-              verticalAlignment: Text.AlignVCenter
-              text: "System"
+              spacing: Design.spacing.small
+              Text {
+                width: parent.width - load.width - parent.spacing
+                color: popup.controller.controlPrimaryText
+                font.family: popup.controller.fontFamily
+                font.pixelSize: Design.typography.section
+                font.bold: true
+                text: "System"
+              }
+              Text {
+                id: load
+                anchors.verticalCenter: parent.verticalCenter
+                color: popup.controller.controlSecondaryText
+                font.family: popup.controller.fontFamily
+                font.pixelSize: Design.typography.body
+                text: "Load (1m)  " + (Number.isFinite(popup.controller.loadAverage) ? popup.controller.loadAverage.toFixed(2) : "—")
+              }
             }
 
             SystemUsage {
@@ -481,39 +494,6 @@ Scope {
               width: parent.width
             }
 
-            Row {
-              height: 18
-              spacing: 8
-              width: parent.width
-
-              LucideIcon {
-                anchors.verticalCenter: parent.verticalCenter
-                color: popup.controller.controlSecondaryText
-                height: 16
-                source: popup.controller.icon("gauge")
-                width: 16
-              }
-
-              Text {
-                id: loadLabel
-
-                anchors.verticalCenter: parent.verticalCenter
-                color: popup.controller.controlPrimaryText
-                font.family: popup.controller.fontFamily
-                font.pixelSize: 12
-                text: "Load (1m)"
-              }
-
-              Text {
-                anchors.verticalCenter: parent.verticalCenter
-                color: popup.controller.controlSecondaryText
-                font.family: popup.controller.fontFamily
-                font.pixelSize: 11
-                horizontalAlignment: Text.AlignRight
-                text: Number.isFinite(popup.controller.loadAverage) ? popup.controller.loadAverage.toFixed(2) : "—"
-                width: parent.width - 16 - loadLabel.width - parent.spacing * 2
-              }
-            }
           }
         }
 

@@ -56,37 +56,36 @@ Column {
             font.bold: true
             color: details.controller.controlPrimaryText
           }
-        }
-        Label {
-          text: [card.device.connection, card.device.hardwareId].filter(Boolean).join(" · ")
-          visible: text.length > 0
-        }
-        Rectangle {
-          Layout.fillWidth: true
-          implicitHeight: 1
-          color: details.controller.controlSurfaceBorder
+          SettingsButton {
+            visible: !!card.device.id
+            controller: details.controller
+            focusPolicy: details.popup.pinned ? Qt.StrongFocus : Qt.NoFocus
+            iconName: "arrow-right"
+            quiet: true
+            text: card.width >= 340 ? "Input test…" : ""
+            description: "View input test for " + card.device.name
+            onClicked: details.controller.openSystemSettings(details.popup.panel.screen, "gamepads", "pad:" + card.device.id)
+          }
         }
         RowLayout {
-          Label { text: "Battery" }
+          Label { text: card.device.connection || "Connection unknown" }
           Label {
-            Layout.fillWidth: false
+            horizontalAlignment: Text.AlignRight
             color: card.low ? details.controller.controlWarningText : details.controller.controlPrimaryText
-            text: card.batteryText
+            text: "Battery: " + card.batteryText
           }
         }
         Label {
           visible: card.device.connection === "2.4 GHz USB receiver"
             && card.device.hardwareId === "2dc8:3013" && card.device.percentage === null
-          text: "This receiver doesn’t report battery level. Connect over Bluetooth to check the charge."
-        }
-        SettingsButton {
-          visible: !!card.device.id
-          controller: details.controller
-          text: "View input test…"
-          description: "View input test for " + card.device.name
-          onClicked: details.controller.openSystemSettings(details.popup.panel.screen, "gamepads", "pad:" + card.device.id)
+          text: "Connect over Bluetooth to check the charge."
         }
       }
     }
+  }
+  Label {
+    width: parent.width
+    visible: details.popup.service.devices.length === 0
+    text: "No gamepads connected"
   }
 }

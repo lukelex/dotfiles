@@ -200,8 +200,8 @@ test('Control Center shows temperatures and load without expanding System', () =
   const source = fs.readFileSync(path.join(__dirname, '..', 'ControlCenter.qml'), 'utf8');
   const system = source.split('id: systemMetrics')[1].split('OptionalModule {')[0];
   assert.doesNotMatch(system, /checkable:|chevron-right|\.checked/);
-  const load = system.slice(system.lastIndexOf('Row {'));
-  assert.match(load, /text: "Load \(1m\)"/);
+  const load = system.split('SystemUsage {')[0];
+  assert.match(load, /text: "System"[^]*text: "Load \(1m\) +".*loadAverage/);
   assert.doesNotMatch(load, /visible:/);
   for (const name of ['CPU', 'GPU']) {
     const expression = system.match(new RegExp(`title: ("${name}"[\\s\\S]*?)\\s+value:`))[1];

@@ -57,7 +57,7 @@ Rectangle {
     anchors.right: parent.right
     anchors.rightMargin: 12
     anchors.verticalCenter: parent.verticalCenter
-    spacing: Design.spacing.small
+    spacing: sample.metrics.statusGap
     Repeater {
       model: sample.width > 340 ? ["wifi", "volume-2", "battery"] : ["volume-2"]
       delegate: LucideIcon {

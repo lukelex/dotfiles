@@ -1577,7 +1577,7 @@ Scope {
           rightMargin: root.hyprlandSession ? (hostPanel.width < 900 ? 12 : 28) : hostPanel.iconInset
           verticalCenter: parent.verticalCenter
         }
-        spacing: hostPanel.width < 900 ? 8 : 12
+        spacing: hostPanel.width < 900 ? 8 : root.barMetrics.statusGap
 
         LucideIcon {
           readonly property string missing: [!root.audioService?.monitoringAvailable ? "microphone" : "",
@@ -1691,6 +1691,7 @@ Scope {
             panelOpen: connectivityCenter.visible
             Accessible.role: Accessible.Button
             Accessible.name: "Network connections"
+            Accessible.description: root.connectivity?.internetStatus ?? "Internet status unknown"
             Accessible.onPressAction: hostPanel.openConnectivity(true)
             onEntered: { if (root.preferences.value("desktop.hoverPreviews", true)) hostPanel.previewAfterPause(this, () => hostPanel.openConnectivity()) }
             onExited: connectivityCenter.scheduleClose()
@@ -1738,6 +1739,8 @@ Scope {
             panelOpen: bluetoothCenter.visible
             Accessible.role: Accessible.Button
             Accessible.name: "Bluetooth"
+            Accessible.description: !root.bluetooth?.bluetoothAvailable ? "No adapter"
+              : root.bluetooth.bluetoothEnabled ? root.bluetooth.connectedBluetoothDevices.length + " connected" : "Off"
             Accessible.onPressAction: hostPanel.openBluetooth(true)
             onEntered: { if (root.preferences.value("desktop.hoverPreviews", true)) hostPanel.previewAfterPause(this, () => hostPanel.openBluetooth()) }
             onExited: bluetoothCenter.scheduleClose()

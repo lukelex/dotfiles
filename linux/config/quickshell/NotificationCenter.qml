@@ -35,7 +35,12 @@ PinnableCenter {
 
   required property var service
 
-  readonly property real height: Math.min(548, panel.screen.height - panel.height - 24)
+  readonly property real height: Math.min(548, panel.screen.height - panel.height - 24,
+    2 * Design.panel.padding + notificationHeader.height + stack.spacing
+    + (modes.visible ? modes.height + stack.spacing : 0)
+    + (undoBanner.visible ? undoBanner.height + stack.spacing : 0)
+    + Math.max(Design.settings.control, emptyState.visible ? emptyState.implicitHeight : historyView.contentHeight,
+      headerMenu.visible || muteMenu.visible ? 360 : 0))
   readonly property real width: Math.min(Design.panel.width, panel.screen.width - Design.panel.gap * 2)
   property var activationReturn: null
   property var restoreAfterOpen: null
@@ -1275,6 +1280,7 @@ PinnableCenter {
     }
 
     Column {
+      id: stack
       anchors {
         fill: parent
         margins: Design.panel.padding
@@ -1507,43 +1513,24 @@ PinnableCenter {
           }
         }
 
-        Column {
+        Row {
+          id: emptyState
           anchors.centerIn: parent
           spacing: 8
           visible: popup.service.history.length === 0 && !popup.mutes.length
-
-          Rectangle {
-            anchors.horizontalCenter: parent.horizontalCenter
-            color: popup.controller.controlSurface
-            height: 48
-            radius: 24
-            width: 48
-
-            LucideIcon {
-              anchors.centerIn: parent
-              color: popup.controller.controlSecondaryText
-              height: 22
-              source: popup.controller.icon("bell")
-              width: 22
-            }
+          LucideIcon {
+            anchors.verticalCenter: parent.verticalCenter
+            color: popup.controller.controlSecondaryText
+            height: Design.icon.section
+            source: popup.controller.icon("bell")
+            width: height
           }
-
           Text {
+            anchors.verticalCenter: parent.verticalCenter
             color: popup.controller.controlPrimaryText
             font.family: popup.controller.fontFamily
-            font.pixelSize: 13
-            horizontalAlignment: Text.AlignHCenter
+            font.pixelSize: Design.typography.body
             text: "No notifications"
-            width: 180
-          }
-
-          Text {
-            color: popup.controller.controlSecondaryText
-            font.family: popup.controller.fontFamily
-            font.pixelSize: 11
-            horizontalAlignment: Text.AlignHCenter
-            text: "You are all caught up"
-            width: 180
           }
         }
       }

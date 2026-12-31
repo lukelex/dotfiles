@@ -67,7 +67,8 @@ function actionFill(theme, selected, hovered, pressed, resting = theme.controlSu
 }
 
 function barMetrics(compact) {
-  return { height: compact ? 34 : 40, fontSize: compact ? 16 : 18 }
+  // Each PanelTrigger extends four pixels on either side of its glyph.
+  return { height: compact ? 34 : 40, fontSize: compact ? 16 : 18, statusGap: compact ? 8 : 12 }
 }
 
 // Alpha is Qt's #AARRGGBB. Background deliberately retains its current translucency.

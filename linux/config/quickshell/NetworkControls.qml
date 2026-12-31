@@ -171,7 +171,6 @@ Column {
         || controls.popup.service.connectingNetwork === modelData)
       width: wifiScroll.rowWidth
       flat: true
-      height: 48
       title: modelData ? modelData.name || "Hidden network" : "Network unavailable"
       detail: title + "\n" + subtitle + (modelData ? "\nDevice: " + modelData.device.name : "")
       subtitle: !modelData ? "Unavailable" : connecting ? "Connecting..."
@@ -193,10 +192,9 @@ Column {
 
   Label {
     width: parent.width
-    height: visible ? 30 : 0
-    visible: controls.popup.service.wifiAvailable && controls.popup.service.wifiHardwareEnabled
+    visible: controls.popup.service.wifiAvailable && controls.radioOn
       && !controls.popup.service.wifiConnected && controls.alternatives.length === 0
-    text: controls.popup.service.wifiEnabled ? "No saved networks in range" : "Turn on Wi-Fi to see saved networks"
+    text: "No saved networks in range"
     verticalAlignment: Text.AlignVCenter
   }
 
@@ -220,7 +218,6 @@ Column {
       required property var entry
       width: nearbyList.rowWidth
       flat: true
-      height: 48
       title: entry?.name ?? ""
       iconName: LevelIcons.wifi(entry?.signalStrength)
       subtitle: entry && controls.popup.service.wifiNeedsPassphrase(entry) ? "Password required" : "Connect without password"
@@ -235,10 +232,12 @@ Column {
     }
   }
   SettingsButton {
+    objectName: "addHiddenNetwork"
+    parent: controls.popup.headerActions
     controller: controls.popup.controller
-    width: parent.width
-    text: "+ Add hidden network"
-    description: "Enter the network name and security settings"
+    iconName: "plus"
+    text: controls.width >= 360 ? "Hidden network…" : ""
+    description: "Add hidden Wi-Fi network…"
     quiet: true
     focusPolicy: controls.popup.pinned ? Qt.StrongFocus : Qt.NoFocus
     visible: controls.popup.service.wifiAvailable

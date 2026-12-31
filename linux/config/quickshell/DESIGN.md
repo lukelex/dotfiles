@@ -178,9 +178,21 @@ a functional purpose.
 
 ### Composing panels
 
+- Size the panel to the visible content, up to the screen limit. Count the
+  measured header, gaps, padding and visible rows. An empty list needs one
+  short status line. Check menus, pending operations and Undo when the panel
+  shrinks. Keep a stable target under the pointer during live updates.
 - Keep `PanelHeader` outside scrolling content. Give it a title, optional
   status and contextual actions. Use its close target for focus recovery
   when a device disappears. Reserve space for every visible header row.
+- Put panel-wide actions such as Add in the header and per-device actions
+  beside the device. Give icon buttons a specific accessible name and hint.
+  Keep destructive actions separate from routine actions and preserve their
+  confirmation steps. Keep toggles and sliders at their normal target size.
+- Start with one row per item: icon, name, status and primary action. Wrap
+  status or actions when they no longer fit. Keep extra controls in the
+  existing disclosure. Avoid repeating a device type in a separate heading
+  when the row already identifies it.
 - Lead with the active device or current reading. Use `PanelSection` for
   related controls and `SectionHeading` for a named group. Keep alternatives
   in quieter rows. Group streams by the actual device identifier, even when
@@ -207,8 +219,12 @@ at narrow and normal widths, with selection and focus together, on both themes.
 Check that pressing and canceling causes no layout jump or unintended action.
 
 Run `node linux/config/quickshell/tests/visual/panels.cjs NEW_DIRECTORY`
-for synthetic light/dark panel captures. Supply a previous capture directory
-as a second argument to compare PNGs on the same machine. The software
+for synthetic light/dark panel captures. Inspect connected, empty and failure
+states at 300px and the normal width. For layout changes add a behavioral
+check for the affected row, header action or content bounds. Confirm that
+keyboard focus, long names and live state changes survive the compact layout.
+Supply a previous capture directory as a second argument to compare PNGs
+on the same machine. The software
 renderer exercises the artwork fallback. Verify GPU masking, native focus
 and monitor placement separately.
 

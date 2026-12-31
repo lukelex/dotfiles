@@ -12,7 +12,7 @@ Item {
   property string subtitleDescription: subtitle
   readonly property alias closeButtonItem: closeButton
   default property alias actions: toolbar.data
-  implicitHeight: Math.max(Design.panel.headerHeight, labels.implicitHeight)
+  implicitHeight: Math.max(Design.panel.headerHeight, labels.implicitHeight, toolbar.implicitHeight)
 
   property Column labels: Column {
     parent: header

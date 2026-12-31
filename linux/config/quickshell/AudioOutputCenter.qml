@@ -86,13 +86,6 @@ PinnableCenter {
       }
     }
 
-    SectionHeading {
-      width: parent.width
-      controller: popup.controller
-      iconName: picker.label === "Output" ? "volume-2" : "mic"
-      title: picker.label + (picker.muted ? " · Muted" : "")
-    }
-
     DeviceRow {
       id: summary
       owner: picker
@@ -141,6 +134,7 @@ PinnableCenter {
     hoverEnabled: true
     focusPolicy: popup.pinned ? Qt.StrongFocus : Qt.NoFocus
     Accessible.name: owner.label + ": " + deviceName.text + (current ? ", default" : "")
+      + (heading && owner.muted ? ", muted" : "")
     Accessible.onPressAction: click()
     Keys.onReturnPressed: event => { if (!event.isAutoRepeat) click() }
     background: Rectangle {
@@ -174,8 +168,12 @@ PinnableCenter {
       }
       Label {
         width: parent.width
-        text: row.option?.bus === "usb" ? "USB" : row.option?.bus === "bluetooth" ? "Bluetooth" : ""
-        visible: !!text && !deviceName.text.toLowerCase().includes(text.toLowerCase())
+        readonly property string bus: row.option?.bus === "usb" ? "USB" : row.option?.bus === "bluetooth" ? "Bluetooth" : ""
+        text: [row.heading ? row.owner.label : "", deviceName.text.toLowerCase().includes(bus.toLowerCase()) ? "" : bus,
+          row.heading && row.owner.muted ? "Muted" : ""].filter(Boolean).join(" · ")
+        visible: !!text
+        wrapMode: Text.Wrap
+        elide: Text.ElideNone
       }
     }
     LucideIcon {

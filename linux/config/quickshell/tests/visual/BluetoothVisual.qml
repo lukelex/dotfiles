@@ -16,6 +16,7 @@ TestCase {
   property string scenario: ""
   property bool dark: true
   property bool pinned: true
+  readonly property alias headerActions: tools
   property int availableHeight: height
   property var controller: Object.assign({}, Design.palette(dark), {
     fontFamily: Design.typography.family,
@@ -114,14 +115,24 @@ TestCase {
   Rectangle {
     id: canvas
     width: 432
-    height: controls.implicitHeight + 32
+    height: controls.y + controls.implicitHeight + 16
     color: test.controller.controlBackground
+    PanelHeader {
+      id: heading
+      host: test
+      x: 16
+      y: 16
+      width: parent.width - 32
+      title: "Bluetooth"
+      Row { id: tools; anchors.verticalCenter: parent.verticalCenter }
+      HeaderSettingsButton { controller: test.controller; description: "Bluetooth settings" }
+    }
     BluetoothControls {
       id: controls
       popup: test
       closeButtonItem: test
       x: 16
-      y: 16
+      y: heading.y + heading.height + Design.spacing.small
       width: parent.width - 32
     }
   }
@@ -167,7 +178,9 @@ TestCase {
     settingsCanvas.visible = false
     chosen = ""
     waitForRendering(canvas, 250)
-    mouseClick(findText(controls, "+ Add device"))
+    const add = findChild(tools, "addBluetoothDevice")
+    tryVerify(() => add.visible && add.enabled && tools.width >= add.width)
+    mouseClick(add)
     tryCompare(test, "scanning", true)
     tryVerify(() => !!findText(controls, "New device"))
     waitForRendering(canvas, 250)
@@ -176,6 +189,7 @@ TestCase {
     mouseClick(findText(controls, "Done"))
     compare(test.scanning, false)
     compare(controls.pairing, false)
+    tryVerify(() => add.visible && tools.width >= add.width)
   }
   function test_settings(data) {
     failOnWarning(/.*/)

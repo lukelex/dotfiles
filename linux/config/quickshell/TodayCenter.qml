@@ -309,11 +309,18 @@ PinnableCenter {
                 width: parent.width
                 spacing: 4
                 Label {
-                  width: parent.width - 72
+                  width: parent.width - 72 - (todayButton.visible ? todayButton.width + parent.spacing : 0)
                   anchors.verticalCenter: parent.verticalCenter
                   text: Qt.formatDate(popup.displayedMonth, "MMMM yyyy")
                   color: popup.controller.controlPrimaryText
                   font.pixelSize: 14
+                }
+                Action {
+                  id: todayButton
+                  visible: !popup.currentMonth
+                  text: "Today"
+                  iconName: calendar.width < 285 ? "calendar" : ""
+                  onClicked: popup.goToday()
                 }
                 Action {
                   text: "Previous month"
@@ -377,17 +384,6 @@ PinnableCenter {
                 }
               }
 
-              Item {
-                width: parent.width
-                height: 32
-                visible: !popup.currentMonth
-                Action {
-                  anchors.right: parent.right
-                  visible: !popup.currentMonth
-                  text: "Today"
-                  onClicked: popup.goToday()
-                }
-              }
             }
 
             Repeater {
@@ -524,21 +520,25 @@ PinnableCenter {
                   wrapMode: Text.Wrap
                   elide: Text.ElideNone
                 }
-                Action {
-                  text: popup.weather.loading ? "Refreshing..." : popup.weather.retryAfter > 0 ? "Retry in " + popup.weather.retryAfter + "s" : "Retry"
-                  enabled: !popup.weather.loading && !(popup.weather.retryAfter > 0)
-                  visible: !popup.weather.available || popup.weather.stale || popup.weather.error !== ""
-                  onClicked: {
-                    popup.requestOpen(true)
-                    popup.weather.refresh(true)
+                Flow {
+                  width: parent.width
+                  spacing: Design.spacing.tight
+                  Action {
+                    text: popup.weather.retryAfter > 0 ? "Retry in " + popup.weather.retryAfter + "s" : "Retry"
+                    enabled: !(popup.weather.retryAfter > 0)
+                    visible: !popup.weather.loading && (!popup.weather.available || popup.weather.stale || popup.weather.error !== "")
+                    onClicked: {
+                      popup.requestOpen(true)
+                      popup.weather.refresh(true)
+                    }
                   }
-                }
-                Action {
-                  text: popup.detailsExpanded ? "Hide details" : "Details"
-                  visible: popup.weather.available && (popup.weather.humidity !== null || popup.weather.wind !== null)
-                  onClicked: {
-                    popup.requestOpen(true)
-                    popup.detailsExpanded = !popup.detailsExpanded
+                  Action {
+                    text: popup.detailsExpanded ? "Hide details" : "Details"
+                    visible: popup.weather.available && (popup.weather.humidity !== null || popup.weather.wind !== null)
+                    onClicked: {
+                      popup.requestOpen(true)
+                      popup.detailsExpanded = !popup.detailsExpanded
+                    }
                   }
                 }
                 Column {
@@ -640,7 +640,9 @@ PinnableCenter {
         component MediaSection: Rectangle {
           id: mediaSection
           readonly property bool narrow: width < 360
-          readonly property int cardHeight: narrow ? 164 : 128
+          readonly property bool inlineTransport: width >= 460
+          readonly property int cardHeight: (inlineTransport ? 88 : narrow ? 124 : 128)
+            + (mediaTimeline.visible ? (inlineTransport || narrow ? 40 : 0) : 0)
           height: cardHeight + (popup.inactiveMediaPlayers.length > 0 ? 60 : 0)
           color: popup.controller.controlSurface
           radius: 18
@@ -696,7 +698,7 @@ PinnableCenter {
             Column {
               x: cover.visible ? cover.x + cover.width + Design.spacing.row : 18
               y: 12
-              width: parent.width - x - 18
+              width: parent.width - x - 18 - (mediaSection.inlineTransport ? transport.width + Design.spacing.small : 0)
               spacing: 7
 
               Row {
@@ -726,7 +728,7 @@ PinnableCenter {
                 font.bold: true
               }
               Label {
-                width: Math.max(1, parent.width - (mediaSection.narrow ? 0 : 132))
+                width: Math.max(1, parent.width - (mediaSection.narrow || mediaSection.inlineTransport ? 0 : 132))
                 text: popup.activeMediaPlayer ? popup.activeMediaPlayer.trackArtist : ""
                 elide: Text.ElideRight
                 color: "#DDE7F4"
@@ -738,7 +740,7 @@ PinnableCenter {
               id: mediaTimeline
               x: 18
               y: mediaSection.narrow ? 125 : 87
-              width: Math.max(1, parent.width - (mediaSection.narrow ? 36 : 180))
+              width: Math.max(1, parent.width - (mediaSection.narrow || mediaSection.inlineTransport ? 36 : 180))
               height: 34
               visible: popup.hasMediaProgress(popup.activeMediaPlayer)
 
@@ -838,10 +840,12 @@ PinnableCenter {
             }
 
             Row {
+              id: transport
               anchors.right: parent.right
               anchors.bottom: parent.bottom
               anchors.rightMargin: 12
-              anchors.bottomMargin: mediaSection.narrow ? 48 : 9
+              anchors.bottomMargin: mediaSection.inlineTransport ? parent.height - 64
+                : mediaSection.narrow && mediaTimeline.visible ? 48 : 9
               spacing: 4
 
               Action {

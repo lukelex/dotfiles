@@ -19,6 +19,12 @@ TestCase {
     fontFamily: Design.typography.family, currentDate: new Date(2026, 11, 27, 14, 32),
     preferences: { value: (key, fallback) => fallback }, doNotDisturb: problem,
     connectivity: network, vpnService: vpn,
+    darkMode: dark, keepAwake: problem, brightnessBusy: problem, brightness: empty ? NaN : 72,
+    nightModeAvailable: !empty, nightModeEnabled: dark, idleLockStatus: "Idle lock: 10 min",
+    cpuUsage: empty ? NaN : 21, cpuTemperatureAvailable: !empty, cpuTemperature: 54,
+    memoryTotalGib: empty ? 0 : 32, memoryUsedGib: 12, memoryPercentage: 37.5,
+    diskUsage: empty ? null : { usedGib: 450, totalGib: 512 }, loadAverage: empty ? NaN : 0.42,
+    gpuUsage: empty ? NaN : 35, gpuTemperatureAvailable: !empty, gpuTemperature: 58,
     snapshot: { profiles: empty ? [] : [{ name: "Office", uuid: "work", vpn: true,
       active: problem, activation: problem ? "/active/1" : "", pending: false }] },
     run: (action, args) => test.tunnel = [action, args.uuid, args.activation].join(":"),
@@ -115,6 +121,8 @@ TestCase {
   }
   Item {
     id: panel
+    property var previewWindow: null
+    MouseArea { id: trigger }
     property Item contentItem: canvas
     width: test.screenWidth
     height: 40
@@ -127,7 +135,7 @@ TestCase {
   }
   function test_render_data() {
     const rows = []
-    for (const type of ["VPN", "Power", "Sound", "Network", "Today", "Notifications"])
+    for (const type of ["VPN", "Power", "Sound", "Network", "Today", "Notifications", "Gamepads", "Control"])
       for (const palette of ["light", "dark"])
         for (const size of [300, type === "Today" ? 640 : 432])
           for (const state of ["normal", "empty", "problem"])
@@ -154,8 +162,12 @@ TestCase {
     player.setPlayers(empty ? [] : [{ ready: true, canControl: true, identity: "Music",
       trackTitle: "Evening playlist", trackArtist: "Local library", trackArtUrl: "", isPlaying: false,
       canTogglePlaying: true, canGoPrevious: true, canGoNext: true, canSeek: true,
-      positionSupported: true, lengthSupported: true, length: 200, position: 85 }])
+      positionSupported: !problem, lengthSupported: !problem, length: 200, position: 85 }])
     const types = {
+      Control: ["ControlCenter", { trigger: trigger }],
+      Gamepads: ["StatusCenter", { title: "Gamepads", controlsModule: "GamepadDetails.qml", settingsPage: "gamepads",
+        service: { devices: empty ? [] : [{ id: "sample", name: "Wireless controller", connection: "Bluetooth",
+          percentage: problem ? 8 : 74, charging: false }] } }],
       VPN: ["StatusCenter", { title: "VPN", controlsModule: "VpnPanel.qml", settingsPage: "network", settingsField: "vpn", service: vpn }],
       Power: ["StatusCenter", { title: "Power", controlsModule: "PowerControls.qml", settingsPage: "power", service: theme.powerService }],
       Network: ["ConnectivityCenter", { service: network }],
@@ -169,8 +181,11 @@ TestCase {
     compare(component.status, Component.Ready, component.errorString())
     const popup = createTemporaryObject(component, test, Object.assign({ controller: theme, panel }, options))
     verify(!!popup)
-    popup.requestOpen(true)
-    tryVerify(() => popup.height > 90, 500)
+    if (data.type === "Control") popup.requestOpen()
+    else popup.requestOpen(true)
+    if (data.type === "Gamepads" && empty)
+      tryVerify(() => labels(canvas, "No gamepads connected").length === 1, 500)
+    else tryVerify(() => popup.height > 90, 500)
     waitForRendering(canvas, 250)
     canvas.width = popup.width
     waitForRendering(canvas, 250)
@@ -178,12 +193,28 @@ TestCase {
     compare(canvas.width, data.size)
     verify(canvas.height <= height)
     waitForRendering(canvas, 250)
+    if (data.type === "Control") {
+      compare(labels(canvas, "System").length, 1)
+      if (!empty) compare(labels(canvas, "Load (1m)  0.42").length, 1)
+    }
+    if (data.type === "Gamepads" && !empty) {
+      compare(labels(canvas, "Wireless controller").length, 1)
+      compare(labels(canvas, problem ? "Battery: 8% · Low" : "Battery: 74%").length, 1)
+    }
+    if (data.type === "Notifications" && empty) verify(canvas.height < 200)
     if (data.type === "Network" && !empty) {
+      const add = findChild(canvas, "addHiddenNetwork")
+      verify(add.visible && add.mapToItem(canvas, 0, 0).y < 52)
+      compare(add.text, data.size === 300 ? "" : "Hidden network…")
+      compare(add.Accessible.name, "Add hidden Wi-Fi network…")
       compare(labels(canvas, "Cafe").length, 1)
       compare(labels(canvas, "Home network").length, 1)
       const quality = labels(canvas, "Excellent")
       compare(quality.length, 1)
       verify(!quality[0].truncated)
+      const office = labels(canvas, "Office")[0]
+      const signal = labels(canvas, "Good")[0]
+      verify(Math.abs(office.mapToItem(signal, 0, 0).y) < 4)
     }
     if (data.type === "Sound") {
       compare(labels(canvas, "64%").length, empty ? 0 : 1)

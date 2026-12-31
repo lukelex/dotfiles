@@ -355,37 +355,38 @@ Column {
             node: (microphone ? deviceRow.routes.source : deviceRow.routes.sink) || null
           }
         }
-        Button {
-          visible: deviceRow.open && !!deviceRow.routes.internalMic
-          width: parent.width
-          enabled: deviceRow.canAct && !controls.audio?.busy
-          text: "Use built-in microphone"
-          description: "Switch the microphone for running apps. This may restore stereo playback."
-          onClicked: {
-            controls.audioTarget = deviceRow.entry.dbusPath
-            controls.audio.setDefaultSource(deviceRow.routes.internalMic)
-          }
-        }
-        Button {
-          readonly property string route: deviceRow.routes.input || ""
-          visible: deviceRow.open && !!route && route !== controls.audio?.defaultSource
-          width: parent.width
-          enabled: deviceRow.canAct && !controls.audio?.busy
-          text: route === controls.audio?.pendingSource ? "Switching…" : "Use as microphone"
-          description: text + " · " + deviceRow.name
-          onClicked: {
-            controls.audioTarget = deviceRow.entry.dbusPath
-            controls.audio.setDefaultSource(route)
-          }
-        }
-        Button {
+        Flow {
           visible: deviceRow.open
           width: parent.width
-          enabled: deviceRow.canAct && controls.manager.ready && !controls.audio?.busy
-          text: "Disconnect"
-          quiet: true
-          description: "Disconnect " + deviceRow.name
-          onClicked: controls.manager.run("disconnect", deviceRow.entry.dbusPath)
+          spacing: Design.spacing.small
+          Button {
+            visible: !!deviceRow.routes.internalMic
+            enabled: deviceRow.canAct && !controls.audio?.busy
+            text: "Use built-in microphone"
+            description: "Switch the microphone for running apps. This may restore stereo playback."
+            onClicked: {
+              controls.audioTarget = deviceRow.entry.dbusPath
+              controls.audio.setDefaultSource(deviceRow.routes.internalMic)
+            }
+          }
+          Button {
+            readonly property string route: deviceRow.routes.input || ""
+            visible: !!route && route !== controls.audio?.defaultSource
+            enabled: deviceRow.canAct && !controls.audio?.busy
+            text: route === controls.audio?.pendingSource ? "Switching…" : "Use as microphone"
+            description: text + " · " + deviceRow.name
+            onClicked: {
+              controls.audioTarget = deviceRow.entry.dbusPath
+              controls.audio.setDefaultSource(route)
+            }
+          }
+          Button {
+            enabled: deviceRow.canAct && controls.manager.ready && !controls.audio?.busy
+            text: "Disconnect"
+            quiet: true
+            description: "Disconnect " + deviceRow.name
+            onClicked: controls.manager.run("disconnect", deviceRow.entry.dbusPath)
+          }
         }
         Notice {
           width: parent.width - 16
@@ -406,11 +407,13 @@ Column {
 
   Button {
     id: addDevice
-    width: parent.width
+    objectName: "addBluetoothDevice"
+    parent: controls.popup.headerActions
+    iconName: "plus"
+    text: controls.width >= 360 ? "Add device" : ""
     visible: controls.powered && !controls.pairing
     enabled: !controls.manager.pendingPath && !controls.manager.scanning && !controls.queued
-    text: "+ Add device"
-    description: "Discover and pair a Bluetooth device"
+    description: "Add Bluetooth device…"
     quiet: true
     onClicked: {
       controls.popup.requestOpen(true)

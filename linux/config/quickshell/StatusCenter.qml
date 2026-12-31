@@ -27,7 +27,8 @@ PinnableCenter {
   }
   readonly property real width: Math.max(1, Math.min(Design.panel.width, (popup.panel.screen ? popup.panel.screen.width : popup.panel.width) - 2 * Design.panel.gap))
   readonly property real availableHeight: Math.max(1, (popup.panel.screen ? popup.panel.screen.height : 768) - popup.panel.height - 24)
-  readonly property real height: Math.min(availableHeight, sections.implicitHeight + 82)
+  readonly property alias headerActions: contextualActions
+  readonly property real height: Math.min(availableHeight, sections.implicitHeight + panelScroll.y + Design.panel.padding)
   signal escapeRequested(var event)
 
   component Label: ConnectivityLabel { host: popup }
@@ -49,9 +50,9 @@ PinnableCenter {
       id: panelScroll
       FocusReveal { view: panelScroll; enabled: popup.pinned }
       x: 16
-      y: 66
+      y: header.y + header.height + Design.spacing.small
       width: parent.width - 32
-      height: Math.max(1, parent.height - 82)
+      height: Math.max(1, parent.height - y - Design.panel.padding)
       contentWidth: width
       contentHeight: sections.implicitHeight
       clip: true
@@ -72,11 +73,14 @@ PinnableCenter {
         x: 16
         y: 16
         width: popup.width - 32
-        height: 40
         host: popup
         title: popup.title
         subtitle: popup.subtitle
         subtitleDescription: popup.subtitleDescription
+        Row {
+          id: contextualActions
+          anchors.verticalCenter: parent.verticalCenter
+        }
         HeaderSettingsButton {
           visible: popup.settingsPage !== ""
           controller: popup.controller

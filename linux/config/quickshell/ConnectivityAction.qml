@@ -21,7 +21,8 @@ Rectangle {
   readonly property bool showIcon: iconName !== ""
   signal activated()
 
-  height: (subtitle ? 64 : 40) + (showTraffic ? trafficColumn.implicitHeight + Design.spacing.small : 0)
+  height: Math.max(40, actionLabels.implicitHeight + 2 * Design.spacing.small)
+    + (showTraffic ? trafficColumn.implicitHeight + Design.spacing.small : 0)
   radius: 14
   color: Design.actionFill(host.controller, active, area.containsMouse, area.pressed, flat ? "transparent" : host.controller.controlSurface)
   border.width: flat ? 0 : Design.stroke.outline
@@ -51,15 +52,20 @@ Rectangle {
 
   readonly property real contentOffset: showTraffic ? -(trafficColumn.implicitHeight + Design.spacing.small) / 2 : 0
 
-  Column {
+  Grid {
     id: actionLabels
+    readonly property bool inlineStatus: action.flat && action.subtitle !== ""
+      && nameLabel.implicitWidth + Design.spacing.row + status.naturalWidth <= width
+    columns: inlineStatus ? 2 : 1
+    columnSpacing: Design.spacing.row
+    rowSpacing: 3
+    verticalItemAlignment: Grid.AlignVCenter
     anchors.left: parent.left
     anchors.leftMargin: action.showIcon ? 40 : 12
     anchors.right: parent.right
     anchors.rightMargin: action.radioSwitch ? 66 : 12
     anchors.verticalCenter: parent.verticalCenter
     anchors.verticalCenterOffset: action.contentOffset
-    spacing: 3
 
     // Switches only cover the trailing button. Other actions have a full-row
     // MouseArea above the labels, so use its hover state for the hint.
@@ -71,18 +77,22 @@ Rectangle {
     }
 
     ConnectivityLabel {
+      id: nameLabel
       host: action.host
-      width: parent.width
+      width: actionLabels.inlineStatus ? parent.width - status.naturalWidth - actionLabels.columnSpacing : parent.width
       text: action.title
       font.pixelSize: action.radioSwitch ? Design.typography.section : Design.typography.body
       font.bold: action.radioSwitch
       color: action.host.controller.controlPrimaryText
     }
     Row {
-      width: parent.width
+      id: status
+      readonly property real naturalWidth: statusText.implicitWidth + qualityLabel.implicitWidth
+      width: actionLabels.inlineStatus ? naturalWidth : parent.width
       visible: action.subtitle !== ""
 
       ConnectivityLabel {
+        id: statusText
         host: action.host
         width: Math.min(implicitWidth, Math.max(0, parent.width - qualityLabel.width))
         text: action.qualityText ? action.subtitle.slice(0, -action.qualityText.length) : action.subtitle
@@ -100,10 +110,10 @@ Rectangle {
   Grid {
     id: trafficColumn
     anchors.bottom: parent.bottom
-    anchors.bottomMargin: Design.spacing.row
+    anchors.bottomMargin: Design.spacing.small
     anchors.horizontalCenter: parent.horizontalCenter
     width: parent.width - 2 * Design.spacing.row
-    columns: width >= 248 ? 2 : 1
+    columns: width >= 224 ? 2 : 1
     visible: action.showTraffic
     spacing: Design.spacing.small
 
@@ -139,7 +149,7 @@ Rectangle {
           width: parent.width - 21
           anchors.verticalCenter: parent.verticalCenter
           text: trafficRate.rate
-          horizontalAlignment: Text.AlignRight
+          horizontalAlignment: Text.AlignLeft
           color: action.host.controller.controlPrimaryText
           font.pixelSize: 12
           font.bold: true

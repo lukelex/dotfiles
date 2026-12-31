@@ -11,6 +11,7 @@ TestCase {
   width: 432
   height: 640
   property bool pinned: false
+  property Row headerActions: Row { parent: testCase; x: 350 }
   property int availableHeight: height
   property var controller: ({
     icon: name => Qt.resolvedUrl("../../lucide/svg/" + name + ".svg"), fontFamily: "Sans", controlPrimaryText: "white",
@@ -68,7 +69,7 @@ TestCase {
     verify(itemWithText(controls, "12%"))
     verify(itemWithText(controls, "Playing · Music"))
     verify(itemWithText(controls, "Low battery"))
-    verify(itemWithText(controls, "+ Add device"))
+    verify(findChild(headerActions, "addBluetoothDevice").visible)
     reports = [{ path: "/one/left", percentage: 0.82 }, { path: "/one/right", percentage: 0.74 },
       { path: "/one/case", percentage: 0.46, state: "charging" }]
     wait(0)

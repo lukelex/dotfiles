@@ -52,8 +52,15 @@ Column {
           font.family: controls.popup.controller.fontFamily
           font.pixelSize: Design.typography.body
           wrapMode: Text.Wrap
+          readonly property string stateLabel: ({
+            charging: "Charging", discharging: "Discharging", "pending-charge": "Charging paused",
+            "pending-discharge": "Power connected", "fully-charged": "Fully charged"
+          })[controls.battery.batteryState] || "Status unavailable"
           text: controls.battery.batteryTime && ["charging", "discharging"].includes(controls.battery.batteryState)
-            ? controls.battery.batteryTime + (controls.battery.batteryState === "charging" ? " until full" : " remaining") : ""
+            ? controls.battery.batteryTime + (controls.battery.batteryState === "charging" ? " until full" : " remaining")
+            : stateLabel + (controls.battery.batteryState === "pending-charge" && controls.snapshot.limited && controls.snapshot.limit
+              ? " · " + controls.snapshot.limit + "% limit" : "")
+          Accessible.name: text.startsWith(stateLabel) ? text : stateLabel + " · " + text
         }
       }
 
@@ -63,31 +70,6 @@ Column {
         fraction: controls.battery.batteryPercentage / 100
         limit: controls.snapshot.device && controls.snapshot.limited ? controls.snapshot.limit / 100 : NaN
         fill: chargeIcon.low ? chargeIcon.color : controller.controlSliderFill
-      }
-
-      Row {
-        width: parent.width
-        spacing: Design.spacing.small
-        Text {
-          width: Math.max(1, parent.width - rate.width - parent.spacing)
-          color: controls.battery.controlSecondaryText
-          font.family: controls.battery.fontFamily
-          font.pixelSize: Design.typography.body
-          wrapMode: Text.Wrap
-          text: controls.battery.batteryState === "charging" ? "Charging"
-            : controls.battery.batteryState === "discharging" ? "Discharging"
-            : controls.battery.batteryState === "pending-charge" ? "Charging paused"
-            : controls.battery.batteryState === "pending-discharge" ? "Power connected"
-            : controls.battery.batteryState === "fully-charged" ? "Fully charged" : "Status unavailable"
-        }
-        Text {
-          id: rate
-          color: controls.battery.controlPrimaryText
-          font.family: controls.battery.fontFamily
-          font.pixelSize: Design.typography.body
-          text: controls.battery.batteryState === "pending-charge" && controls.snapshot.limited && controls.snapshot.limit
-              ? controls.snapshot.limit + "% limit" : ""
-        }
       }
 
       BatteryFlow {

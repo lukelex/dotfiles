@@ -8,6 +8,7 @@ DesktopPage {
   helper: "network_settings"
   timeoutSeconds: 50
   property bool profilesOnly: false
+  headerRefresh: profilesOnly
   readonly property var network: controller.connectivity
   readonly property var vpn: controller.vpnService
   Connections {
@@ -91,8 +92,21 @@ DesktopPage {
     id: profileSection
     Layout.fillWidth: true
     controller: page.controller
-    title: "VPN and WireGuard profiles"
+    title: page.profilesOnly ? "Saved profiles" : "VPN and WireGuard profiles"
     iconName: "key-round"
+    headerActions: page.profilesOnly ? refreshProfiles : null
+    Component {
+      id: refreshProfiles
+      SettingsButton {
+        controller: page.controller
+        iconName: "refresh-cw"
+        quiet: true
+        enabled: !page.busy
+        description: "Refresh VPN and WireGuard profiles"
+        focusPolicy: page.settingsWindow.pinned ? Qt.StrongFocus : Qt.NoFocus
+        onClicked: page.run()
+      }
+    }
     PageText {
       visible: !tunnels.count && !page.busy && !page.error
       controller: page.controller
