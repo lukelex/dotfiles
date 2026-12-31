@@ -17,13 +17,32 @@ optimized before shipping if the combined cost exceeds the fixed limit.
 Historical builds come from Git archives, so `DAYLIGHT_BASELINE` and
 `DAYLIGHT_BIN` cannot override the gate.
 
-The gate compares scheduled noon, full moon and winter moon frames for
+The gate compares scheduled dawn, noon, dusk, full moon and winter moon frames for
 each built-in scene at 1920×1080, 3840×2160 and 5120×1440. Each case gets
 six alternating pairs. A breach gets twelve more pairs and the final
 decision uses all eighteen. The median paired CPU ratio must be at most
 1.05 and the median difference in peak RSS at most 2048 KiB. An earlier
 next-frame deadline fails even once. Identical executables need no timing
 comparison. Run on an otherwise idle machine; the full matrix takes minutes.
+
+The gate also replays 24 hours of `next_frame` decisions without painting
+images. Both ambient settings are checked for every scene, even when the
+executables are identical. The limits below come from `c812e664` at zero
+longitude, starting at midnight UTC. The ambient columns show the limits
+for scenes with moving water and auroras; other scenes keep the normal
+limit. These counts exclude weather changes, user actions and resume events.
+
+| Date | Latitude | Normal | Ambient water | Ambient aurora |
+| --- | ---: | ---: | ---: | ---: |
+| 2026-03-20 | 45° N | 361 | 382 | 443 |
+| 2026-06-21 | 0° | 305 | 326 | 389 |
+| 2026-06-21 | 68° N | 605 | 605 | 605 |
+| 2026-12-21 | 68° N | 512 | 544 | 644 |
+| 2026-12-21 | 45° S | 415 | 427 | 463 |
+
+Run `cargo test --locked --lib daylight_budget_daily_frames` for the
+schedule check alone. A change that adds frames fails even when each
+individual frame stays within its CPU budget.
 
 The same thresholds apply separately to 11 additional scene and weather
 combinations at all three resolutions:

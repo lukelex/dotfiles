@@ -11,6 +11,62 @@ use std::{
 const FIXED: &str = "c812e664f5d8f8e9c5ca2abc34ba3b4489938341";
 const SIZES: [(u32, u32); 3] = [(1920, 1080), (3840, 2160), (5120, 1440)];
 
+fn daily_frames(source: &str, ambient: bool, start: i64, latitude: f64) -> usize {
+  use super::super::{next_frame, solar};
+  let mut r: Request = serde_json::from_value(json!({
+    "source":source, "time":start, "latitude":latitude, "longitude":0,
+    "scheduled":true, "preview":false, "ambient":ambient
+  }))
+  .unwrap();
+  let mut count = 0;
+  while r.time < start + 86_400_000 {
+    let next = next_frame(&r, solar(&r, r.time).unwrap().0).unwrap();
+    assert!(
+      next > r.time && count < 1440,
+      "invalid schedule for {source:?}"
+    );
+    count += 1;
+    r.time = next;
+  }
+  count
+}
+
+#[test]
+fn daylight_budget_daily_frames() {
+  // Counts from c812e664: normal, ambient water, ambient aurora.
+  // Keep the scene groups independent of the renderer's current shore rules.
+  for (date, lat, limits) in [
+    ("2026-03-20", 45., [361, 382, 443]),
+    ("2026-06-21", 0., [305, 326, 389]),
+    ("2026-06-21", 68., [605, 605, 605]),
+    ("2026-12-21", 68., [512, 544, 644]),
+    ("2026-12-21", -45., [415, 427, 463]),
+  ] {
+    let start = chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d")
+      .unwrap()
+      .and_hms_opt(0, 0, 0)
+      .unwrap()
+      .and_utc()
+      .timestamp_millis();
+    for source in super::super::SCENES {
+      let ambient_limit = match source {
+        "scene:lofoten" | "scene:jokulsarlon" => limits[2],
+        "" | "scene:anse" | "scene:iguazu" | "scene:fuji" | "scene:reynisfjara"
+        | "scene:bora-bora" | "scene:milford" | "scene:highlands" | "scene:patagonia"
+        | "scene:algonquin" | "scene:geiranger" => limits[1],
+        _ => limits[0],
+      };
+      for (ambient, limit) in [(false, limits[0]), (true, ambient_limit)] {
+        let count = daily_frames(source, ambient, start, lat);
+        assert!(
+          count <= limit,
+          "{source:?} {date} latitude={lat} ambient={ambient}: {count} frames exceeds {limit}"
+        );
+      }
+    }
+  }
+}
+
 // Use the same observations and cache writers as the scheduled renderer.
 // Previous observations are prepared outside the timed process.
 fn weather_cases(source: &str) -> Vec<(&'static str, serde_json::Value, &'static str)> {
@@ -305,6 +361,8 @@ fn cumulative_limits_do_not_compound() {
 #[test]
 #[ignore = "build historical releases and enforce the Daylight performance budget"]
 fn daylight_budget() {
+  daylight_budget_daily_frames();
+  weather_cases_activate_the_expected_effects();
   let temp = tempfile::tempdir().unwrap();
   let root = temp.path();
   let parent = match Command::new("git")
@@ -358,6 +416,8 @@ fn daylight_budget() {
       for (w, h) in SIZES {
         let mut cases = weather_cases(source);
         for (case, time) in [
+          ("dawn", 1773986400000_i64),
+          ("dusk", 1774029600000),
           ("noon", 1782043200000_i64),
           ("night", 1713916800000),
           ("winter", 1713916800000),
