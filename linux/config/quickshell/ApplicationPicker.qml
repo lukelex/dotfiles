@@ -187,6 +187,11 @@ ApplicationPickerView {
     panel = destination
     host.screen = panel.screen
     dismissAnimation.stop()
+    if (host.visible) {
+      opacity = 1
+      switchMode(prefix)
+      return true
+    }
     // Quickshell polishes the contents when it maps the window. Give it
     // the fully visible shelf before it can submit the first frame.
     start(catalog)

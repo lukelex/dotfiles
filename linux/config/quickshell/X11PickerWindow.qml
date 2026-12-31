@@ -65,10 +65,21 @@ FloatingWindow {
     }
   }
 
+  // A shortcut grab can last until key release, even after the IPC request.
+  // Give focus a chance to return without unmapping the animated surface.
+  Timer {
+    id: focusLoss
+    interval: 380
+    onTriggered: if (window.visible && !content.Window.active) content.requestClose()
+  }
+
   ApplicationPicker {
     id: content
     controller: window.controller
     host: window
-    Window.onActiveChanged: if (window.visible && !Window.active) requestClose()
+    Window.onActiveChanged: {
+      if (window.visible && !Window.active) focusLoss.restart()
+      else focusLoss.stop()
+    }
   }
 }

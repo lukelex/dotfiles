@@ -84,15 +84,20 @@ FocusScope {
   implicitHeight: header + heightForRows(6) + Design.panel.padding
 
   function prepare(catalog) {
-    recall = null
-    detachAnswer()
     // Settle the shelf before exposing the first frame. In particular, a
     // previous search must not animate back to the shelf on the next open.
     opacity = 0
+    apps = catalog
+    switchMode("")
+  }
+
+  function switchMode(prefix) {
+    recall = null
+    detachAnswer()
     registry.clear()
     input.clear()
-    apps = catalog
     reset()
+    if (prefix) complete({completion: prefix})
   }
 
   function start(catalog) {
@@ -229,7 +234,12 @@ FocusScope {
   function handleKey(event) {
     const key = event.key
     const ctrl = event.modifiers & Qt.ControlModifier
-    if (key === Qt.Key_Escape) {
+    // An exclusive keyboard grab can route launcher shortcuts here.
+    if (key === Qt.Key_D && event.modifiers === Qt.MetaModifier) {
+      if (!event.isAutoRepeat) switchMode("")
+    } else if (key === Qt.Key_C && event.modifiers === (Qt.MetaModifier | Qt.ControlModifier)) {
+      if (!event.isAutoRepeat) switchMode("clip:")
+    } else if (key === Qt.Key_Escape) {
       if (confirmation) {
         confirmation = null
         select(0)

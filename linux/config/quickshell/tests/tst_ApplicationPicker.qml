@@ -333,6 +333,23 @@ TestCase {
     compare(launched.signalArguments[1][0].action, "suspend")
   }
 
+  function test_switchPickerShortcuts() {
+    const fades = []
+    function trackOpacity() { fades.push(picker.opacity) }
+    picker.opacityChanged.connect(trackOpacity)
+    input.text = "browser"
+    keyClick(Qt.Key_C, Qt.MetaModifier | Qt.ControlModifier)
+    picker.opacityChanged.disconnect(trackOpacity)
+    compare(fades.length, 0)
+    compare(picker.registry.prefix, "clip:")
+    compare(input.text, "")
+    input.text = "note"
+    keyClick(Qt.Key_D, Qt.MetaModifier)
+    compare(picker.registry.prefix, "")
+    compare(input.text, "")
+    verify(input.activeFocus)
+  }
+
   function test_truncatedClipboardEntryHasNoTooltip() {
     picker.complete({completion: "clip:"})
     clips.listed(clips.serial, [{key: "note", name: "Long clipboard entry ".repeat(10), kind: "text", detail: "Text"}])
