@@ -739,6 +739,15 @@ fn glint(base: Color, light: Color, dx: f64, wave: f64, intensity: f64, scale: f
   mix(base, light, intensity * (0.86 * reflection + 0.08 * wave))
 }
 
+// The lagoon scatters light across a wider trail than the sheltered lake.
+fn moon_trail(terrain: Terrain, depth: f64) -> f64 {
+  match terrain {
+    Terrain::Alpine => 0.38 + 0.61 * smooth(depth),
+    Terrain::Lagoon => 0.60 + 1.12 * smooth(depth),
+    _ => 0.,
+  }
+}
+
 fn ridge(x: f64, layer: u32) -> f64 {
   let mut y = 0.39 + 0.082 * layer as f64 - 0.21 * (2. * x - 1.).abs();
   for octave in 0..9 {
@@ -1081,12 +1090,12 @@ fn paint_frame<const CLEARING: bool>(r: &Request, path: &Path, w: i32, h: i32) -
   let gain = mix(gain, [1.04, 0.81, 0.66], gold);
   let shore = terrain.shore();
   let moonlight = lunar * night;
+  let surface_moon = alt <= 0. && matches!(terrain, Terrain::Alpine | Terrain::Lagoon);
   let reflection = if alt > 0. {
     smooth(alt / 7.) * direct * disc_clearance(&ridges, &view, sun_x, sun_y, aspect)
   } else if moonlight > 0. {
-    smooth(-alt / 7.)
-      * moonlight
-      * (0.08 + 0.92 * disc_clearance(&ridges, &view, moon.x, moon.y * sky_scale, aspect))
+    let clear = disc_clearance(&ridges, &view, moon.x, moon.y * sky_scale, aspect);
+    smooth(-alt / 7.) * moonlight * if surface_moon { clear } else { 0.08 + 0.92 * clear }
   } else {
     0.
   };
@@ -1278,19 +1287,26 @@ fn paint_frame<const CLEARING: bool>(r: &Request, path: &Path, w: i32, h: i32) -
       let background = mix(top, horizon, smooth(sky_y));
       let glint_scale = if alt > 0. {
         1.
+      } else if surface_moon {
+        aspect / moon_trail(terrain, depth)
       } else {
         aspect / (0.68 + 0.94 * smooth(depth))
       };
-      let lake_color = |c, col, x, wave| {
-        let lake = glint(
-          mix(c, tint, opacity),
-          reflected_light,
-          x - light_x,
-          wave,
-          reflection * edge,
-          glint_scale,
-        );
+      let lake_color = |c, col, x, wave: f64| {
+        let mut lake = mix(c, tint, opacity);
+        if !surface_moon {
+          lake = glint(lake, reflected_light, x - light_x, wave, reflection * edge, glint_scale);
+        }
         let lake = terrain.water(lake, view.x(x), scene_y, ripple, gain, aurora.get(col));
+        // Surface highlights sit above the reef tint, but below seasonal ice.
+        let lake = if surface_moon && reflection > 0. {
+          let dx = (x - light_x) * glint_scale;
+          let crest = smooth((wave - 0.32) / 0.56);
+          let silver = (0.12 + 0.84 * crest) / (1. + 220. * dx * dx);
+          mix(lake, reflected_light, reflection * edge * silver)
+        } else {
+          lake
+        };
         season.water(lake, x, scene_y, gain)
       };
       if !reflected.is_empty() {
@@ -1711,6 +1727,15 @@ fn grain(row: usize, col: usize, i: usize, random: bool) -> f64 {
 #[cfg(test)]
 mod tests {
   use super::*;
+  #[test]
+  fn moon_trails_widen_toward_the_viewer() {
+    for terrain in [Terrain::Alpine, Terrain::Lagoon] {
+      assert!(moon_trail(terrain, 0.) > 0.);
+      assert!(moon_trail(terrain, 1.) > moon_trail(terrain, 0.));
+    }
+    assert!(moon_trail(Terrain::Lagoon, 0.5) > moon_trail(Terrain::Alpine, 0.5));
+  }
+
   #[test]
   fn ridge_eclipses_moon_reflection_gradually() {
     let view = View::new(160, 90, Terrain::Alpine);
