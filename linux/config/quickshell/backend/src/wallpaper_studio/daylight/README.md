@@ -1,5 +1,8 @@
 # Daylight wallpaper effects
 
+See [Features considered](FEATURES-CONSIDERED.md) for the full inventory,
+open decisions, tradeoffs and verification criteria.
+
 All four atmospheric effects on the original roadmap are implemented:
 rainbows, sun pillars, auroras and mountain inversions. Their visibility
 depends on the scene and conditions.
