@@ -16,6 +16,7 @@ in the same change. Only mark Verified after the documented manual pass.
 
 ## Design Principles
 
+- Before designing, editing or reviewing UI, apply [Information hierarchy and icons](DESIGN.md#information-hierarchy-and-icons). Identify the user's task, the current state and the primary action. Reuse a matching pattern. An added icon, explanation or disclosure must help someone identify a target, interpret a state or predict a consequence.
 - Keep the bar a quiet status surface: workspaces left, time/date centered, compact status/actions right. Permanent elements must earn their space through frequent use or meaningful status.
 - Put detail and everyday actions in panels, configuration in the shared System Settings window, and unsupported advanced workflows in existing native tools. Keep one UI and one source of state per capability.
 - Lead with an overview and common actions. Disclose advanced controls progressively; avoid extra tabs or clicks for the primary task. Preserve existing shortcuts and contextual destinations.
@@ -40,7 +41,7 @@ in the same change. Only mark Verified after the documented manual pass.
 ## System Settings Pattern
 
 - Avoid tooltips by default. Use them only to identify unlabeled controls or reveal hidden or truncated values. Keep essential guidance inline, preserve accessible descriptions, and never repeat visible text in a tooltip.
-- Before changing any settings surface, follow the **Settings decision procedure** in `DESIGN.md`. Use its acceptance checks in review and report any unverified cases.
+- Before changing or reviewing any Settings surface, follow the [Settings decision procedure](DESIGN.md#settings-decision-procedure). Apply the [Settings review checklist](DESIGN.md#settings-review-checklist) to affected tasks. Report the task, evidence from tests or rendered states, exceptions and unverified cases. Flag regressions against these rules even when an existing screen has the same problem.
 - Use the shared resizable window, preserving its `Quickshell System Settings` title for window-manager rules. Close/Escape dismisses it. Generic requests open Overview (`system`); explicit requests keep their destination.
 - Keep the page title and icon-and-label sidebar fixed. Collapse the sidebar to icons with tooltips at narrow widths, and let it scroll when necessary.
 - Use one continuous scroll area per page, including application/device lists and global controls. Stop at scroll bounds without overscroll bounce.

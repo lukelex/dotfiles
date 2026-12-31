@@ -77,6 +77,51 @@ section icons are 20px. Keep specialized bar and OSD icon sizes appropriate to
 their existing layouts. Use plain text for untrusted labels; wrap meaningful
 content and expose truncated values through tooltips or accessible descriptions.
 
+## Information hierarchy and icons
+
+Start with the question a person came to answer. In the first usable view,
+make the target, its current state and the primary action easy to find. Read
+the screen once with the supporting copy covered. If the action or its target
+is unclear, fix the label, grouping or layout first. Restore any guidance
+needed to act safely.
+
+| What needs explaining? | Representation |
+| --- | --- |
+| A preference | Name and current value or editor on one row. Keep an enabling switch and its dependent value together. |
+| Comparable items such as apps or devices | One list with aligned identity, observed state and action. Use dividers within a group. Keep filters and Add above long lists. |
+| Secondary choices | A disclosure with a useful summary, e.g. **Quiet hours · Weekdays 22:00–08:00**. Show a problem even when collapsed. |
+| A spatial, visual or timing relationship | A bounded sample, diagram or timeline driven by the same values as the editor. Keep exact values and a keyboard path. Label sample, draft and applied states distinctly. |
+
+Use the heading to supply shared context. Under **Postpone automatic locking**,
+“While the camera is in use” needs no second explanation. Remove instructions
+that repeat a control. Keep exceptions, privacy limits, destructive effects
+and activation timing beside the relevant choice, visible before commitment
+and during validation errors. Move implementation details to diagnostics.
+At narrow widths stack content before reducing text size or hit targets.
+
+### Icon decisions
+
+- **Navigation:** use a stable, distinct silhouette for each destination that
+  can appear without a label. Compare neighboring icons at actual size in the
+  collapsed rail. Changing device state must not change a destination's identity.
+- **Sections:** use one icon to identify the group. Leave ordinary fact and
+  preference rows text-only unless the image conveys additional information.
+- **State:** share meanings across the bar, panels and Settings. A signal glyph
+  conveys strength; it cannot establish internet access. Pair ambiguous or
+  consequential states with a short label. Distinguish off, unavailable,
+  disconnected, pending and failed. Never infer success from missing data.
+- **Actions:** an icon alone requires a familiar command and an obvious target.
+  Supply a specific accessible name and a hint on hover and keyboard focus.
+  Keep text for commitments, destructive actions and ambiguous scope. A chevron
+  reveals or navigates; it must never commit a change.
+- Check `../lucide/svg/` first. For a missing static glyph, prefer a matching
+  licensed upstream asset. Draw a custom variant only if it communicates a
+  distinction at the rendered size. Use a reactive preview for relationships
+  that vary with settings. Keep one source of state and one accessible editor.
+- Give selection a persistent cue such as a check, marker or thumb position
+  that survives grayscale, hover and press. Draw keyboard focus independently.
+  Use existing tokens and inspect both palettes before changing shared colors.
+
 ## Spacing, shape and hierarchy
 
 - Spacing vocabulary: `tight` 4, `small` 8, `related` 10, `row` 12,
@@ -265,6 +310,36 @@ in favor of supported behavior, truthful state and keyboard access.
    rendering pass from lint or a mock. Commit independently reviewable changes
    separately, with the tests for each behavior in the same commit.
 
+### Settings review checklist
+
+Apply these checks to the changed task and adjacent entry points. Record
+what was exercised and what remains unverified. The patterns above are design
+requirements; existing pages may still need migration.
+
+- **Find it.** Try the visible label and an everyday phrase in global and
+  page search. Preserve useful synonyms when shortening copy: registry help
+  also feeds search. Prefer direct labels and intentional aliases over incidental
+  prose. Check the correct tab, disclosure, scroll position and focused editor.
+  Keep exact routes separate from suggestions. Add registry tests for changed
+  search terms, destinations and icon assets.
+- **Read it.** At default and minimum size, check the first view and first
+  scroll boundary with long values, zoom and compact spacing. Verify that
+  the current value is distinguishable from the action, focus from selection,
+  and disabled from unavailable. Check icons without color and with the rail
+  collapsed. Check accessible names, descriptions and keyboard hints.
+- **Act and recover.** Scope progress, failure and retry to the attempted
+  action. Describe what is pending. Distinguish saved from applied, including
+  next-login or restart effects. Confirm against observed state. Clear stale
+  success copy on navigation while keeping valid undo history accessible.
+  Check that competing feedback cannot obscure Apply, Revert or a warning.
+- **Revisit.** Exercise empty and long lists, refresh, target removal, failed
+  changes, Escape and Back. Retain surviving focus and drafts. Opening a page,
+  revealing a result or inspecting a sample must not execute the action.
+- **Show evidence.** Use behavioral tests for routing, identity and recovery.
+  Compare rendered fixtures for layout, icon recognition and hierarchy. Follow
+  the visual workflow below and the live journey requirements in `AGENTS.md`.
+  A passing fixture cannot establish native behavior or screen-reader usability.
+
 ### Settings visual regression workflow
 
 Store reading positions per history entry, not per page. Restore only on back or
@@ -308,7 +383,7 @@ Use `--profile` for offscreen timing and peak child RSS. These are fixture
 measurements, not native shell startup. The runner checks focusable controls
 for horizontal overflow and overlapping siblings. Register page keys, search
 terms and field groups in `SettingsRegistry.js`; keep types, ranges, validation
-and reset values in the Python preferences schema.
+and reset values in `../system-settings/schema.json`.
 
 For a full visual pass, open each page in sidebar order (including both display
 tabs) on each available desktop. Check default and minimum sizes, both themes,
