@@ -32,10 +32,16 @@ ColumnLayout {
   Connections {
     target: preferenceRow.settingsWindow
     function onRevealField(key) {
-      if (key === preferenceRow.modelData.key) preferenceRow.settingsWindow.revealRow(preferenceRow)
+      if (key !== preferenceRow.modelData.key) return
+      if (preferenceRow.visible) preferenceRow.settingsWindow.revealRow(preferenceRow)
+      else Qt.callLater(preferenceRow.revealIfVisible)
     }
   }
   required property var modelData
+  function revealIfVisible() {
+    if (visible) settingsWindow.revealRow(preferenceRow)
+  }
+  readonly property string rowLabel: Registry.rowLabels[modelData.key] ?? (unit ? modelData.label.split(" (")[0] : modelData.label)
   readonly property var currentValue: preferenceRow.settingsWindow.controller.preferences.value(modelData.key, "")
   readonly property bool duration: modelData.key.startsWith("idle.") && modelData.kind === "number"
   function durationLabel(seconds) {
@@ -76,7 +82,8 @@ ColumnLayout {
     visible: active
     focus: true
     sourceComponent: Toggle {
-      text: preferenceRow.modelData.label
+      text: preferenceRow.rowLabel
+      Accessible.name: preferenceRow.modelData.label
       checked: preferenceRow.currentValue === true
       description: preferenceRow.help || (preferenceRow.modelData.key === "desktop.hoverPreviews"
         ? "Calendar, connectivity, audio, reviews and Control Center. Notification history and privacy indicators remain available on hover."
@@ -162,7 +169,7 @@ ColumnLayout {
         : preferenceRow.modelData.kind === "number"
         ? Math.max(112, ...preferenceRow.modelData.values.map(value => fieldMetrics.advanceWidth(String(value) + preferenceRow.unit) + 36))
         : Math.max(180, fieldMetrics.advanceWidth(String(preferenceRow.currentValue)) + 28)
-      readonly property bool inlineEditor: width >= Math.ceil(labelMetrics.advanceWidth(preferenceRow.modelData.label)) + Math.ceil(editorWidth) + columnSpacing
+      readonly property bool inlineEditor: !density && width >= Math.ceil(labelMetrics.advanceWidth(preferenceRow.rowLabel)) + Math.ceil(editorWidth) + columnSpacing
       FontMetrics { id: labelMetrics; font.family: preferenceRow.settingsWindow.controller.fontFamily; font.pixelSize: Design.settings.label }
       columns: inlineEditor ? 2 : 1
       columnSpacing: 16
@@ -179,7 +186,8 @@ ColumnLayout {
       }
       Label {
         Layout.fillWidth: true
-        text: preferenceRow.unit ? preferenceRow.modelData.label.split(" (")[0] : preferenceRow.modelData.label
+        visible: !fieldLayout.density
+        text: preferenceRow.rowLabel
         font.pixelSize: Design.settings.label
       }
       function labelFor(value) { return preferenceRow.choiceLabel(value) }
@@ -193,16 +201,41 @@ ColumnLayout {
       }
       Component {
         id: densityEditor
-        RowLayout {
-          spacing: Design.spacing.tight
+        GridLayout {
+          columns: width >= 480 ? 2 : 1
+          columnSpacing: Design.spacing.small
           Repeater {
             model: preferenceRow.modelData.values
             delegate: SoundButton {
+              id: densityOption
               required property string modelData
               Layout.fillWidth: true
               Layout.preferredWidth: 1
               text: fieldLayout.labelFor(modelData)
               primary: modelData === preferenceRow.currentValue
+              implicitHeight: Design.barMetrics(false).height + Design.icon.header + Design.spacing.small * 3
+              Layout.minimumHeight: implicitHeight
+              objectName: "density-" + modelData
+              contentItem: ColumnLayout {
+                spacing: Design.spacing.small
+                BarSettingsPreview {
+                  Layout.fillWidth: true
+                  Layout.alignment: Qt.AlignVCenter
+                  controller: preferenceRow.settingsWindow.controller
+                  compact: densityOption.modelData === "compact"
+                }
+                RowLayout {
+                  Layout.alignment: Qt.AlignHCenter
+                  LucideIcon {
+                    visible: densityOption.primary
+                    Layout.preferredWidth: Design.icon.header
+                    Layout.preferredHeight: Design.icon.header
+                    source: preferenceRow.settingsWindow.controller.icon("circle-check")
+                    color: preferenceRow.settingsWindow.controller.controlActiveIcon
+                  }
+                  Label { text: densityOption.text; font.bold: densityOption.primary }
+                }
+              }
               Accessible.role: Accessible.RadioButton
               Accessible.checked: primary
               onClicked: if (!primary) preferenceRow.history.edit(preferenceRow.modelData, modelData)
@@ -288,9 +321,60 @@ ColumnLayout {
   }
   Label {
     Layout.fillWidth: true
-    text: preferenceRow.problem || preferenceRow.dependency || preferenceRow.help
+    text: preferenceRow.problem || preferenceRow.dependency
     visible: !!text
     color: preferenceRow.problem ? preferenceRow.settingsWindow.controller.controlWarningText : preferenceRow.settingsWindow.controller.controlSecondaryText
+  }
+  Label {
+    Layout.fillWidth: true
+    text: preferenceRow.help
+    visible: !!text
+    color: preferenceRow.settingsWindow.controller.controlSecondaryText
+  }
+  Loader {
+    Layout.fillWidth: true
+    active: preferenceRow.modelData.key === "lockScreen.promptOutput"
+    visible: active
+    sourceComponent: RowLayout {
+      id: promptPreview
+      readonly property string rule: String(preferenceRow.currentValue)
+      readonly property bool named: !["focused", "primary"].includes(rule)
+      readonly property bool connected: Quickshell.screens.some(screen => screen.name === rule)
+      spacing: Design.spacing.related
+      Row {
+        spacing: Design.spacing.tight
+        visible: promptPreview.named && promptPreview.connected
+        Repeater {
+          model: promptPreview.named && promptPreview.connected ? Quickshell.screens : []
+          delegate: Rectangle {
+            required property var modelData
+            readonly property bool chosen: modelData.name === promptPreview.rule
+            visible: chosen || Quickshell.screens.length <= 3
+            width: 34
+            height: 24
+            radius: 4
+            color: chosen ? preferenceRow.settingsWindow.controller.controlActive : "transparent"
+            border.color: preferenceRow.settingsWindow.controller.controlSecondaryText
+            LucideIcon {
+              visible: parent.chosen
+              anchors.centerIn: parent
+              width: Design.icon.header
+              height: width
+              source: preferenceRow.settingsWindow.controller.icon("key-round")
+              color: preferenceRow.settingsWindow.controller.controlPrimaryText
+            }
+          }
+        }
+      }
+      Label {
+        Layout.fillWidth: true
+        text: parent.named ? (parent.connected ? "Unlock on " + parent.rule + ". If disconnected, another screen is used."
+          : "Display disconnected. Another screen will be used.")
+          : parent.rule === "primary" ? (Quickshell.env("XDG_SESSION_TYPE") === "wayland" ? "First reported screen." : "Primary X11 screen.")
+          : Quickshell.env("XDG_SESSION_TYPE") === "wayland" ? "Active display when locking." : "Screen under the pointer when locking."
+        color: preferenceRow.settingsWindow.controller.controlSecondaryText
+      }
+    }
   }
   function choiceLabel(value) {
     if (modelData.key === "lockScreen.promptOutput")

@@ -124,7 +124,7 @@ ColumnLayout {
   Section {
     visible: !page.pairingOnly
     Layout.fillWidth: true
-    title: "Bluetooth"
+    title: page.multipleAdapters ? "Adapters" : "Adapter"
     iconName: "bluetooth"
     SettingsToggle {
       controller: page.controller
@@ -144,7 +144,7 @@ ColumnLayout {
       text: !page.service.bluetoothAvailable ? "No Bluetooth adapter detected."
         : page.service.bluetoothChanging ? "Updating Bluetooth…"
         : page.service.bluetoothBlocked ? "One or more adapters are hardware blocked. Check the physical switch or airplane mode."
-        : !page.service.bluetoothEnabled ? "Bluetooth is off."
+        : !page.service.bluetoothEnabled ? "Turn on Bluetooth to connect devices."
         : "Some adapters are off. The switch turns all adapters off; turn it back on to enable all available adapters."
       color: page.controller.controlSecondaryText
     }

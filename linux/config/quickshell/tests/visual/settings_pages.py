@@ -102,6 +102,11 @@ def prepare(base):
           running = false
           exited(0, 0)
         })
+      } else if (running && command[5] === "fingerprints") {
+        Qt.callLater(() => {
+          running = false
+          exited(1, 0)
+        })
       } else if (running && command[4] === "users") {
         started()
         Qt.callLater(() => {

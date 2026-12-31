@@ -31,26 +31,30 @@ ColumnLayout {
     iconName: "info"
     controller: page.controller
     Repeater {
-      model: page.checks
+      model: page.checks.length
       delegate: RowLayout {
         id: row
-        required property var modelData
+        required property int index
+        readonly property var modelData: page.checks[index]
         Layout.fillWidth: true
-        ColumnLayout {
+        GridLayout {
           Layout.fillWidth: true
           Layout.minimumWidth: 0
-          spacing: Design.spacing.tight
+          columns: width > 320 ? 2 : 1
+          rowSpacing: Design.spacing.tight
           PageText {
             controller: page.controller
             text: row.modelData[0]
-            font.pixelSize: Design.typography.caption
+            Layout.preferredWidth: 150
+            Layout.fillWidth: parent.columns === 1
             color: page.controller.controlSecondaryText
           }
           PageText { controller: page.controller; text: row.modelData[1] }
         }
         SettingsButton {
           controller: page.controller
-          text: "Open"
+          iconName: "chevron-right"
+          quiet: true
           description: "Open " + row.modelData[0] + " settings"
           onClicked: page.settingsWindow.navigate(row.modelData[2])
         }
@@ -58,6 +62,7 @@ ColumnLayout {
     }
     SettingsButton {
       controller: page.controller
+      iconName: copied.running ? "circle-check" : "copy"
       text: copied.running ? "Copied" : "Copy diagnostic report"
       onClicked: {
         Quickshell.clipboardText = page.checks.map(row => row[0] + ": " + row[1]).join("\n")

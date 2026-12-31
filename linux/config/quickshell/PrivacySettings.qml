@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import Quickshell.Services.Pipewire
+import "DesignTokens.js" as Design
 
 DesktopPage {
   id: page
@@ -23,31 +24,58 @@ DesktopPage {
   onSummaryChanged: {
     if (visible && events) events = [Qt.formatTime(new Date(), "HH:mm:ss") + "\n" + summary].concat(events).slice(0, 12)
   }
-  Repeater {
-    model: page.activity
-    delegate: SettingsSection {
-      id: resource
-      required property var modelData
-      controller: page.controller
-      Layout.fillWidth: true
-      title: modelData.label
-      iconName: modelData.icon
-      PageText {
-        controller: page.controller
-        text: resource.modelData.apps.join("\n") || (resource.modelData.available ? "No activity detected" : "Monitoring unavailable")
-      }
-      SettingsButton {
-        visible: resource.modelData.icon === "mic"
-        controller: page.controller
-        text: "Open sound settings"
-        onClicked: page.settingsWindow.navigate("audio")
+  SettingsSection {
+    Layout.fillWidth: true
+    controller: page.controller
+    title: "Capture activity"
+    searchKey: "capture"
+    iconName: "shield"
+    Repeater {
+      model: page.activity.length
+      delegate: RowLayout {
+        id: resource
+        required property int index
+        readonly property var dataRow: page.activity[index]
+        Layout.fillWidth: true
+        spacing: Design.spacing.related
+        LucideIcon {
+          Layout.preferredWidth: Design.icon.header
+          Layout.preferredHeight: Design.icon.header
+          source: page.controller.icon(resource.dataRow.icon)
+          color: page.controller.controlSecondaryText
+        }
+        GridLayout {
+          Layout.fillWidth: true
+          columns: width >= 340 ? 2 : 1
+          rowSpacing: Design.spacing.tight
+          PageText {
+            controller: page.controller
+            text: resource.dataRow.label
+            font.bold: true
+            Layout.preferredWidth: 130
+            Layout.fillWidth: parent.columns === 1
+          }
+          PageText {
+            controller: page.controller
+            color: resource.dataRow.apps.length ? page.controller.controlPrimaryText : page.controller.controlSecondaryText
+            text: resource.dataRow.apps.join("\n") || (resource.dataRow.available ? "No activity detected" : "Monitoring unavailable")
+          }
+        }
+        SettingsButton {
+          visible: resource.dataRow.icon === "mic"
+          controller: page.controller
+          text: "Sound"
+          description: "Open microphone settings"
+          onClicked: page.settingsWindow.showSetting("audio", "microphone")
+        }
       }
     }
-  }
-  PageText {
-    controller: page.controller
-    color: page.controller.controlSecondaryText
-    text: "Only identifiable PipeWire screen streams are shown. Direct X11 capture and some sharing tools are not visible."
+    PageText {
+      controller: page.controller
+      font.pixelSize: Design.typography.body
+      color: page.controller.controlSecondaryText
+      text: "Only identifiable PipeWire streams appear here. Direct X11 capture and some sharing tools are invisible."
+    }
   }
   SettingsSection {
     controller: page.controller
@@ -57,7 +85,7 @@ DesktopPage {
     iconName: "clock"
     PageText {
       controller: page.controller
-      text: "Save up to 100 activity changes locally while Quickshell runs, including app names and times. Turning this off erases saved history."
+      text: "Up to 100 local events with app names and times while Quickshell runs. Turning this off erases saved history."
     }
     SettingsChoice {
       controller: page.controller
@@ -84,7 +112,8 @@ DesktopPage {
   SettingsSection {
     controller: page.controller
     Layout.fillWidth: true
-    title: "Activity while this page is open"
+    title: "This visit"
+    summary: page.events.length === 1 ? "1 snapshot" : page.events.length + " snapshots"
     iconName: "clock"
     collapsible: true
     expanded: false

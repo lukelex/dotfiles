@@ -12,7 +12,11 @@ Rectangle {
   property int titleSize: Design.typography.section
   required property string iconName
   property Component headerIcon
-  property string description: title
+  property string description: ""
+  property string searchKey: ""
+  property bool expandOnSearch: true
+  readonly property alias heading: subsectionHeader
+  readonly property alias body: subsectionBody
   property string summary: ""
   property bool collapsible: false
   property bool expanded: true
@@ -24,8 +28,8 @@ Rectangle {
   implicitHeight: subsectionContent.implicitHeight + Design.spacing.card * 2
   radius: Design.radius.card
   color: framed ? controller.controlSurface : "transparent"
-  border.width: framed ? 1 : 0
-  border.color: controller.controlSurfaceBorder
+  border.width: activeFocus ? Design.stroke.focus : framed ? 1 : 0
+  border.color: activeFocus ? controller.controlActiveIcon : controller.controlSurfaceBorder
   ColumnLayout {
     id: subsectionContent
     anchors.fill: parent

@@ -131,7 +131,7 @@ ColumnLayout {
       TextEdit {
         Layout.fillWidth: true
         Layout.minimumWidth: 0
-        text: infoRow.entry.value + (page.storage && infoRow.entry.free ? "\n" + infoRow.entry.free + " free" : "")
+        text: (page.storage && infoRow.entry.free ? infoRow.entry.free + " free\n" : "") + infoRow.entry.value
         Accessible.name: infoRow.entry.label
         font.family: page.controller.fontFamily
         font.pixelSize: Design.settings.label
@@ -161,12 +161,17 @@ ColumnLayout {
   RowLayout {
     Layout.fillWidth: true
     Label { Layout.fillWidth: true; text: page.storage ? "Storage" : "Overview"; font.pixelSize: Design.settings.title; font.bold: true }
+    Label {
+      visible: !page.loading && !page.error && !!page.refreshed
+      text: "Updated " + page.refreshed
+      font.pixelSize: Design.typography.caption
+      color: page.controller.controlSecondaryText
+    }
     SettingsButton {
       controller: page.controller
       visible: !page.storage && !!page.snapshot
-      iconName: "copy"
-      description: "Copy system information"
-      text: copied.running ? "Copied" : ""
+      iconName: copied.running ? "circle-check" : "copy"
+      description: copied.running ? "Copied" : "Copy system information"
       onClicked: {
         const info = page.snapshot
         const lines = [info.hostname, info.model, info.os].filter(Boolean)
@@ -188,7 +193,7 @@ ColumnLayout {
       Accessible.name: "Refresh system information"
       onClicked: page.refresh()
       Controls.ToolTip.text: Accessible.name
-      Controls.ToolTip.visible: hovered
+      Controls.ToolTip.visible: hovered || activeFocus
       contentItem: LucideIcon {
         source: page.controller.icon("refresh-cw")
         color: page.controller.controlSecondaryText
@@ -203,7 +208,7 @@ ColumnLayout {
   Label {
     Layout.fillWidth: true
     text: page.error ? page.error + (page.snapshot ? " Showing previous snapshot." : "")
-      : page.loading ? "Loading system information…" : page.refreshed ? "Updated at " + page.refreshed : ""
+      : page.loading ? "Loading system information…" : ""
     visible: text !== ""
     color: page.error ? page.controller.controlWarningText : page.controller.controlSecondaryText
     font.pixelSize: 11
@@ -256,6 +261,7 @@ ColumnLayout {
           controller: page.controller
           title: page.storage && capacity ? "Filesystem usage" : dataGroup.title
           collapsible: !page.storage && dataGroup.title === "Hardware"
+          summary: dataGroup.rows.find(row => row.usage >= 0)?.value || ""
           onToggled: { scroll.preservePosition(); expanded = !expanded }
           onCollapsibleChanged: if (!collapsible) expanded = true
           iconName: dataGroup.icon

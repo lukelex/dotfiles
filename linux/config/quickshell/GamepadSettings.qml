@@ -98,9 +98,7 @@ ColumnLayout {
       controller: page.controller
       title: pad.name
       iconName: "gamepad-2"
-      Fact { label: "Manufacturer"; value: card.pad.manufacturer ?? "" }
       Fact { label: "Connection"; value: card.pad.connection ?? "" }
-      Fact { label: "Hardware ID"; value: card.pad.hardwareId ?? "" }
       Fact {
         label: "Battery"
         low: Design.batteryLow(card.pad.percentage, card.pad.charging)
@@ -108,6 +106,17 @@ ColumnLayout {
           ? (card.pad.charging ? "Charging" : "Unavailable")
           : card.pad.percentage + "%" + (card.pad.charging ? " · Charging" : low ? " · Low" : "")
       }
+      SettingsButton {
+        id: details
+        controller: page.controller
+        visible: !!card.pad.manufacturer || !!card.pad.hardwareId || !!card.axes.length
+        quiet: true
+        checkable: true
+        iconName: checked ? "chevrons-down-up" : "info"
+        text: checked ? "Hide details" : "Device & axis details"
+      }
+      Fact { label: "Manufacturer"; value: details.checked ? card.pad.manufacturer ?? "" : "" }
+      Fact { label: "Hardware ID"; value: details.checked ? card.pad.hardwareId ?? "" : "" }
       Rectangle {
         Layout.fillWidth: true
         implicitHeight: 1
@@ -186,7 +195,7 @@ ColumnLayout {
               Layout.fillWidth: false
               Layout.minimumWidth: 102
               horizontalAlignment: Text.AlignRight
-              text: axis.reading.value + "  (" + axis.reading.min + "…" + axis.reading.max + ")"
+              text: axis.reading.value + (details.checked ? "  (" + axis.reading.min + "…" + axis.reading.max + ")" : "")
               Accessible.name: axis.reading.name + ": " + text
             }
           }

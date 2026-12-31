@@ -8,9 +8,11 @@ DesktopPage {
   id: page
   helper: "appearance"
   SettingsSection {
+    id: themeCard
     controller: page.controller
     Layout.fillWidth: true
     title: "Desktop theme"
+    searchKey: "theme"
     iconName: "sun"
     RowLayout {
       Layout.fillWidth: true
@@ -50,37 +52,48 @@ DesktopPage {
             iconName: primary ? "circle-check" : ""
             Accessible.checkable: true
             Accessible.checked: primary
-            onClicked: if (!primary) page.run("mode", { mode: sample.modelData })
+            onClicked: if (!primary) page.run("mode", { mode: sample.modelData }, themeCard)
           }
         }
       }
     }
   }
   SettingsSection {
+    id: appCard
     Layout.fillWidth: true
     controller: page.controller
     visible: !!page.snapshot?.choices.length
     title: "Application appearance"
     iconName: "sparkles"
-    PageText {
-      controller: page.controller
-      text: "Fonts and icons apply to GTK and qt5ct/qt6ct apps. Quickshell uses the font and accent. Sign in again for session cursors and Hyprland borders."
-    }
     Repeater {
       model: page.snapshot?.choices ?? []
       delegate: ColumnLayout {
         id: option
         required property var modelData
         Layout.fillWidth: true
-        PageText { controller: page.controller; text: option.modelData.label }
-        SettingsChoice {
+        SettingsGrid {
+          id: optionGrid
           Layout.fillWidth: true
+          PageText { controller: page.controller; text: option.modelData.label }
+          SettingsChoice {
+            Layout.fillWidth: !optionGrid.inlineEditors
+            Layout.alignment: Qt.AlignRight
+            controller: page.controller
+            enabled: option.modelData.writable
+            Accessible.name: option.modelData.label
+            model: option.modelData.options
+            currentIndex: model.indexOf(option.modelData.current)
+            onActivated: index => page.run("set", { key: option.modelData.key, value: model[index] }, appCard)
+          }
+        }
+        PageText {
           controller: page.controller
-          enabled: option.modelData.writable
-          Accessible.name: option.modelData.label
-          model: option.modelData.options
-          currentIndex: model.indexOf(option.modelData.current)
-          onActivated: index => page.run("set", { key: option.modelData.key, value: model[index] })
+          color: page.controller.controlSecondaryText
+          text: option.modelData.key.startsWith("cursor") ? "Session cursor changes at next login."
+            : option.modelData.key === "accent-color" ? "Quickshell updates now. Hyprland borders change at next login."
+            : option.modelData.key.includes("font") ? "Quickshell, GTK and qt5ct/qt6ct apps."
+            : option.modelData.key.includes("icon") ? "GTK and qt5ct/qt6ct apps." : ""
+          visible: !!text
         }
       }
     }

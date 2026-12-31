@@ -61,8 +61,8 @@ test('Wi-Fi hierarchy puts current and saved connections before discovery and co
   assert.match(ui, /service\.connectNetwork\(row\.network\)/);
   assert.match(ui, /property bool unavailableExpanded: false/);
   assert.match(ui, /visible: page\.unavailableExpanded && count > 0/);
-  const positions = ['entries: page.currentNetworks', 'entries: page.availableSaved',
-    'entries: page.service.discoveredNetworks', 'entries: page.unavailableSaved', 'text: "Add hidden network…"'].map(text => ui.indexOf(text));
+  const positions = ['entries: page.currentNetworks', 'text: "Add hidden network…"', 'text: "Edit saved Wi-Fi profiles…"',
+    'entries: page.availableSaved', 'entries: page.service.discoveredNetworks', 'entries: page.unavailableSaved'].map(text => ui.indexOf(text));
   assert.ok(positions.every((position, i) => position >= 0 && (!i || position > positions[i - 1])));
   assert.match(service, /readonly property var knownNetworks: service\._networks\.filter\(network => network\.known\)/);
   assert.match(service, /service\.knownNetworks\.indexOf\(network\)/);

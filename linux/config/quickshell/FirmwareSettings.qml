@@ -41,7 +41,7 @@ ColumnLayout {
       columns: width < 320 ? 1 : 2
       PageText {
         controller: page.controller
-        text: page.firmware?.checked ? "Last checked at " + page.timestamp(page.firmware.checked)
+        text: page.firmware?.checked ? "Checked " + page.timestamp(page.firmware.checked)
           : page.firmware ? "Never checked" : page.service?.error ? "" : "Loading firmware information…"
       }
       SettingsButton {
@@ -101,7 +101,8 @@ ColumnLayout {
         }
         PageText {
           controller: page.controller
-          text: "Installed: " + (card.release.current || "Unknown") + "   →   Available: " + card.release.version
+          text: (card.release.current || "Unknown") + " → " + card.release.version
+          Accessible.name: "Installed: " + (card.release.current || "Unknown") + ". Available: " + card.release.version
         }
         PageText {
           controller: page.controller
@@ -114,9 +115,19 @@ ColumnLayout {
       ColumnLayout {
         Layout.fillWidth: true
         spacing: Design.spacing.small
-        UpdateHeading { text: "What changes" }
+        SettingsButton {
+          id: notesToggle
+          controller: page.controller
+          checkable: true
+          quiet: true
+          visible: !!card.release.description
+          text: checked ? "Hide release notes" : "Release notes"
+          iconName: checked ? "chevrons-down-up" : "layout-list"
+          description: text + " for " + card.release.name
+        }
         PageText {
           controller: page.controller
+          visible: notesToggle.checked || !card.release.description
           lineHeight: 1.25
           text: card.release.description ? page.notes(card.release) : "The vendor hasn’t provided release notes."
         }

@@ -4,6 +4,8 @@ import filecmp
 import os
 from pathlib import Path
 import subprocess
+import tempfile
+from settings_pages import prepare
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("output", type=Path, help="New directory for the rendered PNG files")
@@ -12,9 +14,15 @@ parser.add_argument("--bluetooth", action="store_true", help="Render Bluetooth p
 args = parser.parse_args()
 args.output.mkdir(parents=True, exist_ok=False)
 fixture = Path(__file__).resolve().with_name("BluetoothVisual.qml" if args.bluetooth else "SettingsVisual.qml")
-subprocess.run([os.environ.get("QMLTESTRUNNER", "/usr/lib/qt6/bin/qmltestrunner"), "-input", str(fixture)],
-  cwd=args.output, check=True, env={**os.environ, "QT_QPA_PLATFORM": "offscreen",
-    "QT_QUICK_BACKEND": "software", "QT_SCALE_FACTOR": "1", "LC_ALL": "C"})
+with tempfile.TemporaryDirectory() as work:
+  # LockSettingsPreview reads Quickshell services. Use the same inert imports as the page captures.
+  imports = []
+  if not args.bluetooth:
+    prepare(Path(work))
+    imports = ["-import", work]
+  subprocess.run([os.environ.get("QMLTESTRUNNER", "/usr/lib/qt6/bin/qmltestrunner"), *imports, "-input", str(fixture)],
+    cwd=args.output, check=True, env={**os.environ, "QT_QPA_PLATFORM": "offscreen",
+      "QT_QUICK_BACKEND": "software", "QT_SCALE_FACTOR": "1", "LC_ALL": "C"})
 images = sorted(args.output.glob("*.png"))
 expected = 36 if args.bluetooth else 16
 if len(images) != expected:

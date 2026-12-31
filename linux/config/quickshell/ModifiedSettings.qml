@@ -50,7 +50,7 @@ ColumnLayout {
   Caption {
     text: !page.prefs.ready ? "Loading preferences…"
       : !page.groups.length ? "No changes to reset in this session."
-      : "Only settings with a defined default for this session are shown."
+      : "Current → Default · Only resettable settings for this session"
   }
   Repeater {
     model: page.groups
@@ -60,7 +60,7 @@ ColumnLayout {
       readonly property bool confirming: page.reviewing === modelData.key
       Layout.fillWidth: true
       controller: page.controller
-      title: modelData.label
+      title: modelData.label + " · " + modelData.rows.length
       iconName: modelData.icon
       Repeater {
         model: group.modelData.rows
@@ -73,12 +73,13 @@ ColumnLayout {
             Layout.fillWidth: true
             Caption { text: row.field.label; color: page.controller.controlPrimaryText }
             Caption {
-              text: page.format(row.field, row.modelData.value) + "  →  " + page.format(row.field, row.field.resetValue) + " (default)"
+              text: page.format(row.field, row.modelData.value) + "  →  " + page.format(row.field, row.field.resetValue)
             }
           }
           SettingsButton {
             controller: page.controller
-            text: "Edit"
+            iconName: "chevron-right"
+            quiet: true
             description: "Edit " + row.field.label
             onClicked: page.openSetting(group.modelData.key, row.field.key)
           }

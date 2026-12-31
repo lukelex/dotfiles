@@ -67,6 +67,6 @@ test('connectivity gears open their Bluetooth or Wi-Fi page directly', () => {
       popup: { ...state, panel: { screen: 'origin' }, controller: { openSystemSettings: (...args) => calls.push(args) } } });
     assert.deepEqual(calls, [['origin', ...expected]]);
   }
-  assert.match(read('SystemSettings.qml'), /text: "Advanced Bluetooth settings…"[^\n]*blueman-manager/);
+  assert.match(read('SystemSettings.qml'), /text: "Open Blueman…"[^\n]*blueman-manager/);
   assert.doesNotMatch(source, /title: "(?:Network|Bluetooth) settings"/);
 });

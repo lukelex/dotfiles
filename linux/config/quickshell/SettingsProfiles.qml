@@ -19,6 +19,8 @@ SettingsSection {
   property string operation: ""
   readonly property bool working: pending !== 0
   title: "Preference profiles"
+  searchKey: "profiles"
+  summary: "Import or export"
   iconName: "layout-list"
   collapsible: true
   expanded: false
@@ -98,7 +100,7 @@ SettingsSection {
     color: profiles.controller.controlSecondaryText
   }
   Caption {
-    text: "Save a named JSON file, such as Work.json. Profiles include settings with defaults for this session, including unchanged values."
+    text: "Includes unchanged settings with defaults for this session."
   }
   Flow {
     Layout.fillWidth: true

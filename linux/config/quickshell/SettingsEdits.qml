@@ -8,6 +8,10 @@ QtObject {
   property var redoStack: []
   property var pending: null
   property string message: ""
+  function clearFeedback() {
+    if (pending) pending.leftPage = true
+    message = ""
+  }
   readonly property bool ready: active && !preferences.busy && !pending
   readonly property var last: undoStack[undoStack.length - 1]
   readonly property var next: redoStack[redoStack.length - 1]
@@ -48,7 +52,7 @@ QtObject {
   }
   function finish() {
     if (preferences.busy || !pending) return
-    const { entry, action, target } = pending
+    const { entry, action, target, leftPage } = pending
     pending = null
     if (preferences.error || !preferences.matches(target)) {
       message = "Could not confirm the change."
@@ -57,11 +61,11 @@ QtObject {
     if (action === "undo") {
       undoStack = undoStack.slice(0, -1)
       redoStack = redoStack.concat([entry])
-      message = "Change undone"
+      message = leftPage ? "" : "Change undone"
     } else {
       undoStack = undoStack.concat([entry]).slice(-20)
       redoStack = action === "redo" ? redoStack.slice(0, -1) : []
-      message = action === "redo" ? "Change restored" : entry.label
+      message = leftPage ? "" : action === "redo" ? "Change restored" : entry.label
     }
   }
 }

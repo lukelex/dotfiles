@@ -13,7 +13,7 @@ TestCase {
   when: windowShown
   width: 760
   // The wide lock preview scales with its width, including the expanded error case.
-  height: 960
+  height: 1800
   property bool dark: true
   property bool compact: false
   property bool wayland: false
@@ -80,6 +80,7 @@ TestCase {
         Layout.fillWidth: true
         controller: test.theme
         wallpaper: ""
+        daylightLibrary: ({ mode: "still" })
       }
       SettingsSection {
         visible: !test.wayland

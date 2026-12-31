@@ -13,6 +13,7 @@ SettingsTextField {
   property var applications: []
   property string section: ""
   property bool local: false
+  property var localCards: []
   onSectionChanged: local = false
   onActiveFocusChanged: if (!activeFocus && !searching) local = false
   readonly property real availableWidth: Window.width - 80
@@ -23,7 +24,14 @@ SettingsTextField {
   readonly property var entries: {
     if (!searching) return []
     const all = Search.prepare(sections, fields, controller.batteryAvailable, applications)
-    return local ? all.filter(entry => entry.result.section === section && entry.result.key) : all
+    if (!local) return all
+    const scoped = all.filter(entry => entry.result.section === section && entry.result.key)
+    for (const card of localCards) {
+      if (scoped.some(entry => entry.result.label.endsWith(" · " + card.title))) continue
+      scoped.push({ terms: Search.normalize(card.title),
+        result: { section, label: card.title, card } })
+    }
+    return scoped
   }
   readonly property var matches: Search.results(text, entries)
   // Update visible labels in place; replacing the whole model discards every delegate.
@@ -32,10 +40,11 @@ SettingsTextField {
     if (rows.count > matches.length)
       rows.remove(matches.length, rows.count - matches.length)
     for (let i = 0; i < matches.length; i++) {
-      if (i === rows.count)
-        rows.append({ label: matches[i].label })
-      else
-        rows.setProperty(i, "label", matches[i].label)
+      const hit = matches[i]
+      const page = sections.find(item => item.key === (hit.section === "display" ? "monitors" : hit.section))
+      const row = { label: hit.label, symbol: local ? "" : page?.icon ?? "", standalone: !!hit.card }
+      if (i === rows.count) rows.append(row)
+      else rows.set(i, row)
     }
     results.currentIndex = matches.length ? 0 : -1
     if (results.contentY !== results.originY)
@@ -110,6 +119,8 @@ SettingsTextField {
         id: result
         required property int index
         required property string label
+        required property string symbol
+        required property bool standalone
         property var pressedMatch
         width: results.width
         padding: 10
@@ -128,29 +139,42 @@ SettingsTextField {
           border.color: search.controller.controlActiveIcon
           color: Design.actionFill(search.controller, result.ListView.isCurrentItem, result.hovered, result.down, "transparent")
         }
-        contentItem: Column {
-          id: resultText
-          readonly property int separator: result.label.indexOf(" · ")
-          spacing: Design.spacing.tight
-          Text {
-            width: parent.width
-            text: resultText.separator < 0 ? result.label : result.label.slice(resultText.separator + 3)
-            wrapMode: Text.Wrap
-            textFormat: Text.PlainText
-            font.family: search.controller.fontFamily
-            font.pixelSize: Design.typography.body
-            font.bold: result.ListView.isCurrentItem
-            color: search.controller.controlPrimaryText
+        contentItem: Row {
+          spacing: Design.spacing.related
+          LucideIcon {
+            id: destinationIcon
+            visible: !!result.symbol
+            anchors.verticalCenter: parent.verticalCenter
+            width: Design.icon.header
+            height: width
+            source: visible ? search.controller.icon(result.symbol) : ""
+            color: result.ListView.isCurrentItem ? search.controller.controlActiveIcon : search.controller.controlSecondaryText
           }
-          Text {
-            width: parent.width
-            visible: resultText.separator >= 0 && !search.local
-            text: result.label.slice(0, resultText.separator)
-            wrapMode: Text.Wrap
-            textFormat: Text.PlainText
-            font.family: search.controller.fontFamily
-            font.pixelSize: Design.typography.caption
-            color: search.controller.controlSecondaryText
+          Column {
+            id: resultText
+            width: parent.width - (destinationIcon.visible ? destinationIcon.width + parent.spacing : 0)
+            readonly property int separator: result.standalone ? -1 : result.label.indexOf(" · ")
+            spacing: Design.spacing.tight
+            Text {
+              width: parent.width
+              text: resultText.separator < 0 ? result.label : result.label.slice(resultText.separator + 3)
+              wrapMode: Text.Wrap
+              textFormat: Text.PlainText
+              font.family: search.controller.fontFamily
+              font.pixelSize: Design.typography.body
+              font.bold: result.ListView.isCurrentItem
+              color: search.controller.controlPrimaryText
+            }
+            Text {
+              width: parent.width
+              visible: resultText.separator >= 0 && !search.local
+              text: result.label.slice(0, resultText.separator)
+              wrapMode: Text.Wrap
+              textFormat: Text.PlainText
+              font.family: search.controller.fontFamily
+              font.pixelSize: Design.typography.caption
+              color: search.controller.controlSecondaryText
+            }
           }
         }
       }

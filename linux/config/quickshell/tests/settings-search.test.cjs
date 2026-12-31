@@ -44,9 +44,11 @@ test('registered groups contain unique fields routed to their own section', () =
     + '\n({ pages, fieldGroups, sectionFor })');
   const pages = registry.pages(true);
   assert.equal(new Set(pages.map(p => p.key)).size, pages.length);
+  assert.equal(new Set(pages.map(p => p.icon)).size, pages.length);
   assert.ok(!registry.pages(false).some(p => p.key === 'lockScreen'));
   const keys = new Set();
   for (const [section, groups] of Object.entries(registry.fieldGroups())) {
+    for (const group of groups) assert.ok(fs.existsSync(require.resolve('../../lucide/svg/' + group.icon + '.svg')));
     for (const key of groups.flatMap(group => group.keys)) {
       assert.equal(registry.sectionFor(key), section);
       assert.ok(!keys.has(key), key);
@@ -57,6 +59,29 @@ test('registered groups contain unique fields routed to their own section', () =
     assert.ok(fs.existsSync(require.resolve('../../lucide/svg/' + page.icon + '.svg')));
     if (page.page) assert.ok(fs.existsSync(require.resolve('../' + page.page + '.qml')));
   }
+});
+
+test('common tasks find their owner without indexing incidental prose first', () => {
+  const pages = vm.runInNewContext(fs.readFileSync(require.resolve('../SettingsRegistry.js'), 'utf8') + '\npages(true)');
+  const { fields } = require('../../system-settings/schema.json');
+  for (const [query, target] of Object.entries({
+    'dark mode': 'card:theme', 'default browser': 'role:Browser', 'trackpad speed': 'input.sensitivity',
+    'wifi password': 'connectivity', 'mute notifications': 'delivery', 'turn off screen': 'idle.screenOffSeconds',
+    'bluetooth battery': 'connectivity.bluetoothBatteryAlerts', 'user services': 'card:services',
+    'default applications': 'defaults', 'startup applications': 'startup', 'VPN': 'vpn'
+  })) {
+    const [hit] = search(query, pages, fields, true);
+    assert.equal(hit.key || hit.section, target, query);
+  }
+  assert.equal(search('restart', pages, fields, true).some(row => row.key === 'lockScreen.largePrompt'), false);
+});
+
+test('IDLE-01: show elapsed time in order, keeping ties and omitting disabled timers', () => {
+  const { idleSteps } = vm.runInNewContext(fs.readFileSync(require.resolve('../SettingsRegistry.js'), 'utf8') + '\n({ idleSteps })');
+  const fields = require('../../system-settings/schema.json').fields.filter(f => f.key.startsWith('idle.') && f.kind === 'number');
+  const values = { 'idle.lockSeconds': 90, 'idle.screenOffSeconds': 90, 'idle.dimSeconds': 0 };
+  const steps = idleSteps(fields, { value: key => values[key] });
+  assert.deepEqual(Array.from(steps, s => [s.icon, s.seconds]), [['lock', 90], ['monitor-off', 90]]);
 });
 
 test('notification app results carry stable keys rather than sorted positions', () => {

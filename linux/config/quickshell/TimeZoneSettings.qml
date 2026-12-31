@@ -111,15 +111,15 @@ SettingsSection {
           spacing: Design.spacing.small
           Layout.alignment: Qt.AlignRight
           Layout.minimumWidth: row.zone && !!row.key ? 124 : 0
-          Rectangle {
+          RowLayout {
             visible: row.current
-            radius: Design.radius.control
-            implicitWidth: badge.implicitWidth + 20
-            implicitHeight: 28
-            color: card.controller.controlActive
+            LucideIcon {
+              Layout.preferredWidth: Design.icon.header
+              Layout.preferredHeight: Design.icon.header
+              source: card.controller.icon("circle-check")
+              color: card.controller.controlActiveIcon
+            }
             PageText {
-              id: badge
-              anchors.centerIn: parent
               controller: card.controller
               text: "Current"
             }

@@ -8,6 +8,7 @@ import QtQuick.Controls.Basic as Controls
 
 ColumnLayout {
   id: page
+  readonly property alias setupActions: setupActions
   required property var controller
   required property var service
   spacing: 16
@@ -437,7 +438,7 @@ ColumnLayout {
   SettingsSection {
     Layout.fillWidth: true
     controller: page.controller
-    title: "Wi-Fi connection"
+    title: "Connection"
     enabled: !page.setup
     iconName: "wifi"
   RowLayout {
@@ -476,12 +477,17 @@ ColumnLayout {
   RowLayout {
     Layout.fillWidth: true
     visible: page.currentNetworks.length === 0
-    LucideIcon { Layout.preferredWidth: 22; Layout.preferredHeight: 22; source: page.controller.icon(page.radioReady ? "wifi-zero" : "wifi-off"); color: page.controller.controlSecondaryText }
+    LucideIcon {
+      Layout.preferredWidth: 22
+      Layout.preferredHeight: 22
+      source: page.controller.icon(!page.service.wifiAvailable ? "unplug" : page.radioReady ? "wifi-zero" : "wifi-off")
+      color: page.controller.controlSecondaryText
+    }
     Label {
       Layout.fillWidth: true
       text: !page.service.wifiAvailable ? "No Wi-Fi adapter available"
         : !page.service.wifiHardwareEnabled ? "Wi-Fi is hardware blocked"
-        : !page.service.wifiEnabled ? "Wi-Fi is off" : "Not connected · choose a network below"
+        : !page.service.wifiEnabled ? "Wi-Fi is off" : "Not connected"
     }
   }
   Label {
@@ -489,6 +495,25 @@ ColumnLayout {
     visible: page.service.wifiError !== "" && !page.errorHasRow
     text: (page.actionKey ? page.actionName + ": " : "") + page.service.wifiError
     color: page.controller.controlWarningText
+  }
+  Flow {
+    id: setupActions
+    Layout.fillWidth: true
+    spacing: 8
+    Button {
+      quiet: true
+      iconName: "wifi"
+      text: "Add hidden network…"
+      enabled: !page.setup && page.radioReady
+      onClicked: page.configure("hidden")
+    }
+    Button {
+      quiet: true
+      iconName: "sliders"
+      text: "Edit saved Wi-Fi profiles…"
+      enabled: !page.setup
+      onClicked: page.configure("edit")
+    }
   }
   }
 
@@ -512,16 +537,17 @@ ColumnLayout {
     Label {
       Layout.fillWidth: true
       visible: page.service.discoveredNetworks.length === 0
-      text: page.service.wifiRescanSuspended ? "Requesting scan…" : "No new networks found. Use Scan again to refresh."
+      text: page.service.wifiRescanSuspended ? "Requesting scan…" : "No new networks found."
     }
   }
   SettingsSection {
     Layout.fillWidth: true
     visible: page.unavailableSaved.length > 0
     controller: page.controller
-    title: "Unavailable saved networks (" + page.unavailableSaved.length + ")"
+    title: "Unavailable saved networks"
+    summary: String(page.unavailableSaved.length)
     enabled: !page.setup
-    iconName: "wifi-off"
+    iconName: "wifi-zero"
     collapsible: true
     expanded: page.unavailableExpanded
     onToggled: {
@@ -533,28 +559,6 @@ ColumnLayout {
       entries: page.unavailableSaved
       offline: true
       visible: page.unavailableExpanded && count > 0
-    }
-  }
-  SettingsSection {
-    Layout.fillWidth: true
-    controller: page.controller
-    title: "Advanced network setup"
-    iconName: "settings"
-    Button {
-      Layout.fillWidth: true
-      quiet: true
-      iconName: "wifi"
-      text: "Add hidden network…"
-      enabled: !page.setup && page.radioReady
-      onClicked: page.configure("hidden")
-    }
-    Button {
-      Layout.fillWidth: true
-      quiet: true
-      iconName: "settings"
-      text: "Edit saved Wi-Fi profiles…"
-      enabled: !page.setup
-      onClicked: page.configure("edit")
     }
   }
 }

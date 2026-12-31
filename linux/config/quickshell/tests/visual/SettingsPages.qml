@@ -286,7 +286,7 @@ TestCase {
     page.finish(0, JSON.stringify(Object.assign({}, page.snapshot, {users: page.users.concat([alice])})), "")
     compare(page.expandedKey, "1002:alice")
     verify(!page.adding)
-    tryVerify(() => button(page, "Set password…")?.activeFocus === true)
+    tryVerify(() => button(page, "Set password in terminal…")?.activeFocus === true)
     waitForRendering(app)
     checkLayout(app.viewport, app.viewport.contentItem, "created account")
     button(page, "Add to wheel…").click()
@@ -304,7 +304,7 @@ TestCase {
     page.snapshot = {users: [], manage: false}
     compare(page.others.count, 0)
     verify(!button(page, "Add user…"))
-    verify(!button(page, "Change password…"))
+    verify(!button(page, "Change password in terminal…"))
   }
   function test_networkDrafts() {
     narrow = true
@@ -383,6 +383,30 @@ TestCase {
     keyClick(Qt.Key_F, Qt.ControlModifier | Qt.ShiftModifier)
     compare((test.Window.activeFocusItem as SettingsSearch).placeholderText, "Search this page")
     keyClick(Qt.Key_Escape)
+    app.startSearch("dark mode")
+    keyClick(Qt.Key_Return)
+    tryCompare(app, "section", "appearance")
+    tryVerify(() => button(app, "Light")?.activeFocus === true)
+    app.startSearch("user services")
+    keyClick(Qt.Key_Return)
+    tryCompare(app, "section", "startup")
+    tryVerify(() => test.Window.activeFocusItem?.Accessible.name === "Filter services")
+    app.navigate("environment")
+    tryVerify(() => !!app.currentPage.desktopPage?.snapshot)
+    keyClick(Qt.Key_F, Qt.ControlModifier | Qt.ShiftModifier)
+    const local = test.Window.activeFocusItem as SettingsSearch
+    local.text = "Add variable"
+    tryCompare(local, "text", "Add variable")
+    keyClick(Qt.Key_Return)
+    tryVerify(() => test.Window.activeFocusItem?.Accessible.name === "Variable name")
+    app.startSearch("default browser")
+    keyClick(Qt.Key_Return)
+    tryCompare(app, "section", "defaults")
+    tryVerify(() => test.Window.activeFocusItem?.Accessible.name === "Browser")
+    app.startSearch("mute notifications")
+    keyClick(Qt.Key_Return)
+    tryCompare(app, "section", "notifications")
+    tryVerify(() => button(app, "Do Not Disturb")?.activeFocus === true)
   }
   Component {
     id: history
@@ -417,7 +441,9 @@ TestCase {
     const edits = createTemporaryObject(history, test)
     const field = { key: "audio.volumeStep", label: "Volume step" }
     edits.edit(field, 6)
+    edits.clearFeedback()
     tryVerify(() => edits.canUndo)
+    compare(edits.message, "")
     edits.edit(field, 7)
     tryVerify(() => edits.canUndo)
     edits.undo()
@@ -750,6 +776,16 @@ TestCase {
       }
       waitForRendering(app)
       verify(app.currentPage.viewport.width > 0, key)
+      if (key === "desktop") {
+        const comfortable = findChild(app.currentPage, "density-comfortable")
+        const compact = findChild(app.currentPage, "density-compact")
+        for (const option of [comfortable, compact]) {
+          verify(!!option)
+          verify(option.height >= option.contentItem.implicitHeight + option.verticalPadding * 2,
+            option.text + " preview exceeds its button")
+        }
+        if (narrow) verify(compact.mapToItem(comfortable, 0, 0).y >= comfortable.height)
+      }
       if (key === "desktop" && narrow) {
         app.viewport.contentY = app.viewport.originY + Math.max(0, app.viewport.contentHeight - app.viewport.height)
         waitForRendering(app)
@@ -757,10 +793,12 @@ TestCase {
       checkLayout(app.viewport, app.viewport.contentItem, key)
       grabImage(app).save(data.tag + "-" + key + ".png")
       if (key === "lockScreen") {
+        verify(!button(app, "OLED protection"))
+        app.revealField("lockScreen.oledProtection")
+        tryVerify(() => !!button(app, "OLED protection"))
         const oled = button(app, "OLED protection")
         verify(!!oled && oled.enabled)
         compare(oled.checked, false)
-        app.revealField("lockScreen.oledProtection")
         tryVerify(() => oled.activeFocus)
         keyClick(Qt.Key_Space)
         tryCompare(oled, "checked", true)

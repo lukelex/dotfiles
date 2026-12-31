@@ -108,6 +108,11 @@ ColumnLayout {
     Connections {
       target: notifications.settingsWindow
       function onRevealField(key) {
+        if (key === "delivery") {
+          notificationOptions.scrollView.restoreHeaderOffset(0)
+          dndToggle.forceActiveFocus(Qt.ShortcutFocusReason)
+          return
+        }
         const card = ({ quietHours: quietCard, sound: soundCard, presentation: popupCard, privacy: privacyCard })[key]
         if (!card) return
         notificationOptions[key + "Expanded"] = true
@@ -125,6 +130,7 @@ ColumnLayout {
       title: "Notification delivery"
       iconName: "bell"
     Toggle {
+      id: dndToggle
       Layout.fillWidth: true
       text: "Do Not Disturb"
       iconName: "bell-off"
@@ -277,7 +283,7 @@ ColumnLayout {
     SettingsSubsection {
       id: popupCard
       Layout.fillWidth: true
-      iconName: "settings"
+      iconName: "message-square"
       title: "Popups"
       summary: popupPosition.displayText + " · " + popupDuration.displayText
       description: "Choose where popups appear, how long they stay and whether notifications animate."
@@ -371,7 +377,7 @@ ColumnLayout {
       Layout.fillWidth: true
       iconName: "lock"
       title: "Privacy & history"
-      summary: retention.displayText
+      summary: lockPrivacy.displayText + " · " + retention.displayText
       description: "Control message previews, lock-screen visibility and how long notification history is kept."
       collapsible: true
       expanded: notificationOptions.privacyExpanded
@@ -393,6 +399,7 @@ ColumnLayout {
         Accessible.description: "Controls the lock-screen notification panel. Message bodies are always hidden; choose whether titles or app names are shown."
       }
       Choice {
+        id: lockPrivacy
         Layout.fillWidth: true
         Layout.minimumWidth: 0
         model: [

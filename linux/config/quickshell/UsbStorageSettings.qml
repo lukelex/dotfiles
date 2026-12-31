@@ -76,7 +76,7 @@ ColumnLayout {
     Layout.fillWidth: true
     controller: page.controller
     title: "USB drives"
-    iconName: "hard-drive"
+    iconName: "usb"
     Label {
       Layout.fillWidth: true
       visible: page.service.devices.length === 0 && !page.service.readError
@@ -152,7 +152,7 @@ ColumnLayout {
     iconName: "network"
     Label {
       Layout.fillWidth: true
-      text: "Currently mounted filesystems configured in fstab. System mounts are omitted."
+      text: "Non-system mounts from fstab."
       color: page.controller.controlSecondaryText
     }
     StorageRows {

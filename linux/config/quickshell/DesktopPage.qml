@@ -14,6 +14,25 @@ ColumnLayout {
   property var requestOptions: null
   property bool standaloneRust: false
   property bool showStatusRow: true
+  property bool headerRefresh: false
+  property string operation: ""
+  property SettingsSection feedbackCard: null
+  readonly property string feedback: busy ? progress : error || notice
+  Binding {
+    target: page.feedbackCard
+    when: !!page.feedbackCard
+    property: "statusText"
+    value: page.feedback
+  }
+  Binding {
+    target: page.feedbackCard
+    when: !!page.feedbackCard
+    property: "statusError"
+    value: !!page.error
+  }
+  readonly property string progress: operation === "read" ? "Refreshing…"
+    : operation === "check" ? "Checking repositories…" : operation === "aur" ? "Checking AUR…"
+    : operation === "remove" ? "Removing…" : "Saving changes…"
   property var snapshot: null
   property string error: ""
   property string notice: ""
@@ -22,8 +41,10 @@ ColumnLayout {
   property string payload
   default property alias sections: body.data
   spacing: Design.spacing.card
-  function run(action = "read", args = {}) {
+  function run(action = "read", args = {}, card = null) {
     if (!helper || busy) return
+    feedbackCard = card
+    operation = action
     if (requestOptions) args = Object.assign({}, requestOptions, args)
     error = ""
     notice = ""
@@ -60,13 +81,14 @@ ColumnLayout {
   property RowLayout statusRow: RowLayout {
     parent: page
     Layout.fillWidth: true
-    visible: page.showStatusRow && !!page.helper
+    visible: page.showStatusRow && !!page.helper && (!page.headerRefresh || (!page.feedbackCard?.visible && !!page.feedback))
     PageText {
       controller: page.controller
-      text: page.busy ? "Working…" : page.error || page.notice
+      text: page.feedbackCard?.visible ? "" : page.feedback
       color: page.error ? page.controller.controlWarningText : page.controller.controlSecondaryText
     }
     SettingsButton {
+      visible: !page.headerRefresh
       controller: page.controller
       text: "Refresh"
       iconName: "refresh-cw"

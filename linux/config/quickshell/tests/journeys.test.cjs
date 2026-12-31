@@ -60,8 +60,10 @@ test('VPN-01: panel uses the same guarded activation as Network settings', () =>
   assert.match(read('VpnPanel.qml'), /module: "NetworkSettings.qml"[^]*profilesOnly: true/);
   const action = read('NetworkSettings.qml').match(/page.run\("vpn".*/)[0];
   const modelData = { uuid: 'selected', activation: '/active/1', name: 'Duplicate name' };
-  vm.runInNewContext(action, { tunnel: { modelData }, page: { run(command, target) {
+  const profileSection = {};
+  vm.runInNewContext(action, { profileSection, tunnel: { modelData }, page: { run(command, target, feedbackCard) {
     assert.equal(command, 'vpn');
+    assert.equal(feedbackCard, profileSection);
     assert.deepEqual({ ...target }, { uuid: 'selected', activation: '/active/1' });
   } } });
 });

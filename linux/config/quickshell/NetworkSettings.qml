@@ -22,23 +22,26 @@ DesktopPage {
     Layout.fillWidth: true
     controller: page.controller
     title: "Ethernet"
+    searchKey: "ethernet"
     iconName: "ethernet-port"
-    PageText {
-      controller: page.controller
-      text: !page.network?.ethernetAvailable ? "No wired interface available"
-        : page.network.ethernetError || page.network.ethernetName || page.network.ethernetStatus(page.network.ethernetDevice)
-    }
-    SettingsButton {
-      controller: page.controller
-      visible: !!page.network?.ethernetAvailable
-      enabled: !page.network?.ethernetBusy
-      text: page.network?.ethernetConnected ? "Disconnect Ethernet" : "Connect Ethernet"
-      onClicked: page.network.setEthernetEnabled(!page.network.ethernetConnected)
-    }
-    SettingsButton {
-      controller: page.controller
-      text: "Wi-Fi settings"
-      onClicked: page.settingsWindow.navigate("connectivity")
+    RowLayout {
+      Layout.fillWidth: true
+      PageText {
+        controller: page.controller
+        color: page.network?.ethernetError ? page.controller.controlWarningText : page.controller.controlPrimaryText
+        text: !page.network?.ethernetAvailable ? "No wired interface available"
+          : page.network.ethernetError || [page.network.ethernetName === "Ethernet" ? "" : page.network.ethernetName,
+            page.network.ethernetConnected && !page.network.ethernetBusy ? "Connected"
+              : page.network.ethernetStatus(page.network.ethernetDevice)].filter(Boolean).join(" · ")
+      }
+      SettingsButton {
+        controller: page.controller
+        visible: !!page.network?.ethernetAvailable
+        enabled: !page.network?.ethernetBusy
+        text: page.network?.ethernetBusy ? "Updating…" : page.network?.ethernetConnected ? "Disconnect" : "Connect"
+        description: text + " Ethernet"
+        onClicked: page.network.setEthernetEnabled(!page.network.ethernetConnected)
+      }
     }
   }
   SettingsSection {
@@ -47,7 +50,7 @@ DesktopPage {
     controller: page.controller
     visible: !page.profilesOnly && !!page.vpn?.installed
     title: "NordVPN"
-    iconName: "lock"
+    iconName: "shield"
     PageText { controller: page.controller; text: page.vpn?.error || page.vpn?.statusError || page.vpn?.statusText || "" }
     SettingsChoice {
       controller: page.controller
@@ -89,7 +92,7 @@ DesktopPage {
     Layout.fillWidth: true
     controller: page.controller
     title: "VPN and WireGuard profiles"
-    iconName: "lock"
+    iconName: "key-round"
     PageText {
       visible: !tunnels.count && !page.busy && !page.error
       controller: page.controller
@@ -98,7 +101,7 @@ DesktopPage {
     Repeater {
       id: tunnels
       model: page.snapshot?.profiles.filter(row => row.vpn) ?? []
-      delegate: ColumnLayout {
+      delegate: RowLayout {
         id: tunnel
         required property var modelData
         Layout.fillWidth: true
@@ -114,7 +117,7 @@ DesktopPage {
           enabled: !page.busy && !tunnel.modelData.pending
           onClicked: {
             if (page.profilesOnly) page.settingsWindow.requestOpen(true)
-            page.run("vpn", { uuid: tunnel.modelData.uuid, activation: tunnel.modelData.activation })
+            page.run("vpn", { uuid: tunnel.modelData.uuid, activation: tunnel.modelData.activation }, profileSection)
           }
         }
       }
@@ -125,10 +128,12 @@ DesktopPage {
     Layout.fillWidth: true
     controller: page.controller
     title: "DNS for active connections"
+    id: dnsCard
+    searchKey: "dns"
     iconName: "network"
     PageText {
       controller: page.controller
-      text: connections.count ? "Saved changes take effect on reconnect. Clear the list and allow automatic DNS to reset."
+      text: connections.count ? "Applies on reconnect. To reset, clear servers and allow automatic DNS."
         : "No editable active profiles."
     }
     Repeater {
@@ -171,7 +176,7 @@ DesktopPage {
               enabled: (automatic.checked || !!servers.text.trim())
                 && (servers.text !== family.modelData.servers || automatic.checked === family.modelData.ignore)
               onClicked: page.run("dns", { uuid: profile.modelData.uuid, previous: family.modelData,
-                servers: servers.text, ignore: !automatic.checked })
+                servers: servers.text, ignore: !automatic.checked }, dnsCard)
             }
           }
         }
@@ -179,6 +184,7 @@ DesktopPage {
     }
   }
   SettingsSection {
+    id: proxyCard
     Layout.fillWidth: true
     controller: page.controller
     visible: !page.profilesOnly && !!page.snapshot?.proxy
@@ -187,7 +193,7 @@ DesktopPage {
     iconName: "globe"
     PageText {
       controller: page.controller
-      text: "GNOME proxy mode: " + (page.snapshot?.proxy?.mode ?? "") + ". Applies to apps using GNOME settings."
+      text: "Current: " + (page.snapshot?.proxy?.mode ?? "") + " · Apps using GNOME settings"
     }
     SettingsChoice {
       id: mode
@@ -268,8 +274,15 @@ DesktopPage {
           values[row.modelData.protocol] = row.draft
         }
         page.run("proxy", { mode: mode.selected, previous: page.snapshot.proxy,
-          endpoints: values, bypass: bypass.text, url: url.text.trim() })
+          endpoints: values, bypass: bypass.text, url: url.text.trim() }, proxyCard)
       }
     }
+  }
+  SettingsButton {
+    visible: !page.profilesOnly
+    controller: page.controller
+    iconName: "wifi"
+    text: "Wi-Fi settings"
+    onClicked: page.settingsWindow.navigate("connectivity")
   }
 }

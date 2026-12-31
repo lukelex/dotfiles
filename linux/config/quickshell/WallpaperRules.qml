@@ -106,7 +106,7 @@ ColumnLayout {
       text: editor.library.reduceMotion ? "Paused while Reduce motion is on."
         : editor.library.onBattery ? "Paused on battery."
         : daylight.selected < 0 ? "Ambient transitions apply to built-in landscapes only."
-        : "Clouds, mist, reflections and auroras shift gently between still images. Each fade lasts six seconds."
+        : "Clouds, mist, reflections and auroras fade over 6 seconds."
     }
     SettingsToggle {
       Layout.fillWidth: true
@@ -117,7 +117,7 @@ ColumnLayout {
       onClicked: editor.library.run("seasonalVariation", editor.library.state.seasonalVariation ? 0 : 1)
     }
     Detail {
-      text: "Built-in landscapes follow the seasons of their own region. Weather is controlled separately."
+      text: "Uses each landscape’s local seasons."
     }
     SettingsToggle {
       Layout.fillWidth: true
@@ -183,7 +183,7 @@ ColumnLayout {
     }
     Detail {
       visible: weatherShuffle.visible && weatherShuffle.checked
-      text: "Matching landscapes are three times as likely to appear. If Clock & weather has no recent reading, all eligible landscapes have equal chances."
+      text: "Weather matches are 3× more likely. Without recent weather, all landscapes have equal chances."
     }
     SettingsToggle {
       Layout.fillWidth: true

@@ -41,6 +41,9 @@ FloatingWindow {
     pageActive: window.visible && window.section === "input"
   }
   onSectionChanged: {
+    searchReveal.waiting = false
+    cardReveal.stop()
+    edits.clearFeedback()
     restorePage.stop()
     if (visible && service?.reduceMotion === false) pageFade.restart()
     if (visible && navigation[position]?.section !== section) {
@@ -81,9 +84,17 @@ FloatingWindow {
     id: searchReveal
     property string destination
     property string key
+    property bool waiting: false
+    readonly property bool reading: !!window.currentPage?.desktopPage?.busy
+    onReadingChanged: if (waiting && !reading) {
+      waiting = false
+      if (window.visible && content.activeFocus && !settingsSearch.activeFocus) restart()
+    }
     interval: 32
     onTriggered: {
-      if (window.visible && window.section === destination) window.revealField(key)
+      if (!window.visible || window.section !== destination) return
+      if (reading && (key.startsWith("card:") || key.startsWith("role:"))) waiting = true
+      else window.revealField(key)
     }
   }
 
@@ -111,6 +122,7 @@ FloatingWindow {
     if (!view || view.dragging) return
     restorePage.stop()
     searchReveal.stop()
+    cardReveal.stop()
     view.cancelFlick()
     if (view instanceof ListView) {
       if (bottom) view.positionViewAtEnd()
@@ -153,6 +165,7 @@ FloatingWindow {
   }
 
   function open(targetScreen) {
+    searchReveal.waiting = false
     searchReveal.stop()
     restorePage.stop()
     settingsSearch.clear()
@@ -172,14 +185,50 @@ FloatingWindow {
     return Registry.destination(name, sections, supportedFields, controller.batteryAvailable, service?.applications ?? [])
   }
   function startSearch(query) {
+    settingsSearch.local = false
     settingsSearch.forceActiveFocus(Qt.ShortcutFocusReason)
     settingsSearch.text = query
     settingsSearch.selectAll()
   }
+  // Only inspect the active page during page search. Never index input values.
+  function visibleCards(item) {
+    if (!item || !item.visible) return []
+    if (item instanceof SettingsSection) return [item]
+    const cards = []
+    for (const child of item.children)
+      cards.push(...visibleCards(child))
+    return cards
+  }
+  function revealCard(card) {
+    if (!card?.visible) return
+    const view = viewport
+    if (card.enabled && card.collapsible && !card.expanded && card.expandOnSearch) card.toggled()
+    cardReveal.targetCard = card
+    cardReveal.view = view
+    cardReveal.restart()
+  }
+  Timer {
+    id: cardReveal
+    property SettingsSection targetCard
+    property Flickable view
+    interval: 32
+    onTriggered: {
+      const card = targetCard
+      if (!card?.visible || !view || view !== window.viewport || view.moving) return
+      if (window.currentPage === preferencesLoader.item) window.revealRow(card)
+      else {
+        const y = card.mapToItem(view.contentItem, 0, 0).y
+        view.contentY = Math.max(view.originY, Math.min(y - 12, view.originY + view.contentHeight - view.height))
+        if (card.collapsible) card.heading.forceActiveFocus(Qt.ShortcutFocusReason)
+        else card.forceActiveFocus(Qt.ShortcutFocusReason)
+      }
+    }
+  }
   function showSetting(destination, key) {
+    searchReveal.waiting = false
     content.forceActiveFocus()
     navigate(destination)
-    if (destination === "connectivity" && key && key !== "connectivity.wifiSuggestions")
+    if (destination === "connectivity" && key.startsWith("connectivity.") && key !== "connectivity.wifiSuggestions")
       connectivityAdvanced = true
     searchReveal.destination = destination
     searchReveal.key = key === "weather.city" && controller.preferences.value("weather.locationMode", "automatic") !== "fixed"
@@ -264,6 +313,11 @@ FloatingWindow {
     contentItem: ColumnLayout {
       spacing: 12
       Label { text: "Keyboard shortcuts"; font.bold: true; Accessible.role: Accessible.Heading }
+      Label {
+        Layout.fillWidth: true
+        visible: window.section === "lockScreen"
+        text: "On the lock screen, type your password, then Ctrl+R to restart or Ctrl+P to shut down. Enter confirms; Esc cancels."
+      }
       Repeater {
         model: [["Find settings", "Ctrl+F"], ["Find on page", "Ctrl+Shift+F"], ["Back / forward", "Alt+← / →"],
           ["Page top / bottom", "Alt+Home / End"],
@@ -581,7 +635,11 @@ FloatingWindow {
         fields: window.supportedFields
         Layout.preferredWidth: Math.min(300, content.width * 0.44)
         Layout.fillWidth: content.width < 460
-        onChosen: result => window.showSetting(result.section, result.key)
+        localCards: local && searching ? window.visibleCards(window.viewport?.contentItem) : []
+        onChosen: result => {
+          if (result.card) window.revealCard(result.card)
+          else window.showSetting(result.section, result.key)
+        }
       }
       SoundButton {
         visible: window.scrollablePage
@@ -783,6 +841,16 @@ FloatingWindow {
                 }
                 border.width: sectionButton.visualFocus ? Design.stroke.focus : 0
                 border.color: window.controller.controlActiveIcon
+                Rectangle {
+                  visible: sectionButton.Accessible.selected
+                  anchors.left: parent.left
+                  anchors.leftMargin: 3
+                  anchors.verticalCenter: parent.verticalCenter
+                  width: 3
+                  height: 18
+                  radius: 1.5
+                  color: window.controller.controlActiveIcon
+                }
               }
               contentItem: RowLayout {
                 spacing: 8
@@ -851,8 +919,8 @@ FloatingWindow {
           spacing: 8
           Repeater {
             model: [
-              { key: "monitors", label: "Arrangement & resolution" },
-              { key: "display", label: "Brightness & night color" }
+              { key: "monitors", label: "Layout & resolution" },
+              { key: "display", label: "Brightness & color" }
             ]
             delegate: SoundButton {
               id: displayTab
@@ -874,6 +942,15 @@ FloatingWindow {
                 color: Design.actionFill(window.controller, window.section === displayTab.modelData.key, displayTab.hovered, displayTab.down)
                 border.width: displayTab.activeFocus ? 2 : 1
                 border.color: displayTab.activeFocus ? window.controller.controlActiveIcon : window.controller.controlSurfaceBorder
+                Rectangle {
+                  visible: displayTab.Accessible.selected
+                  anchors.horizontalCenter: parent.horizontalCenter
+                  anchors.bottom: parent.bottom
+                  anchors.bottomMargin: 2
+                  width: 24
+                  height: 2
+                  color: window.controller.controlActiveIcon
+                }
               }
             }
           }
@@ -963,6 +1040,15 @@ FloatingWindow {
         }
       }
       SoundButton {
+        visible: !!preferencesPage.desktopPage?.helper && !!preferencesPage.desktopPage?.showStatusRow
+        enabled: !preferencesPage.desktopPage?.busy
+        implicitWidth: Design.panel.headerHeight
+        implicitHeight: Design.panel.headerHeight
+        iconName: "refresh-cw"
+        description: window.section === "updates" ? "Reload saved update results" : "Refresh " + (window.sections.find(entry => entry.key === window.section)?.label ?? "")
+        onClicked: preferencesPage.desktopPage.run()
+      }
+      SoundButton {
         visible: window.section === "wallpaper"
         enabled: !wallpaperAction.busy && !library.busy
         objectName: "browsePhotos"
@@ -1039,19 +1125,26 @@ FloatingWindow {
         function onSectionChanged() { matchTimeout.stop(); preferenceScroll.resetPosition() }
         function onRevealField(key) {
           if (!key) preferenceScroll.resetPosition()
+          if (window.section === "wallpaper" && key === "wallpaper.folder") foldersCard.expanded = true
+          if (window.section === "wallpaper" && key === "wallpaper.startupMode") startupCard.expanded = true
+          if (key.startsWith("card:"))
+            window.revealCard(window.visibleCards(window.viewport?.contentItem).find(card => card.searchKey === key.slice(5)))
           if (window.section === "bluetooth" && key.startsWith("device:")) {
             const row = bluetoothSettingsLoader.instance?.deviceRow(key.slice(7))
             if (row) window.revealRow(row)
           }
           if (key === "connectivity.wifiSuggestions") window.revealRow(connectivityPreferences)
+          if (key === "wifiSetup" && wifiSettingsLoader.instance?.setupActions)
+            window.revealRow(wifiSettingsLoader.instance.setupActions)
         }
         function onRevealRow(row) {
           const view = preferenceScroll.flickable
           if (!view || !row.visible || view.moving) return
           const top = row.mapToItem(view.contentItem, 0, 0).y
           view.contentY = Math.max(view.originY, Math.min(top - 12, view.originY + view.contentHeight - view.height))
-          const editor = preferencesPage.firstEditor(row)
+          const editor = preferencesPage.firstEditor(row instanceof SettingsSection ? row.body : row)
           if (editor) editor.forceActiveFocus(Qt.ShortcutFocusReason)
+          else if (row instanceof SettingsSection && row.collapsible) row.heading.forceActiveFocus(Qt.ShortcutFocusReason)
           matchTimeout.restart()
           matchOutline.targetRow = row
           matchOutline.followRow()
@@ -1079,6 +1172,7 @@ FloatingWindow {
           active: window.visible && !!page
           visible: active
           onPageChanged: if (page) setSource(page + ".qml", { settingsWindow: window })
+          onLoaded: if (item instanceof DesktopPage) item.headerRefresh = true
         }
         Loader {
           Layout.fillWidth: true
@@ -1130,15 +1224,6 @@ FloatingWindow {
             onClicked: preferenceStatus.preferences.retryApply()
           }
         }
-        Label {
-          Layout.fillWidth: true
-          visible: window.section === "lockScreen"
-          text: Quickshell.env("XDG_SESSION_TYPE") === "wayland"
-            ? "Changes apply the next time you lock. The sample uses example content and approximate blur."
-            : "Changes apply on the next lock. Accelerated playback starts after a minute in Daylight mode on AC power. The desktop and clock stay in real time."
-          wrapMode: Text.Wrap
-          color: window.controller.controlSecondaryText
-        }
         Loader {
           Layout.fillWidth: true
           active: window.visible && window.section === "lockScreen" && window.hasLockAppearance
@@ -1175,6 +1260,10 @@ FloatingWindow {
               })[window.controller.batteryState] || "Status unavailable"
               color: window.controller.controlSecondaryText
             }
+            Label {
+              visible: !!window.controller.batteryTime && ["charging", "discharging"].includes(window.controller.batteryState)
+              text: "≈ " + window.controller.batteryTime + (window.controller.batteryState === "charging" ? " to full" : " left")
+            }
           }
           Rectangle {
             Layout.fillWidth: true
@@ -1187,11 +1276,6 @@ FloatingWindow {
               radius: 3
               color: batterySection.low ? window.controller.controlWarningText : window.controller.controlSliderFill
             }
-          }
-          RowLayout {
-            visible: !!window.controller.batteryTime && ["charging", "discharging"].includes(window.controller.batteryState)
-            Label { Layout.fillWidth: true; text: window.controller.batteryState === "charging" ? "Estimated time to full" : "Estimated time remaining" }
-            Label { text: window.controller.batteryTime }
           }
           BatteryFlow {
             Layout.fillWidth: true
@@ -1243,7 +1327,7 @@ FloatingWindow {
           iconName: "battery-warning"
           Label {
             Layout.fillWidth: true
-            text: "Notify once at each level while discharging. Set percentages from highest to lowest."
+            text: "One alert per level while discharging."
             color: window.controller.controlSecondaryText
           }
           Repeater {
@@ -1390,22 +1474,24 @@ FloatingWindow {
             onClicked: window.controller.preferences.setValue("connectivity.wifiSuggestions", !window.controller.preferences.value("connectivity.wifiSuggestions", true))
           }
           PreferenceStatus { controller: window.controller; preferences: window.controller.preferences; keys: ["connectivity.wifiSuggestions"] }
+          Label {
+            Layout.fillWidth: true
+            text: "Switching requires confirmation."
+            color: window.controller.controlSecondaryText
+          }
         }
         SettingsSubsection {
           Layout.fillWidth: true
           visible: window.section === "connectivity"
-          title: "Advanced Wi-Fi suggestions"
+          title: "Suggestion thresholds"
           iconName: "sliders"
           collapsible: true
+          summary: window.controller.preferences.value("connectivity.weakThreshold", 25) + "% · "
+            + window.controller.preferences.value("connectivity.suggestionDelaySeconds", 15) + " s"
           expanded: window.connectivityAdvanced
           onToggled: {
             preferenceScroll.preservePosition()
             window.connectivityAdvanced = !window.connectivityAdvanced
-          }
-          Label {
-            Layout.fillWidth: true
-            text: "Choose when to suggest a stronger network. Switching always requires confirmation."
-            color: window.controller.controlSecondaryText
           }
           Repeater {
             model: window.controller.preferences.fields.filter(field => field.key.startsWith("connectivity.")
@@ -1451,42 +1537,9 @@ FloatingWindow {
         SettingsSubsection {
           Layout.fillWidth: true
           visible: window.section === "bluetooth"
-          title: "Advanced Bluetooth"
+          title: "Adapters & services"
           iconName: "settings"
-          Label { Layout.fillWidth: true; text: "Open Blueman for additional adapter and service controls." }
-          SoundButton { text: "Advanced Bluetooth settings…"; onClicked: Quickshell.execDetached(["blueman-manager"]) }
-        }
-        Loader {
-          id: keyboardSettings
-          property bool showDisconnected: false
-          Layout.fillWidth: true
-          active: keyboardManager.pageActive
-          visible: active
-          sourceComponent: KmonadSettings {
-            controller: window.controller
-            backend: keyboardManager
-            showDisconnected: keyboardSettings.showDisconnected
-            onDisconnectedToggled: keyboardSettings.showDisconnected = !keyboardSettings.showDisconnected
-            onToggled: preferenceScroll.preservePosition()
-          }
-        }
-        SettingsSubsection {
-          Layout.fillWidth: true
-          visible: window.section === "input" && Quickshell.env("XDG_SESSION_TYPE") === "x11"
-            && (window.controller.preferences.x11Input.error !== "" || window.controller.preferences.x11Input.keys.length === 0)
-          title: "Mouse & trackpad"
-          iconName: "mouse"
-          Label {
-            Layout.fillWidth: true
-            text: window.controller.preferences.x11Input.error || "No supported libinput pointing devices detected. Connect a mouse or trackpad to configure it."
-            color: window.controller.controlSecondaryText
-          }
-        }
-        Label {
-          Layout.fillWidth: true
-          visible: window.section === "input"
-          text: "Pointer sensitivity and acceleration apply to both mouse and trackpad. Scrolling and tap settings are configured separately."
-          color: window.controller.controlSecondaryText
+          SoundButton { text: "Open Blueman…"; onClicked: Quickshell.execDetached(["blueman-manager"]) }
         }
         SettingsSubsection {
           Layout.fillWidth: true
@@ -1611,6 +1664,7 @@ FloatingWindow {
                 enabled: !wallpaperAction.busy && !library.busy
                 SoundButton {
                   visible: library.scheduled && !wallpaperAction.editing
+                  iconName: library.paused ? "play" : "pause"
                   text: library.paused ? "Resume" : "Pause"
                   onClicked: library.run("pause", library.paused ? "resume" : "indefinite")
                 }
@@ -1628,8 +1682,21 @@ FloatingWindow {
                 SoundButton {
                   visible: !!wallpaperAction.image && wallpaperAction.sceneDraft === null && (library.mode !== "daylight" || !!wallpaperAction.preview || !!wallpaperAction.savedKey)
                   enabled: !library.busy
-                  text: library.favorites.includes(wallpaperAction.image) ? "Remove favorite" : "Add favorite"
-                  onClicked: library.run("favorite", wallpaperAction.image)
+                  readonly property bool favorite: library.favorites.includes(wallpaperAction.image)
+                  property string captured
+                  onPressed: captured = wallpaperAction.image
+                  Accessible.checkable: true
+                  Accessible.checked: favorite
+                  description: favorite ? "Remove favorite" : "Add favorite"
+                  implicitWidth: Design.settings.control
+                  contentItem: Label {
+                    text: parent.favorite ? "♥" : "♡"
+                    font.pixelSize: 19
+                    color: parent.favorite ? window.controller.controlActiveIcon : window.controller.controlPrimaryText
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                  }
+                  onClicked: if (captured === wallpaperAction.image) library.run("favorite", captured)
                 }
                 SoundButton {
                   visible: !wallpaperAction.editing && !!wallpaperAction.saved && (library.mode !== "daylight" || !!wallpaperAction.savedKey)
@@ -1866,7 +1933,8 @@ FloatingWindow {
           Layout.fillWidth: true
           visible: window.section === "wallpaper" && (library.scheduled || (!!wallpaperAction.folderUrl && (library.outputs.length > 1 || wallpaperAction.individual)))
           title: "Playback & power"
-          iconName: "monitor"
+          iconName: "battery"
+          summary: library.paused ? "Paused" : library.scheduled ? "Scheduled" : "Manual"
           collapsible: true
           expanded: false
           onToggled: { preferenceScroll.preservePosition(); expanded = !expanded }
@@ -1916,6 +1984,7 @@ FloatingWindow {
           }
         }
         SettingsSubsection {
+          id: foldersCard
           Layout.fillWidth: true
           visible: window.section === "wallpaper"
           title: "Folders & collections"
@@ -1950,10 +2019,12 @@ FloatingWindow {
           }
         }
         SettingsSubsection {
+          id: startupCard
           Layout.fillWidth: true
           visible: window.section === "wallpaper"
           title: "Startup & recovery"
-          iconName: "monitor"
+          iconName: "refresh-cw"
+          summary: window.controller.preferences.value("wallpaper.startupMode", "") === "random" ? "Random at login" : "Restore at login"
           collapsible: true
           expanded: false
           onToggled: { preferenceScroll.preservePosition(); expanded = !expanded }
@@ -2044,21 +2115,55 @@ FloatingWindow {
             Layout.fillWidth: true
             title: modelData.title
             iconName: modelData.icon
-            Label {
+            collapsible: window.section === "lockScreen" && !["lockScreen.promptOutput", "lockScreen.personalDetails"].includes(modelData.fields[0].key)
+            expanded: !collapsible
+            summary: collapsible ? Registry.lockSummary(modelData.fields, window.controller.preferences) : ""
+            onToggled: { preferenceScroll.preservePosition(); expanded = !expanded }
+            Connections {
+              target: window
+              function onRevealField(key) {
+                if (!preferenceGroup.expanded && preferenceGroup.modelData.fields.some(field => field.key === key))
+                  preferenceGroup.expanded = true
+              }
+            }
+            RowLayout {
               Layout.fillWidth: true
               visible: preferenceGroup.modelData.title === "When inactive"
-              color: window.controller.controlSecondaryText
-              text: {
-                if (!visible) return ""
-                const steps = preferenceGroup.modelData.fields.map(field => ({
-                  seconds: window.controller.preferences.value(field.key, 0),
-                  name: field.label.split(" after")[0]
-                })).filter(step => step.seconds > 0).sort((a, b) => a.seconds - b.seconds)
-                return ["Active"].concat(steps.map(step => {
-                  const mins = Math.floor(step.seconds / 60)
-                  const secs = step.seconds % 60
-                  return [mins ? mins + " min" : "", secs ? secs + " sec" : "", step.name].filter(Boolean).join(" ")
-                })).join("  →  ")
+              spacing: Design.spacing.tight
+              Repeater {
+                id: idleSteps
+                model: preferenceGroup.modelData.title === "When inactive" ? Registry.idleSteps(preferenceGroup.modelData.fields, window.controller.preferences) : []
+                delegate: ColumnLayout {
+                  id: idleStep
+                  required property int index
+                  required property var modelData
+                  Layout.fillWidth: true
+                  Layout.preferredWidth: 1
+                  spacing: Design.spacing.tight
+                  RowLayout {
+                    Layout.fillWidth: true
+                    Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: idleStep.index ? window.controller.controlSecondaryText : "transparent" }
+                    LucideIcon {
+                      Layout.preferredWidth: Design.icon.section
+                      Layout.preferredHeight: Design.icon.section
+                      source: window.controller.icon(idleStep.modelData.icon)
+                      color: window.controller.controlActiveIcon
+                    }
+                    Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: idleStep.index + 1 < idleSteps.count ? window.controller.controlSecondaryText : "transparent" }
+                  }
+                  Label {
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignHCenter
+                    text: idleStep.modelData.name
+                  }
+                  Label {
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignHCenter
+                    color: window.controller.controlSecondaryText
+                    readonly property int seconds: idleStep.modelData.seconds
+                    text: [seconds >= 60 ? Math.floor(seconds / 60) + " min" : "", seconds % 60 ? seconds % 60 + " s" : ""].filter(Boolean).join(" ")
+                  }
+                }
               }
             }
             Loader {
@@ -2099,30 +2204,6 @@ FloatingWindow {
                     radius: 4
                     opacity: 1 - index / 16
                     color: window.controller.controlActiveIcon
-                  }
-                }
-              }
-            }
-            Loader {
-              Layout.fillWidth: true
-              active: preferenceGroup.modelData.fields[0]?.key === "desktop.density"
-              visible: active
-              sourceComponent: GridLayout {
-                id: samples
-                columns: width >= 480 ? 2 : 1
-                Repeater {
-                  model: ["Comfortable", "Compact"]
-                  delegate: ColumnLayout {
-                    required property string modelData
-                    Layout.fillWidth: true
-                    Layout.preferredWidth: 1
-                    Layout.alignment: Qt.AlignTop
-                    Label { text: parent.modelData }
-                    BarSettingsPreview {
-                      Layout.fillWidth: true
-                      controller: window.controller
-                      compact: parent.modelData === "Compact"
-                    }
                   }
                 }
               }
@@ -2291,10 +2372,42 @@ FloatingWindow {
             }
           }
         }
+        SettingsSubsection {
+          Layout.fillWidth: true
+          visible: window.section === "input" && Quickshell.env("XDG_SESSION_TYPE") === "x11"
+            && (window.controller.preferences.x11Input.error !== "" || window.controller.preferences.x11Input.keys.length === 0)
+          title: "Mouse & trackpad"
+          iconName: "mouse"
+          Label {
+            Layout.fillWidth: true
+            text: window.controller.preferences.x11Input.error || "Connect a supported mouse or trackpad."
+            color: window.controller.controlSecondaryText
+          }
+        }
+        Loader {
+          id: keyboardSettings
+          property bool showDisconnected: false
+          Layout.fillWidth: true
+          active: keyboardManager.pageActive
+          visible: active
+          sourceComponent: KmonadSettings {
+            controller: window.controller
+            backend: keyboardManager
+            showDisconnected: keyboardSettings.showDisconnected
+            onDisconnectedToggled: keyboardSettings.showDisconnected = !keyboardSettings.showDisconnected
+            onToggled: preferenceScroll.preservePosition()
+          }
+        }
         Flow {
           Layout.fillWidth: true
-          visible: ["lockScreen", "idle"].includes(window.section)
+          visible: ["lockScreen", "idle", "weather"].includes(window.section)
           spacing: 8
+          SoundButton {
+            visible: window.section === "weather"
+            text: "Date & time"
+            iconName: "calendar"
+            onClicked: window.navigate("dateTime")
+          }
           SoundButton {
             visible: window.section === "lockScreen"
             text: "Idle & locking…"
@@ -2315,15 +2428,10 @@ FloatingWindow {
         SettingsSubsection {
           Layout.fillWidth: true
           visible: window.section === "audio"
-          title: "Advanced audio"
+          title: "Speaker tests & hardware"
           iconName: "sliders"
-          Label {
-            Layout.fillWidth: true
-            text: "Open pavucontrol for speaker testing and additional hardware controls."
-            color: window.controller.controlSecondaryText
-          }
           SoundButton {
-            text: "Advanced audio settings…"
+            text: "Open pavucontrol…"
             onClicked: advancedAudioSettings.running = true
           }
         }
@@ -2331,11 +2439,12 @@ FloatingWindow {
     }
     RowLayout {
       Layout.fillWidth: true
-      visible: !!edits.message
+      visible: !!edits.message || !!edits.last || !!edits.next
       Label {
         Layout.fillWidth: true
         text: edits.ready && !edits.canUndo && !edits.canRedo && (edits.last || edits.next)
-          ? "Settings changed elsewhere." : edits.message
+          ? "Settings changed elsewhere." : edits.message || "Edit history"
+        color: edits.message ? window.controller.controlPrimaryText : window.controller.controlSecondaryText
         Accessible.role: Accessible.StaticText
       }
       SoundButton {

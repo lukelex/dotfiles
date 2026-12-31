@@ -35,6 +35,7 @@ DesktopPage {
     visible: !!page.snapshot
   }
   SettingsSection {
+    id: timeCard
     controller: page.controller
     Layout.fillWidth: true
     title: "Automatic time"
@@ -45,7 +46,7 @@ DesktopPage {
       text: "Use network time"
       enabled: !!page.snapshot?.canNtp
       checked: !!page.snapshot?.ntp
-      onClicked: page.run("ntp", { value: !page.snapshot.ntp })
+      onClicked: page.run("ntp", { value: !page.snapshot.ntp }, timeCard)
     }
     PageText {
       controller: page.controller
@@ -55,6 +56,7 @@ DesktopPage {
     }
   }
   SettingsSection {
+    id: localeCard
     controller: page.controller
     Layout.fillWidth: true
     visible: !!page.snapshot
@@ -79,13 +81,13 @@ DesktopPage {
     }
     PageText {
       controller: page.controller
-      text: "New sessions use the selected language and regional formats."
+      text: "Language and formats change at next login for all users."
     }
     SettingsButton {
       controller: page.controller
       text: "Apply system locale"
       enabled: !!options.currentText && options.currentText !== page.snapshot?.locale
-      onClicked: page.run("locale", { value: options.currentText })
+      onClicked: page.run("locale", { value: options.currentText }, localeCard)
     }
   }
 }

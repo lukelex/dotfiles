@@ -338,8 +338,8 @@ ColumnLayout {
         visible: diagram.visible
         Label {
           Layout.fillWidth: true
-          text: monitors.dirty ? "Draft · Changes have not been applied."
-            : "Drag a display to rearrange it. The outline shows where it will snap."
+          text: monitors.dirty ? "Draft · Apply to test this layout."
+            : "Drag displays to rearrange. The outline shows where they snap."
           color: monitorPage.settingsWindow.controller.controlSecondaryText
         }
       }
@@ -438,6 +438,7 @@ ColumnLayout {
         Layout.fillWidth: true
         visible: monitors.output !== null
         title: "Advanced display properties"
+        summary: monitors.output ? "X " + monitors.output.x + " · Y " + monitors.output.y : ""
         iconName: "sliders"
         collapsible: true
         expanded: false
@@ -488,6 +489,8 @@ ColumnLayout {
         Layout.fillWidth: true
         visible: monitors.output !== null
         title: "Connection details"
+        expandOnSearch: false
+        summary: monitors.connectedOutput?.connector ?? "Disconnected"
         iconName: "gauge"
         statusText: monitors.action === "details" ? monitors.error || (monitors.busy ? "Loading connection details…" : "") : ""
         statusError: monitors.error !== ""
@@ -571,7 +574,7 @@ ColumnLayout {
       MonitorSettingsStatus { controller: monitorPage.settingsWindow.controller; service: monitors; actions: ["save", "rename", "delete", "import"] }
       Label {
         Layout.fillWidth: true
-        text: monitors.dirty ? "Draft changes · apply and keep before saving." : "Saved in system-settings/monitor-profiles.json"
+        text: monitors.dirty ? "Apply and keep this layout before saving." : "Profiles save the confirmed layout."
         color: monitorPage.settingsWindow.controller.controlSecondaryText
       }
       }

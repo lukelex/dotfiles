@@ -241,6 +241,11 @@ Column {
         enabled: !view.audio.busy && view.audio.loaded && choices.length > 0
         onChosen: option => current.output ? view.audio.setDefaultSink(option.name) : view.audio.setDefaultSource(option.name)
       }
+      Label {
+        visible: view.deviceTests && (current.output ? view.audio.outputs : view.audio.inputs).length > 1
+        text: "Switching also moves running apps."
+        color: view.controller.controlSecondaryText
+      }
       Repeater {
         model: selectedDevice
         delegate: TargetControls {
@@ -271,9 +276,8 @@ Column {
     }
   }
   Label {
-    visible: !view.applicationsOnly
-    text: view.audio.error || (view.audio.busy ? "Switching device…"
-      : "Switching devices moves running apps too. You can override this per app below.")
+    visible: !view.applicationsOnly && !!text
+    text: view.audio.error || (view.audio.busy ? "Switching device…" : "")
     color: view.audio.error ? view.controller.controlWarningText : view.controller.controlSecondaryText
   }
   CurrentDevice { output: true; visible: !view.applicationsOnly }
@@ -307,7 +311,7 @@ Column {
         }
         text: "No matching applications."
       }
-      Label { visible: view.mixer.applications.count === 0; text: view.mixer.loading ? "Reading application audio…" : "No apps are using audio. Playback and recording controls appear here when active." }
+      Label { visible: view.mixer.applications.count === 0; text: view.mixer.loading ? "Reading application audio…" : "No active audio streams." }
       Label { visible: view.mixer.error !== "" && !view.mixer.targetTokens.includes(view.mixer.errorTarget); text: view.mixer.error; color: view.controller.controlWarningText }
       Repeater {
         id: appRows

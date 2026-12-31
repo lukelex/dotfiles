@@ -13,36 +13,51 @@ DesktopPage {
     value.text = row?.value ?? ""
     shared.checked = row?.shared ?? false
   }
-  onSnapshotChanged: edit(null)
+  onSnapshotChanged: if (operation !== "read") edit(null)
   SettingsSection {
+    id: variableCard
     Layout.fillWidth: true
     controller: page.controller
     title: page.editing ? "Edit variable" : "Add variable"
     iconName: "cog"
+    GridLayout {
+      Layout.fillWidth: true
+      columns: 2
+      columnSpacing: 12
+      PageText { controller: page.controller; Layout.fillWidth: false; text: "Name" }
+      SettingsTextField {
+        id: variable
+        Layout.fillWidth: true
+        controller: page.controller
+        readOnly: !!page.editing
+        placeholderText: "Variable name"
+        Accessible.name: placeholderText
+      }
+      PageText { controller: page.controller; Layout.fillWidth: false; text: "Value" }
+      SettingsTextField {
+        id: value
+        Layout.fillWidth: true
+        controller: page.controller
+        placeholderText: "Literal value"
+        Accessible.name: placeholderText
+        Accessible.description: "Never enter secrets."
+      }
+    }
     PageText {
       controller: page.controller
-      text: "For systemd user services after the user manager restarts. Store only non-secret values here. Desktop variables also apply to new interactive zsh shells and the next i3 or Hyprland login."
-    }
-    SettingsTextField {
-      id: variable
-      Layout.fillWidth: true
-      controller: page.controller
-      readOnly: !!page.editing
-      placeholderText: "Variable name"
-      Accessible.name: placeholderText
-    }
-    SettingsTextField {
-      id: value
-      Layout.fillWidth: true
-      controller: page.controller
-      placeholderText: "Literal value"
-      Accessible.name: placeholderText
+      text: "Never enter secrets."
+      font.bold: true
     }
     SettingsToggle {
       id: shared
       Layout.fillWidth: true
       controller: page.controller
       text: "Also use in desktop apps and zsh"
+    }
+    PageText {
+      controller: page.controller
+      color: page.controller.controlSecondaryText
+      text: "User services: after user manager restart." + (shared.checked ? "\nAlso applies to new interactive zsh shells and your next desktop login." : "")
     }
     RowLayout {
       SettingsButton {
@@ -51,7 +66,7 @@ DesktopPage {
         primary: true
         enabled: !!variable.text && !!value.text && !!page.snapshot
         onClicked: page.run("save", { name: variable.text, value: value.text, previous: page.editing?.value ?? null,
-          shared: shared.checked, wasShared: page.editing?.shared ?? false })
+          shared: shared.checked, wasShared: page.editing?.shared ?? false }, variableCard)
       }
       SettingsButton {
         controller: page.controller
@@ -65,7 +80,7 @@ DesktopPage {
         text: "Remove"
         destructive: true
         description: "Remove " + variable.text
-        onClicked: page.run("remove", { name: variable.text, previous: page.editing.value, wasShared: page.editing.shared })
+        onClicked: page.run("remove", { name: variable.text, previous: page.editing.value, wasShared: page.editing.shared }, variableCard)
       }
     }
   }
@@ -75,7 +90,10 @@ DesktopPage {
       required property var modelData
       Layout.fillWidth: true
       controller: page.controller
-      text: "Edit " + modelData.name + (modelData.shared ? " · Desktop" : "")
+      text: modelData.name + (modelData.shared ? " · Desktop" : "")
+      description: "Edit " + text
+      iconName: "chevron-right"
+      quiet: true
       onClicked: { page.edit(modelData); value.forceActiveFocus() }
     }
   }

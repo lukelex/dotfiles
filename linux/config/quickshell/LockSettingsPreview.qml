@@ -135,42 +135,56 @@ SettingsSection {
     color: "white"
     textFormat: Text.PlainText
   }
-  RowLayout {
+  Flow {
     Layout.fillWidth: true
+    spacing: Design.spacing.small
     SettingsButton {
       controller: preview.controller
       text: "Lock"
       primary: !preview.loginMode
+      iconName: primary ? "circle-check" : ""
+      Accessible.selected: primary
       onClicked: preview.loginMode = false
     }
     SettingsButton {
       controller: preview.controller
       text: "Login"
       primary: preview.loginMode
+      iconName: primary ? "circle-check" : ""
+      Accessible.selected: primary
       onClicked: preview.loginMode = true
     }
-  }
-  RowLayout {
-    Layout.fillWidth: true
-    Repeater {
-      model: [16 / 9, 4 / 3, 9 / 16]
-      delegate: SettingsButton {
-        required property int index
-        required property real modelData
-        controller: preview.controller
-        text: ["16:9", "4:3", "9:16"][index]
-        description: "Preview at " + text
-        primary: frame.aspect === modelData
-        onClicked: frame.aspect = modelData
+    Row {
+      spacing: Design.spacing.tight
+      Repeater {
+        model: [16 / 9, 4 / 3, 9 / 16]
+        delegate: SettingsButton {
+          required property int index
+          required property real modelData
+          controller: preview.controller
+          text: ["16:9", "4:3", "9:16"][index]
+          description: "Preview at " + text
+          primary: frame.aspect === modelData
+          Accessible.selected: primary
+          onClicked: frame.aspect = modelData
+        }
       }
     }
+  }
+  PageText {
+    Layout.fillWidth: true
+    visible: !preview.loginMode
+    controller: preview.controller
+    color: preview.controller.controlSecondaryText
+    text: "Applies on next lock · Blur is approximate"
+    font.pixelSize: Design.typography.body
   }
   Rectangle {
     id: frame
     property real aspect: 16 / 9
     Layout.alignment: Qt.AlignHCenter
     Layout.fillWidth: true
-    Layout.maximumWidth: 420 * aspect
+    Layout.maximumWidth: 250 * aspect
     implicitHeight: width / aspect
     clip: true
     color: "black"
@@ -410,24 +424,27 @@ SettingsSection {
       }
     }
   }
-  SettingsButton {
-    visible: !preview.loginMode
-    controller: preview.controller
-    Layout.alignment: Qt.AlignHCenter
-    text: qsTr("Fullscreen preview")
-    onClicked: {
-      preview.sampleStep = 0
-      viewer.phase = "Idle"
-      viewer.showFullScreen()
-      viewer.requestActivate()
+  Flow {
+    Layout.fillWidth: true
+    spacing: Design.spacing.small
+    SettingsButton {
+      visible: !preview.loginMode
+      controller: preview.controller
+      text: qsTr("Fullscreen preview")
+      iconName: "expand"
+      onClicked: {
+        preview.sampleStep = 0
+        viewer.phase = "Idle"
+        viewer.showFullScreen()
+        viewer.requestActivate()
+      }
     }
-  }
-  SettingsButton {
-    controller: preview.controller
-    Layout.alignment: Qt.AlignHCenter
-    text: preview.sampleStep ? "Stop preview" : preview.loginMode ? "Preview failed login" : "Preview authentication feedback"
-    description: preview.loginMode ? text : "Simulate typing, a failed password, fingerprint retry and accepted scan"
-    onClicked: preview.sampleStep = preview.sampleStep ? 0 : 1
+    SettingsButton {
+      controller: preview.controller
+      text: preview.sampleStep ? "Stop preview" : preview.loginMode ? "Preview failed login" : "Test unlock feedback"
+      description: preview.loginMode ? text : "Simulate typing, a failed password, fingerprint retry and accepted scan"
+      onClicked: preview.sampleStep = preview.sampleStep ? 0 : 1
+    }
   }
   // Apply only presentation choices. In particular, never enable private
   // previews, media, microphone access or lock-screen shortcuts via a preset.
@@ -449,7 +466,7 @@ SettingsSection {
     font.pixelSize: Design.typography.body
     color: preview.controller.controlSecondaryText
     wrapMode: Text.Wrap
-    text: qsTr("Apply a clock and widget preset. Privacy, media and notification settings stay unchanged.")
+    text: qsTr("Clock & widget presets · Privacy, media and notifications stay unchanged.")
   }
   Flow {
     visible: !preview.loginMode

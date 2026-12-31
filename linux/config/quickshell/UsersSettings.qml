@@ -175,8 +175,7 @@ DesktopPage {
             id: subtitle
             controller: page.controller
             color: page.controller.controlSecondaryText
-            text: [row.user?.fullName ? row.login : "", row.user?.wheel ? "Wheel member" : "Local account"]
-              .filter(Boolean).join(" · ")
+            text: row.user?.fullName ? row.login : "Local account"
           }
         }
         LucideIcon {
@@ -224,14 +223,15 @@ DesktopPage {
       columns: width >= password.implicitWidth + 180 ? 2 : 1
       PageText {
         controller: page.controller
-        text: password.visible ? "Password entry opens in a terminal." : "Password changes are unavailable for this account."
+        visible: !password.visible
+        text: "Password changes are unavailable for this account."
         color: page.controller.controlSecondaryText
       }
       SettingsButton {
         id: password
         controller: page.controller
         visible: !!row.user?.supported && !!page.snapshot?.password && (row.own || !!page.snapshot?.sudo)
-        text: row.own ? "Change password…" : "Set password…"
+        text: row.own ? "Change password in terminal…" : "Set password in terminal…"
         description: text + " for " + row.login
         onClicked: Quickshell.execDetached(["/usr/bin/kitty", "--hold", "--title", "Password for " + row.login,
           ...(row.own ? ["/usr/bin/passwd"] : ["/usr/bin/sudo", "/usr/bin/passwd", row.login])])
