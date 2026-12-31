@@ -157,6 +157,26 @@ TestCase {
       device: test.microphone
     }
   }
+  function test_sidebarLabels() {
+    narrow = false
+    const app = createTemporaryObject(settings, test)
+    app.open(null)
+    const enabled = app.bluetooth.bluetoothEnabled
+    try {
+      app.bluetooth.bluetoothEnabled = true
+      waitForRendering(app)
+      for (const name of ["Bluetooth", "Wi-Fi", "Power & battery"]) {
+        const row = button(app, name)
+        verify(!!row, name)
+        const labels = row.contentItem.children.filter(child => child.visible && child.text)
+        compare(labels.length, 1, name)
+        compare(labels[0].text, name)
+        verify(!labels[0].truncated, name)
+      }
+    } finally {
+      app.bluetooth.bluetoothEnabled = enabled
+    }
+  }
   function test_users() {
     narrow = true
     const app = createTemporaryObject(settings, test)

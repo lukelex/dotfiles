@@ -744,7 +744,7 @@ FloatingWindow {
               Keys.onUpPressed: if (sectionEntry.index > 0) nextItemInFocusChain(false).forceActiveFocus(Qt.BacktabFocusReason)
               Keys.onDownPressed: if (sectionEntry.index + 1 < sectionEntries.count) nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason)
               Hint {
-                requested: (sidebar.compact || statusLabel.truncated) && (sectionButton.hovered || sectionButton.activeFocus)
+                requested: (sidebar.compact || sectionLabel.truncated) && (sectionButton.hovered || sectionButton.activeFocus)
                 text: [sectionButton.text, sectionButton.summary].filter(Boolean).join(" · ")
               }
               background: Rectangle {
@@ -767,23 +767,28 @@ FloatingWindow {
                   color: window.sidebarSection === sectionButton.modelData.key ? window.controller.controlActiveIcon : window.controller.controlSecondaryText
                 }
                 Label {
+                  id: sectionLabel
                   visible: !sidebar.compact
-                  Layout.fillWidth: !statusLabel.visible
+                  Layout.fillWidth: true
+                  elide: Text.ElideRight
                   text: sectionButton.text
                   font.pixelSize: Design.settings.label
                   font.bold: window.sidebarSection === sectionButton.modelData.key
                 }
-                Label {
-                  id: statusLabel
-                  visible: !sidebar.compact && !!text
-                  Layout.fillWidth: true
-                  Layout.preferredWidth: 1
+                Controls.Label {
+                  visible: !sidebar.compact && sectionButton.modelData.key === "firmware" && !!text
                   text: sectionButton.summary
-                  elide: Text.ElideRight
-                  maximumLineCount: 1
-                  wrapMode: Text.NoWrap
-                  horizontalAlignment: Text.AlignRight
-                  color: window.controller.controlSecondaryText
+                  font.family: sectionLabel.font.family
+                  padding: 2
+                  leftPadding: 6
+                  rightPadding: 6
+                  font.pixelSize: 11
+                  font.bold: true
+                  color: window.controller.controlPrimaryText
+                  background: Rectangle {
+                    radius: height / 2
+                    color: window.controller.controlSurfaceBorder
+                  }
                 }
               }
               }
