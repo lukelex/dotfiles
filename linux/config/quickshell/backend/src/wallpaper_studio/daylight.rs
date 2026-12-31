@@ -7,6 +7,7 @@ mod bench;
 mod canyon;
 mod clouds;
 mod fog;
+mod lightning;
 mod fuji;
 mod illustration;
 mod moonlight;
@@ -1126,6 +1127,7 @@ fn paint_frame<const CLEARING: bool>(r: &Request, path: &Path, w: i32, h: i32) -
   let sun_x = 0.5 + 0.31 * hour.sin();
   let terrain = Terrain::new(&r.source);
   let view = View::new(w, h, terrain);
+  let storm = lightning::Storm::new(&r.weather, terrain, &view, w, daylight);
   let aspect = w as f64 / h as f64;
   let sky_scale = (1. - 0.43 / view.height) / 0.57;
   let sun_y = (0.57 - 0.46 * (alt / 55.).tanh()) * sky_scale;
@@ -1532,6 +1534,7 @@ fn paint_frame<const CLEARING: bool>(r: &Request, path: &Path, w: i32, h: i32) -
         }
       });
       let mut weather_row = weather.row(y, air, ice);
+      let lightning = storm.as_ref().map(|s| s.row(terrain_v, water));
       let mut mountain = fuji.as_ref().map(|scene| scene.row(terrain_v));
       let mut fields = tuscany.as_ref().map(|scene| scene.row(terrain_v));
       let mut mesas = canyon.as_ref().map(|scene| {
@@ -1676,6 +1679,9 @@ fn paint_frame<const CLEARING: bool>(r: &Request, path: &Path, w: i32, h: i32) -
                 }
               }
               c = sky_light(c, x);
+              if let Some(light) = &lightning {
+                c = light(c, col);
+              }
             }
             // Even the illustrated foregrounds sit in the same layered atmosphere.
             if let Some(k) = ridge {

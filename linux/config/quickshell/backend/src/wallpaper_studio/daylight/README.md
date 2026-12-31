@@ -8,7 +8,6 @@ depends on the scene and conditions.
 
 | Effect | Current behavior | What is missing |
 | --- | --- | --- |
-| Lightning | `cloud-lightning` selects the heaviest rain and cloud cover. | No distinct lightning bolt or distant storm illumination. |
 | Wind on water and vegetation | Ambient variation changes water and cloud patterns on scheduled frames. | Wind readings do not affect ripples, trees or cloud drift. |
 | Aurora activity | Lofoten and Jökulsárlón use a repeatable offline activity pattern, attenuated by twilight, clouds and moonlight. | No live geomagnetic input. |
 | Sun pillars and inversions | The renderer estimates suitable conditions from surface temperature, humidity, sunlight and weather. | No direct observations of ice crystals or vertical temperature gradients. |
@@ -19,6 +18,10 @@ existing still-frame schedule and follow the [scene guidelines](../AGENTS.md).
 
 ## Implemented effects that can be easy to miss
 
+- **Distant lightning** appears only with `cloud-lightning`. A stationary
+  forked bolt lights the clouds behind the skyline. Reflections carry a
+  softer glow. The bolt is easiest to see at night and can be hidden by
+  terrain. There are no flashes or additional frames.
 - **Rainbows** depend on recent local rain and low sunlight. The last
   rain observation stops contributing after 45 minutes. Terrain can hide
   the entire arc.
@@ -32,7 +35,7 @@ existing still-frame schedule and follow the [scene guidelines](../AGENTS.md).
   snow accumulation and thaw, and lingering mist. Scheduled frames use
   local observation history. Gallery previews do not advance that history.
 
-See the [renderer](../daylight.rs), [cloud history](clouds.rs),
+See the [renderer](../daylight.rs), [lightning](lightning.rs), [cloud history](clouds.rs),
 [fog and inversions](fog.rs), [snowpack](snow.rs) and [auroras](terrain.rs).
 
 ## Related work still open

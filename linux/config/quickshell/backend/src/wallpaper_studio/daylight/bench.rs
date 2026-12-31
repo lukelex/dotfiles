@@ -240,6 +240,20 @@ fn inversion_frames() {
   );
 }
 
+#[test]
+#[ignore = "paired thunderstorm frames"]
+fn lightning_frames() {
+  compare(
+    &["", "scene:fuji", "scene:zhangjiajie"],
+    4,
+    &[
+      ("", "", -12),
+      ("2026-01-15", "cloud-lightning", -12),
+      ("2026-07-15", "cloud-lightning", 0),
+    ],
+  );
+}
+
 fn compare(scenes: &[&str], runs: usize, samples: &[(&str, &str, i64)]) {
   paired(scenes, runs, samples, None)
 }
