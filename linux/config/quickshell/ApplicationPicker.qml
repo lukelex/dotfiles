@@ -166,7 +166,18 @@ ApplicationPickerView {
       if (!popup.controller.preferences?.backend?.postNotice("alarm", summary, ""))
         Quickshell.execDetached(["timeout", "5", "notify-send", "-a", "Application picker", "--", summary])
     }
-    onExpired: (kind, label) => notify(kind === "timer" ? "Timer finished" : "Reminder", label)
+    onExpired: (kind, label) => {
+      if (kind === "timer" && popup.registry.rows[0]?.timerDue) {
+        const rows = popup.registry.rows
+        const surviving = rows.filter(row => pending.some(item => item.id === row.cancelId))
+        if (surviving.length !== rows.length) {
+          const selected = surviving.indexOf(popup.current)
+          popup.registry.rows = surviving
+          popup.selected = Math.max(0, selected)
+        }
+      }
+      notify(kind === "timer" ? "Timer finished" : "Reminder", label)
+    }
     onFailure: message => notify(message, "")
   }
 

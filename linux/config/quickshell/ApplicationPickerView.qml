@@ -5,6 +5,7 @@ import QtQuick.Controls.Basic as Controls
 import "ApplicationSearch.js" as Search
 import "PickerResults.js" as Results
 import "PickerActions.js" as Actions
+import "plugins/Alarms.js" as Alarms
 import "DesignTokens.js" as Design
 
 FocusScope {
@@ -50,6 +51,16 @@ FocusScope {
     if (job) job.detach()
   }
   property int selected: 0
+  // One display clock for all visible countdowns; expiry belongs to PickerAlarms.
+  Timer {
+    id: countdown
+    property double now: 0
+    running: picker.visible && picker.registry.prefix === "timer:" && !!picker.choices[0]?.timerDue
+    interval: 1000
+    repeat: true
+    triggeredOnStart: true
+    onTriggered: now = Date.now()
+  }
   // The default Enter target is not a request to show its name.
   property int shelfHintIndex: -1
   property var actionApp: null
@@ -583,7 +594,9 @@ FocusScope {
     // until the view assigns the row a new position.
     readonly property var choice: pooled ? null : compact ? picker.shelfApps[position] : list.displayedChoices[position]
     onChoiceChanged: area.target = null
-    readonly property string name: choice?.name ?? ""
+    readonly property string name: choice?.timerDue
+      ? Alarms.remaining(choice.timerDue, countdown.now || Date.now()) + " left · " + choice.name
+      : choice?.name ?? ""
     readonly property string detail: picker.detailFor(choice, chosen)
     Accessible.role: Accessible.ListItem
     Accessible.name: name

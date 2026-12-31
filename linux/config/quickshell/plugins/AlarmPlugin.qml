@@ -11,13 +11,14 @@ PickerPlugin {
   description: reminder ? "Remind me in 2h or at 17:30" : "Start a countdown, e.g. 15m tea"
   query: (text, respond) => {
     if (!alarm.store.ready) return respond([], "Alarm storage is unavailable", true)
-    if (/^cancel(?:\s|$)/i.test(text)) {
+    const overview = !alarm.reminder && !text.trim()
+    if (overview || /^cancel(?:\s|$)/i.test(text)) {
       const needle = text.slice(6).trim().toLowerCase()
       const active = alarm.store.pending.filter(item => item.kind === alarm.keyword && item.label.toLowerCase().includes(needle))
       return respond(active.map(item => ({
         name: "Cancel " + (item.label || alarm.name), detail: Alarms.when(item.due),
-        symbol: alarm.icon, cancelId: item.id
-      })), "No matching " + (alarm.reminder ? "reminders" : "timers"))
+        symbol: alarm.icon, cancelId: item.id, timerDue: alarm.reminder ? null : item.due
+      })), overview ? "No active timers · Try 15m tea" : "No matching " + (alarm.reminder ? "reminders" : "timers"))
     }
     const now = Date.now()
     const spec = Alarms.parse(text, alarm.reminder, now)

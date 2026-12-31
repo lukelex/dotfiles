@@ -23,6 +23,7 @@ Test names are relative to `tests/` and indicate coverage, not a visual pass.
 
 | ID | Intent | Entry → primary path | Completion and recovery | Optional Settings destination | Status | Test |
 | --- | --- | --- | --- | --- | --- | --- |
+| TIMER-01 | Check running timers | App picker → timer: → read time remaining | Expired timers disappear; enter a duration to start another or select Cancel to stop one | None | Implemented | tst_PickerPlugins.qml |
 | BAR-01 | Find a control | Bar icon → corresponding panel | Open on this screen; Escape dismisses pinned panels | Contextual gear or Sliders → Overview | Implemented | bluetooth-panel.test.cjs |
 | BAR-02 | Switch tasks | Workspace → occupied or empty slot | Focus follows compositor; urgent markers survive | None | Implemented | bar-layout.test.cjs |
 | WALLPAPER-01 | Change the desktop background | Wallpaper → Photos or Dynamic → preview → Apply | Cancel or Escape discards the selection; retry a failed change without losing it | Wallpaper → display and schedule | Implemented | tst_WallpaperGallery.qml |

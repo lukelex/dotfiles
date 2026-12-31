@@ -4,6 +4,7 @@ import ".."
 import "../plugins"
 import "../SettingsRegistry.js" as Settings
 import "../PickerResults.js" as Results
+import "../plugins/Alarms.js" as Alarms
 
 TestCase {
   id: test
@@ -332,6 +333,20 @@ TestCase {
   function test_timer() {
     choose("timer: 15m tea")
     compare(actions, [["timer", 900000, "tea"]])
+  }
+  function test_timerOverview() {
+    registry.update("timer:")
+    compare(registry.rows.length, 1)
+    const row = registry.rows[0]
+    compare(row.name, "Cancel Tea")
+    compare(row.cancelId, 12)
+    compare(Alarms.remaining(row.timerDue, 1800000000000 - 3661000), "1:01:01")
+    compare(Alarms.remaining(row.timerDue, 1800000000000 - 1), "00:01")
+    compare(actions, [])
+    registry.update("5m")
+    compare(registry.rows[0].spec.delay, 300000)
+    registry.update("")
+    compare(registry.rows[0].cancelId, 12)
   }
   function test_cancel() {
     choose("timer: cancel")

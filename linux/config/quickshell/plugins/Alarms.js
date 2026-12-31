@@ -41,6 +41,13 @@ function parse(input, reminder, now) {
   return { delay: duration * 1000, duration: parts.join(" "), label: rest }
 }
 
+function remaining(due, now) {
+  const seconds = Math.max(0, Math.ceil((due - now) / 1000))
+  const pad = number => String(number).padStart(2, "0")
+  const hours = Math.floor(seconds / 3600)
+  return (hours ? hours + ":" : "") + pad(Math.floor(seconds / 60) % 60) + ":" + pad(seconds % 60)
+}
+
 function when(due) {
   const date = new Date(due)
   const pad = number => String(number).padStart(2, "0")
