@@ -8,7 +8,6 @@ import QtQuick.Dialogs
 import QtQuick.Controls.Basic as Controls
 import "SettingsRegistry.js" as Registry
 import "DesignTokens.js" as Design
-import "SettingsInput.js" as Input
 
 FloatingWindow {
   id: window
@@ -1330,86 +1329,18 @@ FloatingWindow {
             text: "One alert per level while discharging."
             color: window.controller.controlSecondaryText
           }
-          Repeater {
-          model: window.section === "power" ? [
-            { key: "low", title: "Low battery", icon: "battery-low" },
-            { key: "critical", title: "Critical battery", icon: "battery-warning" },
-            { key: "urgent", title: "Urgent battery", icon: "battery-warning" },
-            { key: "final", title: "Final warning", icon: "battery" }
-          ] : []
-          delegate: ColumnLayout {
-            id: batteryWarning
-            required property var modelData
-            required property int index
-            readonly property string enabledKey: "power." + modelData.key + "WarningEnabled"
-            readonly property string thresholdKey: "power." + modelData.key + "Threshold"
-            readonly property var threshold: window.controller.preferences.value(thresholdKey, "")
+          BatteryThresholds {
+            id: batteryWarnings
+            Layout.fillWidth: true
+            controller: window.controller
+            preferences: window.controller.preferences
             Connections {
               target: window
               function onRevealField(key) {
-                if (key === batteryWarning.enabledKey || key === batteryWarning.thresholdKey)
-                  window.revealRow(batteryWarning)
+                if (window.section === "power" && batteryWarnings.reveal(key))
+                  window.revealRow(batteryWarnings)
               }
             }
-            Layout.fillWidth: true
-            spacing: 12
-            enabled: window.controller.preferences.ready && !window.controller.preferences.busy
-            Rectangle {
-              Layout.fillWidth: true
-              implicitHeight: 1
-              visible: batteryWarning.index > 0
-              color: window.controller.controlSurfaceBorder
-            }
-            RowLayout {
-              Layout.fillWidth: true
-              spacing: Design.spacing.small
-              Toggle {
-                id: warningSwitch
-                Layout.fillWidth: true
-                Layout.minimumWidth: 100
-                text: batteryWarning.modelData.title
-                Accessible.name: batteryWarning.modelData.title + " warning enabled"
-                checked: window.controller.preferences.value(batteryWarning.enabledKey, true)
-                onClicked: window.controller.preferences.setValue(batteryWarning.enabledKey,
-                  !window.controller.preferences.value(batteryWarning.enabledKey, true))
-              }
-              SettingsTextField {
-                id: batteryThreshold
-                unit: "%"
-                invalid: !!problem
-                property string problem: ""
-                onTextEdited: problem = ""
-                controller: window.controller
-                enabled: warningSwitch.checked
-                Layout.preferredWidth: 64
-                text: String(batteryWarning.threshold)
-                Accessible.name: batteryWarning.modelData.title + " threshold (%)"
-                horizontalAlignment: Text.AlignHCenter
-                color: window.controller.controlPrimaryText
-                selectionColor: window.controller.controlActive
-                selectedTextColor: window.controller.controlPrimaryText
-                font.family: window.controller.fontFamily
-                font.pixelSize: 12
-                onEditingFinished: {
-                  const field = window.supportedFields.find(item => item.key === batteryWarning.thresholdKey)
-                  if (!field) return
-                  problem = Input.validate(field, text, window.controller.preferences.data)
-                  if (problem) return
-                  const value = Number(text)
-                  if (value !== batteryWarning.threshold)
-                    window.controller.preferences.setValue(batteryWarning.thresholdKey, value)
-                  text = Qt.binding(() => String(batteryWarning.threshold))
-                }
-              }
-            }
-            Label {
-              Layout.fillWidth: true
-              text: batteryThreshold.problem
-              visible: !!text
-              color: window.controller.controlWarningText
-            }
-            PreferenceStatus { controller: window.controller; preferences: window.controller.preferences; keys: [batteryWarning.enabledKey, batteryWarning.thresholdKey] }
-          }
           }
         }
         OptionalModule {
