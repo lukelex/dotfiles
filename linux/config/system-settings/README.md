@@ -137,6 +137,13 @@ reconnects. Device IDs remain runtime-only. Without Quickshell, run
   pointer when the prompt opens. Wayland uses the first reported screen as
   primary. The prompt stays put during entry unless its output disappears.
   The public login greeter selects its display independently.
+  **Clock and hints → OLED protection** is off by default. On the Quickshell
+  lock screen it varies the clock position between locks. After one minute
+  without input, the wallpaper fades to black. The clock and active capture
+  indicators shift up to eight pixels horizontally and four vertically using
+  the existing minute tick. The password field stays fixed. Wake restores
+  the wallpaper without changing display brightness or power timers.
+  Use **Fullscreen preview → Dim** to check the effect.
   Configure the greeting/username, daily quote,
   battery widgets, network/VPN/audio/DND status, capture activity, failed-unlock
   status, weather and media text/artwork. Each hidden widget is removed from the

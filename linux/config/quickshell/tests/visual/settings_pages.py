@@ -31,8 +31,10 @@ def prepare(base):
   fields = json.loads((ROOT.parent / 'system-settings/schema.json').read_text())['fields']
   (base / 'Schema.js').write_text('var fields = ' + json.dumps(fields))
   for pattern in ('*.qml', '*.js'):
-    for source in ROOT.glob(pattern):
-      shutil.copyfile(source, base / source.name)
+    for directory in ('', 'lock', 'greeter'):
+      (base / directory).mkdir(exist_ok=True)
+      for source in (ROOT / directory).glob(pattern):
+        shutil.copyfile(source, base / directory / source.name)
   shutil.copyfile(HERE / 'SettingsPages.qml', base / 'SettingsPages.qml')
   (base / 'icons').symlink_to(ROOT.parent / 'lucide/svg')
   # Flat synthetic image; don't load any wallpaper from the user's home.
@@ -53,12 +55,20 @@ def prepare(base):
       property string session: "x11"
       property string clipboardText
       property var screens: []
-      function shellPath(name) { return name }
+      function shellPath(name) { return ''' + json.dumps(str(ROOT) + '/') + ''' + name }
       function env(name) { return name === "HOME" ? ''' + json.dumps(str(base)) + '''
         : name === "XDG_SESSION_TYPE" ? session : "" }
     }'''
   })
   module(base, 'Quickshell.Io', {
+    'FileView': '''QtObject {
+      property string path
+      property bool printErrors
+      property bool watchChanges
+      signal fileChanged()
+      function text() { return "" }
+      function reload() {}
+    }''',
     'Process': '''QtObject {
       property bool running: false
       property bool stdinEnabled: false
@@ -163,7 +173,8 @@ def main():
         f'{usage.ru_utime + usage.ru_stime:.2f}s child CPU, {usage.ru_maxrss / 1024:.1f} MiB peak child RSS')
   images = sorted(args.output.glob('*.png'))
   extra_pages = (ROOT / 'SettingsRegistry.js').read_text().count('page: "')
-  expected = (16 + 17 + 4 + 2 * extra_pages) * 4
+  # Both session types now include the lock screen page.
+  expected = (17 + 17 + 4 + 2 * extra_pages) * 4
   if len(images) != expected:
     raise SystemExit(f'Expected {expected} captures, got {len(images)}')
   if args.compare:

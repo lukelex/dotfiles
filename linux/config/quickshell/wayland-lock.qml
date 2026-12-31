@@ -248,6 +248,8 @@ ShellRoot {
         WheelHandler { onWheel: activePeriod.restart() }
         readonly property string connector: root.connectors[Quickshell.screens.indexOf(surface.screen)] ?? ""
         outputName: connector
+        oledProtection: root.preferences.oledProtection === true
+        lockEpoch: Number(Quickshell.env("QS_LOCK_EPOCH")) || 0
         personalDetails: root.preferences.personalDetails ?? "built-in only"
         wallpaper: root.frame?.outputs?.[connector] ?? root.frame
         widgets: secondary ? root.preferences : Object.assign({}, root.preferences, root.status)

@@ -152,6 +152,22 @@ Rectangle {
   property bool automaticDimming: true
   readonly property bool ambient: (quiet || idle) && !editing && !unlocking
   readonly property bool dimmed: idle && ambient
+  property bool oledProtection: false
+  property double lockEpoch: 0
+  // Saver and authentication surfaces share the launch epoch. Reuse the
+  // clock tick for idle movement, without a timer or a continuous animation.
+  readonly property bool protect: oledProtection && !loginSurface
+  readonly property int shiftStep: {
+    if (!protect) return 0
+    // Mix seconds and minutes so a daily lock at the same time also moves.
+    const seed = lockEpoch ^ Math.floor(lockEpoch / 60) ^ Math.floor(lockEpoch / 86400)
+    const minutes = dimmed ? Math.floor(now.getTime() / 60000) - Math.floor(lockEpoch / 60) : 0
+    return (seed + minutes) & 15
+  }
+  property real shiftX: protect ? 8 - 2 * Math.abs(shiftStep - 8) : 0
+  property real shiftY: protect ? 4 - Math.abs((shiftStep + 4) % 16 - 8) : 0
+  Behavior on shiftX { enabled: scene.travel; NumberAnimation { duration: 240 } }
+  Behavior on shiftY { enabled: scene.travel; NumberAnimation { duration: 240 } }
   onQuietChanged: {
     if (!automaticDimming) return
     idle = false
@@ -268,6 +284,16 @@ Rectangle {
     Behavior on opacity {
       enabled: !scene.promptHost && scene.reveal === 1
       NumberAnimation { duration: scene.timing(300); easing.type: Easing.InOutQuad }
+    }
+  }
+  Rectangle {
+    anchors.fill: parent
+    color: "black"
+    opacity: scene.protect && scene.dimmed ? 1 : 0
+    visible: opacity > 0
+    Behavior on opacity {
+      id: oledFade
+      NumberAnimation { duration: scene.timing(oledFade.targetValue > 0 ? 1800 : 140) }
     }
   }
   component Caption: Text {
@@ -574,6 +600,7 @@ Rectangle {
     spacing: scene.height < 600 ? Design.spacing.small : Design.spacing.section
     Reading {
       objectName: "lockClock"
+      transform: Translate { x: scene.shiftX; y: scene.shiftY }
       horizontalAlignment: Text.AlignHCenter
       visible: scene.enabledWidget("showClock")
       text: Qt.formatTime(scene.now, "HH:mm")
@@ -683,8 +710,9 @@ Rectangle {
   IncomingStatus {
     objectName: "captureStatus"
     anchors.horizontalCenter: parent.horizontalCenter
+    anchors.horizontalCenterOffset: scene.shiftX
     anchors.top: parent.top
-    anchors.topMargin: scene.width < 850 ? 85 : 32
+    anchors.topMargin: (scene.width < 850 ? 85 : 32) + scene.shiftY
     width: scene.width < 850 ? scene.width - 24 : scene.width * 0.36
     horizontalAlignment: Text.AlignHCenter
     color: "#ffdb97"

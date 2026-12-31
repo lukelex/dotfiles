@@ -3,7 +3,7 @@
 ## Lock screen
 
 - [ ] Add a private mode that hides notification titles.
-- [ ] Add low-power OLED burn-in mitigation while locked, including subtle clock movement between locks.
+- [x] Add optional OLED protection with a black idle background and subtle clock movement between locks.
 - [ ] Consider authenticated emergency power controls.
 
 ## Plymouth boot splash

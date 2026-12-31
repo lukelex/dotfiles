@@ -20,6 +20,40 @@ TestCase {
       widgets: ({ greeting: "Hello", battery: "80%", quote: "Example" })
     }
   }
+  function test_oledProtection() {
+    const host = createTemporaryObject(fixture, test, { width: 960, height: 540,
+      lockEpoch: 1000, cameraActive: true, microphoneActive: true })
+    const clock = findChild(host, "lockClock")
+    const capture = findChild(host, "captureStatus")
+    const field = findChild(host, "passwordField")
+    const center = clock.mapToItem(host, 0, 0)
+    const prompt = field.mapToItem(host, 0, 0)
+    verify(!host.oledProtection)
+    host.oledProtection = true
+    const first = clock.mapToItem(host, 0, 0)
+    verify(first.x !== center.x || first.y !== center.y)
+    host.lockEpoch++
+    const second = clock.mapToItem(host, 0, 0)
+    verify(first.x !== second.x)
+    host.idle = true
+    tryVerify(() => grabImage(host).red(5, 5) === 0)
+    verify(capture.visible && clock.visible)
+    const offsets = new Set()
+    for (let i = 0; i < 16; i++) {
+      host.now = new Date(host.now.getTime() + 60000)
+      const point = clock.mapToItem(host, 0, 0)
+      verify(Math.abs(point.x - center.x) <= 8 && Math.abs(point.y - center.y) <= 4)
+      offsets.add(point.x + ":" + point.y)
+      compare(capture.anchors.horizontalCenterOffset, point.x - center.x)
+      compare(field.mapToItem(host, 0, 0), prompt)
+    }
+    compare(offsets.size, 16)
+    host.idle = false
+    compare(clock.mapToItem(host, 0, 0), second)
+    tryVerify(() => grabImage(host).red(5, 5) > 0)
+    host.oledProtection = false
+    compare(clock.mapToItem(host, 0, 0), center)
+  }
   function test_stages_data() {
     return [
       { tag: "landscape", w: 1280, h: 720 },

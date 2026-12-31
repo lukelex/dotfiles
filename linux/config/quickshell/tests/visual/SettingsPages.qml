@@ -94,6 +94,7 @@ TestCase {
     property bool ethernetConnected: true
     property string ethernetName: "Ethernet"
     property bool wifiEnabled: false
+    property bool addHiddenRequested: false
     property var connectingNetwork: null
     property bool wifiAvailable: false
     property bool wifiHardwareEnabled: false
@@ -580,6 +581,17 @@ TestCase {
       }
       checkLayout(app.viewport, app.viewport.contentItem, key)
       grabImage(app).save(data.tag + "-" + key + ".png")
+      if (key === "lockScreen") {
+        const oled = button(app, "OLED protection")
+        verify(!!oled && oled.enabled)
+        compare(oled.checked, false)
+        app.revealField("lockScreen.oledProtection")
+        tryVerify(() => oled.activeFocus)
+        keyClick(Qt.Key_Space)
+        tryCompare(oled, "checked", true)
+        keyClick(Qt.Key_Space)
+        tryCompare(oled, "checked", false)
+      }
     }
     if (narrow) {
       app.navigate("notifications")

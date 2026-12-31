@@ -105,6 +105,8 @@ int main(int argc, char **argv) {
     preferences.close();
   }
   view.setInitialProperties({{"promptHost", prompt}, {"widgets", initial},
+    {"oledProtection", options.value("oledProtection").toBool(false)},
+    {"lockEpoch", qEnvironmentVariable("QS_LOCK_EPOCH").toDouble()},
     {"personalDetails", options.value("personalDetails").toString("built-in only")},
     {"iconDirectory", QUrl("qrc:/lucide/svg/")},
     {"motion", options.value("motion").toString("normal")}});
