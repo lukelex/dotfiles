@@ -9,6 +9,7 @@ mod clouds;
 mod fog;
 mod fuji;
 mod illustration;
+mod moonlight;
 mod relief;
 mod season;
 mod shore;
@@ -1642,6 +1643,10 @@ fn paint_frame<const CLEARING: bool>(r: &Request, path: &Path, w: i32, h: i32) -
                 let cloud = 0.68 * veil(cloud_x * 5.) + 0.32 * billows(cloud_x * 20.);
                 let opacity = smooth((cloud + cover - 0.73) / 0.54) * cloud_fade;
                 c = mix(c, air.map(|k| k * (0.69 + cloud * 0.47)), opacity);
+                if moonlight > 0. {
+                  let distance_sq = column.moon_dx * column.moon_dx + moon_dy * moon_dy;
+                  c = moonlight::cloud_edge(c, opacity, distance_sq, moonlight);
+                }
               }
               c = sky_light(c, x);
             }
