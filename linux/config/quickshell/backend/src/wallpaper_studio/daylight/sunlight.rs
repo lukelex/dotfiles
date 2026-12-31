@@ -24,6 +24,9 @@ impl Sunlight {
     let radius = (0.018 / step).round().max(1.) as usize;
     let side = (moon.x - 0.5) / 0.31;
     let elevation = moon.altitude.to_radians().sin();
+    // Project each blocker down the ridge towards the unlit side.
+    // Near culmination, the nearly vertical ray clears adjacent peaks.
+    let fall = step * elevation / side.abs().max(0.001);
     let mut faces = vec![[Face::default(); 6]; width];
     let mut crest = vec![];
     if let Some(bytes) = art {
@@ -41,12 +44,17 @@ impl Sunlight {
     }
     for k in 0..if art.is_some() { 6 } else { 5 } {
       let top = |i: usize| if k == 5 { crest[i] } else { ridges[i][k] };
-      for (i, column) in faces.iter_mut().enumerate() {
+      let mut horizon = f64::INFINITY;
+      for n in 0..width {
+        let i = if side < 0. { n } else { width - 1 - n };
         let left = i.saturating_sub(radius);
         let right = (i + radius).min(width - 1);
         let slope = (top(right) - top(left)) / (2. * radius as f64 * step);
         let incidence = (elevation + side * slope) / (1. + slope * slope).sqrt();
-        column[k].contrast = strength * (0.22 * incidence.clamp(-0.6, 1.) - 0.04);
+        let shadow = smooth((top(i) - horizon) / 0.065);
+        let contrast = 0.22 * incidence.clamp(-0.6, 1.) - 0.04;
+        faces[i][k].contrast = strength * (contrast * (1. - shadow) - 0.23 * shadow);
+        horizon = horizon.min(top(i)) + fall;
       }
     }
     Self { faces, crest }
@@ -159,6 +167,20 @@ mod tests {
     assert!(sample(0.75, 1.) > sample(0.25, 1.));
     assert!(sample(0.75, 1.) > sample(0.75, 0.5));
     assert_eq!(sample(0.75, 0.), 100.);
+  }
+
+  #[test]
+  fn a_low_moon_casts_a_longer_shadow_away_from_the_light() {
+    let mut ridges = [[0.55; 5]; 160];
+    ridges[80][0] = 0.25;
+    let view = View::new(160, 90, Terrain::Alpine);
+    let sample = |x, altitude, col| {
+      let moon = super::super::Moon { x, altitude, ..super::super::moon(0, 0., 0.) };
+      Sunlight::moonlit(&ridges, None, &view, &moon, 1.).light([100.; 3], col, 0, 0., 0.)[0]
+    };
+    assert!(sample(0.2, 12., 110) < sample(0.2, 12., 50));
+    assert!(sample(0.8, 12., 110) > sample(0.8, 12., 50));
+    assert_eq!(sample(0.4, 70., 110), sample(0.4, 70., 50));
   }
 
   #[test]
