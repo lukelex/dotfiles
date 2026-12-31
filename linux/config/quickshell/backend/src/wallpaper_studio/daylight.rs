@@ -1156,6 +1156,7 @@ fn paint_frame<const CLEARING: bool>(r: &Request, path: &Path, w: i32, h: i32) -
   let gain = mix(gain, [1.04, 0.81, 0.66], gold);
   let shore = terrain.shore();
   let moonlight = lunar * night;
+  let halo = moonlight::halo(cover);
   let surface_moon = alt <= 0. && moon_trail(terrain, 0.) > 0.;
   let clearance = if alt > 0. {
     disc_clearance(&ridges, &view, sun_x, sun_y, aspect)
@@ -1500,7 +1501,7 @@ fn paint_frame<const CLEARING: bool>(r: &Request, path: &Path, w: i32, h: i32) -
           c = mix(
             c,
             [214., 232., 255.],
-            moonlight * (0.34 / (1. + 0.32 * d) + 0.12 / (1. + 0.046 * d)),
+            moonlight * moonlight::glow(d, halo),
           );
         }
         clouds::grade(sky_light(dispersing(i, c), x), cover)
@@ -1622,7 +1623,7 @@ fn paint_frame<const CLEARING: bool>(r: &Request, path: &Path, w: i32, h: i32) -
                 c = mix(
                   c,
                   light,
-                  moonlight * (0.34 / (1. + 0.32 * d) + 0.12 / (1. + 0.046 * d)),
+                  moonlight * moonlight::glow(d, halo),
                 );
                 if d < 1. {
                   let [a, b, z] = moon.direction;
