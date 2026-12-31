@@ -25,6 +25,8 @@ Arch Linux dotfiles for a Hyprland + i3 desktop. This is a personal config repo;
 
 ## Desktop service rules
 
+- When adding portable preference keys, edit `linux/config/system-settings/preferences.json` **last**. Quickshell watches it live and Rust embeds `schema.json` at build time. Add defaults for missing keys in the readers, test the old and proposed files with isolated fixtures, then run `linux/config/quickshell/scripts/backend rebuild` before adding keys to the live file. Verify with `linux/config/quickshell/scripts/backend run settings validate`. See `linux/config/system-settings/README.md`.
+
 - Give each behavior that can be stopped, restarted or recovered independently its own systemd user service. Keep session locking independent. Use systemd for supervision and timers for scheduled oneshots.
 - Group services with a shared lifecycle under a `dotfiles-*.target`. Use `PartOf=` on members for stop/restart propagation and `WantedBy=` for optional members so disabled features stay disabled. Register units in `linux/packages.yaml` and test their wiring. Preserve session-specific environment import and startup ordering on both i3 and Hyprland.
 - Prefer existing event subscriptions over polling. When polling is necessary, document why, the interval and the idle cost. Before merging behaviors into one process, record the shared lifecycle or duplicated work, failure impact and before/after CPU, memory and wakeup measurements. Unit count alone is not a reason to merge.

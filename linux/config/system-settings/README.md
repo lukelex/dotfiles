@@ -20,6 +20,25 @@ Restart the desktop session to update independent services. The old Python
 selection is ignored. Rust generates the field metadata and validation rules
 from `schema.json`. Python reference tests read the same schema.
 
+### Adding keys on a running desktop
+
+The shell watches `preferences.json` immediately. An older binary rejects new
+fields with `Unknown preference key`. Teach the readers to accept the old file
+with defaults first. Stage the new JSON outside the repo and test both versions
+before changing the live file:
+
+```sh
+backend=linux/config/quickshell/scripts/backend
+"$backend" rebuild
+"$backend" run settings validate
+DOTFILES_PREFERENCES=/path/to/proposed.json "$backend" run settings validate
+```
+
+After both pass, merge just the new keys into the current file so concurrent
+desktop edits survive. Validate again. If a pull already introduced new keys,
+rebuild and validate before removing any preferences. If validation still fails,
+check the changed keys against `schema.json`.
+
 ## Automation
 
 From the repository root:
