@@ -1,4 +1,28 @@
-use super::{mix, smooth, Color};
+use super::{mix, smooth, texture, Color};
+
+// Disc-local coordinates keep the basalt plains and crater rims attached
+// to the moon as the terminator moves. Sample only inside the lunar limb.
+pub(super) fn surface(dx: f64, dy: f64, (sin, cos): (f64, f64)) -> f64 {
+  let x = dx * cos - dy * sin;
+  let y = dx * sin + dy * cos;
+  let fine = texture(24. + x * 19., 24. + y * 19.) - 0.5;
+  let rough = texture(9. + x * 7., 9. + y * 7.) - 0.5;
+  let plain = |u: f64, v: f64, a: f64, b: f64| {
+    let r = ((x - u) / a).powi(2) + ((y - v) / b).powi(2);
+    smooth(1.4 - r + 1.3 * rough + 0.45 * fine)
+  };
+  let maria = plain(-0.49, -0.17, 0.32, 0.49)
+    .max(plain(-0.19, -0.41, 0.3, 0.27))
+    .max(plain(0.29, -0.22, 0.27, 0.32))
+    .max(plain(0.58, 0.02, 0.22, 0.21))
+    .max(plain(-0.24, 0.34, 0.21, 0.14));
+  let crater = |u: f64, v: f64, radius: f64| {
+    let r = ((x - u).powi(2) + (y - v).powi(2)) / (radius * radius);
+    smooth(1. - (r - 1.).abs()) - 0.7 * smooth(1. - r)
+  };
+  let rims = crater(-0.14, 0.68, 0.061) + crater(-0.34, -0.1, 0.054);
+  1.02 - 0.15 * maria + 0.038 * fine + 0.04 * rough + 0.075 * rims
+}
 
 // Only evaluated for actual stars. The unlit lunar limb also blocks starlight.
 pub(super) fn star(dx: f64, dy: f64, visible: f64, lunar: f64) -> f64 {
@@ -34,6 +58,13 @@ pub(super) fn cloud_edge(color: Color, opacity: f64, distance_sq: f64, strength:
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn maria_rotate_with_the_disc_and_stay_darker_than_highlands() {
+    let plain = surface(-0.49, -0.17, (0., 1.));
+    assert_eq!(plain, surface(-0.17, 0.49, (1., 0.)));
+    assert!(plain < surface(0.32, 0.6, (0., 1.)));
+  }
 
   #[test]
   fn stars_recover_with_distance_and_disappear_behind_a_crescent() {

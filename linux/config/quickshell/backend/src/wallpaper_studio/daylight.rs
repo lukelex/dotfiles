@@ -546,6 +546,7 @@ struct Moon {
   fraction: f64,
   visible: f64,
   direction: [f64; 3],
+  rotation: (f64, f64),
 }
 
 // Truncated Meeus lunar series, degrees from J2000. Accuracy is intended
@@ -605,6 +606,7 @@ fn moon(time: i64, latitude: f64, longitude: f64) -> Moon {
     fraction: (1. + z) / 2.,
     visible: smooth(apparent / 5.),
     direction: [-side * (limb - tilt).sin(), -side * (limb - tilt).cos(), z],
+    rotation: tilt.sin_cos(),
   }
 }
 
@@ -1629,10 +1631,11 @@ fn paint_frame<const CLEARING: bool>(r: &Request, path: &Path, w: i32, h: i32) -
                 if d < 1. {
                   let [a, b, z] = moon.direction;
                   let lit = smooth(0.5 + 18. * (dx * a + dy * b + (1. - d).sqrt() * z));
+                  let albedo = moonlight::surface(dx, dy, moon.rotation);
                   // Let the actual twilight sky show through the unlit side.
                   c = mix(
                     c,
-                    light,
+                    light.map(|v| v * albedo),
                     lit
                       * moon.visible
                       * night
