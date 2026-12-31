@@ -173,10 +173,10 @@ def locking(root,args,address):
   }.items():
     executable(root/name,body)
   native=[binary,'autolocking']
-  legacy=[scripts/'autolocking','--legacy']
+  wrapper=[scripts/'autolocking']
   def invoke(cmd, *params, local=env):
     return subprocess.check_output([*cmd,*params],env=local,timeout=5,stderr=subprocess.PIPE)
-  for cmd in [legacy,native]:
+  for cmd in [wrapper,native]:
     invoke(cmd,'warn','10')
     assert 'Screen will lock in 10 seconds' in (root/'warning').read_text()
     (root/'warning').unlink()
@@ -214,8 +214,8 @@ def locking(root,args,address):
   assert rgb(fresh)==rgb(original)
   if args.runs:
     for name,commands in [
-      ('idle-warning',dict(legacy=[*legacy,'warn','10'],rust=[*native,'warn','10'])),
-      ('idle-resume',dict(legacy=[*legacy,'clear-warning'],rust=[*native,'clear-warning'])),
+      ('idle-warning',dict(wrapper=[*wrapper,'warn','10'],rust=[*native,'warn','10'])),
+      ('idle-resume',dict(wrapper=[*wrapper,'clear-warning'],rust=[*native,'clear-warning'])),
       ('x11-backdrop-cached',dict(legacy=legacy_image,rust=[*launcher,'-d',picture]))]:
       compare(name,commands,args,lambda cmd:batch(cmd,env,8))
   executable(root/'convert','exit 1')
@@ -253,6 +253,7 @@ def widget_checks(root,args,addr):
   path=root/'preferences.json'
   data=json.loads((SETTINGS/'preferences.json').read_text())
   data['notifications']['lockScreenPrivacy']='redact'
+  data['lockScreen'].update(showNotificationPreviews=True,personalDetails='all displays')
   path.write_text(json.dumps(data))
   env=dict(HOME=str(root),USER='fixture',PATH=f'{root}:/usr/bin:/bin',DBUS_SYSTEM_BUS_ADDRESS=addr,
            DOTFILES_PREFERENCES=str(path),XDG_STATE_HOME=str(root),

@@ -200,14 +200,47 @@ test ! -e "$lab/recovered"
 echo 'Password retry, scanner account denial, Escape and output addition passed'
 cat > "$lab/reader.c" <<'EOF'
 #include <security/pam_modules.h>
+#include <security/pam_ext.h>
+#include <stdio.h>
 #include <unistd.h>
 int pam_sm_authenticate(pam_handle_t *p, int flags, int argc, const char **argv) {
+  if (pam_info(p, "Fixture reader ready") != PAM_SUCCESS) return PAM_CONV_ERR;
+  FILE *trace = fopen(argv[1], "a");
+  if (!trace) return PAM_SYSTEM_ERR;
+  fputs("ready\n", trace);
+  fclose(trace);
+  // Simulate a reader disappearing after it has already prompted.
+  if (access(argv[0], F_OK)) usleep(100000);
   return access(argv[0], F_OK) ? PAM_AUTHINFO_UNAVAIL : PAM_SUCCESS;
 }
 EOF
-cc -shared -fPIC "$lab/reader.c" -o "$lab/reader.so"
-printf 'auth required %s/reader.so %s/recovered\naccount required pam_permit.so\n' "$lab" "$lab" > "$lab/policy/qs-fingerprint"
+cc -shared -fPIC "$lab/reader.c" -lpam -o "$lab/reader.so"
+printf 'auth required %s/reader.so %s/recovered %s/scans\naccount required pam_permit.so\n' \
+  "$lab" "$lab" "$lab" > "$lab/policy/qs-fingerprint"
 start
 finish
 cmp <(echo recovery) "$lab/recovered"
-echo 'Scanner recovery and simulated fingerprint unlock passed'
+cmp <(printf 'ready\nready\n') "$lab/scans"
+echo 'Reader disconnected after prompting, reconnected and unlocked'
+if [[ ${1:-} == --failures ]]; then
+  # Recovery still runs, but the device never comes back. Only five scanner
+  # conversations are allowed: the first scan and four bounded retries.
+  rm "$lab/recovered" "$lab/scans"
+  sed -i 's|/recovered |/absent |' "$lab/policy/qs-fingerprint"
+  start
+  for _ in {1..100}; do
+    if [[ -f $lab/scans && $(wc -l < "$lab/scans") == 5 ]]; then break; fi
+    sleep .1
+  done
+  test "$(wc -l < "$lab/scans")" == 5
+  for _ in {1..3}; do
+    wtype -s 200 wrong -k Return
+    sleep .5
+    kill -0 "$locker"
+  done
+  wtype -s 200 sample -k Return
+  finish
+  cmp <(echo recovery) "$lab/recovered"
+  test "$(wc -l < "$lab/scans")" == 5
+  echo 'Password unlocked after scanner exhaustion and three rejected passwords'
+fi

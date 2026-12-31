@@ -137,6 +137,10 @@ reconnects. Device IDs remain runtime-only. Without Quickshell, run
   pointer when the prompt opens. Wayland uses the first reported screen as
   primary. The prompt stays put during entry unless its output disappears.
   The public login greeter selects its display independently.
+  **Privacy & security → Show personal details** defaults to built-in panels
+  only. Unknown connectors are treated as external. Choose **Never** to hide
+  greetings, network names, media and notification previews on all displays.
+  Notification counts and capture indicators have separate switches.
   **Clock and hints → OLED protection** is off by default. On the Quickshell
   lock screen it varies the clock position between locks. After one minute
   without input, the wallpaper fades to black. The clock and active capture
@@ -277,15 +281,18 @@ reconnects. Device IDs remain runtime-only. Without Quickshell, run
   backend heuristics. `dotfiles-idle.service` supervises the graphical
   session and `dotfiles-lock.service` waits for the locker to acknowledge
   readiness before explicit sleep. Neither depends on the bar. The Rust
-  launcher runs XSecureLock on i3 and Hyprlock on Wayland. On i3, start typing
+  launcher runs XSecureLock on i3 and the Quickshell session lock on Wayland,
+  with Hyprlock as the Wayland fallback. On i3, start typing
   your password to open the prompt. The first character counts. XSecureLock
   uses `system-local-login` and its native prompt if the Qt host fails to start.
   With an enrolled fingerprint, touch the reader while the fingerprint icon is
-  visible. Scanning starts automatically after locking. After a timeout, press
-  Enter to wake the prompt and scan again. You can type a password at any time.
+  visible. Scanning starts automatically after locking. On i3, press Enter
+  with an empty password to request another scan when the reader is idle.
+  You can type a password while the scanner is reconnecting.
   The private `qs-fingerprint` PAM service uses `pam_fprintd` with three tries
-  and a 15-second timeout, then checks the local login account policy. It
-  does not change PAM configuration for other applications.
+  and no scan timeout, then checks the local login account policy.
+  The 15-second input timeout clears the password field independently.
+  See the [lock screen guide](../quickshell/lock/README.md) for recovery.
 - **Input:** repeat delay/rate on both sessions; Hyprland pointer acceleration,
   sensitivity, mouse/touchpad scrolling, tapping and disable-while-typing.
 - **Date & weather:** clock/date formats, first weekday, automatic IP versus fixed

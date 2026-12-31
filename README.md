@@ -258,6 +258,9 @@ and refuse to sleep if locking fails. Lid-close and system-initiated sleep use
 hypridle or xss-lock delay inhibitors: their delay is bounded by logind and is
 not a guaranteed veto of sleep when locking fails.
 
+See the [lock screen guide](linux/config/quickshell/lock/README.md) for
+authentication, display privacy, recovery and the isolated regression suite.
+
 ### Optional OpenEffects maintenance
 
 OpenEffects has a separate optional wizard stage and command:

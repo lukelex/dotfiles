@@ -90,11 +90,18 @@ fn packet(mut source: impl Read) -> io::Result<Option<u8>> {
 
 struct Secret([u8; 512]);
 
+impl Secret {
+  fn clear(&mut self) {
+    // SAFETY: the allocation is live and exclusively borrowed here.
+    unsafe { libc::explicit_bzero(self.0.as_mut_ptr().cast(), self.0.len()) };
+  }
+}
+
 impl Drop for Secret {
   fn drop(&mut self) {
+    self.clear();
     // SAFETY: the allocation is still live and exclusively owned here.
     unsafe {
-      libc::explicit_bzero(self.0.as_mut_ptr().cast(), self.0.len());
       libc::munlock(self.0.as_ptr().cast(), self.0.len());
     }
   }
@@ -229,10 +236,14 @@ fn respond(mut pam: impl Write, view: &mut Child, retry: bool) -> io::Result<Res
           failures = 0;
           drop(reader.take());
           prompted = false;
+          secret.clear();
+          len = 0;
+          editing = false;
+          deadline = None;
           watch.released();
           history.finish("interrupted");
           history.event("suspended");
-          view.stdin.as_mut().unwrap().write_all(b"D")?;
+          view.stdin.as_mut().unwrap().write_all(b"DI")?;
           continue;
         }
         Ok(Some(false)) => {
@@ -282,8 +293,7 @@ fn respond(mut pam: impl Write, view: &mut Child, retry: bool) -> io::Result<Res
         hide(view);
         return Ok(Response::Cancelled);
       }
-      // SAFETY: the locked allocation is live and exclusively owned here.
-      unsafe { libc::explicit_bzero(secret.0.as_mut_ptr().cast(), secret.0.len()) };
+      secret.clear();
       len = 0;
       editing = false;
       deadline = None;
@@ -390,7 +400,13 @@ fn respond(mut pam: impl Write, view: &mut Child, retry: bool) -> io::Result<Res
       start = true;
     }
     let previous = len;
-    let action = edit(&mut secret.0, &mut len, byte[0]);
+    // Drain the input pipe during logind's sleep transition without
+    // carrying queued keystrokes into the next authentication attempt.
+    let action = if suspended {
+      Action::Ignore
+    } else {
+      edit(&mut secret.0, &mut len, byte[0])
+    };
     // SAFETY: clear the temporary input byte even on cancellation.
     unsafe { libc::explicit_bzero(byte.as_mut_ptr().cast(), 1) };
     match action {

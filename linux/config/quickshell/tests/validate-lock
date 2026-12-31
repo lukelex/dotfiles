@@ -1,0 +1,52 @@
+#!/usr/bin/bash
+# Run from any directory. All authentication and display tests use fixtures.
+set -euo pipefail
+cd "$(dirname "$(realpath "$0")")/.."
+case "${1:-}" in
+  ""|--visual) ;;
+  *) echo "Usage: $0 [--visual]" >&2; exit 2 ;;
+esac
+
+(
+  export QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software
+  runner=${QMLTESTRUNNER:-/usr/lib/qt6/bin/qmltestrunner}
+  "$runner" -input tests/tst_LockVisual.qml -iterations 100
+  for suite in LockBackdrop LockDots Greeter; do
+    "$runner" -input "tests/tst_$suite.qml"
+  done
+)
+if [[ ${1:-} == --visual ]]; then exit 0; fi
+
+for tool in bwrap xvfb-run Xvfb xdotool sway swaymsg wtype cage qs magick socat; do
+  command -v "$tool" >/dev/null || { echo "Missing test dependency: $tool" >&2; exit 1; }
+done
+lab=$(mktemp -d)
+trap 'rm -rf -- "$lab"' EXIT
+unset DISPLAY WAYLAND_DISPLAY WAYLAND_SOCKET SWAYSOCK I3SOCK HYPRLAND_INSTANCE_SIGNATURE \
+  CAPTURE_DIR BENCH_VIEW BENCH_LONG DOTFILES_PREFERENCES
+scripts/backend build
+cargo test --locked --manifest-path backend/Cargo.toml --lib -- xsecurelock:: greeter:: lock_frame::
+cargo test --locked --manifest-path backend/Cargo.toml --bin qs-backend -- lock::
+cargo test --locked --manifest-path backend/Cargo.toml --test lock_outputs
+cargo test --locked --manifest-path backend/Cargo.toml --test parity -- lock_ idle_policy_and_backdrop
+python3 -B ../../scripts/tests/session-lock.test.py
+bash ../../scripts/tests/lock-launcher.test.sh
+bash ../../install/tests/greeter.test.sh
+make -s -C greeter native DESTDIR="$lab"
+stage="$lab/usr/share/dotfiles/greeter"
+for phase in dawn day dusk night; do
+  magick -size 320x180 xc:'#111820' "$stage/$phase-sharp.jpg"
+  cp "$stage/$phase-sharp.jpg" "$stage/$phase-blur.jpg"
+done
+xvfb-run -a node tests/greeter-session.cjs "$stage"
+xvfb-run -a node tests/greeter-session.cjs "$stage" --cage --layouts
+
+for scenario in --sleep-password --sleep --recovery --exhausted --resize --blank --bench; do
+  echo "X11: $scenario"
+  lock/x11/test "$scenario"
+done
+for scenario in --failures --bench; do
+  echo "Wayland: $scenario"
+  lock/test-wayland "$scenario"
+done
+echo "Lock and login validation passed"

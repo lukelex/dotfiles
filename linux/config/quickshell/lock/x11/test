@@ -42,8 +42,9 @@ cc -shared -fPIC "$lab/reader.c" -lpam -o "$lab/reader.so"
 if [[ ${1:-} == --recovery ]]; then
   touch "$lab/pam/fixture-recovery" "$lab/pam/fixture-match"
 fi
-if [[ ${1:-} == --sleep ]]; then
+if [[ ${1:-} == --sleep || ${1:-} == --sleep-password ]]; then
   cc "$qs/lock/x11/test-login.c" -lsystemd -o "$lab/login"
+  if [[ $1 == --sleep-password ]]; then touch "$lab/sleep-password"; fi
   touch "$lab/pam/fixture-match"
   mkfifo "$lab/pam/fixture-idle"
 fi
@@ -557,6 +558,25 @@ if [[ -f pam/fixture-match ]]; then
     exit 0
   fi
   if [[ -x login ]]; then
+    if [[ -f sleep-password ]]; then
+      xdotool type sam
+      kill -USR1 "$login"
+      sleep .5
+      ! kill -0 "$scanner" 2>/dev/null || exit 1
+      xdotool type ple
+      xdotool key Return
+      sleep .6
+      ./check
+      kill -0 "$auth"
+      kill -USR2 "$login"
+      sleep .8
+      pgrep -P "$auth" -x qs-fingerprint >/dev/null
+      xdotool type sample
+      xdotool key Return
+      wait "$locker"
+      echo 'Sleep discarded partial input; fresh password unlocked after resume'
+      exit 0
+    fi
     for cycle in {1..5}; do
       kill -USR1 "$login"
       sleep .5
