@@ -452,7 +452,16 @@ impl Library {
             .ok_or_else(|| invalid("Invalid thumbnail size."))?,
         );
       }
+      "applyDaylight" => {
+        let rule = serde_json::to_string(&("daylight", value))?;
+        self.edit(source, mirror, "rule", &rule)?;
+        self.mode = "daylight".into();
+      }
       "mode" => match value {
+        "still" => {
+          self.minutes = 0;
+          self.mode = "shuffle".into();
+        }
         "appearance"
           if !["light", "dark"]
             .iter()
@@ -633,6 +642,23 @@ mod tests {
     assert!(edit("removeAlbum", r#"["Travel",""]"#).is_err());
     assert!(library.albums["Travel"].is_empty());
     assert_eq!(library.other["bytes"], 123);
+  }
+
+  #[test]
+  fn wallpaper_selection_preserves_saved_rules() {
+    let mut library = Library::default();
+    let source = Path::new("/pictures");
+    let mirror = Path::new("/cache");
+    library.minutes = 15;
+    assert!(library.edit(source, mirror, "applyDaylight", "scene:invalid").is_err());
+    assert_ne!(library.mode, "daylight");
+    library.edit(source, mirror, "applyDaylight", "scene:anse").unwrap();
+    assert_eq!(library.mode, "daylight");
+    library.edit(source, mirror, "mode", "still").unwrap();
+    assert_eq!(library.minutes, 0);
+    assert_eq!(library.rules["daylight"], "scene:anse");
+    library.edit(source, mirror, "applyDaylight", "").unwrap();
+    assert!(!library.rules.contains_key("daylight"));
   }
 
   #[test]

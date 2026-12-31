@@ -327,7 +327,9 @@ FloatingWindow {
       browseOriginal: wallpaperAction.browseSource
       onBattery: window.controller.batteryState === "discharging"
       reduceMotion: window.service?.reduceMotion ?? true
-      previewing: browsing && (!!wallpaperAction.preview || wallpaperAction.enlarged)
+      previewing: browsing && (wallpaperAction.editing || wallpaperAction.enlarged)
+      onDaylightSaved: wallpaperAction.sceneDraft = null
+      onBrowsingChanged: if (!browsing) wallpaperAction.cancel()
       outputs: wallpaperAction.screens.map(screen => screen.name)
       dark: window.controller.darkMode ?? true
       onSetDefault: (url, nativeFrames) => wallpaperAction.run("choose", url, "", true, nativeFrames)
@@ -336,12 +338,21 @@ FloatingWindow {
     QtObject {
       id: wallpaperAction
       property bool browseSource: false
-      onFolderChanged: browseSource = false
+      onFolderChanged: { browseSource = false; cancel() }
       readonly property bool offline: library.offline
       property bool enlarged: false
       property bool dragging: false
       property string error: ""
       property string preview: ""
+      // The first landscape has an empty ID. Only null means no draft.
+      property var sceneDraft: null
+      readonly property bool editing: !!preview || sceneDraft !== null
+      readonly property bool replacesSchedule: !output && (library.mode !== "shuffle" || !!library.state.minutes)
+      function cancel() {
+        preview = ""
+        sceneDraft = null
+        error = ""
+      }
       property string output: ""
       property int placement: 0
       readonly property var positions: ["fill", "fit", "center", "stretch"]
@@ -397,7 +408,11 @@ FloatingWindow {
         error = ""
         drop.accept(Qt.CopyAction)
       }
-      onPreviewChanged: { selectOutput(output); changed = false }
+      onPreviewChanged: {
+        if (preview) sceneDraft = null
+        selectOutput(output)
+        changed = false
+      }
       onGeometryChanged: if (span) { selectOutput(""); error = "Displays changed. Review the layout before applying." }
       property string dimensions: ""
       property int previewId: 0
@@ -450,6 +465,8 @@ FloatingWindow {
       readonly property bool busy: process.running
       property string pending: ""
       property string pendingTarget: ""
+      property string pendingFolder: ""
+      property bool stopSchedule: false
       property bool automatic: false
       signal applied()
       property Process process: Process {
@@ -469,7 +486,11 @@ FloatingWindow {
         if (!automatic) preview = ""
         changed = pending === "choose" || pending === "random"
         library.restartRotation(pendingTarget)
-        library.refresh()
+        if (stopSchedule && folder === pendingFolder && !library.busy) library.run("mode", "still")
+        else {
+          if (stopSchedule) error = "Photo applied. The schedule may still be active. Check Photo schedule."
+          library.refresh()
+        }
         applied()
       }
       function run(action, path = "", target = output, scheduled = false, nativeFrames = "") {
@@ -477,6 +498,8 @@ FloatingWindow {
         error = ""
         pending = action
         pendingTarget = target
+        pendingFolder = folder
+        stopSchedule = !scheduled && action === "choose" && !target && replacesSchedule
         automatic = scheduled
         if (action === "random" && !path && offline) path = library.state.url
         if ((action === "choose" && !scheduled && !target && !window.targetScreen)
@@ -521,7 +544,10 @@ FloatingWindow {
     width: Math.min(1280, (parent.width - 32) / scale)
     height: (parent.height - 32) / scale
     spacing: 12
-    Keys.onEscapePressed: window.visible = false
+    Keys.onEscapePressed: {
+      if (window.section === "wallpaper" && wallpaperAction.editing) wallpaperAction.cancel()
+      else window.visible = false
+    }
     Keys.onPressed: event => settingsSearch.startTyping(event)
 
     RowLayout {
@@ -935,6 +961,24 @@ FloatingWindow {
           }
           return ""
         }
+      }
+      SoundButton {
+        visible: window.section === "wallpaper"
+        enabled: !wallpaperAction.busy && !library.busy
+        objectName: "browsePhotos"
+        text: "Photos"
+        primary: !collectionSection.dynamicPage
+        Accessible.selected: primary
+        onClicked: collectionSection.browse(false)
+      }
+      SoundButton {
+        visible: window.section === "wallpaper"
+        enabled: !wallpaperAction.busy && !library.busy
+        objectName: "browseDynamic"
+        text: "Dynamic"
+        primary: collectionSection.dynamicPage
+        Accessible.selected: primary
+        onClicked: collectionSection.browse(true)
       }
     }
     SettingsScrollView {
@@ -1447,14 +1491,15 @@ FloatingWindow {
         SettingsSubsection {
           Layout.fillWidth: true
           visible: window.section === "wallpaper"
-          title: wallpaperAction.preview ? "Wallpaper preview · Not applied"
+          title: wallpaperAction.editing ? "Wallpaper preview · Not applied"
+            : library.mode === "daylight" && !wallpaperAction.savedKey ? "Dynamic wallpaper"
             : wallpaperAction.individual && !wallpaperAction.output ? "Default wallpaper" : "Saved wallpaper"
           iconName: "gallery-horizontal-end"
           WallpaperDisplays {
             objectName: "wallpaperDisplays"
             Layout.fillWidth: true
             visible: wallpaperAction.screens.length > 1 && window.section === "wallpaper"
-            enabled: !wallpaperAction.busy
+            enabled: !wallpaperAction.busy && wallpaperAction.sceneDraft === null
             action: wallpaperAction
             controller: window.controller
             collectionService: library
@@ -1463,32 +1508,15 @@ FloatingWindow {
             Layout.fillWidth: true
             controller: window.controller
             visible: wallpaperAction.screens.length > 1 || !!wallpaperAction.output || wallpaperAction.individual
-            enabled: !wallpaperAction.busy
+            enabled: !wallpaperAction.busy && wallpaperAction.sceneDraft === null
             Accessible.name: "Wallpaper display"
             model: ["All displays"].concat(wallpaperAction.screens.map(screen => screen.name))
             currentIndex: wallpaperAction.output ? model.indexOf(wallpaperAction.output) : 0
             onActivated: index => wallpaperAction.selectOutput(index ? model[index] : "")
           }
-          Loader {
-            id: wallpaperFrame
-            Connections {
-              target: wallpaperAction
-              function onApplied() {
-                if (wallpaperFrame.active) {
-                  wallpaperFrame.sourceComponent = null
-                  wallpaperFrame.sourceComponent = wallpaperImage
-                }
-              }
-            }
-            readonly property real ratio: wallpaperAction.canvas ? wallpaperAction.canvas.width / wallpaperAction.canvas.height : 16 / 9
-            readonly property real maxHeight: Math.min(240, window.height * 0.3)
-            Layout.fillWidth: true
-            Layout.alignment: Qt.AlignHCenter
-            Layout.maximumWidth: maxHeight * ratio
-            active: window.visible && window.section === "wallpaper"
-            enabled: !wallpaperAction.busy
-            Layout.preferredHeight: Math.min(maxHeight, width / ratio)
-            sourceComponent: wallpaperImage
+          Component {
+            id: landscapeImage
+            Image { source: landscapes.previewFrame; fillMode: Image.PreserveAspectCrop; clip: true; cache: false }
           }
           Component {
             id: wallpaperImage
@@ -1498,20 +1526,118 @@ FloatingWindow {
               controller: window.controller
             }
           }
-          Label {
+          GridLayout {
+            id: summaryGrid
+            objectName: "wallpaperSummary"
             Layout.fillWidth: true
-            text: wallpaperAction.saved ? decodeURIComponent(wallpaperAction.saved.split("/").pop())
-              + " · " + (wallpaperAction.layout.outputs[wallpaperAction.output] ?? wallpaperAction.layout.position)
-              : "Drop an image on the preview or choose a file."
-            textFormat: Text.PlainText
-            visible: !wallpaperAction.preview
-            color: window.controller.controlSecondaryText
-          }
-          Label {
-            Layout.fillWidth: true
-            visible: Object.keys(wallpaperAction.layout.outputs).length > 0
-            text: "Individual wallpapers: " + Object.keys(wallpaperAction.layout.outputs).join(", ")
-              + (wallpaperAction.preview && !wallpaperAction.output ? ". Applying to all displays replaces these." : "")
+            columns: width >= 540 && !wallpaperAction.preview ? 2 : 1
+            columnSpacing: Design.spacing.row
+            rowSpacing: Design.spacing.small
+            Loader {
+              id: wallpaperFrame
+              Connections {
+                target: wallpaperAction
+                function onApplied() {
+                  if (wallpaperFrame.active) {
+                    wallpaperFrame.sourceComponent = null
+                    wallpaperFrame.sourceComponent = Qt.binding(() => wallpaperAction.sceneDraft !== null ? landscapeImage : wallpaperImage)
+                  }
+                }
+              }
+              readonly property real ratio: wallpaperAction.canvas ? wallpaperAction.canvas.width / wallpaperAction.canvas.height : 16 / 9
+              readonly property real maxHeight: Math.min(wallpaperAction.editing ? 240 : 180, window.height * 0.3)
+              Layout.fillWidth: true
+              Layout.alignment: Qt.AlignHCenter
+              Layout.maximumWidth: Math.min(maxHeight * ratio, summaryGrid.columns === 2 ? summaryGrid.width * 0.44 : summaryGrid.width)
+              Layout.preferredWidth: maxHeight * ratio
+              active: window.visible && window.section === "wallpaper"
+              enabled: !wallpaperAction.busy
+              Layout.preferredHeight: Math.min(maxHeight, width / ratio)
+              WallpaperBar {
+                z: 1
+                width: parent.width
+                controller: window.controller
+                desktopWidth: wallpaperAction.canvas?.width || 1440
+                instant: wallpaperAction.sceneDraft !== null ? landscapes.previewTime : window.controller.currentDate
+                visible: !wallpaperAction.span && (wallpaperAction.editing || !!wallpaperAction.saved)
+              }
+              sourceComponent: wallpaperAction.sceneDraft !== null ? landscapeImage : wallpaperImage
+            }
+            ColumnLayout {
+              Layout.fillWidth: true
+              Layout.minimumWidth: 0
+              Layout.preferredWidth: 340
+              spacing: Design.spacing.small
+              Label {
+                Layout.fillWidth: true
+                font.bold: true
+                text: wallpaperAction.sceneDraft !== null ? landscapes.selectedName + " · Dynamic preview"
+                  : library.mode === "daylight" && !wallpaperAction.savedKey ? landscapes.selectedName + " · Dynamic"
+                  : wallpaperAction.saved ? decodeURIComponent(wallpaperAction.saved.split("/").pop())
+                  + " · " + (wallpaperAction.layout.outputs[wallpaperAction.output] ?? wallpaperAction.layout.position)
+                  : "Drop an image on the preview or choose a file."
+                textFormat: Text.PlainText
+                visible: !wallpaperAction.preview
+                color: window.controller.controlPrimaryText
+              }
+              Label {
+                Layout.fillWidth: true
+                visible: library.scheduled
+                text: library.paused ? (library.state.pausedUntil === -1 ? "Rotation paused"
+                  : "Paused until " + new Date(library.state.pausedUntil * 1000).toLocaleString(Qt.locale(), Locale.ShortFormat))
+                  : library.suspended ? "Paused on battery"
+                  : library.previewing ? "Paused while previewing"
+                  : library.mode === "daylight" ? "Following local daylight"
+                  : library.mode === "appearance" ? "Following desktop appearance · " + library.currentRule
+                  : library.mode === "time" ? "Next scheduled image at " + library.nextTime
+                  : "Next change" + (library.nextOutput ? " on " + library.nextOutput : "")
+                    + " at " + new Date(library.nextChange).toLocaleTimeString(Qt.locale(), Locale.ShortFormat)
+              }
+              Label {
+                Layout.fillWidth: true
+                visible: Object.keys(wallpaperAction.layout.outputs).length > 0
+                text: "Individual wallpapers: " + Object.keys(wallpaperAction.layout.outputs).join(", ")
+                  + (wallpaperAction.preview && !wallpaperAction.output ? ". Applying to all displays replaces these." : "")
+              }
+              Label {
+                Layout.fillWidth: true
+                visible: !!wallpaperAction.localPreview
+                text: [wallpaperAction.localPreview.split("/").pop(), wallpaperAction.dimensions].filter(Boolean).join(" · ")
+                color: window.controller.controlSecondaryText
+              }
+              Flow {
+                Layout.fillWidth: true
+                spacing: 8
+                enabled: !wallpaperAction.busy && !library.busy
+                SoundButton {
+                  visible: library.scheduled && !wallpaperAction.editing
+                  text: library.paused ? "Resume" : "Pause"
+                  onClicked: library.run("pause", library.paused ? "resume" : "indefinite")
+                }
+                SoundButton {
+                  visible: !wallpaperAction.editing && !!library.state.canUndo
+                  text: wallpaperAction.changed ? "Undo" : "Previous"
+                  description: "Restore the previous wallpaper layout on all displays"
+                  onClicked: wallpaperAction.run("previous")
+                }
+                SoundButton {
+                  visible: !wallpaperAction.editing && !!wallpaperAction.folderUrl && library.mode === "shuffle"
+                  text: wallpaperAction.individual && !wallpaperAction.output ? "Shuffle default" : "Shuffle now"
+                  onClicked: wallpaperAction.run("random")
+                }
+                SoundButton {
+                  visible: !!wallpaperAction.image && wallpaperAction.sceneDraft === null && (library.mode !== "daylight" || !!wallpaperAction.preview || !!wallpaperAction.savedKey)
+                  enabled: !library.busy
+                  text: library.favorites.includes(wallpaperAction.image) ? "Remove favorite" : "Add favorite"
+                  onClicked: library.run("favorite", wallpaperAction.image)
+                }
+                SoundButton {
+                  visible: !wallpaperAction.editing && !!wallpaperAction.saved && (library.mode !== "daylight" || !!wallpaperAction.savedKey)
+                  text: "Adjust…"
+                  onClicked: wallpaperAction.preview = wallpaperAction.saved
+                }
+              }
+            }
           }
           Toggle {
             objectName: "spanWallpaper"
@@ -1566,48 +1692,6 @@ FloatingWindow {
           }
           Label {
             Layout.fillWidth: true
-            visible: !!wallpaperAction.localPreview
-            text: [wallpaperAction.localPreview.split("/").pop(), wallpaperAction.dimensions].filter(Boolean).join(" · ")
-            color: window.controller.controlSecondaryText
-          }
-          Flow {
-            Layout.fillWidth: true
-            spacing: 8
-            enabled: !wallpaperAction.busy && !library.busy
-            SoundButton {
-              visible: !wallpaperAction.preview && !!library.state.canUndo
-              text: wallpaperAction.changed ? "Undo" : "Previous"
-              description: "Restore the previous wallpaper layout on all displays"
-              onClicked: wallpaperAction.run("previous")
-            }
-            SoundButton {
-              visible: !wallpaperAction.preview && !!wallpaperAction.folderUrl
-              text: wallpaperAction.individual && !wallpaperAction.output ? "Shuffle default" : "Shuffle now"
-              onClicked: wallpaperAction.run("random")
-            }
-            SoundButton {
-              visible: !!wallpaperAction.preview
-              text: "Apply wallpaper"
-              primary: true
-              onClicked: wallpaperAction.run("choose", wallpaperAction.preview)
-            }
-            SoundButton {
-              visible: !!wallpaperAction.preview
-              text: "Cancel"
-              onClicked: { wallpaperAction.preview = ""; wallpaperAction.error = "" }
-            }
-            SoundButton {
-              visible: !!wallpaperAction.image
-              enabled: !library.busy
-              text: library.favorites.includes(wallpaperAction.image) ? "Remove favorite" : "Add favorite"
-              onClicked: library.run("favorite", wallpaperAction.image)
-            }
-            SoundButton { text: "Choose image…"; primary: !wallpaperAction.preview; onClicked: wallpaperFileDialog.open() }
-            SoundButton { visible: !wallpaperAction.preview && !!wallpaperAction.saved; text: "Adjust…"; onClicked: wallpaperAction.preview = wallpaperAction.saved }
-            SoundButton { visible: !wallpaperAction.preview; quiet: true; text: "Reapply saved layout"; onClicked: wallpaperAction.run("restore") }
-          }
-          Label {
-            Layout.fillWidth: true
             visible: text !== ""
             text: wallpaperAction.busy ? "Applying wallpaper…" : wallpaperAction.error || (wallpaperAction.changed ? "Wallpaper changed." : "")
             color: wallpaperAction.error ? window.controller.controlWarningText : window.controller.controlSecondaryText
@@ -1617,46 +1701,66 @@ FloatingWindow {
           id: collectionSection
           Layout.fillWidth: true
           visible: window.section === "wallpaper"
-          title: wallpaperAction.offline ? "Collection · Offline copy" : "Collection"
+          title: "Choose wallpaper"
           iconName: "gallery-horizontal-end"
-          Repeater {
-            model: wallpaperAction.fields.filter(field => field.key === "wallpaper.folder")
-            delegate: PreferenceField { Layout.fillWidth: true }
+          readonly property var service: library
+          property bool dynamicPage: library.mode === "daylight"
+          onVisibleChanged: if (!visible) dynamicPage = Qt.binding(() => library.mode === "daylight")
+          function browse(dynamic) {
+            if (dynamicPage !== dynamic) {
+              wallpaperAction.cancel()
+              dynamicPage = dynamic
+            }
+            revealBrowser.restart()
+          }
+          Timer {
+            id: revealBrowser
+            // Wait for the previous preview and framing controls to collapse.
+            interval: 16
+            onTriggered: {
+              const view = preferenceScroll.flickable
+              if (!collectionSection.visible || view.moving) return
+              const top = collectionSection.mapToItem(view.contentItem, 0, 0).y
+              view.contentY = Math.max(view.originY, Math.min(top, view.originY + view.contentHeight - view.height))
+            }
           }
           Flow {
+            visible: !collectionSection.dynamicPage
             Layout.fillWidth: true
-            enabled: !wallpaperAction.busy && window.controller.preferences.ready && !window.controller.preferences.busy
-            spacing: 8
-            SoundButton { text: "Choose folder…"; onClicked: wallpaperFolderDialog.open() }
+            spacing: Design.spacing.small
             SoundButton {
-              visible: !!wallpaperAction.folderUrl
-              text: collectionEditor.visible ? "Done managing" : "Folders & collections…"
-              onClicked: collectionSection.managing = !collectionSection.managing
+              text: "Choose image…"
+              onClicked: wallpaperFileDialog.open()
             }
             SoundButton {
-              visible: library.cached
-              text: wallpaperAction.offline ? "Browse original folder" : "Browse offline copy"
-              onClicked: wallpaperAction.browseSource = !wallpaperAction.browseSource
+              visible: !collectionSection.dynamicPage && !wallpaperAction.folderUrl
+              text: "Choose folder…"
+              onClicked: wallpaperFolderDialog.open()
             }
           }
-          property bool managing: false
-          WallpaperSources {
-            id: collectionEditor
-            objectName: "wallpaperSources"
+          DaylightGallery {
+            id: landscapes
+            objectName: "landscapeBrowser"
             Layout.fillWidth: true
-            visible: collectionSection.managing && !!wallpaperAction.folderUrl
+            visible: collectionSection.dynamicPage
             controller: window.controller
-            collectionService: library
-            onAddFolder: additionalWallpaperFolder.open()
+            library: collectionSection.service
+            selection: wallpaperAction.sceneDraft
+            onPicked: source => {
+              wallpaperAction.cancel()
+              wallpaperAction.selectOutput("")
+              wallpaperAction.sceneDraft = source
+            }
           }
           Label {
             Layout.fillWidth: true
             visible: !!text
             color: window.controller.controlWarningText
-            text: library.error || library.scanError
+            text: library.error || (collectionSection.dynamicPage ? "" : library.scanError)
           }
           Loader {
             Layout.fillWidth: true
+            visible: !collectionSection.dynamicPage
             active: window.visible && collectionSection.visible && library.state.previews !== undefined
             sourceComponent: WallpaperGallery {
               controller: window.controller
@@ -1686,11 +1790,6 @@ FloatingWindow {
                 if (library.busy || wallpaperAction.busy) return
                 if (output) wallpaperAction.selectOutput(output)
                 wallpaperAction.preview = url
-                if (!wallpaperAction.output && wallpaperAction.individual) {
-                  preferenceScroll.resetPosition()
-                  return
-                }
-                wallpaperAction.run("choose", url)
               }
               favorites: library.favorites
               selected: wallpaperAction.preview
@@ -1710,7 +1809,7 @@ FloatingWindow {
           }
           SoundButton {
             visible: !!wallpaperAction.preview
-            text: "Review selection…"
+            text: "Adjust framing…"
             onClicked: preferenceScroll.resetPosition()
           }
         }
@@ -1718,82 +1817,31 @@ FloatingWindow {
           id: rotationSettings
           Layout.fillWidth: true
           visible: window.section === "wallpaper"
-          title: "Automatic rotation"
+          enabled: !wallpaperAction.busy && !wallpaperAction.preview
+          title: collectionSection.dynamicPage ? "Dynamic wallpaper" : "Photo schedule"
+          readonly property bool shuffle: !collectionSection.dynamicPage && rulesEditor.draft === "shuffle" && !!wallpaperAction.folderUrl
           iconName: "monitor"
-          readonly property var options: ["Off", "Every 5 minutes", "Every 15 minutes", "Every 30 minutes", "Hourly", "Every 3 hours", "Daily"]
-          readonly property var minutes: [0, 5, 15, 30, 60, 180, 1440]
           Label {
-            visible: !!wallpaperAction.folderUrl
+            visible: wallpaperAction.individual
             Layout.fillWidth: true
-            text: wallpaperAction.individual ? "Default wallpaper · Individual displays keep their images." : "Default wallpaper"
+            text: "Individual displays keep their images."
           }
           WallpaperRules {
             id: rulesEditor
             objectName: "wallpaperRules"
             Layout.fillWidth: true
-            visible: !!wallpaperAction.folderUrl
+            dynamicPage: collectionSection.dynamicPage
             collectionService: library
             controller: window.controller
           }
-          SettingsChoice {
-            Layout.fillWidth: true
-            visible: !!wallpaperAction.folderUrl && rulesEditor.draft === "shuffle"
-            controller: window.controller
-            enabled: !library.busy
-            Accessible.name: "Shuffle automatically"
-            model: rotationSettings.options
-            currentIndex: rotationSettings.minutes.indexOf(library.state.minutes ?? 0)
-            onActivated: index => library.run("minutes", rotationSettings.minutes[index])
-          }
-          Repeater {
-            model: wallpaperAction.folderUrl && (library.outputs.length > 1 || wallpaperAction.individual) ? library.outputs : []
-            delegate: ColumnLayout {
-              id: schedule
-              required property string modelData
-              Layout.fillWidth: true
-              Label { Layout.fillWidth: true; text: "Independent rotation · " + schedule.modelData }
-              SettingsChoice {
-                Layout.fillWidth: true
-                controller: window.controller
-                enabled: !library.busy
-                Accessible.name: "Shuffle on " + schedule.modelData
-                model: rotationSettings.options
-                currentIndex: rotationSettings.minutes.indexOf(library.state.intervals?.[schedule.modelData] ?? 0)
-                onActivated: index => library.run("interval", JSON.stringify([schedule.modelData, rotationSettings.minutes[index]]))
-              }
-            }
-          }
           Label {
             Layout.fillWidth: true
-            visible: library.scheduled
-            text: library.paused ? (library.state.pausedUntil === -1 ? "Rotation paused"
-              : "Paused until " + new Date(library.state.pausedUntil * 1000).toLocaleString(Qt.locale(), Locale.ShortFormat))
-              : library.suspended ? "Paused on battery"
-              : library.previewing ? "Paused while previewing"
-              : library.mode === "daylight" ? "Following local daylight"
-              : library.mode === "appearance" ? "Following desktop appearance · " + library.currentRule
-              : library.mode === "time" ? "Next scheduled image at " + library.nextTime
-              : "Next change" + (library.nextOutput ? " on " + library.nextOutput : "")
-                + " at " + new Date(library.nextChange).toLocaleTimeString(Qt.locale(), Locale.ShortFormat)
-          }
-          Flow {
-            Layout.fillWidth: true
-            visible: library.scheduled
-            enabled: !library.busy && !wallpaperAction.busy
-            spacing: 8
-            SoundButton { visible: library.paused; text: "Resume"; onClicked: library.run("pause", "resume") }
-            SoundButton { visible: !library.paused; text: "Pause for an hour"; onClicked: library.run("pause", "hour") }
-            SoundButton { visible: !library.paused; text: "Until tomorrow"; onClicked: library.run("pause", "tomorrow") }
-            SoundButton { visible: !library.paused; text: "Pause indefinitely"; onClicked: library.run("pause", "indefinite") }
-          }
-          Label {
-            Layout.fillWidth: true
-            visible: !!wallpaperAction.folderUrl
+            visible: rotationSettings.shuffle
             text: "Shuffle source"
           }
           SettingsChoice {
             Layout.fillWidth: true
-            visible: !!wallpaperAction.folderUrl
+            visible: rotationSettings.shuffle
             controller: window.controller
             enabled: !library.busy
             Accessible.name: "Shuffle source"
@@ -1807,11 +1855,48 @@ FloatingWindow {
           }
           Toggle {
             Layout.fillWidth: true
-            visible: !!wallpaperAction.folderUrl
+            visible: rotationSettings.shuffle
             enabled: !library.busy
             text: "Avoid repeats until every image has been shown"
             checked: library.state.avoidRepeats !== false
             onClicked: library.run("avoidRepeats", library.state.avoidRepeats === false ? 1 : 0)
+          }
+        }
+        SettingsSubsection {
+          Layout.fillWidth: true
+          visible: window.section === "wallpaper" && (library.scheduled || (!!wallpaperAction.folderUrl && (library.outputs.length > 1 || wallpaperAction.individual)))
+          title: "Playback & power"
+          iconName: "monitor"
+          collapsible: true
+          expanded: false
+          onToggled: { preferenceScroll.preservePosition(); expanded = !expanded }
+          Flow {
+            Layout.fillWidth: true
+            visible: library.scheduled
+            enabled: !library.busy && !wallpaperAction.busy
+            spacing: 8
+            SoundButton { visible: library.paused; text: "Resume"; onClicked: library.run("pause", "resume") }
+            SoundButton { visible: !library.paused; text: "Pause for an hour"; onClicked: library.run("pause", "hour") }
+            SoundButton { visible: !library.paused; text: "Until tomorrow"; onClicked: library.run("pause", "tomorrow") }
+            SoundButton { visible: !library.paused; text: "Pause indefinitely"; onClicked: library.run("pause", "indefinite") }
+          }
+          Repeater {
+            model: wallpaperAction.folderUrl && (library.outputs.length > 1 || wallpaperAction.individual) ? library.outputs : []
+            delegate: ColumnLayout {
+              id: schedule
+              required property string modelData
+              Layout.fillWidth: true
+              Label { Layout.fillWidth: true; text: "Independent rotation · " + schedule.modelData }
+              SettingsChoice {
+                Layout.fillWidth: true
+                controller: window.controller
+                enabled: !library.busy
+                Accessible.name: "Shuffle on " + schedule.modelData
+                model: rulesEditor.options
+                currentIndex: rulesEditor.minutes.indexOf(library.state.intervals?.[schedule.modelData] ?? 0)
+                onActivated: index => library.run("interval", JSON.stringify([schedule.modelData, rulesEditor.minutes[index]]))
+              }
+            }
           }
           Toggle {
             Layout.fillWidth: true
@@ -1829,6 +1914,50 @@ FloatingWindow {
             checked: !!library.state.pauseBattery
             onClicked: library.run("pauseBattery", library.state.pauseBattery ? 0 : 1)
           }
+        }
+        SettingsSubsection {
+          Layout.fillWidth: true
+          visible: window.section === "wallpaper"
+          title: "Folders & collections"
+          iconName: "gallery-horizontal-end"
+          collapsible: true
+          expanded: false
+          summary: expanded ? "" : wallpaperAction.offline ? "Offline copy" : wallpaperAction.folder || "No folder selected"
+          onToggled: { preferenceScroll.preservePosition(); expanded = !expanded }
+          Repeater {
+            model: wallpaperAction.fields.filter(field => field.key === "wallpaper.folder")
+            delegate: PreferenceField { Layout.fillWidth: true }
+          }
+          Flow {
+            Layout.fillWidth: true
+            enabled: !wallpaperAction.busy && window.controller.preferences.ready && !window.controller.preferences.busy
+            spacing: 8
+            SoundButton { text: "Choose folder…"; onClicked: wallpaperFolderDialog.open() }
+            SoundButton {
+              visible: library.cached
+              text: wallpaperAction.offline ? "Browse original folder" : "Browse offline copy"
+              onClicked: wallpaperAction.browseSource = !wallpaperAction.browseSource
+            }
+          }
+          WallpaperSources {
+            id: collectionEditor
+            objectName: "wallpaperSources"
+            Layout.fillWidth: true
+            visible: !!wallpaperAction.folderUrl
+            controller: window.controller
+            collectionService: library
+            onAddFolder: additionalWallpaperFolder.open()
+          }
+        }
+        SettingsSubsection {
+          Layout.fillWidth: true
+          visible: window.section === "wallpaper"
+          title: "Startup & recovery"
+          iconName: "monitor"
+          collapsible: true
+          expanded: false
+          onToggled: { preferenceScroll.preservePosition(); expanded = !expanded }
+          SoundButton { visible: !wallpaperAction.preview; quiet: true; text: "Reapply saved layout"; onClicked: wallpaperAction.run("restore") }
           Repeater {
             model: wallpaperAction.fields.filter(field => field.key === "wallpaper.startupMode")
             delegate: PreferenceField { Layout.fillWidth: true }
@@ -2222,6 +2351,46 @@ FloatingWindow {
         enabled: edits.canRedo
         description: "Redo: " + (edits.next?.label ?? "")
         onClicked: edits.redo()
+      }
+    }
+    RowLayout {
+      Layout.fillWidth: true
+      visible: window.section === "wallpaper" && wallpaperAction.editing
+      enabled: !wallpaperAction.busy && !library.busy
+      Image {
+        Layout.preferredWidth: 64
+        Layout.preferredHeight: 40
+        visible: preferencesPage.width > 460
+        source: wallpaperAction.sceneDraft !== null ? landscapes.previewFrame : wallpaperAction.preview
+        sourceSize.width: 128
+        asynchronous: true
+        autoTransform: true
+        fillMode: Image.PreserveAspectCrop
+        clip: true
+        cache: false
+      }
+      Label {
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        wrapMode: Text.Wrap
+        textFormat: Text.PlainText
+        text: wallpaperAction.error || library.error || (wallpaperAction.sceneDraft !== null
+          ? landscapes.selectedName + " · Dynamic default" + (library.suspended ? " · Paused" : "")
+          : !wallpaperAction.output && wallpaperAction.individual
+            ? "Replaces individual wallpapers." + (wallpaperAction.replacesSchedule ? " Stops the default schedule." : "")
+          : wallpaperAction.replacesSchedule ? "Applying this photo stops the default schedule."
+          : wallpaperAction.output || "All displays")
+      }
+      SoundButton { text: "Cancel"; objectName: "cancelWallpaper"; onClicked: wallpaperAction.cancel() }
+      SoundButton {
+        text: wallpaperAction.busy || library.busy ? "Saving…" : "Apply"
+        objectName: "applyWallpaper"
+        primary: true
+        enabled: wallpaperAction.sceneDraft === null || (!!landscapes.selectedFrame && landscapes.loaded === landscapes.request)
+        onClicked: {
+          if (wallpaperAction.sceneDraft !== null) library.run("applyDaylight", wallpaperAction.sceneDraft)
+          else wallpaperAction.run("choose", wallpaperAction.preview)
+        }
       }
     }
     function firstEditor(item) {

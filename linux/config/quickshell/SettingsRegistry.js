@@ -149,7 +149,7 @@ function prepare(sections, fields, battery, applications = []) {
     audio: "volume mixer microphone speakers",
     gamepads: "controller joystick gamepad input test buttons sticks drift triggers battery",
     notifications: "do not disturb dnd",
-    wallpaper: "background desktop picture offline cache sync favorites rotation shuffle position monitor",
+    wallpaper: "background desktop picture photos dynamic daylight landscapes offline cache sync favorites rotation shuffle position monitor",
     storage: "usb drives mounts disk",
     bluetooth: "pair device",
     input: "keyboard mouse trackpad"

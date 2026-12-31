@@ -100,13 +100,14 @@ Scope {
   readonly property var recent: (state.recent ?? []).map(url => resolve(url))
   readonly property string studio: Quickshell.shellPath("backend/target/release/qs-wallpaper")
 
+  signal daylightSaved()
+  Component.onCompleted: if (!folder) Qt.callLater(library.refresh)
   function refresh() {
-    if (!folder && !browsing) return
     if (busy) reload = true
     else run(browsing ? "status" : "policy")
   }
   function run(action, value = "") {
-    if (busy || (!folder && !["status", "favorite", "exclude", "density"].includes(action))) return
+    if (busy) return
     error = ""
     progress = action === "sync" ? "Synchronizing…" : ""
     job.sourceFolder = folder
@@ -138,6 +139,7 @@ Scope {
           if (data.progress) library.progress = "Synchronized " + data.progress + " images…"
           else {
             library.state = data
+            if (job.action === "applyDaylight" && data.mode === "daylight") library.daylightSaved()
             if (library.browsing && (["sync", "enabled", "clear", "addFolder", "removeFolder"].includes(job.action)
                 || (job.action === "status" && !library.records.length)))
               library.scan()

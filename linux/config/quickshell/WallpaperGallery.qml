@@ -231,11 +231,17 @@ Column {
     text: "Show more"
     onClicked: gallery.rows += 3
   }
-  component Thumbnail: Controls.Button {
+  component Thumbnail: WallpaperTile {
     id: thumb
-    required property string path
+    controller: gallery.controller
+    frame: cached?.url ?? ""
+    failed: !!cached && !cached.url
+    applied: path === gallery.saved
+    canFavorite: !gallery.editing
+    onToggleFavorite: key => gallery.favorite(key)
+    onOpenActions: actions.openFor(thumb)
     property string pressedUrl
-    readonly property bool liked: gallery.favorites.includes(path)
+    liked: gallery.favorites.includes(path)
     readonly property var cached: gallery.thumbnails[path]
     DragHandler {
       id: moveImage
@@ -252,7 +258,6 @@ Column {
     Drag.onDragFinished: gallery.dragging(false)
     width: Math.floor((grid.width + grid.spacing) / grid.columns) - grid.spacing
     height: Math.round(width * 0.62)
-    padding: 4
     Accessible.name: gallery.filename(path)
     Accessible.description: [path === gallery.saved ? "Saved wallpaper" : "", liked ? "Favorite" : "",
       gallery.excluded.includes(path) ? "Excluded from shuffle" : "", cached?.size ?? ""].filter(Boolean).join(". ")
@@ -260,101 +265,8 @@ Column {
     onPressed: pressedUrl = path
     onClicked: if (pressedUrl === path) gallery.preview(path)
     onDoubleClicked: if (pressedUrl === path && !gallery.editing) gallery.apply(path, "")
-    Keys.onMenuPressed: actions.openFor(thumb)
-    Keys.onShortcutOverride: event => {
-      if (event.key === Qt.Key_Space) event.accepted = true
-    }
-    TapHandler {
-      acceptedButtons: Qt.RightButton
-      onTapped: actions.openFor(thumb)
-    }
     Keys.onReturnPressed: gallery.preview(path)
     Keys.onEnterPressed: gallery.preview(path)
-    contentItem: Item {
-      Image {
-        id: previewImage
-        anchors.fill: parent
-        source: thumb.cached?.url ?? ""
-        asynchronous: true
-        sourceSize: Qt.size(256, 160)
-        fillMode: Image.PreserveAspectCrop
-        clip: true
-      }
-      Text {
-        anchors.centerIn: parent
-        width: parent.width
-        visible: previewImage.status === Image.Error || (!!thumb.cached && !thumb.cached.url)
-        text: "Preview unavailable"
-        horizontalAlignment: Text.AlignHCenter
-        wrapMode: Text.Wrap
-        font.family: gallery.controller.fontFamily
-        font.pixelSize: Design.typography.caption
-        color: gallery.controller.controlSecondaryText
-      }
-      Rectangle {
-        anchors.right: parent.right
-        anchors.top: parent.top
-        anchors.margins: 4
-        visible: thumb.path === gallery.saved
-        width: 24
-        height: 24
-        radius: 12
-        color: gallery.controller.controlSurface
-        LucideIcon {
-          anchors.centerIn: parent
-          width: 16
-          height: 16
-          source: gallery.controller.icon("circle-check")
-          color: gallery.controller.controlPrimaryText
-        }
-      }
-      Controls.Button {
-        id: heart
-        objectName: "favorite-" + thumb.path
-        anchors.left: parent.left
-        anchors.top: parent.top
-        anchors.margins: 4
-        width: 30
-        height: 30
-        enabled: !gallery.editing
-        Accessible.name: (thumb.liked ? "Remove favorite: " : "Favorite: ") + thumb.Accessible.name
-        Accessible.checked: thumb.liked
-        property string captured
-        onPressed: captured = thumb.path
-        onClicked: if (captured === thumb.path) gallery.favorite(captured)
-        background: Rectangle {
-          radius: Design.radius.control
-          color: heart.hovered ? gallery.controller.controlHover : gallery.controller.controlSurface
-          border.width: heart.activeFocus ? 2 : 0
-          border.color: gallery.controller.controlActiveIcon
-        }
-        contentItem: Text {
-          text: thumb.liked ? "♥" : "♡"
-          font.pixelSize: 19
-          color: thumb.liked ? gallery.controller.controlActiveIcon : gallery.controller.controlPrimaryText
-          horizontalAlignment: Text.AlignHCenter
-          verticalAlignment: Text.AlignVCenter
-        }
-      }
-      SettingsButton {
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
-        anchors.margins: 4
-        width: 30
-        height: 30
-        padding: 6
-        iconName: "ellipsis"
-        description: "Actions for " + thumb.Accessible.name
-        controller: gallery.controller
-        onClicked: actions.openFor(thumb)
-      }
-    }
-    background: Rectangle {
-      radius: Design.radius.control
-      color: thumb.hovered ? gallery.controller.controlHover : "transparent"
-      border.width: thumb.activeFocus || thumb.Accessible.selected ? 2 : 0
-      border.color: gallery.controller.controlActiveIcon
-    }
     SettingsHint {
       controller: gallery.controller
       requested: thumb.hovered || thumb.activeFocus
@@ -369,7 +281,7 @@ Column {
       popup(tile, 0, tile.height)
     }
     Controls.MenuItem {
-      text: "Set as wallpaper"
+      text: "Select wallpaper"
       enabled: !gallery.editing
       onTriggered: gallery.apply(actions.path, "")
     }
@@ -377,7 +289,7 @@ Column {
       model: gallery.outputs.length > 1 ? gallery.outputs : []
       delegate: Controls.MenuItem {
         required property string modelData
-        text: "Set on " + modelData
+        text: "Select for " + modelData
         enabled: !gallery.editing
         onTriggered: gallery.apply(actions.path, modelData)
       }
@@ -447,44 +359,19 @@ Column {
         }
       }
     }
-    Column {
+    WallpaperPreviewTools {
       id: tools
-      width: parent.width - 24
-      anchors.horizontalCenter: parent.horizontalCenter
-      anchors.bottom: parent.bottom
-      anchors.bottomMargin: 12
-      spacing: Design.spacing.small
-      Text {
-        width: parent.width
-        horizontalAlignment: Text.AlignHCenter
-        elide: Text.ElideMiddle
-        textFormat: Text.PlainText
-        text: gallery.filename(viewer.path) + (large.status === Image.Ready
-          ? " · " + large.sourceSize.width + " × " + large.sourceSize.height
-          : large.status === Image.Error ? " · Preview unavailable" : "")
-        color: gallery.controller.controlPrimaryText
-        font.family: gallery.controller.fontFamily
-      }
-      Flow {
-        width: parent.width
-        spacing: Design.spacing.small
-        SettingsButton { controller: gallery.controller; text: "Previous"; onClicked: viewer.move(-1) }
-        SettingsButton { controller: gallery.controller; text: "Next"; onClicked: viewer.move(1) }
-        SettingsButton {
-          controller: gallery.controller
-          enabled: !gallery.editing
-          text: gallery.favorites.includes(viewer.path) ? "Remove favorite" : "Add favorite"
-          onClicked: gallery.favorite(viewer.path)
-        }
-        SettingsButton {
-          controller: gallery.controller
-          primary: true
-          enabled: large.status === Image.Ready && !gallery.editing
-          text: "Set as wallpaper"
-          onClicked: { viewer.hide(); gallery.apply(viewer.path, "") }
-        }
-        SettingsButton { controller: gallery.controller; text: "Close"; onClicked: viewer.hide() }
-      }
+      controller: gallery.controller
+      caption: gallery.filename(viewer.path) + (large.status === Image.Ready
+        ? " · " + large.sourceSize.width + " × " + large.sourceSize.height
+        : large.status === Image.Error ? " · Preview unavailable" : "")
+      liked: gallery.favorites.includes(viewer.path)
+      editable: !gallery.editing
+      ready: large.status === Image.Ready
+      onNavigate: step => viewer.move(step)
+      onFavorite: gallery.favorite(viewer.path)
+      onSelectImage: { viewer.hide(); gallery.apply(viewer.path, "") }
+      onClosePreview: viewer.hide()
     }
   }
 }

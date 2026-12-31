@@ -109,6 +109,9 @@ TestCase {
     gallery.filter = 2
     const tile = findChild(gallery, "wallpaperTile0")
     verify(tile)
+    // The preceding fullscreen test hides the gallery. Wait for its grid
+    // and controls to be laid out again before sending pointer events.
+    waitForRendering(tile)
     tryVerify(() => tile.mapToItem(gallery, 0, 0).y > 50)
     compare(preview.count, 0)
     mouseClick(tile)

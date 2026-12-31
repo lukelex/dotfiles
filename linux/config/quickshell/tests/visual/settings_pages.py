@@ -70,6 +70,7 @@ def prepare(base):
       function reload() {}
     }''',
     'Process': '''QtObject {
+      id: process
       property bool running: false
       property bool stdinEnabled: false
       property var command: []
@@ -79,9 +80,15 @@ def prepare(base):
       signal started()
       property string input
       onRunningChanged: if (running && command[4]?.endsWith("/qs-wallpaper")) {
-        Qt.callLater(() => {
+        Qt.callLater(function reportWallpaper() {
+          if (!process) return
           const image = Qt.resolvedUrl("../../wallpaper.png").toString()
-          stdout.read(JSON.stringify({ enabled: true, limit: 1024, minutes: 0, favorites: [],
+          if (command[5] === "daylightGallery") stdout.text = JSON.stringify([image, image])
+          else if (command[5] === "daylightInspect") stdout.text = image
+          else stdout.read(JSON.stringify({ enabled: true, limit: 1024, minutes: 0, favorites: [],
+            daylightScenes: ["", "scene:anse"],
+            mode: command[5] === "applyDaylight" ? "daylight" : "shuffle",
+            rules: command[5] === "applyDaylight" ? { daylight: command[7] } : {},
             previews: { "": image }, sources: { "": image }, recent: [image],
             layout: { position: "fill", outputs: {} } }))
           running = false

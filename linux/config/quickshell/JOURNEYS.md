@@ -25,6 +25,7 @@ Test names are relative to `tests/` and indicate coverage, not a visual pass.
 | --- | --- | --- | --- | --- | --- | --- |
 | BAR-01 | Find a control | Bar icon → corresponding panel | Open on this screen; Escape dismisses pinned panels | Contextual gear or Sliders → Overview | Implemented | bluetooth-panel.test.cjs |
 | BAR-02 | Switch tasks | Workspace → occupied or empty slot | Focus follows compositor; urgent markers survive | None | Implemented | bar-layout.test.cjs |
+| WALLPAPER-01 | Change the desktop background | Wallpaper → Photos or Dynamic → preview → Apply | Cancel or Escape discards the selection; retry a failed change without losing it | Wallpaper → display and schedule | Implemented | tst_WallpaperGallery.qml |
 | SOUND-01 | Join a call | Sound or active mic → choose output and input → check level | Mic entry reveals input; mute and retry here | Sound → corresponding device | Implemented | audio-output-center.test.cjs |
 | SOUND-02 | Quiet just one app | Sound → active stream → volume, mute or route | Only selected stream changes; stop editing on removal | Sound → selected stream → channels and amplification | Implemented | audio-mixer.test.cjs |
 | NETWORK-01 | Get online | Network → saved or nearby Wi-Fi → password if needed → Connect | Connection confirmed; retry in place; clear credentials on cancel | Wi-Fi → hidden or enterprise setup | Implemented | wifi-settings.test.cjs |

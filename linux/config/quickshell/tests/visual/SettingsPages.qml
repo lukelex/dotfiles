@@ -631,6 +631,52 @@ TestCase {
       action.selectOutput("DP-1")
       verify(!action.span)
       const editor = findChild(app.currentPage, "wallpaperRules")
+      const browser = findChild(app.currentPage, "landscapeBrowser")
+      const before = service.mode
+      service.state = Object.assign({}, service.state, {daylightScenes: ["", "scene:anse"]})
+      findChild(app.currentPage, "browseDynamic").clicked()
+      verify(browser.visible)
+      verify(editor.dynamicPage)
+      tryCompare(browser, "selectedFrame", service.state.previews[""])
+      const player = findChild(browser, "dayPlayback")
+      const play = findChild(browser, "playDay")
+      service.reduceMotion = true
+      verify(!play.enabled)
+      service.reduceMotion = false
+      service.onBattery = false
+      verify(play.enabled)
+      play.clicked()
+      tryCompare(player, "shown", 0)
+      compare(browser.previewTime.getHours(), 0)
+      compare(browser.manual, -1)
+      service.onBattery = true
+      verify(!player.playing)
+      compare(player.frame, "")
+      service.onBattery = false
+      play.clicked()
+      tryCompare(player, "shown", 0)
+      tryCompare(player, "shown", 1)
+      compare(browser.previewTime.getHours(), 1)
+      service.reduceMotion = true
+      verify(!player.playing)
+      verify(!action.editing)
+      const tile = findChild(browser, "sceneTile0")
+      verify(tile.showFavorite)
+      tile.clicked()
+      verify(action.editing)
+      compare(action.sceneDraft, "")
+      compare(action.output, "")
+      verify(findChild(app.currentPage, "applyWallpaper").enabled)
+      waitForRendering(app)
+      checkLayout(app.viewport, app.viewport.contentItem, "dynamic wallpaper")
+      compare(service.mode, before)
+      findChild(app.currentPage, "cancelWallpaper").clicked()
+      verify(!action.editing)
+      browser.picked("scene:anse")
+      findChild(app.currentPage, "browsePhotos").clicked()
+      verify(!action.editing)
+      verify(!browser.visible)
+      compare(service.mode, before)
       editor.draft = "appearance"
       verify(!editor.ready)
       service.state = Object.assign({}, service.state, {rules: {light: source, dark: source},
@@ -640,6 +686,13 @@ TestCase {
       waitForRendering(app)
       checkLayout(app.viewport, app.viewport.contentItem, "wallpaper editor")
       verify(!service.applying)
+      findChild(app.currentPage, "browseDynamic").clicked()
+      tryVerify(() => !!browser.selectedFrame)
+      browser.picked("scene:anse")
+      findChild(app.currentPage, "applyWallpaper").clicked()
+      tryCompare(service, "mode", "daylight")
+      compare(service.scene, "scene:anse")
+      verify(!action.editing)
     } finally {
       Quickshell.screens = []
     }

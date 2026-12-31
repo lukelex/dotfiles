@@ -114,6 +114,7 @@ Item {
   Repeater {
     model: canvas.action.span ? canvas.action.geometry : []
     delegate: Rectangle {
+      id: monitor
       required property var modelData
       x: (modelData.x - canvas.action.bounds.x) * canvas.width / canvas.action.bounds.width
       y: (modelData.y - canvas.action.bounds.y) * canvas.height / canvas.action.bounds.height
@@ -122,6 +123,12 @@ Item {
       color: "transparent"
       border.color: canvas.controller.controlPrimaryText
       border.width: 1
+      WallpaperBar {
+        width: parent.width
+        desktopWidth: monitor.modelData.width
+        instant: canvas.controller.currentDate
+        controller: canvas.controller
+      }
     }
   }
   Rectangle {
