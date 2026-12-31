@@ -27,6 +27,9 @@ fn execute() -> Result<(), Box<dyn std::error::Error>> {
       serde_json::from_str(&line)?
     }
   };
+  if page == "fingerprints" {
+    return qs_backend::fingerprints::run(&action, payload);
+  }
   let output = qs_backend::desktop::action(&args, payload)?;
   if !output.is_empty() {
     println!("{output}");

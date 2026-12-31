@@ -1,5 +1,6 @@
 pub mod clipboard;
 pub mod desktop;
+pub mod fingerprints;
 pub mod gamepads;
 pub mod greeter;
 pub mod hypr;

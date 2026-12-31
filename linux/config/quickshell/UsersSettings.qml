@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Controls.Basic as Controls
 import QtQuick.Layouts
 import Quickshell
+import Quickshell.Io
 import "DesignTokens.js" as Design
 
 DesktopPage {
@@ -308,6 +309,26 @@ DesktopPage {
     iconName: "user"
     visible: !!page.current
     Account { user: page.current }
+  }
+  FingerprintSettings {
+    id: fingerprints
+    property string fingerprintPayload
+    property Process request: Process {
+      stdinEnabled: true
+      onStarted: write(fingerprints.fingerprintPayload + "\n")
+      stderr: StdioCollector { id: fingerprintErrors }
+      stdout: SplitParser { onRead: line => fingerprints.receive(line) }
+      onExited: (code, status) => fingerprints.finish(code || status, fingerprintErrors.text)
+    }
+    onStart: (operation, payload) => {
+      fingerprintPayload = payload
+      request.command = ["timeout", "-k", "2", operation === "read" ? "15" : "160",
+        Quickshell.shellPath("backend/target/release/qs-desktop"), "fingerprints", operation]
+      request.running = true
+    }
+    onStop: if (request.running) request.signal(15)
+    controller: page.controller
+    visible: !!page.current
   }
   SettingsSection {
     controller: page.controller
