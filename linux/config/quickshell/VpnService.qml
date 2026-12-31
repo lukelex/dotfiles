@@ -1,5 +1,7 @@
 import QtQml
+import QtCore
 import Quickshell.Io
+import "StatePaths.js" as State
 
 QtObject {
   id: service
@@ -85,6 +87,19 @@ QtObject {
   property bool requestedConnected: false
   property string requestedLocation: ""
   property string selectedLocation: ""
+  readonly property Settings history: Settings {
+    id: store
+    location: State.local("vpn.conf")
+    property string destinations: "[]"
+  }
+  readonly property var recentLocations: readRecent(store.destinations)
+  function readRecent(text) {
+    let values
+    try { values = JSON.parse(text) } catch (_) { return [] }
+    if (!Array.isArray(values)) return []
+    return values.filter((value, index) => typeof value === "string" && value.length > 0
+      && values.indexOf(value) === index).slice(0, 3)
+  }
   property bool destinationEdited: false
   // Keep the choice model stable when switching between listed countries.
   // Status can report a country before the countries query finishes.
@@ -160,6 +175,10 @@ QtObject {
       return
     service.selectedLocation = location
     service.destinationEdited = true
+    if (location) {
+      const recent = service.readRecent(store.destinations)
+      store.destinations = JSON.stringify([location, ...recent.filter(item => item !== location)].slice(0, 3))
+    }
   }
 
   function applyStatus(text, exitCode, requestGeneration, diagnostics = "") {

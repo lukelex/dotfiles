@@ -6,7 +6,7 @@ const { test } = require('node:test');
 const source = fs.readFileSync(path.join(__dirname, '../VpnService.qml'), 'utf8');
 
 function setup() {
-  const service = { installed: true, state: 'disconnected', pending: false, generation: 0,
+  const service = { history: { destinations: '[]' }, installed: true, state: 'disconnected', pending: false, generation: 0,
     error: '', statusError: '', location: '', country: '', locations: [], selectedLocation: '', destinationEdited: false };
   const action = { running: false, command: [] };
   const status = { running: false };
@@ -16,13 +16,26 @@ function setup() {
     statusKnown: { get: () => service.state !== 'unknown' },
     busy: { get: () => service.pending || action.running },
   });
-  const context = vm.createContext({ service, action, status, confirmationTimeout, countries: { running: false } });
+  const context = vm.createContext({ service, store: service.history, action, status, confirmationTimeout, countries: { running: false } });
   for (const match of source.matchAll(/^  function \w+\([^]*?\n  \}/gm)) {
     const name = match[0].match(/function (\w+)/)[1];
     service[name] = vm.runInContext(`(${match[0]})`, context);
   }
   return { service, action, status, confirmationTimeout };
 }
+
+test('VPN-01: three distinct explicit destinations survive restart in most recent order', () => {
+  const { service, action } = setup();
+  for (const location of ['France', 'Sweden', 'United_States', 'Sweden', 'Denmark', ''])
+    service.selectLocation(location);
+  service.applyStatus('Status: Connected\nCountry: Canada', 0, 0);
+  service.pending = true;
+  service.selectLocation('Norway');
+  assert.equal(action.running, false);
+  const restored = setup().service;
+  assert.deepEqual([...restored.readRecent(service.history.destinations)], ['Denmark', 'Sweden', 'United_States']);
+  assert.deepEqual([...restored.readRecent('invalid')], []);
+});
 
 test('VPN retains busy state after command exit until fresh requested state is confirmed', () => {
   const { service, action, confirmationTimeout } = setup();

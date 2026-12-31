@@ -31,6 +31,18 @@ try {
   fs.symlinkSync(path.join(root, '../lucide/svg'), path.join(visual, 'icons'));
   fs.copyFileSync(path.join(__dirname, 'Panels.qml'), path.join(visual, 'Panels.qml'));
   fs.copyFileSync(path.join(__dirname, 'PanelFixture.qml'), path.join(work, 'PinnableCenter.qml'));
+  // Keep NetworkSettings and its real profile buttons, replace the process boundary.
+  fs.writeFileSync(path.join(work, 'DesktopPage.qml'), `import QtQuick.Layouts
+ColumnLayout {
+  required property var settingsWindow
+  readonly property var controller: settingsWindow.controller
+  property string helper
+  property int timeoutSeconds
+  property bool busy: false
+  property string error: ""
+  readonly property var snapshot: controller.snapshot
+  function run(action, args) { controller.run(action, args) }
+}`);
   mock('Quickshell', {
     'singleton DesktopEntries': 'QtObject { function heuristicLookup(name) { return null } }',
     'singleton Quickshell': 'QtObject { property string clipboardText; function iconPath(name, check) { return "" } }',
@@ -49,7 +61,7 @@ try {
   for (const [file, imports] of [[path.join(visual, 'Panels.qml'), ['-import', work]], [path.join(__dirname, 'BluetoothVisual.qml'), []]])
     execFileSync(runner, [...imports, '-input', file], { cwd: output, stdio: 'inherit', env });
   const images = fs.readdirSync(output).filter(name => name.endsWith('.png'));
-  assert.equal(images.length, 36 + 5 * 2 * 2 * 3);
+  assert.equal(images.length, 36 + 6 * 2 * 2 * 3);
   if (baseline) {
     const changed = images.filter(name => !fs.existsSync(path.join(baseline, name))
       || !fs.readFileSync(path.join(output, name)).equals(fs.readFileSync(path.join(baseline, name))));

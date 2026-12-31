@@ -145,7 +145,7 @@ FloatingWindow {
     when: !!window.controller.audioService
     target: window.controller.audioService
     property: "mixerSettingsActive"
-    value: window.visible && window.section === "audio"
+    value: (window.visible && window.section === "audio") || !!window.controller.audioOutputTarget?.pinned
   }
   Process {
     id: advancedAudioSettings
@@ -156,13 +156,15 @@ FloatingWindow {
     searchReveal.stop()
     restorePage.stop()
     settingsSearch.clear()
-    visible = false
-    navigation = [{ section }]
-    position = 0
+    if (!visible) {
+      navigation = [{ section }]
+      position = 0
+    }
     if (targetScreen)
       screen = targetScreen
     minimized = false
     visible = true
+    content.Window.window?.requestActivate()
     content.forceActiveFocus()
   }
 
@@ -988,6 +990,10 @@ FloatingWindow {
         function onSectionChanged() { matchTimeout.stop(); preferenceScroll.resetPosition() }
         function onRevealField(key) {
           if (!key) preferenceScroll.resetPosition()
+          if (window.section === "bluetooth" && key.startsWith("device:")) {
+            const row = bluetoothSettingsLoader.instance?.deviceRow(key.slice(7))
+            if (row) window.revealRow(row)
+          }
           if (key === "connectivity.wifiSuggestions") window.revealRow(connectivityPreferences)
         }
         function onRevealRow(row) {
@@ -1284,6 +1290,18 @@ FloatingWindow {
           Connections {
             target: mixerControls.item
             function onDisclosureToggled() { preferenceScroll.preservePosition() }
+          }
+          Connections {
+            target: window
+            function onRevealField(key) {
+              if (!mixerControls.item || window.section !== "audio") return
+              if (key === "microphone") window.revealRow(mixerControls.item.microphoneSection)
+              if (key === "applications") window.revealRow(mixerControls.item.applicationsSection)
+              if (key.startsWith("stream:")) {
+                const row = mixerControls.instance.streamRow(key.slice(7))
+                window.revealRow(row ?? mixerControls.item.applicationsSection)
+              }
+            }
           }
         }
         FieldSection {

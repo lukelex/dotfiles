@@ -19,9 +19,16 @@ Column {
   property var queued: null
   property string audioTarget: ""
   property bool orderLocked: false
+  property bool pairing: false
+  function finishPairing() {
+    const page = pairingPage.item as BluetoothSettings
+    page?.stopDiscovery()
+    pairing = false
+  }
   spacing: 10
   onPoweredChanged: {
     if (!powered) {
+      controls.finishPairing()
       queued = null
       expanded = null
     }
@@ -29,6 +36,14 @@ Column {
 
   Connections {
     target: controls.popup
+    ignoreUnknownSignals: true
+    function onDismissing() { controls.finishPairing() }
+    function onEscapeRequested(event) {
+      if (!controls.pairing) return
+      controls.finishPairing()
+      addDevice.forceActiveFocus()
+      event.accepted = true
+    }
     function onVisibleChanged() {
       if (!controls.popup.visible) {
         controls.orderLocked = false
@@ -383,12 +398,42 @@ Column {
           visible: deviceRow.recovery.repair
           width: parent.width
           text: "Open pairing settings…"
-          onClicked: controls.theme.openSystemSettings(controls.popup.panel.screen, "bluetooth")
+          onClicked: controls.theme.openSystemSettings(controls.popup.panel.screen, "bluetooth", "device:" + deviceRow.entry.dbusPath)
         }
       }
     }
   }
 
+  Button {
+    id: addDevice
+    width: parent.width
+    visible: controls.powered && !controls.pairing
+    enabled: !controls.manager.pendingPath && !controls.manager.scanning && !controls.queued
+    text: "+ Add device"
+    description: "Discover and pair a Bluetooth device"
+    quiet: true
+    onClicked: {
+      controls.popup.requestOpen(true)
+      controls.pairing = true
+    }
+  }
+  Loader {
+    id: pairingPage
+    width: parent.width
+    active: controls.pairing && controls.popup.pinned
+    visible: active
+    sourceComponent: BluetoothSettings {
+      controller: controls.theme
+      service: controls.service
+      active: controls.pairing && controls.popup.pinned
+      pairingOnly: true
+      onRevealRequested: item => controls.popup.reveal(item)
+      onDisclosureToggled: if (!adding) {
+        controls.finishPairing()
+        addDevice.forceActiveFocus()
+      }
+    }
+  }
   Devices {
     entries: Device.ordered(controls.service.connectedBluetoothDevices,
       device => controls.service.routes(device), [])
@@ -402,13 +447,5 @@ Column {
   }
   Devices {
     entries: Device.ordered(controls.service.savedDevices, () => ({}), controls.service.recentDevices || [])
-  }
-  Button {
-    width: parent.width
-    visible: controls.powered
-    text: "+ Add device"
-    description: "Add a device in Bluetooth settings"
-    quiet: true
-    onClicked: controls.theme.openSystemSettings(controls.popup.panel.screen, "bluetooth")
   }
 }

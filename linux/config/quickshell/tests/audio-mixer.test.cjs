@@ -293,14 +293,15 @@ test('keyed mixer rows retain order and update payloads without recreating survi
   assert.equal(JSON.parse(rows[0].payload).name, 'B');
 });
 
-test('nuanced mixer controls run only in System Settings Audio, not the bar popup', () => {
+test('SOUND-02: only pinned Sound and visible Sound settings request the live mixer', () => {
   const settings = fs.readFileSync(path.resolve(__dirname, '../SystemSettings.qml'), 'utf8');
   const service = fs.readFileSync(path.resolve(__dirname, '../AudioService.qml'), 'utf8');
   const popup = fs.readFileSync(path.resolve(__dirname, '../AudioOutputCenter.qml'), 'utf8');
-  assert.match(settings, /property: "mixerSettingsActive"\s+value: window.visible && window.section === "audio"/);
+  assert.match(settings, /property: "mixerSettingsActive"\s+value: \(window.visible && window.section === "audio"\) \|\| !!window.controller.audioOutputTarget\?\.pinned/);
   assert.match(service, /module: "AudioMixer\.qml"[^]*?active: Qt\.binding\(\(\) => service\.mixerSettingsActive/);
   assert.match(settings, /module: "SoundMixerControls\.qml"[^]*?visible: window.section === "audio"/);
   assert.match(settings, /command: \["pavucontrol"\]/);
-  assert.doesNotMatch(popup, /SoundMixerControls|pavucontrol/);
+  assert.match(popup, /active: popup.pinned && !!popup.service.mixer\s+module: "SoundMixerControls.qml"[^]*applicationsOnly: true/);
+  assert.doesNotMatch(popup, /pavucontrol/);
   assert.match(popup, /openSystemSettings\(popup.panel.screen, "audio"\)/);
 });

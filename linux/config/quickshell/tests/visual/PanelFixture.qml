@@ -7,6 +7,7 @@ QtObject {
   required property var panel
   property bool visible: false
   property bool pinned: true
+  property bool pinVisible: pinned
   property bool closing: false
   property bool promotionPending: false
   property bool reducedMotion: true

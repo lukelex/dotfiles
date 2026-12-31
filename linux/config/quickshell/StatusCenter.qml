@@ -9,6 +9,7 @@ PinnableCenter {
 
   onPreparing: controls.acquire()
   onVisibleChanged: if (visible) popup.shown()
+  signal shown()
 
   required property var service
   required property string title
@@ -17,10 +18,16 @@ PinnableCenter {
   property string settingsDescription: title + " settings"
   property string subtitle: ""
   property string subtitleDescription: subtitle
+  property string settingsField: ""
+  readonly property bool wiredOnly: settingsPage === "wifi" && !!service?.ethernetConnected && !service.wifiConnected
+  function reveal(item) {
+    if (!item || !popup.pinned) return
+    const y = item.mapToItem(panelScroll.contentItem, 0, 0).y
+    panelScroll.contentY = Math.max(0, Math.min(y, panelScroll.contentHeight - panelScroll.height))
+  }
   readonly property real width: Math.max(1, Math.min(Design.panel.width, (popup.panel.screen ? popup.panel.screen.width : popup.panel.width) - 2 * Design.panel.gap))
   readonly property real availableHeight: Math.max(1, (popup.panel.screen ? popup.panel.screen.height : 768) - popup.panel.height - 24)
   readonly property real height: Math.min(availableHeight, sections.implicitHeight + 82)
-  signal shown()
   signal escapeRequested(var event)
 
   component Label: ConnectivityLabel { host: popup }
@@ -73,10 +80,15 @@ PinnableCenter {
         HeaderSettingsButton {
           visible: popup.settingsPage !== ""
           controller: popup.controller
-          description: popup.settingsDescription
+          description: popup.wiredOnly ? "Network settings" : popup.settingsDescription
           keyboardEnabled: popup.pinned
           anchors.verticalCenter: parent.verticalCenter
-          onActivated: popup.controller.openSystemSettings(popup.panel.screen, popup.settingsPage)
+          onActivated: {
+            const device = popup.settingsPage === "bluetooth" ? controls.instance?.expanded?.dbusPath : ""
+            if (device) popup.controller.openSystemSettings(popup.panel.screen, "bluetooth", "device:" + device)
+            else if (popup.settingsField) popup.controller.openSystemSettings(popup.panel.screen, popup.settingsPage, popup.settingsField)
+            else popup.controller.openSystemSettings(popup.panel.screen, popup.wiredOnly ? "network" : popup.settingsPage)
+          }
         }
       }
 
@@ -92,7 +104,6 @@ PinnableCenter {
         module: popup.controlsModule
         initialProperties: () => ({ popup, closeButtonItem: header.closeButtonItem })
       }
-
     }
   }
 }

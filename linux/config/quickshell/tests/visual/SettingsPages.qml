@@ -341,6 +341,34 @@ TestCase {
     verify(!edits.canUndo)
     prefs.overrides = {}
   }
+  Component {
+    id: streamControls
+    SoundMixerControls {
+      width: 268
+      controller: test.theme
+      mixer: test.fixtureMixer
+      keyboardEnabled: true
+      applicationsOnly: true
+    }
+  }
+  function test_streamHandoff() {
+    failOnWarning(/.*/)
+    const group = { key: "calls", name: "Calls", streams: [1, 2, 3].map(i => ({
+      kind: "playback", token: "stream-" + i, description: "Player", deviceIndex: 1,
+      volume: 42, muted: false, channels: [{ name: "mono", value: 42 }]
+    })) }
+    mixer.syncModel(mixer.applications, [group])
+    const controls = createTemporaryObject(streamControls, test)
+    tryVerify(() => !!button(controls, "3 streams · Show controls"))
+    button(controls, "3 streams · Show controls").clicked()
+    tryVerify(() => !!button(controls, "Channels & amplification…"))
+    const destination = createTemporaryObject(streamControls, test, { applicationsOnly: false })
+    const target = destination.streamRow("stream-2")
+    verify(!!target && target.details)
+    compare(target.target.token, "stream-2")
+    mixer.syncModel(mixer.applications, [])
+    compare(destination.streamRow("stream-2"), null)
+  }
   function test_meter() {
     const item = createTemporaryObject(meter, test)
     waitForRendering(item)

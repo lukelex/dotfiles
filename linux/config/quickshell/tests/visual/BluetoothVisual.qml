@@ -27,7 +27,10 @@ TestCase {
   property bool settingsActive: false
   property bool multipleAdapters: false
   property bool someAdaptersOff: false
-  property var devices: savedDevices.concat(connectedBluetoothDevices)
+  property var devices: savedDevices.concat(connectedBluetoothDevices, scanning ? [nearby] : [])
+  function requestOpen(pin) { pinned = pin }
+  function scan() { scanning = true; seen = [nearby.dbusPath] }
+  function stopScan() { scanning = false; seen = [] }
   property var seen: []
   property string message: ""
   property string scanError: ""
@@ -72,6 +75,7 @@ TestCase {
   Peripheral { id: studio; name: "Studio headphones"; address: "studio"; connected: true }
   Peripheral { id: keyboard; name: "Travel keyboard"; address: "saved" }
   Peripheral { id: speaker; name: "Desk speaker"; address: "speaker" }
+  Peripheral { id: nearby; name: "New device"; address: "new"; paired: false }
   property var connectedBluetoothDevices: ["active", "expanded"].includes(scenario) ? [headset, studio] : []
   property var savedDevices: ["empty", "off", "unavailable"].includes(scenario) ? [] : [keyboard, speaker]
   function transition() { return "" }
@@ -155,6 +159,23 @@ TestCase {
         for (const state of ["active", "failure"])
           cases.push({ tag: ["settings", palette, size, state].join("-"), palette, size, state })
     return cases
+  }
+  function test_pairInPanel() {
+    failOnWarning(/.*/)
+    scenario = "empty"
+    canvas.visible = true
+    settingsCanvas.visible = false
+    chosen = ""
+    waitForRendering(canvas, 250)
+    mouseClick(findText(controls, "+ Add device"))
+    tryCompare(test, "scanning", true)
+    tryVerify(() => !!findText(controls, "New device"))
+    waitForRendering(canvas, 250)
+    mouseClick(findText(controls, "Pair"))
+    compare(chosen, "pair/new")
+    mouseClick(findText(controls, "Done"))
+    compare(test.scanning, false)
+    compare(controls.pairing, false)
   }
   function test_settings(data) {
     failOnWarning(/.*/)

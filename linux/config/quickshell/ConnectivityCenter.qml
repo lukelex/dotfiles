@@ -10,13 +10,6 @@ StatusCenter {
   settingsPage: bluetoothOnly ? "bluetooth" : "wifi"
   controlsModule: bluetoothOnly ? "BluetoothControls.qml" : "NetworkControls.qml"
 
-  onShown: {
-    if (!popup.bluetoothOnly) {
-      popup.controller.vpnService?.refresh()
-      popup.controller.vpnService?.refreshLocations()
-    }
-  }
-
   function percentageText(strength) {
     return Math.round(Math.max(0, Math.min(1, strength)) * 100) + "%"
   }

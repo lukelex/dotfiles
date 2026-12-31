@@ -128,9 +128,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install Quickshell and Node
-        run: pacman -Syu --noconfirm --needed quickshell nodejs
+        run: pacman -Syu --noconfirm --needed quickshell nodejs qt6-declarative qt6-svg ttf-dejavu
       - name: Check Daylight scheduler callbacks offscreen
         run: node --test linux/config/quickshell/tests/daylight-idle.cjs
+      - name: Exercise bar journeys with synthetic devices and notifications
+        run: node linux/config/quickshell/tests/visual/panels.cjs "$RUNNER_TEMP/journey-panels"
 
   lock-visual:
     runs-on: ubuntu-latest

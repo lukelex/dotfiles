@@ -48,14 +48,24 @@ test('connectivity gears open their Bluetooth or Wi-Fi page directly', () => {
   const source = read('ConnectivityCenter.qml');
   const header = read('StatusCenter.qml').match(/HeaderSettingsButton \{([^]*?)\n        \}/)[1];
   assert.doesNotMatch(header, /options:|onOpening:/);
-  const action = header.match(/onActivated: ([^\n]+)/)[1];
+  const action = header.match(/onActivated: \{([^]*?)\n          \}/)[1];
   for (const bluetoothOnly of [false, true]) {
     const calls = [];
-    vm.runInNewContext(action, { popup: {
+    vm.runInNewContext(action, { controls: {}, popup: {
       settingsPage: vm.runInNewContext(source.match(/settingsPage: ([^\n]+)/)[1], { bluetoothOnly }), panel: { screen: 'current-screen' },
       controller: { openSystemSettings: (...args) => calls.push(args) },
     } });
     assert.deepEqual(calls, [['current-screen', bluetoothOnly ? 'bluetooth' : 'wifi']]);
+  }
+  for (const [state, expected] of [
+    [{ wiredOnly: true }, ['network']],
+    [{ settingsPage: 'network', settingsField: 'vpn' }, ['network', 'vpn']],
+    [{ settingsPage: 'bluetooth' }, ['bluetooth', 'device:/selected']],
+  ]) {
+    const calls = [];
+    vm.runInNewContext(action, { controls: { instance: { expanded: { dbusPath: '/selected' } } },
+      popup: { ...state, panel: { screen: 'origin' }, controller: { openSystemSettings: (...args) => calls.push(args) } } });
+    assert.deepEqual(calls, [['origin', ...expected]]);
   }
   assert.match(read('SystemSettings.qml'), /text: "Advanced Bluetooth settings…"[^\n]*blueman-manager/);
   assert.doesNotMatch(source, /title: "(?:Network|Bluetooth) settings"/);

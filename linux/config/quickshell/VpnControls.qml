@@ -43,6 +43,37 @@ Column {
     onActivated: vpn.service.refresh()
   }
 
+  Label {
+    width: parent.width
+    visible: recent.count > 0
+    text: "Recent destinations"
+  }
+  Flow {
+    width: parent.width
+    visible: recent.count > 0
+    spacing: 6
+    Repeater {
+      id: recent
+      model: vpn.service.recentLocations.filter(location => vpn.service.locations.includes(location))
+      delegate: SettingsButton {
+        required property string modelData
+        controller: vpn.popup.controller
+        width: Math.min(implicitWidth, vpn.width)
+        text: modelData.replace(/_/g, " ")
+        primary: vpn.service.selectedLocation === modelData
+        iconName: primary ? "circle-check" : ""
+        enabled: !vpn.service.busy
+        focusPolicy: vpn.popup.pinned ? Qt.StrongFocus : Qt.NoFocus
+        onClicked: {
+          const location = modelData
+          vpn.popup.requestOpen(true)
+          vpnLocations.forceActiveFocus()
+          vpn.service.selectLocation(location)
+        }
+      }
+    }
+  }
+
   Row {
     width: parent.width
     height: visible ? vpnLocations.implicitHeight : 0

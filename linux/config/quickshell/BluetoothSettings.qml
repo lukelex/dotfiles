@@ -10,6 +10,24 @@ ColumnLayout {
   required property var service
   required property bool active
   property bool adding: false
+  property bool pairingOnly: false
+  property bool startRequested: false
+  function startDiscovery() {
+    if (!active || !pairingOnly || !startRequested || !manager.ready || manager.pendingPath) return
+    startRequested = false
+    manager.scan()
+  }
+  Connections {
+    target: page.pairingOnly ? page.manager : null
+    function onReadyChanged() { page.startDiscovery() }
+  }
+  function stopDiscovery() {
+    startRequested = false
+    if (!adding) return
+    if (manager.scanning) manager.stopScan()
+    if (manager.pendingAction === "pair") manager.cancelPair()
+    adding = false
+  }
   signal disclosureToggled()
   signal revealRequested(var item)
   spacing: 16
@@ -30,12 +48,23 @@ ColumnLayout {
 
   readonly property var manager: service.manager
   Binding {
+    when: !page.pairingOnly
     target: page.service
     property: "settingsActive"
     value: page.active
   }
   ListModel { id: knownRows }
   ListModel { id: discoveredRows }
+  function deviceRow(path) {
+    for (let i = 0; i < knownDevices.count; ++i) {
+      const row = knownDevices.itemAt(i) as DeviceRow
+      if (row?.identity === path) {
+        if (row.paired) row.showDetails = true
+        return row
+      }
+    }
+    return null
+  }
 
   // Preserve delegates and reading order across discovery/battery updates.
   function syncRows(model, devices) {
@@ -69,16 +98,17 @@ ColumnLayout {
   Component.onCompleted: {
     syncRows(knownRows, known)
     orderDevices()
+    if (pairingOnly) {
+      adding = true
+      startRequested = true
+      startDiscovery()
+    }
   }
   onDiscoveredChanged: syncRows(discoveredRows, discovered)
   onActiveChanged: {
     if (active) Qt.callLater(page.orderDevices)
     else audioTarget = ""
-    if (!active && adding) {
-      if (manager.scanning) manager.stopScan()
-      if (manager.pendingAction === "pair") manager.cancelPair()
-      adding = false
-    }
+    if (!active) stopDiscovery()
   }
 
   component Label: Text {
@@ -92,6 +122,7 @@ ColumnLayout {
   component Section: SettingsSection { controller: page.controller }
 
   Section {
+    visible: !page.pairingOnly
     Layout.fillWidth: true
     title: "Bluetooth"
     iconName: "bluetooth"
@@ -156,6 +187,11 @@ ColumnLayout {
     iconName: "search"
     Label {
       Layout.fillWidth: true
+      visible: page.pairingOnly && text !== ""
+      text: page.manager.error || page.manager.message || (!page.manager.ready ? "Starting Bluetooth management…" : "")
+    }
+    Label {
+      Layout.fillWidth: true
       text: page.manager.scanning ? "Searching for 60 seconds… Put your device in pairing mode."
         : "Discovery stopped. Results are from this scan and may no longer be nearby."
       color: page.controller.controlSecondaryText
@@ -183,9 +219,7 @@ ColumnLayout {
       Button {
         text: "Done"
         onClicked: {
-          page.manager.stopScan()
-          page.manager.cancelPair()
-          page.adding = false
+          page.stopDiscovery()
           page.disclosureToggled()
         }
       }
@@ -205,7 +239,7 @@ ColumnLayout {
   Section {
     Layout.fillWidth: true
     title: "Your devices"
-    visible: (page.service.bluetoothAvailable && page.manager.ready) || knownRows.count > 0
+    visible: !page.pairingOnly && ((page.service.bluetoothAvailable && page.manager.ready) || knownRows.count > 0)
     iconName: "bluetooth"
     Label {
       Layout.fillWidth: true
@@ -214,7 +248,8 @@ ColumnLayout {
       color: page.controller.controlSecondaryText
     }
     Repeater {
-      model: knownRows
+      id: knownDevices
+      model: page.pairingOnly ? null : knownRows
       delegate: DeviceRow {
         required property var device
         required property int index

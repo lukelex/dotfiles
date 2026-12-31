@@ -23,6 +23,7 @@ const routes = [
   ['showNotifications', 'notificationCenter', 'notificationCenterTarget'],
   ['openDateTime', 'todayCenter', 'todayCenterTarget'],
   ['openConnectivity', 'connectivityCenter', 'connectivityTarget'],
+  ['openVpn', 'vpnCenter', 'vpnTarget'],
   ['openBluetooth', 'bluetoothCenter', 'bluetoothTarget'],
   ['openBattery', 'batteryCenter', 'batteryTarget'],
   ['openAudioOutput', 'audioOutputCenter', 'audioOutputTarget'],
@@ -80,7 +81,7 @@ test('unavailable panels leave siblings alone and Control Center dismisses all t
 });
 
 test('Bluetooth-only presentation excludes network controls and network side effects', () => {
-  assert.match(center, /if \(!popup.bluetoothOnly\) \{\s+popup.controller.vpnService\?\.refresh\(\)/);
+  assert.doesNotMatch(center, /vpnService/);
   assert.match(center, /title: bluetoothOnly \? "Bluetooth" : "Network"/);
   const network = fs.readFileSync(path.resolve(__dirname, '../NetworkControls.qml'), 'utf8');
   const bluetooth = fs.readFileSync(path.resolve(__dirname, '../BluetoothControls.qml'), 'utf8');

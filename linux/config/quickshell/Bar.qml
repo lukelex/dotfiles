@@ -58,6 +58,7 @@ Scope {
   property var notificationCenterTarget: null
   property var todayCenterTarget: null
   property var connectivityTarget: null
+  property var vpnTarget: null
   property var bluetoothTarget: null
   property var batteryTarget: null
   property var gamepadTarget: null
@@ -103,7 +104,7 @@ Scope {
   function closeOtherCenters(destination = null) {
     root.cancelPendingPanels()
     for (const center of [root.notificationCenterTarget, root.todayCenterTarget,
-        root.connectivityTarget, root.bluetoothTarget, root.batteryTarget, root.gamepadTarget,
+        root.connectivityTarget, root.vpnTarget, root.bluetoothTarget, root.batteryTarget, root.gamepadTarget,
         root.accountTarget, root.audioOutputTarget, root.applicationPicker]) {
       if (center && center !== destination)
         center.requestClose()
@@ -353,7 +354,7 @@ Scope {
   OptionalModule {
     id: vpnLoader
     module: "VpnService.qml"
-    initialProperties: () => ({ backend: root.preferences.backend, monitoring: Qt.binding(() => !!root.connectivityTarget?.visible
+    initialProperties: () => ({ backend: root.preferences.backend, monitoring: Qt.binding(() => !!root.vpnTarget?.visible
       || (!!root.systemSettings?.visible && root.systemSettings.section === "network")) })
   }
   property real cpuUsage: NaN
@@ -468,8 +469,9 @@ Scope {
       panel.toggleNotifications()
   }
 
-  function openSystemSettings(targetScreen, section = "") {
+  function openSystemSettings(targetScreen, section = "", field = "") {
     if (!root.systemSettings) return
+    if (systemSettings.visible) systemSettings.remember()
     root.closeOtherCenters()
     for (const name of Object.keys(root.panelsByScreen))
       root.panelsByScreen[name]?.closeControlCenter()
@@ -484,6 +486,7 @@ Scope {
       }
     }
     systemSettings.open(targetScreen || (panel ? panel.screen : null))
+    if (field) systemSettings.showSetting(systemSettings.section, field)
   }
 
   OptionalModule {
@@ -938,6 +941,7 @@ Scope {
     function openCalendar() { root.openCalendarFromKeyboard() }
     function openSettings() { root.openSystemSettings(null) }
     function openConnectivity() { root.openConnectivityFromKeyboard() }
+    function openVpn() { root.focusedPanel()?.openVpn(true) }
     function openBluetooth() {
       const panel = root.focusedPanel()
       if (panel)
@@ -1059,6 +1063,12 @@ Scope {
         connectivityCenter.requestOpen(pin)
       }
 
+      function openVpn(pin = false) {
+        if (!hostPanel.prepareOpen(vpnCenter)) return
+        root.vpnTarget = vpnCenter
+        vpnCenter.requestOpen(pin)
+      }
+
       function openBluetooth(pin = false) {
         if (!hostPanel.prepareOpen(bluetoothCenter)) return
         root.bluetoothTarget = bluetoothCenter
@@ -1114,6 +1124,19 @@ Scope {
         controller: root
         panel: hostPanel
         service: root.connectivity
+      }
+
+      StatusCenter {
+        id: vpnCenter
+        trigger: vpnWidget
+        controller: root
+        panel: hostPanel
+        service: root.vpnService
+        title: "VPN"
+        settingsPage: "network"
+        settingsField: "vpn"
+        settingsDescription: "VPN settings"
+        controlsModule: "VpnPanel.qml"
       }
 
       ConnectivityCenter {
@@ -1179,7 +1202,8 @@ Scope {
         module: "AudioOutputCenter.qml"
         initialProperties: () => ({
           controller: root, panel: hostPanel, service: Qt.binding(() => root.audioService),
-          trigger: Qt.binding(() => audioLoader.sourceWidget?.visible ? audioLoader.sourceWidget : volumeWidget)
+          trigger: Qt.binding(() => audioLoader.sourceWidget?.visible ? audioLoader.sourceWidget : volumeWidget),
+          microphoneFirst: Qt.binding(() => !!audioLoader.sourceWidget)
         })
       }
 
@@ -1610,7 +1634,7 @@ Scope {
             cursorShape: Qt.PointingHandCursor
             hoverEnabled: true
             onClicked: hostPanel.openAudioOutput(true, microphoneHover.parent)
-            TapHandler { acceptedButtons: Qt.RightButton; onTapped: root.openSystemSettings(hostPanel.screen, "audio") }
+            TapHandler { acceptedButtons: Qt.RightButton; onTapped: root.openSystemSettings(hostPanel.screen, "audio", "microphone") }
           }
           PrivacyHint {
             id: microphoneHint
@@ -1688,7 +1712,30 @@ Scope {
             onEntered: { if (root.preferences.value("desktop.hoverPreviews", true)) hostPanel.previewAfterPause(this, () => hostPanel.openConnectivity()) }
             onExited: connectivityCenter.scheduleClose()
             onClicked: hostPanel.openConnectivity(true)
-            TapHandler { acceptedButtons: Qt.RightButton; onTapped: root.openSystemSettings(hostPanel.screen, "wifi") }
+            TapHandler { acceptedButtons: Qt.RightButton; onTapped: root.openSystemSettings(hostPanel.screen,
+              root.connectivity?.ethernetConnected && !root.connectivity.wifiConnected ? "network" : "wifi") }
+          }
+        }
+
+        Item {
+          id: vpnWidget
+          height: root.barFontSize
+          width: root.barFontSize
+          LucideIcon {
+            anchors.fill: parent
+            source: root.icon("shield")
+            color: vpnCenter.visible ? root.controlPrimaryText : root.foreground
+          }
+          PanelTrigger {
+            controller: root
+            panelOpen: vpnCenter.visible
+            Accessible.role: Accessible.Button
+            Accessible.name: "VPN and WireGuard"
+            Accessible.onPressAction: hostPanel.openVpn(true)
+            onEntered: { if (root.preferences.value("desktop.hoverPreviews", true)) hostPanel.previewAfterPause(this, () => hostPanel.openVpn()) }
+            onExited: vpnCenter.scheduleClose()
+            onClicked: hostPanel.openVpn(true)
+            TapHandler { acceptedButtons: Qt.RightButton; onTapped: root.openSystemSettings(hostPanel.screen, "network", "vpn") }
           }
         }
 
@@ -1777,6 +1824,7 @@ Scope {
             onEntered: if (root.preferences.value("desktop.hoverPreviews", true)) hostPanel.previewAfterPause(this, () => hostPanel.openGamepads())
             onExited: gamepadCenter.scheduleClose()
             onClicked: hostPanel.openGamepads(true)
+            TapHandler { acceptedButtons: Qt.RightButton; onTapped: root.openSystemSettings(hostPanel.screen, "gamepads") }
           }
         }
         OptionalModule {

@@ -169,6 +169,11 @@ and monitor placement separately.
 
 ## Surface recipes
 
+Follow [the daily journeys](JOURNEYS.md) for entry points, in-panel tasks,
+failure recovery and optional Settings destinations. VPN has a dedicated shield
+beside Network. Show provider and tunnel status in its panel; the shield itself
+does not assert that traffic is protected.
+
 ### Bar and modules
 
 Workspaces left, time/date centered, compact status and actions right. Each
@@ -346,6 +351,12 @@ Show neutral pending text and warning-colored failures beside their controls;
 section-wide preference failures appear once at the top of the relevant page.
 
 ### Notifications
+
+The sender menu on single cards and groups offers temporary silence and a
+link to the app's notification preferences. Temporary silence suppresses
+both popups and sound while retaining history. Show active deadlines and
+early unmute even when history is empty. Never restore an old preference
+snapshot at expiry: evaluate current policy on each new delivery.
 
 Toast width is at most 396px with 12px screen clearance. The extra animation
 margin is not part of the card width. Cards use `controlSurface`, a

@@ -7,9 +7,18 @@ DesktopPage {
   id: page
   helper: "network_settings"
   timeoutSeconds: 50
+  property bool profilesOnly: false
   readonly property var network: controller.connectivity
   readonly property var vpn: controller.vpnService
+  Connections {
+    target: page.profilesOnly ? null : page.settingsWindow
+    function onRevealField(key) {
+      if (key === "vpn" && page.settingsWindow.section === "network")
+        page.settingsWindow.revealRow(nordSection.visible ? nordSection : profileSection)
+    }
+  }
   SettingsSection {
+    visible: !page.profilesOnly
     Layout.fillWidth: true
     controller: page.controller
     title: "Ethernet"
@@ -33,9 +42,10 @@ DesktopPage {
     }
   }
   SettingsSection {
+    id: nordSection
     Layout.fillWidth: true
     controller: page.controller
-    visible: !!page.vpn?.installed
+    visible: !page.profilesOnly && !!page.vpn?.installed
     title: "NordVPN"
     iconName: "lock"
     PageText { controller: page.controller; text: page.vpn?.error || page.vpn?.statusError || page.vpn?.statusText || "" }
@@ -75,11 +85,16 @@ DesktopPage {
     }
   }
   SettingsSection {
+    id: profileSection
     Layout.fillWidth: true
     controller: page.controller
-    visible: tunnels.count > 0
     title: "VPN and WireGuard profiles"
     iconName: "lock"
+    PageText {
+      visible: !tunnels.count && !page.busy && !page.error
+      controller: page.controller
+      text: "No saved VPN profiles."
+    }
     Repeater {
       id: tunnels
       model: page.snapshot?.profiles.filter(row => row.vpn) ?? []
@@ -96,13 +111,17 @@ DesktopPage {
           controller: page.controller
           text: tunnel.modelData.active ? "Disconnect" : "Connect"
           Accessible.name: text + " " + tunnel.modelData.name
-          enabled: !tunnel.modelData.pending
-          onClicked: page.run("vpn", { uuid: tunnel.modelData.uuid, activation: tunnel.modelData.activation })
+          enabled: !page.busy && !tunnel.modelData.pending
+          onClicked: {
+            if (page.profilesOnly) page.settingsWindow.requestOpen(true)
+            page.run("vpn", { uuid: tunnel.modelData.uuid, activation: tunnel.modelData.activation })
+          }
         }
       }
     }
   }
   SettingsSection {
+    visible: !page.profilesOnly
     Layout.fillWidth: true
     controller: page.controller
     title: "DNS for active connections"
@@ -114,7 +133,7 @@ DesktopPage {
     }
     Repeater {
       id: connections
-      model: page.snapshot?.profiles.filter(row => row.active && row.families.length) ?? []
+      model: page.profilesOnly ? [] : page.snapshot?.profiles.filter(row => row.active && row.families.length) ?? []
       delegate: ColumnLayout {
         id: profile
         required property var modelData
@@ -162,7 +181,7 @@ DesktopPage {
   SettingsSection {
     Layout.fillWidth: true
     controller: page.controller
-    visible: !!page.snapshot?.proxy
+    visible: !page.profilesOnly && !!page.snapshot?.proxy
     enabled: !!page.snapshot?.proxy?.writable
     title: "Application proxy"
     iconName: "globe"

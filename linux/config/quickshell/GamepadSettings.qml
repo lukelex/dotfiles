@@ -74,7 +74,17 @@ ColumnLayout {
         : "Gamepad information unavailable."
     }
   }
+  Connections {
+    target: page.settingsWindow
+    ignoreUnknownSignals: true
+    function onRevealField(key) {
+      if (!key.startsWith("pad:") || page.settingsWindow.section !== "gamepads") return
+      const index = page.devices.findIndex(pad => String(pad.id) === key.slice(4))
+      if (index >= 0 && cards.itemAt(index)) page.settingsWindow.revealRow(cards.itemAt(index))
+    }
+  }
   Repeater {
+    id: cards
     model: page.devices.length
     delegate: SettingsSection {
       id: card

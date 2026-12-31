@@ -12,7 +12,7 @@ function fixture() {
     readingEntries: () => [{ id: 'target', y: 150 }],
     requestOpen(pin) { this.opened = pin; } };
   const context = { popup, historyView: { contentY: 120 },
-    headerMenu: { close() {} }, closeTimer: { stop() {} },
+    headerMenu: { close() {} }, muteMenu: { close() {} }, closeTimer: { stop() {} },
     preview: { visible: true }, pinnedPopup: { visible: false } };
   popup.dismissing = vm.runInNewContext(`(function() {${source.match(/onDismissing: \{([^]*?)\n  \}/)[1]}})`, context);
   for (const name of ['activateFromCenter', 'checkActivationReturn', 'requestClose', 'cancelClose']) {

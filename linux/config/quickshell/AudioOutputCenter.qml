@@ -14,6 +14,11 @@ PinnableCenter {
   onPreparing: fresh => { if (fresh) popup.service.refresh(true) }
 
   required property var service
+  property bool microphoneFirst: false
+  onFocused: Qt.callLater(() => {
+    if (popup.pinned) deviceScroll.contentY = popup.microphoneFirst
+      ? Math.max(0, Math.min(micCard.y, deviceScroll.contentHeight - deviceScroll.height)) : 0
+  })
   function applicationIcon(name) {
     const icon = DesktopEntries.heuristicLookup(name)?.icon
     return icon ? (icon.startsWith("/") ? "file://" + icon : Quickshell.iconPath(icon, true)) : ""
@@ -331,7 +336,12 @@ PinnableCenter {
           controller: popup.controller
           description: "Sound settings"
           keyboardEnabled: popup.pinned
-          onActivated: popup.controller.openSystemSettings(popup.panel.screen, "audio")
+          onActivated: {
+            if (apps.visible && deviceScroll.contentY > 0 && apps.y < deviceScroll.contentY + deviceScroll.height / 2)
+              popup.controller.openSystemSettings(popup.panel.screen, "audio", "applications")
+            else if (popup.microphoneFirst) popup.controller.openSystemSettings(popup.panel.screen, "audio", "microphone")
+            else popup.controller.openSystemSettings(popup.panel.screen, "audio")
+          }
         }
 
       }
@@ -395,6 +405,7 @@ PinnableCenter {
               }
 
               AudioRoutes {
+                visible: (!popup.pinned || !popup.service.mixer) && applications.length > 0
                 width: parent.width
                 controller: popup.controller
                 recording: false
@@ -406,6 +417,7 @@ PinnableCenter {
           }
 
           PanelSection {
+            id: micCard
             width: parent.width
             controller: popup.controller
 
@@ -450,6 +462,7 @@ PinnableCenter {
               }
 
               AudioRoutes {
+                visible: (!popup.pinned || !popup.service.mixer) && applications.length > 0
                 width: parent.width
                 controller: popup.controller
                 recording: true
@@ -487,6 +500,22 @@ PinnableCenter {
             }
           }
 
+          OptionalModule {
+            id: apps
+            width: parent.width
+            active: popup.pinned && !!popup.service.mixer
+            module: "SoundMixerControls.qml"
+            initialProperties: () => ({
+              controller: popup.controller, mixer: Qt.binding(() => popup.service.mixer),
+              keyboardEnabled: true, applicationsOnly: true
+            })
+            Connections {
+              target: apps.item
+              function onStreamSettings(token) {
+                popup.controller.openSystemSettings(popup.panel.screen, "audio", "stream:" + token)
+              }
+            }
+          }
           Label {
             width: parent.width
             text: popup.controller.audioControlError

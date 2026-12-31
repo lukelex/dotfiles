@@ -56,6 +56,44 @@ QtObject {
   property bool notificationSoundIsCritical: false
   readonly property bool allowCriticalDuringDnd: settings.allowCriticalDuringDnd
   property var applications: []
+  property var temporaryMutes: []
+  property string soundingApp: ""
+  property Timer muteExpiry: Timer {
+    onTriggered: service.updateMutes(service.temporaryMutes)
+  }
+
+  function updateMutes(entries) {
+    const now = Date.now()
+    const active = Array.isArray(entries) ? entries.filter(entry =>
+      typeof entry?.key === "string" && typeof entry.name === "string"
+      && entry.key === service.appKey({ appName: entry.name })
+      && Number.isSafeInteger(entry.until) && entry.until > now && entry.until <= now + 26 * 3600000) : []
+    const saved = JSON.stringify(active)
+    if (settings.temporaryMutesJson !== saved) settings.temporaryMutesJson = saved
+    if (JSON.stringify(service.temporaryMutes) !== saved) service.temporaryMutes = active
+    service.muteExpiry.stop()
+    if (active.length) {
+      service.muteExpiry.interval = Math.min(...active.map(entry => entry.until - now))
+      service.muteExpiry.start()
+    }
+  }
+
+  function muteApplication(key, minutes) {
+    const app = service.applications.find(entry => entry.key === key)
+    if (![0, 15, 30, 60, 240, -1].includes(minutes) || (minutes && !app)) return
+    const next = service.temporaryMutes.filter(entry => entry.key !== key)
+    if (minutes) {
+      const now = Date.now()
+      const until = minutes === -1 ? new Date(now).setHours(24, 0, 0, 0) : now + minutes * 60000
+      next.push({ key, name: app.appName, until })
+      if (service.soundingApp === key) service.stopNotificationSound()
+      service.history = service.history.map(record => service.appKey(record) === key
+        ? Object.assign({}, record, { popupSuppressed: true }) : record)
+      service.pendingPopupRecords = service.pendingPopupRecords.filter(record => service.appKey(record) !== key)
+      service.syncPopup()
+    }
+    service.updateMutes(next)
+  }
   onNotificationSoundsMutedChanged: {
     if (notificationSoundsMuted)
       service.stopNotificationSound()
@@ -233,6 +271,7 @@ QtObject {
   property Settings preferenceStore: Settings {
     id: settings
     location: State.existing("notifications.conf")
+    property string temporaryMutesJson: "[]"
     property string historyJson: "[]"
     property string githubSeenJson: "[]"
     property string applicationsJson: "[]"
@@ -408,6 +447,7 @@ QtObject {
     precision: SystemClock.Minutes
     onDateChanged: {
       service.refreshDndSchedule(true)
+      if (service.temporaryMutes.length) service.updateMutes(service.temporaryMutes)
       if (service.historyBeingRead || service.popup.length)
         service.scheduleAges()
       if (service.preferencesLoaded && service.history.length && service.historyRetentionDays > 0)
@@ -427,6 +467,9 @@ QtObject {
   Component.onCompleted: {
     service.now = Date.now()
     service.loadInitial()
+    let mutes = []
+    try { mutes = JSON.parse(settings.temporaryMutesJson) } catch (_) {}
+    service.updateMutes(mutes)
   }
 
   function loadInitial() {
@@ -730,8 +773,10 @@ QtObject {
       return
     }
     service.liveDeadlines[record.id] = record.expiresAt
+    const muted = service.temporaryMutes?.some(entry => entry.key === application.key && entry.until > Date.now())
+    if (muted) record.popupSuppressed = true
     service.addHistory(record)
-    if (service.isDndSuppressed(record))
+    if (muted || service.isDndSuppressed(record))
       return
     if (application.sound && hints["suppress-sound"] !== true)
       service.playNotificationSound(record)
@@ -776,6 +821,7 @@ QtObject {
       return
 
     service.notificationSoundIsCritical = !!record && record.urgency === "critical"
+    service.soundingApp = record ? service.appKey(record) : ""
     service.startSound(false)
     service.notificationSoundTimer.start()
   }

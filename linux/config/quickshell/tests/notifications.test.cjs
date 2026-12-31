@@ -11,6 +11,8 @@ const NotificationDefaults = vm.runInNewContext(defaultsSource.replace(/^\.pragm
 
 function serviceForTest(settings = { historyJson: '[]', githubSeenJson: '[]', doNotDisturb: false }, callLater = callback => callback()) {
   const service = {
+    temporaryMutes: [],
+    muteExpiry: { stop() { this.running = false; }, start() { this.running = true; } },
     history: [],
     unreadIds: new Set(),
     popup: [],
@@ -63,7 +65,7 @@ function serviceForTest(settings = { historyJson: '[]', githubSeenJson: '[]', do
     const functionSource = name === 'bluetoothConnectedBody' ? match[0].replace('): string', ')') : match[0];
     service[name] = vm.runInContext(`(${functionSource})`, context);
   }
-  for (const name of ['markRead', 'clearHistoryWithUndo', 'undoClearHistory', 'scheduleExpiry', 'replaceOsd', 'showOsd', 'applicationEntry', 'replacementTag']) {
+  for (const name of ['updateMutes', 'muteApplication', 'markRead', 'clearHistoryWithUndo', 'undoClearHistory', 'scheduleExpiry', 'replaceOsd', 'showOsd', 'applicationEntry', 'replacementTag']) {
     const match = source.match(new RegExp(`  function ${name}\\([^]*?\\n  \\}`));
     service[name] = vm.runInContext(`(${match[0]})`, context);
   }
@@ -71,6 +73,57 @@ function serviceForTest(settings = { historyJson: '[]', githubSeenJson: '[]', do
   service.refreshBluetoothNotificationBatteries = vm.runInContext(`(${retry[0]})`, context);
   return { service, removed, settings, Bluetooth };
 }
+
+test('NOTIFICATIONS-03: silence only the chosen sender, retain history and never replay on expiry', t => {
+  let now = new Date(2026, 10, 10, 10).getTime();
+  t.mock.method(Date, 'now', () => now);
+  const { service, settings } = serviceForTest();
+  const sounds = [];
+  service.playNotificationSound = record => sounds.push(record.appName);
+  const first = nativeNotification(1, { appName: 'A', expireTimeout: 0 });
+  service.handleNotification(first);
+  service.syncPopup();
+  const preferences = settings.applicationsJson;
+  service.muteApplication('a', 30);
+  assert.equal(settings.applicationsJson, preferences);
+  assert.equal(service.muteExpiry.interval, 1800000);
+  assert.equal(service.popup.length, 0);
+  assert.equal(service.pendingPopupRecords.length, 0);
+  service.handleNotification(first);
+  service.handleNotification(nativeNotification(2, { appName: 'A', expireTimeout: 0 }));
+  service.handleNotification(nativeNotification(3, { appName: 'B' }));
+  assert.equal(service.history.length, 3);
+  assert.equal(service.unreadIds.size, 3);
+  assert.deepEqual(sounds, ['A', 'B']);
+  const restored = serviceForTest().service;
+  restored.updateMutes(JSON.parse(settings.temporaryMutesJson));
+  assert.equal(restored.temporaryMutes[0].until, now + 1800000);
+  now += 1800000;
+  restored.updateMutes(restored.temporaryMutes);
+  assert.equal(restored.muteExpiry.running, false);
+  service.handleNotification(nativeNotification(4, { appName: 'A' }));
+  service.updateMutes(service.temporaryMutes);
+  service.syncPopup();
+  assert.deepEqual(sounds, ['A', 'B', 'A']);
+  assert.equal(service.popup.length, 1);
+  assert.equal(service.popup[0].id, service.nativeIds[4]);
+  assert.equal(first.dismissals, 0);
+});
+
+test('NOTIFICATIONS-03: changing duration and unmuting after Clear leave DND and permanent policy intact', () => {
+  const { service } = serviceForTest();
+  service.handleNotification(nativeNotification(1));
+  service.doNotDisturb = true;
+  service.muteApplication('test app', 15);
+  service.muteApplication('test app', -1);
+  assert.equal(service.temporaryMutes.length, 1);
+  assert.equal(new Date(service.temporaryMutes[0].until).getHours(), 0);
+  service.clearHistoryWithUndo(service.history.slice());
+  service.muteApplication('test app', 0);
+  assert.equal(service.temporaryMutes.length, 0);
+  assert.ok(service.doNotDisturb);
+  assert.ok(service.applications[0].enabled && service.applications[0].sound);
+});
 
 test('unread state tracks new deliveries and replacements independently of restored history', () => {
   const { service } = serviceForTest();

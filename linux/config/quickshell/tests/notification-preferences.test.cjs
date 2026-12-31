@@ -8,9 +8,9 @@ const source = fs.readFileSync(path.join(__dirname, '../NotificationService.qml'
 
 function preferences(names, values = {}, globals = {}) {
   const settings = {};
-  const service = { soundChannel: { request: () => false }, soundSerial: 0, ...values };
+  const service = { temporaryMutes: [], soundChannel: { request: () => false }, soundSerial: 0, ...values };
   const context = vm.createContext({ service, settings, Date, ...globals });
-  for (const name of [...names, 'startSound', 'stopNotificationSound']) {
+  for (const name of [...names, 'startSound', 'stopNotificationSound', 'appKey']) {
     const match = source.match(new RegExp(`  function ${name}\\([^]*?\\n  \\}`));
     assert.ok(match, name);
     service[name] = vm.runInContext(`(${match[0]})`, context);

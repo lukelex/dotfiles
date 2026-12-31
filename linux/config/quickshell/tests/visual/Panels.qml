@@ -18,6 +18,10 @@ TestCase {
     icon: name => Qt.resolvedUrl("icons/" + name + ".svg"),
     fontFamily: Design.typography.family, currentDate: new Date(2026, 11, 27, 14, 32),
     preferences: { value: (key, fallback) => fallback }, doNotDisturb: problem,
+    connectivity: network, vpnService: vpn,
+    snapshot: { profiles: empty ? [] : [{ name: "Office", uuid: "work", vpn: true,
+      active: problem, activation: problem ? "/active/1" : "", pending: false }] },
+    run: (action, args) => test.tunnel = [action, args.uuid, args.activation].join(":"),
     notificationService: notices, batteryAvailable: !empty, batteryPercentage: problem ? 12 : 76,
     batteryState: "discharging", batteryTime: "4 hr 32 min",
     batteryRateAvailable: !problem, batteryWatts: 8.4, batteryCapacity: 60, batteryEnergy: 45.6,
@@ -49,7 +53,24 @@ TestCase {
     property var device: ({ name: "wifi0" })
     property real signalStrength: 0.82
   }
+  property string tunnel: ""
+  property string selectedVpn: ""
+  readonly property var vpn: ({
+    recentLocations: ["Sweden", "Canada", "United_States"], locations: ["Sweden", "United_States"],
+    selectLocation: location => test.selectedVpn = location,
+    installed: !empty, busy: false, connected: false, statusKnown: !problem,
+    statusText: problem ? "Status unavailable" : "Disconnected", error: "", locationsError: "",
+    statusError: problem ? "Check the NordVPN daemon." : "", selectedLocation: "",
+    locationOptions: [{ value: "", label: "Recommended" }]
+  })
+  property string joined: ""
   readonly property var network: ({
+    connectDiscoveredNetwork: (entry, password) => {
+      if (password === "fixture123") test.joined = entry.name
+      return true
+    },
+    discoveredNetworks: empty ? [] : [{ name: "Cafe", signalStrength: 0.85, device: { name: "wifi0" } }],
+    wifiCanConnectDiscovered: () => true, wifiNeedsPassphrase: () => true,
     internetStatus: problem ? "Sign-in required" : empty ? "Offline" : "Internet connected",
     wifiConnected: !empty, wifiSsid: "Home network", wifiAvailable: true, wifiHardwareEnabled: true,
     wifiEnabled: !empty, wifiStrength: 0.82, wifiConnecting: false, ethernetBusy: false, ethernetError: "",
@@ -66,6 +87,10 @@ TestCase {
   })
   QtObject {
     id: notices
+    function appKey(record) { return record.appName.toLowerCase() }
+    property var temporaryMutes: test.problem ? [{ key: "mail", name: "Mail", until: now + 1800000 }] : []
+    property int duration: 0
+    function muteApplication(key, minutes) { if (key === "mail") duration = minutes }
     property bool reduceMotion: true
     property bool notificationSoundsMuted: false
     property bool allowCriticalDuringDnd: true
@@ -102,7 +127,7 @@ TestCase {
   }
   function test_render_data() {
     const rows = []
-    for (const type of ["Power", "Sound", "Network", "Today", "Notifications"])
+    for (const type of ["VPN", "Power", "Sound", "Network", "Today", "Notifications"])
       for (const palette of ["light", "dark"])
         for (const size of [300, type === "Today" ? 640 : 432])
           for (const state of ["normal", "empty", "problem"])
@@ -131,6 +156,7 @@ TestCase {
       canTogglePlaying: true, canGoPrevious: true, canGoNext: true, canSeek: true,
       positionSupported: true, lengthSupported: true, length: 200, position: 85 }])
     const types = {
+      VPN: ["StatusCenter", { title: "VPN", controlsModule: "VpnPanel.qml", settingsPage: "network", settingsField: "vpn", service: vpn }],
       Power: ["StatusCenter", { title: "Power", controlsModule: "PowerControls.qml", settingsPage: "power", service: theme.powerService }],
       Network: ["ConnectivityCenter", { service: network }],
       Sound: ["AudioOutputCenter", { service: audio }],
@@ -145,12 +171,15 @@ TestCase {
     verify(!!popup)
     popup.requestOpen(true)
     tryVerify(() => popup.height > 90, 500)
+    waitForRendering(canvas, 250)
     canvas.width = popup.width
+    waitForRendering(canvas, 250)
     canvas.height = popup.height
     compare(canvas.width, data.size)
     verify(canvas.height <= height)
     waitForRendering(canvas, 250)
     if (data.type === "Network" && !empty) {
+      compare(labels(canvas, "Cafe").length, 1)
       compare(labels(canvas, "Home network").length, 1)
       const quality = labels(canvas, "Excellent")
       compare(quality.length, 1)
@@ -163,10 +192,48 @@ TestCase {
     if (data.type === "Today" && !empty)
       compare(labels(canvas, "Evening playlist").length, 1)
     grabImage(canvas).save(data.tag + ".png")
+    if (data.type === "VPN") {
+      compare(labels(canvas, "NordVPN").length, empty ? 0 : 1)
+      compare(labels(canvas, "No saved VPN profiles.").length, empty ? 1 : 0)
+      if (!empty) {
+        tunnel = ""
+        selectedVpn = ""
+        compare(labels(canvas, "Canada").length, 0)
+        mouseClick(labels(canvas, "United States")[0])
+        compare(selectedVpn, "United_States")
+        compare(tunnel, "")
+        mouseClick(labels(canvas, problem ? "Disconnect" : "Connect")[0])
+        compare(tunnel, problem ? "vpn:work:/active/1" : "vpn:work:")
+      }
+    }
+    if (data.type === "Network" && data.state === "normal") {
+      joined = ""
+      mouseClick(labels(canvas, "Cafe")[0])
+      tryVerify(() => labels(canvas, "Password for Cafe").length > 0)
+      const field = test.Window.window.activeFocusItem
+      compare(field.echoMode, TextInput.Password)
+      field.text = "fixture123"
+      keyClick(Qt.Key_Escape)
+      tryCompare(field, "text", "")
+      compare(joined, "")
+      waitForRendering(canvas, 250)
+      mouseClick(labels(canvas, "Cafe")[0])
+      tryCompare(field, "activeFocus", true)
+      field.text = "fixture123"
+      keyClick(Qt.Key_Return)
+      tryCompare(test, "joined", "Cafe")
+      compare(field.text, "")
+    }
     if (data.type === "Notifications" && data.state === "normal") {
       compare(labels(canvas, "2 unread").length, 1)
       notices.read = true
       compare(labels(canvas, "0 unread").length, 1)
+      notices.duration = 0
+      popup.openSender("Mail", "mail")
+      const menu = () => labels(test.Window.window.contentItem, "Mute for 30 minutes")
+      tryVerify(() => menu().length > 0)
+      mouseClick(menu()[0])
+      tryCompare(notices, "duration", 30)
     }
   }
 }

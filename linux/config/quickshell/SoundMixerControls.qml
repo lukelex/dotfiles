@@ -10,7 +10,20 @@ Column {
   required property var mixer
   required property bool keyboardEnabled
   property bool deviceTests: false
+  property bool applicationsOnly: false
+  readonly property alias microphoneSection: inputCard
+  readonly property alias applicationsSection: appCard
   signal interacted()
+  signal streamSettings(string token)
+  function streamRow(token) {
+    appFilter.clear()
+    for (let i = 0; i < appRows.count; ++i) {
+      const group = appRows.itemAt(i) as AppGroup
+      if (group?.entry.streams.some(stream => stream.token === token))
+        return group.revealStream(token)
+    }
+    return null
+  }
   signal disclosureToggled()
   spacing: 16
   property bool deviceDetails: false
@@ -133,12 +146,16 @@ Column {
     }
     Button {
       quiet: true
-      text: (targetRow.details ? "⌄  " : "›  ") + (targetRow.stream ? "Routing, channels & amplification" : "Connector, channels & amplification")
-      onClicked: targetRow.details = !targetRow.details
+      text: view.applicationsOnly ? "Channels & amplification…"
+        : (targetRow.details ? "⌄  " : "›  ") + (targetRow.stream ? "Routing, channels & amplification" : "Connector, channels & amplification")
+      onClicked: {
+        if (view.applicationsOnly) view.streamSettings(targetRow.target.token)
+        else targetRow.details = !targetRow.details
+      }
     }
     Loader {
       width: parent.width
-      active: targetRow.details
+      active: targetRow.details || (view.applicationsOnly && targetRow.stream)
       visible: active
       sourceComponent: Column {
         spacing: 8
@@ -162,6 +179,7 @@ Column {
           font.pixelSize: 10
         }
         Column {
+          visible: !view.applicationsOnly
           width: parent.width
           spacing: 6
           Button {
@@ -253,13 +271,15 @@ Column {
     }
   }
   Label {
+    visible: !view.applicationsOnly
     text: view.audio.error || (view.audio.busy ? "Switching device…"
       : "Switching devices moves running apps too. You can override this per app below.")
     color: view.audio.error ? view.controller.controlWarningText : view.controller.controlSecondaryText
   }
-  CurrentDevice { output: true }
-  CurrentDevice { output: false }
+  CurrentDevice { output: true; visible: !view.applicationsOnly }
+  CurrentDevice { id: inputCard; output: false; visible: !view.applicationsOnly }
   SettingsSection {
+    id: appCard
     width: view.width
     controller: view.controller
     title: "Applications"
@@ -290,46 +310,61 @@ Column {
       Label { visible: view.mixer.applications.count === 0; text: view.mixer.loading ? "Reading application audio…" : "No apps are using audio. Playback and recording controls appear here when active." }
       Label { visible: view.mixer.error !== "" && !view.mixer.targetTokens.includes(view.mixer.errorTarget); text: view.mixer.error; color: view.controller.controlWarningText }
       Repeater {
+        id: appRows
         model: view.mixer.applications
-        delegate: Column {
-          id: application
-          required property string payload
-          required property string identity
-          readonly property var entry: JSON.parse(payload)
-          readonly property bool matches: entry.name.toLowerCase().includes(appFilter.query)
-          visible: matches
-          property bool expanded: false
-          // Keep visited rows alive so collapsing a group preserves per-stream settings.
-          property bool visited: false
-          onExpandedChanged: if (expanded && !visited) syncStreams()
-          width: applicationContent.width
-          spacing: 8
-          ListModel { id: streams }
-          onEntryChanged: if (visited || entry.streams.length <= 2) syncStreams()
-          function syncStreams() {
-            view.mixer.syncModel(streams, entry.streams)
-            visited = true
-          }
-          Label { text: application.entry.name; font.bold: true; color: view.controller.controlPrimaryText }
-          Button {
-            visible: application.entry.streams.length > 2
-            text: application.expanded ? "Collapse streams" : application.entry.streams.length + " streams · Show controls"
-            onClicked: application.expanded = !application.expanded
-          }
-          Repeater {
-            model: application.visited ? streams : null
-            delegate: TargetControls {
-              required property string payload
-              width: application.width
-              target: JSON.parse(payload)
-              visible: streams.count <= 2 || application.expanded
-            }
-          }
+        delegate: AppGroup {}
+      }
+    }
+  }
+
+  component AppGroup: Column {
+    id: application
+    required property string payload
+    required property string identity
+    readonly property var entry: JSON.parse(payload)
+    visible: entry.name.toLowerCase().includes(appFilter.query)
+    property bool expanded: false
+    // Keep visited rows alive so collapsing a group preserves per-stream settings.
+    property bool visited: false
+    onExpandedChanged: if (expanded && !visited) syncStreams()
+    width: applicationContent.width
+    spacing: 8
+    ListModel { id: streams }
+    onEntryChanged: if (visited || entry.streams.length <= 2) syncStreams()
+    function syncStreams() {
+      view.mixer.syncModel(streams, entry.streams)
+      visited = true
+    }
+    function revealStream(token) {
+      expanded = true
+      for (let i = 0; i < streamRows.count; ++i) {
+        const row = streamRows.itemAt(i) as TargetControls
+        if (row?.target.token === token) {
+          row.details = true
+          return row
         }
+      }
+      return null
+    }
+    Label { text: application.entry.name; font.bold: true; color: view.controller.controlPrimaryText }
+    Button {
+      visible: application.entry.streams.length > 2
+      text: application.expanded ? "Collapse streams" : application.entry.streams.length + " streams · Show controls"
+      onClicked: application.expanded = !application.expanded
+    }
+    Repeater {
+      id: streamRows
+      model: application.visited ? streams : null
+      delegate: TargetControls {
+        required property string payload
+        width: application.width
+        target: JSON.parse(payload)
+        visible: streams.count <= 2 || application.expanded
       }
     }
   }
   SettingsSection {
+    visible: !view.applicationsOnly
     width: view.width
     controller: view.controller
     title: "Other devices & hardware modes"

@@ -14,7 +14,7 @@ TestCase {
   property int availableHeight: height
   property var controller: ({
     icon: name => Qt.resolvedUrl("../../lucide/svg/" + name + ".svg"), fontFamily: "Sans", controlPrimaryText: "white",
-    controlSecondaryText: "gray", controlSurface: "black", controlSurfaceBorder: "gray",
+    controlSecondaryText: "gray", controlBackground: "black", controlSurface: "black", controlSurfaceBorder: "gray",
     controlActiveIcon: "blue", controlWarningText: "orange", controlHover: "gray",
     controlActive: "navy", controlSliderTrack: "gray", controlSliderFill: "blue"
   })

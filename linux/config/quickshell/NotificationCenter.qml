@@ -18,8 +18,14 @@ PinnableCenter {
     popup.restoreAfterOpen = null
     popup.overflowRequested = false
     headerMenu.close()
+    popup.muteRequested = false
+    muteMenu.close()
   }
   onFocused: {
+    if (popup.muteRequested) {
+      popup.muteRequested = false
+      muteMenu.open()
+    }
     Qt.callLater(popup.restoreActivationPosition)
     if (popup.overflowRequested) {
       popup.overflowRequested = false
@@ -35,6 +41,30 @@ PinnableCenter {
   property var restoreAfterOpen: null
   readonly property bool compactHeader: width < 400
   property bool overflowRequested: false
+  property bool muteRequested: false
+  property string senderKey: ""
+  property string senderName: ""
+  readonly property var mutes: service.temporaryMutes ?? []
+
+  function openSender(name, key) {
+    popup.senderKey = key
+    popup.senderName = name
+    popup.muteRequested = true
+    popup.requestOpen(true)
+    if (popup.pinVisible) {
+      popup.muteRequested = false
+      muteMenu.open()
+    }
+  }
+
+  component SenderButton: HeaderIconButton {
+    required property var notification
+    readonly property string sender: notification ? popup.service.appKey(notification) : ""
+    text: "…"
+    active: popup.mutes.some(entry => entry.key === sender)
+    description: "Mute or configure " + (notification?.appName ?? "")
+    onClicked: if (notification) popup.openSender(notification.appName, sender)
+  }
 
   function activateFromCenter(id, actionIndex = null) {
     if (popup.service.activationPendingId !== null)
@@ -259,7 +289,8 @@ PinnableCenter {
             font.pixelSize: Design.typography.caption
             text: card.record.appName
             textFormat: Text.PlainText
-            width: Math.max(0, parent.width - timeLabel.width - dismissButton.width - copyButton.width - parent.spacing * 3)
+            width: Math.max(0, parent.width - (timeLabel.visible ? timeLabel.width + parent.spacing : 0)
+              - dismissButton.width - copyButton.width - senderButton.width - parent.spacing * 3)
             activeFocusOnTab: popup.pinned && truncated
             HoverHandler { id: appHover }
             NotificationHint {
@@ -271,6 +302,7 @@ PinnableCenter {
 
           Text {
             id: timeLabel
+            visible: parent.width >= 230
 
             anchors.baseline: appLabel.baseline
             color: card.controller.controlSecondaryText
@@ -289,6 +321,7 @@ PinnableCenter {
             }
           }
 
+          SenderButton { id: senderButton; notification: card.record }
           DismissButton {
             id: copyButton
             quiet: true
@@ -792,7 +825,7 @@ PinnableCenter {
         anchors {
           left: parent.left
           leftMargin: 58
-          right: clearGroupButton.left
+          right: groupSender.left
           rightMargin: 10
           verticalCenter: parent.verticalCenter
         }
@@ -836,6 +869,12 @@ PinnableCenter {
         }
       }
 
+      SenderButton {
+        id: groupSender
+        notification: header.latest
+        anchors.right: clearGroupButton.left
+        anchors.verticalCenter: parent.verticalCenter
+      }
       DismissButton {
         id: clearGroupButton
 
@@ -1154,6 +1193,39 @@ PinnableCenter {
     }
   }
 
+  component CenterMenu: Controls.Menu {
+    id: menu
+    required property var host
+    x: Math.max(0, host.width - width - Design.panel.padding)
+    y: Design.panel.padding + 40
+    width: Math.min(280, host.width - Design.panel.padding * 2)
+    height: Math.min(implicitHeight, host.height - y - Design.panel.padding)
+    padding: 6
+    background: Rectangle {
+      color: menu.host.controller.controlSurface
+      border.color: menu.host.controller.controlSurfaceBorder
+      radius: 10
+    }
+    delegate: Controls.MenuItem {
+      id: menuItem
+      implicitHeight: Math.max(36, contentItem.implicitHeight + 16)
+      contentItem: Text {
+        text: menuItem.text
+        textFormat: Text.PlainText
+        wrapMode: Text.Wrap
+        color: menuItem.enabled ? menu.host.controller.controlPrimaryText : menu.host.controller.controlSecondaryText
+        font.family: menu.host.controller.fontFamily
+        font.pixelSize: 12
+      }
+      background: Rectangle {
+        radius: 7
+        color: menuItem.highlighted ? menu.host.controller.controlHover : "transparent"
+        border.width: menuItem.activeFocus ? Design.stroke.focus : 0
+        border.color: menu.host.controller.controlActiveIcon
+      }
+    }
+  }
+
   FocusScope {
     parent: popup.surface.contentItem
     width: popup.width
@@ -1161,35 +1233,28 @@ PinnableCenter {
     focus: popup.pinned
     Keys.onEscapePressed: popup.requestClose()
 
-    Controls.Menu {
+    CenterMenu {
+      id: muteMenu
+      host: popup
+      Controls.Action { text: popup.senderName; enabled: false }
+      Controls.Action { text: "Mute for 15 minutes"; onTriggered: popup.service.muteApplication(popup.senderKey, 15) }
+      Controls.Action { text: "Mute for 30 minutes"; onTriggered: popup.service.muteApplication(popup.senderKey, 30) }
+      Controls.Action { text: "Mute for 1 hour"; onTriggered: popup.service.muteApplication(popup.senderKey, 60) }
+      Controls.Action { text: "Mute for 4 hours"; onTriggered: popup.service.muteApplication(popup.senderKey, 240) }
+      Controls.Action { text: "Mute until tomorrow"; onTriggered: popup.service.muteApplication(popup.senderKey, -1) }
+      Controls.Action {
+        text: "Unmute now"
+        enabled: popup.mutes.some(entry => entry.key === popup.senderKey)
+        onTriggered: popup.service.muteApplication(popup.senderKey, 0)
+      }
+      Controls.Action {
+        text: "App notification settings"
+        onTriggered: popup.controller.openSystemSettings(popup.panel.screen, "notifications", "app:" + popup.senderKey)
+      }
+    }
+    CenterMenu {
       id: headerMenu
-      x: Math.max(0, popup.width - width - Design.panel.padding)
-      y: Design.panel.padding + 40
-      width: Math.min(280, popup.width - Design.panel.padding * 2)
-      padding: 6
-      background: Rectangle {
-        color: popup.controller.controlSurface
-        border.color: popup.controller.controlSurfaceBorder
-        radius: 10
-      }
-      delegate: Controls.MenuItem {
-        id: menuItem
-        implicitHeight: Math.max(36, contentItem.implicitHeight + 16)
-        contentItem: Text {
-          text: menuItem.text
-          textFormat: Text.PlainText
-          wrapMode: Text.Wrap
-          color: menuItem.enabled ? popup.controller.controlPrimaryText : popup.controller.controlSecondaryText
-          font.family: popup.controller.fontFamily
-          font.pixelSize: 12
-        }
-        background: Rectangle {
-          radius: 7
-          color: menuItem.highlighted ? popup.controller.controlHover : "transparent"
-          border.width: menuItem.activeFocus ? Design.stroke.focus : 0
-          border.color: popup.controller.controlActiveIcon
-        }
-      }
+      host: popup
       Controls.Action {
         text: "Do Not Disturb: " + (popup.controller.doNotDisturb ? "on" : "off")
         onTriggered: popup.controller.toggleDoNotDisturb()
@@ -1382,6 +1447,29 @@ PinnableCenter {
           anchors.fill: parent
           clip: true
           model: centerModel
+          header: Column {
+            width: historyView.width - 12
+            spacing: 4
+            SectionHeading {
+              width: parent.width
+              visible: popup.mutes.length > 0
+              title: "Temporarily muted"
+              iconName: "bell-off"
+              controller: popup.controller
+            }
+            Repeater {
+              model: popup.mutes
+              delegate: NotificationButton {
+                required property var modelData
+                width: parent.width
+                controller: popup.controller
+                keyboardEnabled: popup.pinned
+                text: modelData.name + " · Muted until " + Qt.formatDateTime(new Date(modelData.until), "ddd HH:mm")
+                description: text + ". Change duration or unmute"
+                onClicked: popup.openSender(modelData.name, modelData.key)
+              }
+            }
+          }
           section.property: "period"
           section.delegate: Text {
             required property string section
@@ -1422,7 +1510,7 @@ PinnableCenter {
         Column {
           anchors.centerIn: parent
           spacing: 8
-          visible: popup.service.history.length === 0
+          visible: popup.service.history.length === 0 && !popup.mutes.length
 
           Rectangle {
             anchors.horizontalCenter: parent.horizontalCenter

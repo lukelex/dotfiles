@@ -43,7 +43,7 @@ test('default device selectors pin before interaction and route through the exis
   assert.match(source, /choices: popup.service.outputs[^]*?onInteracted: popup.requestOpen\(true\)[^]*?onChosen: option => popup.service.setDefaultSink\(option.name\)/);
   assert.match(source, /choices: popup.service.inputs[^]*?onInteracted: popup.requestOpen\(true\)[^]*?onChosen: option => popup.service.setDefaultSource\(option.name\)/);
   assert.match(source, /openSystemSettings\(popup.panel.screen, "audio"\)/);
-  assert.doesNotMatch(source, /SoundMixerControls|pavucontrol/);
+  assert.doesNotMatch(source, /deviceTests: true|pavucontrol/);
 });
 
 test('leaving the preview schedules closure only while it is not pinned', () => {

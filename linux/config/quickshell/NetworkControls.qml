@@ -9,6 +9,27 @@ Column {
   required property var popup
   required property var closeButtonItem
   readonly property var alternatives: popup.service.savedNetworks.filter(network => network !== popup.service.activeNetwork)
+  readonly property var nearby: popup.service.discoveredNetworks.filter(network => network.name && popup.service.wifiCanConnectDiscovered(network))
+  property var joining: null
+  onNearbyChanged: if (joining && !nearby.includes(joining)) joining = null
+  onJoiningChanged: {
+    password.clear()
+    if (joining && popup.pinVisible) password.forceActiveFocus()
+  }
+  Connections {
+    target: controls.popup
+    function onFocused() { if (controls.joining) password.forceActiveFocus() }
+    function onDismissing() { controls.joining = null }
+    function onEscapeRequested(event) {
+      if (controls.joining) {
+        controls.joining = null
+        controls.closeButtonItem.forceActiveFocus()
+        event.accepted = true
+      }
+    }
+  }
+  readonly property bool radioOn: popup.service.wifiEnabled && popup.service.wifiHardwareEnabled
+  onRadioOnChanged: if (!radioOn) joining = null
   spacing: 10
 
   component Label: ConnectivityLabel { host: controls.popup }
@@ -73,6 +94,40 @@ Column {
     wrapMode: Text.Wrap
   }
 
+  Column {
+    width: parent.width
+    visible: !!controls.joining
+    spacing: 6
+    Label { width: parent.width; text: "Password for " + (controls.joining?.name ?? "") }
+    SettingsTextField {
+      id: password
+      width: parent.width
+      controller: controls.popup.controller
+      Accessible.name: "Wi-Fi password"
+      echoMode: TextInput.Password
+      maximumLength: 63
+      onAccepted: if (join.enabled) join.clicked()
+    }
+    Row {
+      spacing: 8
+      SettingsButton {
+        id: join
+        controller: controls.popup.controller
+        text: "Connect"
+        enabled: !!controls.joining && password.text.length >= 8 && !controls.popup.service.wifiConnecting
+        onClicked: {
+          if (controls.popup.service.connectDiscoveredNetwork(controls.joining, password.text))
+            controls.joining = null
+        }
+      }
+      SettingsButton {
+        controller: controls.popup.controller
+        text: "Cancel"
+        onClicked: controls.joining = null
+      }
+    }
+  }
+
   SectionHeading {
     width: parent.width
     visible: controls.alternatives.length > 0
@@ -129,6 +184,7 @@ Column {
       enabled: modelData !== null && controls.popup.service.wifiEnabled && controls.popup.service.wifiHardwareEnabled
         && !controls.popup.service.wifiConnecting && !modelData.connected
       onActivated: {
+        controls.joining = null
         controls.popup.requestOpen(true)
         controls.popup.service.connectNetwork(modelData)
       }
@@ -144,6 +200,40 @@ Column {
     verticalAlignment: Text.AlignVCenter
   }
 
+  SectionHeading {
+    width: parent.width
+    visible: nearbyList.visible
+    controller: controls.popup.controller
+    iconName: "wifi"
+    title: "Nearby networks"
+  }
+  ConnectionDeviceList {
+    id: nearbyList
+    width: parent.width
+    visible: entries.length > 0 && controls.popup.service.wifiEnabled
+    entries: controls.nearby
+    keyForEntry: network => JSON.stringify([network.device.name, network.name, network.security])
+    panelVisible: controls.popup.visible
+    keyboardEnabled: controls.popup.pinned
+    focusFallback: controls.closeButtonItem
+    delegate: Action {
+      required property var entry
+      width: nearbyList.rowWidth
+      flat: true
+      height: 48
+      title: entry?.name ?? ""
+      iconName: LevelIcons.wifi(entry?.signalStrength)
+      subtitle: entry && controls.popup.service.wifiNeedsPassphrase(entry) ? "Password required" : "Connect without password"
+      enabled: !!entry && !controls.popup.service.wifiConnecting && controls.popup.service.wifiHardwareEnabled
+      onActivated: {
+        const network = entry
+        controls.popup.requestOpen(true)
+        controls.joining = null
+        if (controls.popup.service.wifiNeedsPassphrase(network)) controls.joining = network
+        else controls.popup.service.connectDiscoveredNetwork(network, "")
+      }
+    }
+  }
   SettingsButton {
     controller: controls.popup.controller
     width: parent.width
@@ -156,14 +246,8 @@ Column {
       const service = controls.popup.service
       controls.popup.requestClose(true)
       service.addHiddenRequested = true
-      service.openWifiSettings?.()
+      controls.popup.controller.openSystemSettings(controls.popup.panel.screen, "wifi")
     }
   }
 
-  OptionalModule {
-    width: parent.width
-    active: !!controls.popup.controller.vpnService
-    module: "VpnControls.qml"
-    initialProperties: () => ({ popup: controls.popup, service: Qt.binding(() => controls.popup.controller.vpnService) })
-  }
 }

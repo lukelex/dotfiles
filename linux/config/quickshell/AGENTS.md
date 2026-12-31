@@ -3,6 +3,17 @@
 Use alongside the root `AGENTS.md`. This shell supports both i3/X11 and
 Hyprland/Wayland; platform-specific behavior must be verified independently.
 
+## Required journey review
+
+Before changing a bar, panel or Settings workflow, read [JOURNEYS.md](JOURNEYS.md)
+and identify affected IDs, including adjacent entry points. Preserve each
+entry, completion condition, recovery path and Settings destination. Do not
+add mandatory gestures, move panel tasks into Settings, or weaken a contract
+to fit an implementation. Surface conflicts and get explicit approval first.
+Add behavioral regression tests, run the journey checks and affected suites,
+and report IDs, results and outstanding manual checks. Register new journeys
+in the same change. Only mark Verified after the documented manual pass.
+
 ## Design Principles
 
 - Keep the bar a quiet status surface: workspaces left, time/date centered, compact status/actions right. Permanent elements must earn their space through frequent use or meaningful status.

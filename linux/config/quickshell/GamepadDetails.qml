@@ -79,6 +79,13 @@ Column {
             && card.device.hardwareId === "2dc8:3013" && card.device.percentage === null
           text: "This receiver doesn’t report battery level. Connect over Bluetooth to check the charge."
         }
+        SettingsButton {
+          visible: !!card.device.id
+          controller: details.controller
+          text: "View input test…"
+          description: "View input test for " + card.device.name
+          onClicked: details.controller.openSystemSettings(details.popup.panel.screen, "gamepads", "pad:" + card.device.id)
+        }
       }
     }
   }
