@@ -88,6 +88,8 @@
     {"key": "weather.locationMode", "label": "Weather location", "kind": "choice", "values": ["automatic", "fixed"], "session": ""},
     {"key": "weather.city", "label": "Fixed city (city,country code)", "kind": "text", "values": [], "session": ""},
     {"key": "weather.units", "label": "Weather units", "kind": "choice", "values": ["metric", "imperial"], "session": ""},
+    {"key": "dateTime.homeZone", "label": "Home time zone", "kind": "timezone", "values": [], "session": "", "resetValue": ""},
+    {"key": "dateTime.awayZone", "label": "Away time zone", "kind": "timezone", "values": [], "session": "", "resetValue": ""},
     {"key": "clock.hourFormat", "label": "Clock format", "kind": "choice", "values": ["24", "12"], "session": "", "resetValue": "24"},
     {"key": "clock.dateFormat", "label": "Date format", "kind": "choice", "values": ["dd MMM - dddd", "ddd, d MMM", "yyyy-MM-dd"], "session": "", "resetValue": "dd MMM - dddd"},
     {"key": "clock.firstDay", "label": "First day of week", "kind": "choice", "values": [1, 0], "session": "", "resetValue": 1},

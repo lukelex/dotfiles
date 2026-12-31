@@ -108,6 +108,10 @@
     "city": "Copenhagen,DK",
     "units": "metric"
   },
+  "dateTime": {
+    "homeZone": "",
+    "awayZone": ""
+  },
   "clock": {
     "hourFormat": "24",
     "dateFormat": "dd MMM - dddd",

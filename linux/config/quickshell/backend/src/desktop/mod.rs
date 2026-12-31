@@ -4,6 +4,7 @@ mod interface;
 mod network;
 mod updates;
 mod users;
+mod zones;
 use crate::{
   query,
   systemd::{unit_files, Manager},
@@ -134,6 +135,9 @@ fn date_time(action: &str, args: &Value) -> Result<Value> {
     Some(status) => status,
     None => clock_cli()?,
   };
+  if args["zoneDetails"] == true {
+    result["zoneDetails"] = zones::details(&zones, result["zone"].as_str().unwrap_or_default());
+  }
   result["zones"] = Value::Array(zones.into_iter().map(Value::String).collect());
   result["locales"] = Value::Array(locales.lines().map(Value::from).collect());
   Ok(result)

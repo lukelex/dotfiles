@@ -11,6 +11,16 @@ QtObject {
 
   property string suggestedZone: ""
   property string currentZone: ""
+  property string detectedZone: ""
+  property bool checked: false
+  readonly property bool checking: checkRunner.running || checkAction.running
+  // A manual change invalidates the original current zone captured by Accept.
+  function observeZone(zone: string): void {
+    if (!zone || zone === currentZone || applying) return
+    suggestedZone = ""
+    error = ""
+    currentZone = zone
+  }
   property string error: ""
   property bool applying: false
   required property var backend
@@ -91,11 +101,14 @@ QtObject {
 
   function checkFinished(text: string): void {
     const result = service.result(text) || {}
+    service.checked = true
+    service.detectedZone = ""
     if (result.safe === false) {
       service.suggestedZone = ""
       service.error = ""
     } else if (result.safe === true && result.zone && result.current) {
       service.currentZone = result.current
+      service.detectedZone = result.zone
       const candidate = result.zone !== result.current && !service.suppressed(result.zone) ? result.zone : ""
       service.suggestedZone = candidate
       if (!candidate)
@@ -112,6 +125,7 @@ QtObject {
     active: !!service.suggestedZone
     onSampled: (text, code) => {
       if (code !== 0 || service.result(text)?.safe !== true) {
+        service.detectedZone = ""
         service.suggestedZone = ""
         service.error = ""
       }
@@ -124,6 +138,7 @@ QtObject {
     onExited: (code, status) => {
       const result = code === 0 && status === 0 ? service.result(safetyOutput.text) : {}
       if (result.safe !== true) {
+        service.detectedZone = ""
         service.suggestedZone = ""
         service.error = ""
       }
@@ -145,6 +160,7 @@ QtObject {
     service.applying = false
     const result = service.result(text) || {}
     if (result.safe === false) {
+      service.detectedZone = ""
       service.suggestedZone = ""
       service.error = ""
     } else if (result.applied) {

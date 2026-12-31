@@ -10,6 +10,19 @@ use std::{
 pub(crate) const TIME: &str = "org.freedesktop.timedate1";
 pub(crate) const PATH: &str = "/org/freedesktop/timedate1";
 
+pub fn installed_zone(zone: &str) -> bool {
+  use std::{fs::File, io::Read, path::Path};
+  let mut header = [0; 4];
+  !zone.split('/').any(str::is_empty)
+    && zone
+      .bytes()
+      .all(|b| b.is_ascii_alphanumeric() || b"_+-/".contains(&b))
+    && File::open(Path::new("/usr/share/zoneinfo").join(zone))
+      .and_then(|mut file| file.read_exact(&mut header))
+      .is_ok()
+    && header == *b"TZif"
+}
+
 pub enum Change<'a> {
   Zone(&'a str),
   Ntp(bool),

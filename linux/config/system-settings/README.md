@@ -314,6 +314,13 @@ reconnects. Device IDs remain runtime-only. Without Quickshell, run
   See the [lock screen guide](../quickshell/lock/README.md) for recovery.
 - **Input:** repeat delay/rate on both sessions; Hyprland pointer acceleration,
   sensitivity, mouse/touchpad scrolling, tapping and disable-while-typing.
+- **Date & time:** Set Home and Away by searching for a city, country or
+  time zone. Both start unset. The row menu lets you edit or clear a saved
+  zone without changing system time. Local clocks follow the selected
+  12/24-hour format and show day differences relative to the system zone.
+  Switch uses the same authorization and readback as Change system time zone.
+  Automatic suggestions label matching zones and still offer other
+  destinations, with the same VPN checks and decline history.
 - **Date & weather:** clock/date formats, first weekday, automatic IP versus fixed
   city (`City,CC`), and metric/imperial weather. Fixed location avoids IP lookup.
   Location/unit changes invalidate weather caches before fetching new values.

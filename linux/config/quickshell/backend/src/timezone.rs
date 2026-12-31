@@ -9,8 +9,7 @@ use serde_json::{json, Value};
 use std::{
   env,
   ffi::OsString,
-  fs,
-  io::{self, Read},
+  fs, io,
   os::unix::net::UnixStream,
   path::Path,
   process::Command,
@@ -118,20 +117,7 @@ fn location(data: &str) -> Option<String> {
   }
   let body: Value = serde_json::from_str(data).ok()?;
   let zone = body["timezone"]["id"].as_str()?;
-  if body["success"] != true
-    || zone.split('/').any(str::is_empty)
-    || !zone
-      .bytes()
-      .all(|b| b.is_ascii_alphanumeric() || b"_+-/".contains(&b))
-  {
-    return None;
-  }
-  let mut header = [0; 4];
-  fs::File::open(Path::new("/usr/share/zoneinfo").join(zone))
-    .ok()?
-    .read_exact(&mut header)
-    .ok()?;
-  (header == *b"TZif").then(|| zone.to_owned())
+  (body["success"] == true && timedated::installed_zone(zone)).then(|| zone.to_owned())
 }
 
 fn suggest(args: &[&str], clear: impl Fn() -> bool, stop: Option<&UnixStream>) -> Option<Value> {

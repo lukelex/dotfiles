@@ -140,7 +140,7 @@ function prepare(sections, fields, battery, applications = []) {
     startup: "autostart login user services",
     appearance: "theme font icons cursor accent dark light",
     desktop: "application picker ai question clipboard history clear",
-    dateTime: "timezone locale language regional formats NTP automatic time",
+    dateTime: "home away timezone locale language regional formats NTP automatic time",
     users: "local accounts login password administrator wheel add remove fingerprints biometric enroll verify",
     privacy: "webcam camera microphone recording screen sharing",
     modified: "changed preferences reset defaults profiles import export",

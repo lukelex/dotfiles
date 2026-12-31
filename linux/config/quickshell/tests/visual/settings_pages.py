@@ -118,7 +118,13 @@ def prepare(base):
           "updates": { installed: ["linux 6.12", "pacman 7.0"], canCheck: true, canUpgrade: true,
             updates: { time: "2026-01-15 12:30", packages: ["linux 6.12 -> 6.13"] }, scheduled: false, canAur: true, terminal: true },
           "user_environment": { variables: [{ name: "EDITOR", value: "nano" }] },
-          "date_time": { zone: "UTC", zones: ["UTC"], locale: "C", locales: ["C"], canNtp: true, ntp: true, synced: true },
+          "date_time": { zone: "Europe/Copenhagen", zones: ["UTC", "Europe/Copenhagen", "Asia/Tokyo", "America/Sao_Paulo"],
+            zoneDetails: {
+              "UTC": {offsets: [[1767225600, 0]]},
+              "Europe/Copenhagen": {country: "Denmark", offsets: [[1767225600, 3600]]},
+              "Asia/Tokyo": {country: "Japan", offsets: [[1767225600, 32400]]},
+              "America/Sao_Paulo": {country: "Brazil", offsets: [[1767225600, -10800]]}
+            }, locale: "C", locales: ["C"], canNtp: true, ntp: true, synced: true },
           "appearance": { mode: "dark", choices: [{ key: "cursor-size", label: "Cursor size", current: 24, options: [24, 32], writable: true }] },
           "startup_apps": { apps: [{ key: "app", label: "Calendar", available: true, enabled: true }], services: [] },
           "default_apps": { roles: [{ title: "Browser", detail: "text/html", current: "browser",

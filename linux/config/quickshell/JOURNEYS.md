@@ -39,6 +39,7 @@ Test names are relative to `tests/` and indicate coverage, not a visual pass.
 | DISPLAY-01 | Adjust lighting | Sliders → brightness, night or dark mode | Confirm adjustment; prevent duplicate requests | Displays → brightness or night color | Implemented | control-center.test.cjs |
 | IDLE-01 | Present without locking | Sliders → Keep awake | Show inhibitor status; toggle off here | Idle & locking → timing | Implemented | control-center.test.cjs |
 | TODAY-01 | Plan the day | Clock or date → calendar and forecast | Show freshness; retry stale weather | Clock & weather → location | Implemented | today-center.test.cjs |
+| TIME-01 | Switch time zones | Detected zone → accept or decline | Recheck before applying; suppress declined zones until Monday | Date & time → compare, edit or switch Home and Away | Implemented | time-zones.test.cjs |
 | MEDIA-01 | Control playback | Clock → player → pause, resume or seek | Reflect actual player; handle player exit | Sound → Applications | Implemented | today-center.test.cjs |
 | PRIVACY-01 | Identify capture | Mic or camera → inspect apps; mic → mute | Distinguish unavailable monitoring from inactivity | Sound → Microphone | Implemented | recording-applications.test.cjs |
 | DEVICE-01 | Check peripherals | Headset or gamepad indicator → inspect battery | Label unknown charge; handle unplug | Gamepads → input test | Implemented | tst_GamepadSettings.qml |

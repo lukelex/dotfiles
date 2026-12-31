@@ -107,6 +107,9 @@ fn validate(data: &Value) -> io::Result<()> {
     let v = &data[section][name];
     let values = &field.values;
     let valid = match field.kind {
+      "timezone" => v
+        .as_str()
+        .is_some_and(|s| s.is_empty() || crate::timedated::installed_zone(s)),
       "boolean" => v.is_boolean(),
       "choice" => values.contains(v),
       "text" => v
@@ -121,6 +124,10 @@ fn validate(data: &Value) -> io::Result<()> {
     if !valid {
       return Err(io::Error::other(format!("Invalid value for {key}")));
     }
+  }
+  let zones = &data["dateTime"];
+  if zones["homeZone"] != "" && zones["homeZone"] == zones["awayZone"] {
+    return Err(io::Error::other("Home and away time zones must differ"));
   }
   // Every required field was present; count unknown keys and empty sections too.
   let mut count = 0;
@@ -179,10 +186,31 @@ pub fn load() -> io::Result<Value> {
 }
 
 fn parse(bytes: &[u8]) -> io::Result<Value> {
-  let data = serde_json::from_slice(bytes)?;
+  let mut data: Value = serde_json::from_slice(bytes)?;
+  if data.is_object() && data.get("dateTime").is_none() {
+    data["dateTime"] = json!({"homeZone":"","awayZone":""});
+  }
   validate(&data)?;
   Ok(data)
 }
+#[test]
+fn timezone_presets() {
+  let mut data: Value =
+    serde_json::from_str(include_str!("../../../system-settings/preferences.json")).unwrap();
+  data.as_object_mut().unwrap().remove("dateTime");
+  let mut data = parse(&serde_json::to_vec(&data).unwrap()).unwrap();
+  assert_eq!(data["dateTime"], json!({"homeZone":"","awayZone":""}));
+  data["dateTime"]["homeZone"] = json!("Europe/Oslo");
+  data["dateTime"]["awayZone"] = json!("Asia/Tokyo");
+  validate(&data).unwrap();
+  for invalid in ["Europe/Oslo", "../UTC", "Missing/City", "zone.tab"] {
+    data["dateTime"]["awayZone"] = json!(invalid);
+    assert!(validate(&data).is_err());
+  }
+  data["dateTime"]["awayZone"] = json!("");
+  validate(&data).unwrap();
+}
+
 pub fn update(changes: Value, expected: Option<Value>) -> io::Result<Value> {
   let changes = object(&changes)?;
   let lock =

@@ -9,6 +9,12 @@ LazyLoader {
   required property var panel
   required property var service
   required property bool primary
+  function label(zone: string): string {
+    const prefs = controller.preferences
+    if (zone && zone === prefs.value("dateTime.homeZone", "")) return zone + " (Home)"
+    if (zone && zone === prefs.value("dateTime.awayZone", "")) return zone + " (Away)"
+    return zone
+  }
   active: primary && !!service?.suggestedZone
   readonly property int popupWidth: Math.max(1, Math.min(370, (panel.screen ? panel.screen.width : panel.width) - 24))
 
@@ -64,8 +70,8 @@ LazyLoader {
         width: parent.width
         wrapMode: Text.Wrap
         textFormat: Text.PlainText
-        text: "Public IP suggests " + suggestion.service.suggestedZone
-          + ". Current: " + suggestion.service.currentZone + ". VPN or proxy locations may differ."
+        text: "Public IP suggests " + suggestion.label(suggestion.service.suggestedZone)
+          + ". Current: " + suggestion.label(suggestion.service.currentZone) + ". VPN or proxy locations may differ."
         font.family: suggestion.controller.fontFamily
         font.pixelSize: 13
         color: suggestion.controller.controlSecondaryText

@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+from zoneinfo import ZoneInfo
 
 DIRECTORY = Path(__file__).resolve().parent
 PREFERENCES = Path(os.environ.get("DOTFILES_PREFERENCES", DIRECTORY / "preferences.json"))
@@ -20,9 +21,21 @@ NOTIFICATIONS = {
 }
 
 
+def valid_zone(value):
+  if value == "":
+    return True
+  try:
+    return isinstance(value, str) and bool(ZoneInfo(value))
+  except (ValueError, KeyError, OSError):
+    return False
+
+
 def validate(data):
   if not isinstance(data, dict) or type(data.get("version")) is not int or data["version"] != 1:
     raise ValueError("Unsupported preferences version")
+  zones = data.setdefault("dateTime", {"homeZone": "", "awayZone": ""})
+  if zones["homeZone"] and zones["homeZone"] == zones["awayZone"]:
+    raise ValueError("Home and away time zones must differ")
   allowed = {"version", "notifications"} | {field[0].split('.')[0] for field in FIELDS}
   if set(data) - allowed:
     raise ValueError("Unknown preferences section")
@@ -30,6 +43,7 @@ def validate(data):
     section, name = key.split('.')
     value = data[section][name]
     valid = (kind == "boolean" and type(value) is bool
+      or kind == "timezone" and valid_zone(value)
       or kind == "text" and isinstance(value, str) and 0 < len(value) <= 200 and not any(ord(c) < 32 for c in value)
       or kind == "choice" and type(value) is type(values[0]) and value in values
       or kind == "number" and type(value) in (int, float) and values[0] <= value <= values[1])

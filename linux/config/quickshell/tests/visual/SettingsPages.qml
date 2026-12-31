@@ -27,6 +27,7 @@ TestCase {
     vpnService: { installed: true, connected: false, statusKnown: true, busy: false,
       statusText: "Disconnected", selectedLocation: "", locationOptions: [{ value: "", label: "Recommended" }] },
     currentDate: new Date(2026, 0, 15, 14, 32),
+    timezoneService: {checked: true, detectedZone: "Europe/Copenhagen", suppressed: zone => false, observeZone: zone => {}},
     icon: name => Qt.resolvedUrl("icons/" + name + ".svg"), fontFamily: Design.typography.family,
     batteryAvailable: laptop, batteryState: "discharging",
     batteryPercentage: 60, batteryTime: "2 hr", batteryHealthAvailable: true, batteryHealth: 91,
@@ -45,6 +46,9 @@ TestCase {
     property var retryCommand: []
     property var activeKeys: []
     property var overrides: ({})
+    function setValue(key, next) {
+      overrides = Object.assign({}, overrides, { [key]: next })
+    }
     function matches(values) {
       return Object.keys(values).every(key => value(key) === values[key])
     }
@@ -176,6 +180,76 @@ TestCase {
     } finally {
       app.bluetooth.bluetoothEnabled = enabled
     }
+  }
+  function test_timeZones() {
+    narrow = true
+    const app = createTemporaryObject(settings, test)
+    app.open(null)
+    app.navigate("dateTime")
+    tryVerify(() => !!app.currentPage?.desktopPage?.snapshot)
+    const page = app.currentPage.desktopPage
+    button(page, "Set Home").click()
+    const picker = findChild(page, "zonePicker")
+    tryCompare(picker, "opened", true)
+    const search = findChild(picker.contentItem, "zoneSearch")
+    const commit = findChild(picker.contentItem, "commitZone")
+    compare(picker.selected, "Europe/Copenhagen")
+    commit.click()
+    compare(prefs.value("dateTime.homeZone"), "Europe/Copenhagen")
+    verify(!findChild(page, "switchHome").visible)
+    button(page, "Set Away").click()
+    tryCompare(picker, "opened", true)
+    verify(!commit.enabled)
+    search.text = "missing"
+    verify(!commit.enabled)
+    search.clear()
+    compare(picker.selected, "Europe/Copenhagen")
+    keyClick(Qt.Key_Down)
+    compare(picker.selected, "UTC")
+    keyClick(Qt.Key_Up)
+    verify(!commit.enabled)
+    search.text = "Japan"
+    compare(picker.selected, "Asia/Tokyo")
+    commit.click()
+    compare(prefs.value("dateTime.awayZone"), "Asia/Tokyo")
+    compare(page.request.command[5], "read")
+    compare(page.snapshot.zone, "Europe/Copenhagen")
+    app.revealField("dateTime.awayZone")
+    tryCompare(page, "revealKey", "")
+    findChild(page, "switchAway").click()
+    compare(page.request.command[5], "zone")
+    compare(JSON.parse(page.request.input).value, "Asia/Tokyo")
+    tryCompare(page, "busy", false)
+    // Fixture returns the unchanged zone, so a successful exit alone cannot confirm the switch.
+    compare(page.failedZone, "Asia/Tokyo")
+    verify(!!button(page, "Retry"))
+    page.requestedZone = "Asia/Tokyo"
+    page.snapshot = Object.assign({}, page.snapshot, {zone: "Asia/Tokyo"})
+    verify(!findChild(page, "switchAway").visible)
+    verify(!button(page, "Retry"))
+    button(page, "Change system time zone…").click()
+    tryCompare(picker, "opened", true)
+    search.text = "Sao Paulo"
+    compare(picker.selected, "America/Sao_Paulo")
+    keyClick(Qt.Key_Escape)
+    tryCompare(picker, "opened", false)
+    verify(app.visible)
+    findChild(page, "manageAway").click()
+    tryVerify(() => !!button(test.Window.contentItem, "Edit Away"))
+    button(test.Window.contentItem, "Edit Away").click()
+    tryCompare(picker, "opened", true)
+    compare(picker.selected, "Asia/Tokyo")
+    search.text = "Brazil"
+    keyClick(Qt.Key_Return)
+    compare(prefs.value("dateTime.awayZone"), "Asia/Tokyo")
+    keyClick(Qt.Key_Return)
+    compare(prefs.value("dateTime.awayZone"), "America/Sao_Paulo")
+    findChild(page, "manageAway").click()
+    tryVerify(() => !!button(test.Window.contentItem, "Clear Away"))
+    button(test.Window.contentItem, "Clear Away").click()
+    compare(prefs.value("dateTime.awayZone"), "")
+    verify(!!button(page, "Set Away"))
+    prefs.setValue("dateTime.homeZone", "")
   }
   function test_users() {
     narrow = true

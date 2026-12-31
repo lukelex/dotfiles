@@ -11,6 +11,7 @@ ColumnLayout {
   required property var settingsWindow
   readonly property var controller: settingsWindow.controller
   property string helper: ""
+  property var requestOptions: null
   property bool standaloneRust: false
   property bool showStatusRow: true
   property var snapshot: null
@@ -23,6 +24,7 @@ ColumnLayout {
   spacing: Design.spacing.card
   function run(action = "read", args = {}) {
     if (!helper || busy) return
+    if (requestOptions) args = Object.assign({}, requestOptions, args)
     error = ""
     notice = ""
     if (!standaloneRust && resident.run(["desktop", helper, action], timeoutSeconds, args)) return

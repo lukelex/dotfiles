@@ -5,6 +5,14 @@ const vm = require('node:vm');
 const { prepare, results } = vm.runInNewContext(fs.readFileSync(require.resolve('../SettingsRegistry.js'), 'utf8') + '\n({ prepare, results })');
 const search = (query, ...args) => results(query, prepare(...args));
 
+test('TIME-01: saved zone searches open Date & time', () => {
+  const { fields } = require('../../system-settings/schema.json');
+  for (const role of ['Home', 'Away']) {
+    const matches = search(role + ' time zone', [{ key: 'dateTime', label: 'Date & time' }], fields, false);
+    assert.ok(matches.some(m => m.section === 'dateTime' && m.key === `dateTime.${role.toLowerCase()}Zone`));
+  }
+});
+
 test('workspace styles lead to the bar preference and reset to pills', () => {
   const { fields } = require('../../system-settings/schema.json');
   const field = fields.find(f => f.key === 'desktop.workspaceIndicator');
