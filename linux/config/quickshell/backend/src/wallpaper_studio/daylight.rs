@@ -771,13 +771,21 @@ fn glint(base: Color, light: Color, dx: f64, wave: f64, intensity: f64, scale: f
   mix(base, light, intensity * (0.86 * reflection + 0.08 * wave))
 }
 
-// The lagoon scatters light across a wider trail than the sheltered lake.
+// Width of the silver path at the distant bank and in the foreground.
+// Keep the surf below Iceland's sand mask and the falls in their own pool.
 fn moon_trail(terrain: Terrain, depth: f64) -> f64 {
-  match terrain {
-    Terrain::Alpine => 0.38 + 0.61 * smooth(depth),
-    Terrain::Lagoon => 0.60 + 1.12 * smooth(depth),
-    _ => 0.,
-  }
+  use Terrain::*;
+  let (far, spread) = match terrain {
+    Alpine => (0.38, 0.61),
+    Fuji | Algonquin => (0.31, 0.54),
+    Milford | Fjord => (0.43, 0.75),
+    Highlands | Patagonia => (0.48, 0.86),
+    Glacier => (0.36, 0.68),
+    Lagoon => (0.60, 1.12),
+    Seychelles | Lofoten => (0.57, 1.26),
+    _ => return 0.,
+  };
+  far + spread * smooth(depth)
 }
 
 fn ridge(x: f64, layer: u32) -> f64 {
@@ -1147,7 +1155,7 @@ fn paint_frame<const CLEARING: bool>(r: &Request, path: &Path, w: i32, h: i32) -
   let gain = mix(gain, [1.04, 0.81, 0.66], gold);
   let shore = terrain.shore();
   let moonlight = lunar * night;
-  let surface_moon = alt <= 0. && matches!(terrain, Terrain::Alpine | Terrain::Lagoon);
+  let surface_moon = alt <= 0. && moon_trail(terrain, 0.) > 0.;
   let clearance = if alt > 0. {
     disc_clearance(&ridges, &view, sun_x, sun_y, aspect)
   } else {
@@ -1858,11 +1866,16 @@ mod tests {
 
   #[test]
   fn moon_trails_widen_toward_the_viewer() {
-    for terrain in [Terrain::Alpine, Terrain::Lagoon] {
+    for terrain in SCENES.map(Terrain::new) {
+      if terrain.shore() == 1. || terrain == Terrain::Iceland {
+        assert_eq!(moon_trail(terrain, 0.5), 0.);
+        continue;
+      }
       assert!(moon_trail(terrain, 0.) > 0.);
       assert!(moon_trail(terrain, 1.) > moon_trail(terrain, 0.));
     }
     assert!(moon_trail(Terrain::Lagoon, 0.5) > moon_trail(Terrain::Alpine, 0.5));
+    assert!(moon_trail(Terrain::Lofoten, 0.9) > moon_trail(Terrain::Fuji, 0.9));
   }
 
   #[test]
