@@ -292,6 +292,8 @@ struct Request {
   cloud_cover: Option<f64>,
   #[serde(skip)]
   damp: f64,
+  #[serde(skip)]
+  droplets: f64,
   #[serde(default, rename = "seasonDate")]
   season_date: String,
   #[serde(default)]
@@ -799,9 +801,9 @@ pub(super) fn gallery(request: &str, inspect: bool) -> io::Result<()> {
 
 // Keep only the last rain observation, shared by all monitors.
 // Cache failures must never prevent a scheduled frame.
-fn dampness(r: &Request, dir: &Path) -> f64 {
+fn rain_history(r: &Request, dir: &Path) -> (f64, f64) {
   let Some((observed, city)) = &r.observation else {
-    return 0.;
+    return (0., 0.);
   };
   let now = r.time.div_euclid(1000);
   let weather = Weather::from_icon(&r.weather);
@@ -809,9 +811,10 @@ fn dampness(r: &Request, dir: &Path) -> f64 {
     || r.preview
     || city.is_empty()
     || *observed > now
+    || now.saturating_sub(*observed) >= 1200
     || (!weather.clear && weather.cover == 0.)
   {
-    return 0.;
+    return (0., 0.);
   }
   let path = dir.join("last-rain.json");
   let previous: Option<(i64, String, f64)> = fs::read(&path)
@@ -827,23 +830,48 @@ fn dampness(r: &Request, dir: &Path) -> f64 {
         }
       }
     }
-    return 0.;
+    return (0., 0.);
   }
   let Some((last, location, amount)) = previous else {
-    return 0.;
+    return (0., 0.);
   };
   if location != *city || last > *observed || weather.snow {
-    return 0.;
+    return (0., 0.);
   }
   let age = now.saturating_sub(last) as f64;
-  amount.clamp(0., 1.) * smooth(1. - age / 5400.)
+  let rain = amount.clamp(0., 1.);
+  let droplets = if matches!(r.weather.as_str(), "sun" | "cloud-sun") {
+    rain * smooth(1. - age / 2700.)
+  } else {
+    0.
+  };
+  (rain * smooth(1. - age / 5400.), droplets)
+}
+
+// Project a faint arc opposite the illustrated sun. Its center sinks below
+// the horizon as the sun climbs. Only the narrow band needs color blending.
+fn rainbow(c: Color, dx: f64, dy: f64, strength: f64) -> Color {
+  if strength == 0. {
+    return c;
+  }
+  let d = (dx * dx + dy * dy - 0.46 * 0.46) / 0.022;
+  if d.abs() >= 1. {
+    return c;
+  }
+  let green = [165., 248., 183.];
+  let tint = if d < 0. {
+    mix(green, [162., 134., 255.], smooth(-d * 1.6))
+  } else {
+    mix(green, [255., 135., 93.], smooth(d * 1.6))
+  };
+  mix(c, tint, strength * smooth(1. - d.abs().powi(2)))
 }
 
 pub(super) fn render(request: &str) -> io::Result<()> {
   let mut r = request_at_location(request)?;
   let dir = xdg("XDG_CACHE_HOME", ".cache")?.join("qs-daylight");
   ensure(&dir)?;
-  r.damp = dampness(&r, &dir);
+  (r.damp, r.droplets) = rain_history(&r, &dir);
   r.pack = snow::load(&r, &dir);
   r.mist = fog::remaining(&r, &dir);
   r.cloud_cover = clouds::load(&r, &dir);
@@ -1020,6 +1048,7 @@ fn paint_frame<const CLEARING: bool>(r: &Request, path: &Path, w: i32, h: i32) -
   let aspect = w as f64 / h as f64;
   let sky_scale = (1. - 0.43 / view.height) / 0.57;
   let sun_y = (0.57 - 0.46 * (alt / 55.).tanh()) * sky_scale;
+  let bow = 0.6 * r.droplets * smooth(alt / 5.) * smooth((32. - alt) / 14.) * smooth(direct / 0.5);
   let mut photo = None;
   let layer = art(&r.source)
     .map(|svg| illustration::load(svg, w, h, &view, path, r, terrain))
@@ -1299,6 +1328,8 @@ fn paint_frame<const CLEARING: bool>(r: &Request, path: &Path, w: i32, h: i32) -
           (x * 1600. * view.span) as u32 + (1600. * view.span).ceil() as u32 * (v * 900.) as u32,
         )
       };
+      let bow_y = 0.57 * sky_scale + alt * 0.011 - v;
+      let arc = |c, x: f64| rainbow(c, (x - (1. - sun_x)) * aspect, bow_y, bow);
       let mut fast_sky = clouds::sky(width, view.span, daylight, |i| {
         let x = i as f64 / w as f64;
         let mut c = background;
@@ -1329,7 +1360,7 @@ fn paint_frame<const CLEARING: bool>(r: &Request, path: &Path, w: i32, h: i32) -
             moonlight * (0.34 / (1. + 0.32 * d) + 0.12 / (1. + 0.046 * d)),
           );
         }
-        clouds::grade(dispersing(i, c), cover)
+        clouds::grade(arc(dispersing(i, c), x), cover)
       });
       let mut weather_row = weather.row(y, air, ice);
       let mut mountain = fuji.as_ref().map(|scene| scene.row(terrain_v));
@@ -1470,6 +1501,7 @@ fn paint_frame<const CLEARING: bool>(r: &Request, path: &Path, w: i32, h: i32) -
                 let opacity = smooth((cloud + cover - 0.73) / 0.54) * cloud_fade;
                 c = mix(c, air.map(|k| k * (0.69 + cloud * 0.47)), opacity);
               }
+              c = arc(c, x);
             }
             // Even the illustrated foregrounds sit in the same layered atmosphere.
             if let Some(k) = ridge {
@@ -1981,14 +2013,19 @@ mod tests {
       "weather":"cloud-rain", "observation":[10000,"Oslo"]
     }))
     .unwrap();
-    let sample = |r: &Request| dampness(r, dir.path());
+    let sample = |r: &Request| rain_history(r, dir.path()).0;
     assert_eq!(sample(&r), 0.);
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
     r.preview = false;
     assert_eq!(sample(&r), 0.);
     r.weather = "sun".into();
-    r.time += 2700000;
+    r.time += 1200000;
+    assert_eq!(rain_history(&r, dir.path()).1, 0.);
+    r.observation = Some((11200, "Oslo".into()));
+    assert!(rain_history(&r, dir.path()).1 > 0.);
+    r.time += 1500000;
     r.observation = Some((12700, "Oslo".into()));
+    assert_eq!(rain_history(&r, dir.path()).1, 0.);
     assert_eq!(sample(&r), 0.36);
     r.observation = Some((12700, "Bergen".into()));
     assert_eq!(sample(&r), 0.);
@@ -2064,6 +2101,7 @@ mod tests {
       mist: 0.,
       cloud_cover: None,
       damp: 0.,
+      droplets: 0.,
       season_date: String::new(),
       ambient: false,
       displays: vec![],
@@ -2105,6 +2143,7 @@ mod tests {
       mist: 0.,
       cloud_cover: None,
       damp: 0.,
+      droplets: 0.,
       season_date: String::new(),
       ambient: false,
       displays: vec![],
