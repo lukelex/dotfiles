@@ -184,6 +184,7 @@ Rectangle {
   // Later arrivals (including a newly started player) animate normally.
   Timer { id: handoff; interval: 350; running: scene.promptHost }
   signal exitFinished()
+  property bool loginSurface: false
   Component.onCompleted: {
     if (!promptHost) {
       enter.start()
@@ -765,11 +766,12 @@ Rectangle {
   }
   // Keep the surface opaque throughout both transitions.
   Rectangle {
+    objectName: "transitionCover"
     anchors.fill: parent
-    color: "black"
+    color: scene.loginSurface ? scene.color : "black"
     // On success leave the opaque landscape in place until the compositor
     // removes the secure surface, instead of inserting a black frame.
-    opacity: scene.unlocking && scene.wallpaperReady ? 0 : 1 - scene.reveal
+    opacity: !scene.loginSurface && scene.unlocking && scene.wallpaperReady ? 0 : 1 - scene.reveal
     visible: opacity > 0
   }
 }

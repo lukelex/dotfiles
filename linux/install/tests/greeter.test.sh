@@ -7,6 +7,8 @@ trap 'rm -rf "$stage"' EXIT
 env make -s -C linux/config/quickshell/greeter stage DESTDIR="$stage"
 dest="$stage/usr/share/dotfiles/greeter"
 test -x "$dest/i3-session"
+grep -qF 'XCURSOR_THEME=Bibata-Modern-Amber XCURSOR_SIZE=28' "$stage/etc/greetd/config.toml"
+grep -qF 'background_color = "0xff111820"' linux/config/hypr/hyprland.lua
 grep -qF '/usr/share/dotfiles/greeter/greeter.qml' "$stage/etc/greetd/config.toml"
 grep -qF '/usr/share/dotfiles/greeter/i3-session' "$dest/greeter/Sessions.js"
 grep -qF 'XKB_DEFAULT_LAYOUT=us XKB_DEFAULT_VARIANT=mac /usr/bin/cage -s -m extend' "$stage/etc/greetd/config.toml"

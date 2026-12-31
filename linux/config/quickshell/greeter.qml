@@ -16,6 +16,8 @@ ShellRoot {
     visible: true
     visibility: Window.FullScreen
     color: "#111820"
+    property bool exitAfterFrame: false
+    onFrameSwapped: if (exitAfterFrame) Qt.quit()
     readonly property string helper: Quickshell.shellPath("qs-greeter")
     FileView {
       id: history
@@ -160,6 +162,7 @@ ShellRoot {
       model: window.outputs.filter(s => s !== window.primary)
       delegate: Lock.LockScreen {
         required property var modelData
+        loginSurface: true
         x: modelData.x - window.originX
         y: modelData.y - window.originY
         width: modelData.width
@@ -217,7 +220,7 @@ ShellRoot {
         powerRequest.running = true
       }
       onBrightness: steps => backlight.adjust(steps)
-      onFaded: Qt.quit()
+      onFaded: window.exitAfterFrame = true
     }
 
     // Exit even if an output disappears while the fade is playing.

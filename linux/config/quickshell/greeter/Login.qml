@@ -188,6 +188,7 @@ FocusScope {
 
   Lock.LockScreen {
     id: scene
+    loginSurface: true
     anchors.fill: parent
     unlocking: login.launching
     rejected: login.rejected

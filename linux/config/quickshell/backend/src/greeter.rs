@@ -37,8 +37,36 @@ fn panel(root: &Path, steps: i32) -> io::Result<(String, u32, u32)> {
   ))
 }
 
+// Called by startx as the authenticated user, before the profile starts
+// wallpaper selection. No image decoding or session services on this path.
+fn paint_root() -> Result<(), Box<dyn std::error::Error>> {
+  use x11rb::{
+    connection::Connection,
+    protocol::xproto::{ChangeWindowAttributesAux, ConnectionExt},
+  };
+  let (conn, index) = x11rb::connect(None)?;
+  let screen = &conn.setup().roots[index];
+  let pixel = conn
+    .alloc_color(screen.default_colormap, 0x1111, 0x1818, 0x2020)?
+    .reply()?
+    .pixel;
+  conn
+    .change_window_attributes(
+      screen.root,
+      &ChangeWindowAttributesAux::new().background_pixel(pixel),
+    )?
+    .check()?;
+  conn.clear_area(false, screen.root, 0, 0, 0, 0)?.check()?;
+  Ok(())
+}
+
 pub fn run(args: &[String]) -> io::Result<String> {
   match args {
+    [cmd] if cmd == "paint-root" => {
+      return paint_root()
+        .map(|_| String::new())
+        .map_err(|e| io::Error::other(e.to_string()))
+    }
     [cmd] if cmd == "shade" => return crate::wallpaper_studio::greeter_frame(None),
     [cmd, stamp] if cmd == "daylight" => {
       let time = stamp.parse::<i64>().map_err(|_| invalid())?;
@@ -61,12 +89,14 @@ pub fn run(args: &[String]) -> io::Result<String> {
         .map_err(io::Error::other)?;
       // Include locked, remote and switched-away sessions. Only publish a flag.
       let greeter = rustix::process::getuid().as_raw();
-      Ok(if sessions.iter().any(|s| s.1 != greeter) {
-        "occupied"
-      } else {
-        "clear"
-      }
-      .into())
+      Ok(
+        if sessions.iter().any(|s| s.1 != greeter) {
+          "occupied"
+        } else {
+          "clear"
+        }
+        .into(),
+      )
     }
     [cmd] if cmd == "actions" => Ok(
       ACTIONS

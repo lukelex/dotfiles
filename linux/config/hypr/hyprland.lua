@@ -47,10 +47,8 @@ if file then
 end
 hl.env("HYPRCURSOR_THEME", appearance["cursor-theme"] or "Bibata-Modern-Amber")
 hl.env("HYPRCURSOR_SIZE", appearance["cursor-size"] or "28")
-if appearance["cursor-theme"] then
-  hl.env("XCURSOR_THEME", appearance["cursor-theme"])
-  hl.env("XCURSOR_SIZE", appearance["cursor-size"])
-end
+hl.env("XCURSOR_THEME", appearance["cursor-theme"] or "Bibata-Modern-Amber")
+hl.env("XCURSOR_SIZE", appearance["cursor-size"] or "28")
 
 local environment = io.open(config .. "/environment.d/90-quickshell.conf")
 if environment then
@@ -145,6 +143,7 @@ hl.config({
     disable_autoreload = false,
     disable_hyprland_logo = true,
     disable_splash_rendering = true,
+    background_color = "0xff111820",
     mouse_move_enables_dpms = true,
     vrr = 3,
   },

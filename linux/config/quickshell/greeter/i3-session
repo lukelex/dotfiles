@@ -7,6 +7,12 @@ case "${1:-}" in
   *) exit 2 ;;
 esac
 unset GREETER_WALLPAPER
+# Paint before profile hooks. A missing or stalled helper must not block i3.
+helper=/usr/share/dotfiles/greeter/qs-greeter
+if [[ -x $helper ]]; then
+  /usr/bin/timeout -k .1 .25 "$helper" paint-root >/dev/null 2>&1 || :
+fi
+unset helper
 set --
 for profile in /etc/xprofile /usr/local/etc/xprofile "$HOME/.xprofile"; do
   if [[ -r "$profile" ]]; then

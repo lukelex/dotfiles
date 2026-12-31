@@ -75,6 +75,15 @@ TestCase {
     tryCompare(host, "reveal", 0)
     waitForRendering(host)
     verify(grabImage(host).red(5, 5) > full.red(5, 5))
+    // A new desktop starts on the same solid color on every output.
+    host.loginSurface = true
+    tryCompare(findChild(host, "transitionCover"), "opacity", 1)
+    const handoff = grabImage(host)
+    for (const x of [5, Math.floor(data.w / 2), data.w - 5]) {
+      compare(handoff.red(x, 5), 17)
+      compare(handoff.green(x, 5), 24)
+      compare(handoff.blue(x, 5), 32)
+    }
   }
   Lock.LockScreen {
     id: bench
