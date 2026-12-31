@@ -4,20 +4,47 @@
 use serde_json::json;
 use std::{
   env,
+  io::Read,
   path::Path,
   process::{Command, Stdio},
   time::Instant,
 };
 
+mod budget;
+
+#[derive(Clone, Copy, Debug)]
+struct Frame {
+  cpu_us: i64,
+  rss_kib: i64,
+  next: i64,
+}
+
 fn run(bin: &Path, cache: &Path, request: &str, label: &str) {
   let start = Instant::now();
-  let child = Command::new(bin)
+  let frame = measure(bin, cache, request);
+  println!(
+    "{label},{},{},{}",
+    start.elapsed().as_millis(),
+    frame.cpu_us / 1000,
+    frame.rss_kib
+  );
+}
+
+fn measure(bin: &Path, cache: &Path, request: &str) -> Frame {
+  let mut child = Command::new(bin)
     .args(["daylight", request])
     .env("XDG_CACHE_HOME", cache)
     .env("XDG_SESSION_TYPE", "x11")
     .env_remove("DISPLAY")
-    .stdout(Stdio::null())
+    .stdout(Stdio::piped())
     .spawn()
+    .unwrap();
+  let mut output = Vec::new();
+  child
+    .stdout
+    .take()
+    .unwrap()
+    .read_to_end(&mut output)
     .unwrap();
   let mut status = 0;
   let mut usage = std::mem::MaybeUninit::<libc::rusage>::uninit();
@@ -27,13 +54,13 @@ fn run(bin: &Path, cache: &Path, request: &str, label: &str) {
   assert_eq!(status, 0);
   // SAFETY: wait4 returned the child's PID and filled the usage record.
   let usage = unsafe { usage.assume_init() };
-  let ms = |t: libc::timeval| t.tv_sec * 1000 + t.tv_usec / 1000;
-  println!(
-    "{label},{},{},{}",
-    start.elapsed().as_millis(),
-    ms(usage.ru_utime) + ms(usage.ru_stime),
-    usage.ru_maxrss
-  );
+  let us = |t: libc::timeval| t.tv_sec * 1_000_000 + t.tv_usec;
+  let result: serde_json::Value = serde_json::from_slice(&output).unwrap();
+  Frame {
+    cpu_us: us(usage.ru_utime) + us(usage.ru_stime),
+    rss_kib: usage.ru_maxrss,
+    next: result["next"].as_i64().unwrap(),
+  }
 }
 
 #[test]

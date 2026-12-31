@@ -38,6 +38,13 @@ cost. Give each location its own composition, palette and materials.
 
 ## Keep rendering light
 
+- The cumulative Daylight budget is fixed at `c812e664`. Do not move it
+  without explicit approval. Run `cargo test --locked --lib daylight_budget
+  -- --ignored --nocapture` from the backend before shipping renderer or
+  scheduler changes. Both the fixed build and the preceding build must pass:
+  at most 5% more CPU, 2 MiB more peak RSS and no additional idle wakeups.
+  Offset excess cost before shipping. Extend the workload for any new
+  conditional effect; always test the conditions which actually activate it.
 - Preserve scheduled still frames, power controls and worker limits. Add no
   idle work, polling, animation loop, network request or resident process.
 - Compute palettes and geometry once per frame, column or scanline. Reuse

@@ -1,5 +1,40 @@
 # Daylight wallpaper benchmark
 
+## Required release check
+
+From `linux/config/quickshell/backend` in a checkout with full Git history:
+
+```sh
+cargo test --locked --lib daylight_budget -- --ignored --nocapture
+```
+
+The cumulative reference is `c812e664f5d8f8e9c5ca2abc34ba3b4489938341`.
+Changing it requires explicit approval. The second reference is the previous
+commit (`HEAD` for tracked local Quickshell edits, `HEAD^` for a clean
+checkout, the target branch for CI's PR merge commit). Each comparison
+is independent. Even a small change must be
+optimized before shipping if the combined cost exceeds the fixed limit.
+Historical builds come from Git archives, so `DAYLIGHT_BASELINE` and
+`DAYLIGHT_BIN` cannot override the gate.
+
+The gate compares scheduled noon, full moon and winter moon frames for
+each built-in scene at 1920×1080, 3840×2160 and 5120×1440. Each case gets
+six alternating pairs. A breach gets twelve more pairs and the final
+decision uses all eighteen. The median paired CPU ratio must be at most
+1.05 and the median difference in peak RSS at most 2048 KiB. An earlier
+next-frame deadline fails even once. Identical executables need no timing
+comparison. Run on an otherwise idle machine; the full matrix takes minutes.
+
+The gate also checks the wallpaper and Daylight QML timer definitions
+against both revisions. Changes require review and a corresponding check
+for the new behavior. These checks cover application scheduling. They
+cannot measure hardware wakeups or detect every new source of background
+work. Check event subscriptions, external processes and timer starts when
+changing the scheduler. Extend the benchmark for effects that only appear
+in other weather or lighting conditions.
+
+## Exploratory benchmarks
+
 From `linux/config/quickshell/backend`, save the release executable before
 editing the renderer, rebuild after editing, then compare:
 
