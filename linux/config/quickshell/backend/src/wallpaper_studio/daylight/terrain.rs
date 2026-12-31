@@ -501,29 +501,25 @@ impl Terrain {
     mix(sky, lit(pigment, gain), 0.62 * depth)
   }
 
-  pub(super) fn water(
+  pub(super) fn water_line(
     self,
-    lake: Color,
-    x: f64,
     y: f64,
     ripple: f64,
     gain: Color,
-    band: Option<&Curtain>,
-  ) -> Color {
-    match self {
+  ) -> impl FnMut(Color, f64, Option<&Curtain>) -> Color {
+    // Reuse lattice corners across the scanline, including displaced reflections.
+    let mut reef_large = super::texture_line(y * 32.);
+    let mut reef_small = super::texture_line(y * 110.);
+    let reef_opacity = smooth((y - self.shore()) / 0.045) * if self == Lagoon { 0.71 } else { 0.52 };
+    move |lake, x, band| match self {
       Lagoon | Seychelles => {
-        let reef =
-          texture((x + 12.) * 7., y * 32.) * 0.66 + texture((x + 12.) * 32., y * 110.) * 0.34;
+        let reef = reef_large((x + 12.) * 7.) * 0.66 + reef_small((x + 12.) * 32.) * 0.34;
         let shallows = mix(
           [0., 107., 139.],
           [91., 242., 217.],
           smooth((y - 0.63) * 3.9 + 1.08 * (reef - 0.5)),
         );
-        mix(
-          lake,
-          lit(shallows, gain),
-          smooth((y - self.shore()) / 0.045) * if self == Lagoon { 0.71 } else { 0.52 },
-        )
+        mix(lake, lit(shallows, gain), reef_opacity)
       }
       Iceland => {
         let x = x + 12.;

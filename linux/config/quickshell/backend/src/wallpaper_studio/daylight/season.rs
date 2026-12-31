@@ -1,5 +1,5 @@
 use super::{
-  mix, smooth, texture, Color,
+  mix, smooth, texture_line, Color,
   Terrain::{self, *},
 };
 use chrono::{Datelike, NaiveDate};
@@ -131,20 +131,24 @@ impl Season {
     mix(c, tint, self.strength * depth * (0.4 + 0.6 * patch))
   }
 
-  pub fn water(&self, c: Color, x: f64, y: f64, gain: Color) -> Color {
-    if self.water_tint == 0. && self.frost == 0. {
-      return c;
-    }
+  pub fn changes_water(&self) -> bool {
+    self.water_tint != 0. || self.frost != 0.
+  }
+
+  pub fn water_line(&self, y: f64, gain: Color) -> impl FnMut(Color, f64) -> Color + '_ {
+    let mut sheets = texture_line(y * 75.);
     let tint = std::array::from_fn(|i| [27., 157., 167.][i] * gain[i]);
-    let water = mix(c, tint, self.water_tint);
-    if self.frost == 0. {
-      return water;
+    move |c, x| {
+      let water = if self.water_tint == 0. { c } else { mix(c, tint, self.water_tint) };
+      if self.frost == 0. {
+        return water;
+      }
+      let sheet = sheets(x * 12.);
+      let edge = (2. * x - 1.).abs() + 0.65 * sheet + 0.35 * (y - 0.8);
+      let frozen = smooth((edge + self.frost - 1.67) / 0.22);
+      let ice = std::array::from_fn(|i| [164., 201., 221.][i] * gain[i] * (0.8 + 0.2 * sheet));
+      mix(water, ice, 0.88 * frozen)
     }
-    let sheet = texture(x * 12., y * 75.);
-    let edge = (2. * x - 1.).abs() + 0.65 * sheet + 0.35 * (y - 0.8);
-    let frozen = smooth((edge + self.frost - 1.67) / 0.22);
-    let ice = std::array::from_fn(|i| [164., 201., 221.][i] * gain[i] * (0.8 + 0.2 * sheet));
-    mix(water, ice, 0.88 * frozen)
   }
 }
 

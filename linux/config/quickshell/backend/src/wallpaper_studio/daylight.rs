@@ -733,6 +733,34 @@ fn water_row(y: f64, shore: f64) -> (f64, f64, f64) {
   )
 }
 
+// Horizontal positions are shared by the sky and every displaced water row.
+struct Column {
+  x: f64,
+  moon_dx: f64,
+  star: u32,
+}
+
+fn mirror_line(
+  line: &mut [u8],
+  reflected: &[u8],
+  columns: &[Column],
+  mut sample: impl FnMut(f64) -> (usize, f64),
+  mut shade: impl FnMut(Color, usize, f64, f64) -> Color,
+) {
+  let stride = line.len();
+  let last = reflected.len() / stride - 1;
+  for (col, (out, column)) in line.chunks_exact_mut(3).zip(columns).enumerate() {
+    let x = column.x;
+    let (row, wave) = sample(x);
+    let offset = row.min(last) * stride + col * 3;
+    let image = std::array::from_fn(|i| reflected[offset + i] as f64);
+    let c = shade(image, col, x, wave);
+    for (dst, channel) in out.iter_mut().zip(c) {
+      *dst = (channel + 0.5) as u8;
+    }
+  }
+}
+
 fn glint(base: Color, light: Color, dx: f64, wave: f64, intensity: f64, scale: f64) -> Color {
   if intensity == 0. {
     return base;
@@ -1290,6 +1318,16 @@ fn paint_frame<const CLEARING: bool>(r: &Request, path: &Path, w: i32, h: i32) -
   } else {
     rows
   };
+  let columns: Vec<_> = (0..width)
+    .map(|col| {
+      let x = col as f64 / width as f64;
+      Column {
+        x,
+        moon_dx: (x - moon.x) * aspect / 0.041,
+        star: (x * 1600. * view.span) as u32,
+      }
+    })
+    .collect();
   let paint_rows = |start_row: usize, chunk: &mut [u8], reflected: &[u8]| {
     for (local, line) in chunk.chunks_exact_mut(width * 3).enumerate() {
       let row = start_row + local;
@@ -1345,37 +1383,42 @@ fn paint_frame<const CLEARING: bool>(r: &Request, path: &Path, w: i32, h: i32) -
       } else {
         aspect / (0.68 + 0.94 * smooth(depth))
       };
-      let lake_color = |c, col, x, wave: f64| {
+      let intensity = reflection * edge;
+      let moon_glint = |lake, x: f64, wave: f64| {
+        if intensity == 0. {
+          return lake;
+        }
+        let dx = (x - light_x) * glint_scale;
+        let crest = smooth((wave - 0.32) / 0.56);
+        let silver = (0.12 + 0.84 * crest) / (1. + 220. * dx * dx);
+        mix(lake, reflected_light, intensity * silver)
+      };
+      let mut water_line = terrain.water_line(scene_y, ripple, gain);
+      let mut season_line = season.water_line(scene_y, gain);
+      let mut lake_color = |c, col, x, wave: f64| {
         let mut lake = mix(c, tint, opacity);
         if !surface_moon {
-          lake = glint(lake, reflected_light, x - light_x, wave, reflection * edge, glint_scale);
+          lake = glint(lake, reflected_light, x - light_x, wave, intensity, glint_scale);
         }
-        let lake = terrain.water(lake, view.x(x), scene_y, ripple, gain, aurora.get(col));
+        let lake = water_line(lake, view.x(x), aurora.get(col));
         // Surface highlights sit above the reef tint, but below seasonal ice.
-        let lake = if surface_moon && reflection > 0. {
-          let dx = (x - light_x) * glint_scale;
-          let crest = smooth((wave - 0.32) / 0.56);
-          let silver = (0.12 + 0.84 * crest) / (1. + 220. * dx * dx);
-          mix(lake, reflected_light, reflection * edge * silver)
-        } else {
-          lake
-        };
-        season.water(lake, x, scene_y, gain)
+        let lake = if surface_moon { moon_glint(lake, x, wave) } else { lake };
+        season_line(lake, x)
       };
       if !reflected.is_empty() {
         let scale = h as f64 / view.height;
         let center = h as f64 - (1. - terrain_v) * scale;
         let amplitude = (0.004 + 0.038 * depth) * scale;
-        for (col, out) in line.chunks_exact_mut(3).enumerate() {
-          let x = col as f64 / w as f64;
+        let sample = |x: f64| {
           let wave = waves((x + 1.) * frequency);
-          let sy = ((center + (wave - 0.5) * amplitude + 0.5) as usize).min(bank - 1);
-          let offset = (sy * width + col) * 3;
-          let image = std::array::from_fn(|i| reflected[offset + i] as f64);
-          let c = lake_color(image, col, x, wave);
-          for (dst, channel) in out.iter_mut().zip(c) {
-            *dst = (channel + 0.5) as u8;
-          }
+          ((center + (wave - 0.5) * amplitude + 0.5) as usize, wave)
+        };
+        if surface_moon && terrain == Terrain::Alpine && !season.changes_water() {
+          mirror_line(line, reflected, &columns, sample, |c, _, x, wave| {
+            moon_glint(mix(c, tint, opacity), x, wave)
+          });
+        } else {
+          mirror_line(line, reflected, &columns, sample, lake_color);
         }
         continue;
       }
@@ -1392,11 +1435,8 @@ fn paint_frame<const CLEARING: bool>(r: &Request, path: &Path, w: i32, h: i32) -
       let sky_span = CLEARING && !sky_top.is_empty() && !water && !low_mist;
       let sun_row = (v - sun_y).abs() < 0.045;
       let moon_row = moon.visible * night > 0. && (v - moon.y * sky_scale).abs() < 0.055;
-      let star_at = |x: f64| {
-        noise(
-          (x * 1600. * view.span) as u32 + (1600. * view.span).ceil() as u32 * (v * 900.) as u32,
-        )
-      };
+      let star_row = (1600. * view.span).ceil() as u32 * (v * 900.) as u32;
+      let moon_dy = (v - moon.y * sky_scale) / 0.041;
       let bow_y = 0.57 * sky_scale + alt * 0.011 - v;
       let rise = sun_y - v;
       let shaft = pillar * smooth(rise / 0.05) * smooth(1. - rise / 0.26);
@@ -1465,9 +1505,9 @@ fn paint_frame<const CLEARING: bool>(r: &Request, path: &Path, w: i32, h: i32) -
       } else {
         [0; 32]
       };
-      for (col, out) in line.chunks_exact_mut(3).enumerate() {
+      for (col, (out, column)) in line.chunks_exact_mut(3).zip(&columns).enumerate() {
         let i = row * w as usize + col;
-        let x = col as f64 / w as f64;
+        let x = column.x;
         let mut ground = pixels.is_some();
         let mut color = if let Some(ink) = branch.as_ref().and_then(|sample| sample(col)) {
           ground = true;
@@ -1476,7 +1516,7 @@ fn paint_frame<const CLEARING: bool>(r: &Request, path: &Path, w: i32, h: i32) -
           && scene_y < sky_top[col]
           && (!sun_row || ((x - sun_x) * aspect).abs() > 0.045)
           && (!moon_row || ((x - moon.x) * aspect).abs() > 0.055)
-          && (night == 0. || star_at(x) <= 0.9988)
+          && (night == 0. || noise(column.star + star_row) <= 0.9988)
           && shore_art
             .as_ref()
             .and_then(|art| art.sample(col, scene_y))
@@ -1532,7 +1572,7 @@ fn paint_frame<const CLEARING: bool>(r: &Request, path: &Path, w: i32, h: i32) -
                 c = bands.light(c, v);
               }
               if night > 0. {
-                let star = star_at(x);
+                let star = noise(column.star + star_row);
                 if star > 0.9988 {
                   c = mix(
                     c,
@@ -1551,8 +1591,8 @@ fn paint_frame<const CLEARING: bool>(r: &Request, path: &Path, w: i32, h: i32) -
                 );
               }
               if moon.visible * night > 0. {
-                let dx = (x - moon.x) * aspect / 0.041;
-                let dy = (v - moon.y * sky_scale) / 0.041;
+                let dx = column.moon_dx;
+                let dy = moon_dy;
                 let d = dx * dx + dy * dy;
                 let light = [214., 232., 255.];
                 c = mix(
@@ -1795,6 +1835,21 @@ fn grain(row: usize, col: usize, i: usize, random: bool) -> f64 {
 #[cfg(test)]
 mod tests {
   use super::*;
+  #[test]
+  fn reef_and_ice_samples_are_independent_of_scan_order() {
+    let winter = season::Season::new(Terrain::Alpine, "2026-01-15").unwrap();
+    let gain = [0.4, 0.5, 0.7];
+    let lake = [18., 31., 72.];
+    for y in [0.71, 0.86, 0.98] {
+      let mut reef = Terrain::Lagoon.water_line(y, 0., gain);
+      let mut ice = winter.water_line(y, gain);
+      for x in [0., 0.01, 0.015, 0.7, 0.99, 0.01] {
+        assert_eq!(reef(lake, x, None), Terrain::Lagoon.water_line(y, 0., gain)(lake, x, None));
+        assert_eq!(ice(lake, x), winter.water_line(y, gain)(lake, x));
+      }
+    }
+  }
+
   #[test]
   fn moon_trails_widen_toward_the_viewer() {
     for terrain in [Terrain::Alpine, Terrain::Lagoon] {
