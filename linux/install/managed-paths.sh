@@ -8,6 +8,11 @@ for arg in "$@"; do
 done
 path_conflicts=0
 
+install_fingerprint_policy() {
+  local rule=50-dotfiles-fprint-self.rules
+  install_copy "$DOTFILES/linux/system/$rule" "/usr/share/polkit-1/rules.d/$rule"
+}
+
 prepare_target() {
   local target="$1" backup
   if [ -e "$target" ] || [ -L "$target" ]; then

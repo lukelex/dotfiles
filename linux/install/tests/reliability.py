@@ -62,7 +62,7 @@ case "$1" in mkdir|ln|mv|install|mktemp|rm) exec "$@" ;; *) exit 0 ;; esac
   env.pop("WAYLAND_DISPLAY", None)
   # Rewrite only the fixture's absolute system targets; real privileged paths
   # cannot be reached by these tests, even if a stub is accidentally omitted.
-  for name in ("binaries", "verify", "configs-system"):
+  for name in ("binaries", "verify", "configs-system", "managed-paths.sh"):
     path = install / name
     text = path.read_text()
     for prefix in ("/usr/local/bin", "/usr/share", "/usr/lib/systemd/system-sleep", "/etc"):
@@ -116,6 +116,8 @@ case "$1" in mkdir|ln|mv|install|mktemp|rm) exec "$@" ;; *) exit 0 ;; esac
   put(root / "linux/system/system-sleep/90-bluetooth-resume", "bluetooth")
   hook = Path("linux/system/system-sleep/80-fprint-stop")
   put(root / hook, (REPO / hook).read_text())
+  policy = Path("linux/system/50-dotfiles-fprint-self.rules")
+  put(root / policy, (REPO / policy).read_text())
   for name in ("dotfiles-fprint-recovery.service", "50-dotfiles-fprint-recovery.rules"):
     put(root / "linux/system" / name, "recovery")
   etc = base / "system/etc"
@@ -128,6 +130,8 @@ case "$1" in mkdir|ln|mv|install|mktemp|rm) exec "$@" ;; *) exit 0 ;; esac
   run("configs-system", ok=False)
   assert wifi.read_text() == "user backend" and theme.read_text() == "user theme"
   run("configs-system", "--replace")
+  installed_policy = base / "system/usr/share/polkit-1/rules.d" / policy.name
+  assert not installed_policy.is_symlink() and installed_policy.read_bytes() == (REPO / policy).read_bytes()
   installed = base / "system/usr/lib/systemd/system-sleep/80-fprint-stop"
   assert not installed.is_symlink() and os.access(installed, os.X_OK)
   script = installed.read_text().replace("/usr/bin/systemctl", "echo")

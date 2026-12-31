@@ -35,6 +35,7 @@ run sudo mkdir -p /usr/lib/systemd/system-sleep
 install_copy "$DOTFILES/linux/system/system-sleep/80-fprint-stop" "/usr/lib/systemd/system-sleep/80-fprint-stop" 0755
 install_copy "$DOTFILES/linux/system/dotfiles-fprint-recovery.service" "/etc/systemd/system/dotfiles-fprint-recovery.service"
 install_copy "$DOTFILES/linux/system/50-dotfiles-fprint-recovery.rules" "/usr/share/polkit-1/rules.d/50-dotfiles-fprint-recovery.rules"
+install_fingerprint_policy
 if [ "$path_conflicts" -eq 0 ]; then
   run sudo systemctl daemon-reload
 fi

@@ -31,6 +31,12 @@ for arg in "$@"; do
 done
 
 source "$install_dir/common.sh" "$@"
+
+sync_fingerprint_policy() (
+  source "$install_dir/managed-paths.sh" "$@"
+  install_fingerprint_policy
+  [ "$path_conflicts" -eq 0 ]
+)
 # Move legacy ownership before reconciliation so dotpkg can manage resources
 # at their existing targets.
 migration_status=0
@@ -80,6 +86,7 @@ done
 if [ "$DRY_RUN" -eq 1 ]; then
   if [ "$PACKAGES_ONLY" -eq 0 ]; then
     bash "$install_dir/wifi-owner" "$@"
+    if ! is_server; then sync_fingerprint_policy "$@"; fi
     dotpkg_args+=(--resources --root "$DOTFILES")
     [ "$replace" -eq 0 ] || dotpkg_args+=(--replace)
     [ "$restart_services" -eq 0 ] || dotpkg_args+=(--restart-services)
@@ -116,6 +123,7 @@ if [ "$PACKAGES_ONLY" -eq 0 ]; then
 fi
 
 if ! is_server && [ "$PACKAGES_ONLY" -eq 0 ]; then
+  sync_fingerprint_policy "$@"
   "$install_dir/binaries" "$@"
   bash "$install_dir/greeter" --refresh
   if [[ "${XDG_CONFIG_HOME:-$HOME/.config}/quickshell" -ef "$DOTFILES/linux/config/quickshell" ]]; then

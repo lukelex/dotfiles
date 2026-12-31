@@ -48,6 +48,7 @@ grep -q 'Retry: linux/install/optional effects' "$temporary/error"
 if grep -q 'stage completed' "$temporary/error"; then exit 1; fi
 
 # Core maintenance must not invoke the OpenEffects installer.
+printf 'path_conflicts=0\ninstall_fingerprint_policy() { :; }\n' > "$temporary/linux/install/managed-paths.sh"
 for helper in preflight bootstrap-yay kmonad-device-manager wifi-owner binaries greeter; do
   printf '#!/bin/bash\nexit 0\n' > "$temporary/linux/install/$helper"
 done

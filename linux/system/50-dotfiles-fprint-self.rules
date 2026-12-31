@@ -1,0 +1,6 @@
+// fprintd checks setusername separately for another user's prints.
+polkit.addRule(function(action, subject) {
+  if (subject.local && subject.active &&
+      action.id === "net.reactivated.fprint.device.enroll")
+    return polkit.Result.YES;
+});
