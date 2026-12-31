@@ -35,7 +35,8 @@ impl Sunlight {
     let mut crest = vec![];
     if let Some(bytes) = art {
       crest.resize(width, 1.);
-      let height = bytes.len() / (width * 4);
+      // The cached layer appends one alpha plane after the RGBA pixels.
+      let height = bytes.len() / (width * 5);
       // Sample the broad silhouette, not individual leaves.
       for row in (0..height).step_by(4) {
         let y = view.y(row as f64 / height as f64);
