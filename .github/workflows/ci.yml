@@ -121,6 +121,17 @@ jobs:
             exit 1
           fi
 
+  daylight-idle:
+    runs-on: ubuntu-latest
+    container: archlinux:base
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Quickshell and Node
+        run: pacman -Syu --noconfirm --needed quickshell nodejs
+      - name: Check Daylight scheduler callbacks offscreen
+        run: node --test linux/config/quickshell/tests/daylight-idle.cjs
+
   lock-visual:
     runs-on: ubuntu-latest
     container: archlinux:base

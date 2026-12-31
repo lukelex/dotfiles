@@ -25,13 +25,47 @@ decision uses all eighteen. The median paired CPU ratio must be at most
 next-frame deadline fails even once. Identical executables need no timing
 comparison. Run on an otherwise idle machine; the full matrix takes minutes.
 
-The gate also checks the wallpaper and Daylight QML timer definitions
-against both revisions. Changes require review and a corresponding check
-for the new behavior. These checks cover application scheduling. They
-cannot measure hardware wakeups or detect every new source of background
-work. Check event subscriptions, external processes and timer starts when
-changing the scheduler. Extend the benchmark for effects that only appear
-in other weather or lighting conditions.
+The same thresholds apply separately to 11 additional scene and weather
+combinations at all three resolutions:
+
+| Scene | Conditions |
+| --- | --- |
+| Alpine Lake | Fog, morning inversion, clearing clouds |
+| Fuji | Accumulating snow, sun pillar |
+| Milford Sound | Mist after fog, rainbow after rain |
+| Bora Bora | Rain, increasing cloud cover |
+| Lofoten and Jökulsárlón | Active aurora in each scene |
+
+Each case has isolated caches. For transitions, an earlier observation
+is written before timing each frame. `weather_cases_activate_the_expected_effects`
+checks that the fixtures meet the effect conditions even when the release
+binaries are identical. Add new conditional effects to both checks.
+
+## Idle callbacks and energy
+
+In addition to comparing the QML timer definitions, CI runs
+`node --test ../tests/daylight-idle.cjs` with Quickshell installed.
+It counts actual rotation timer callbacks over 63.5 seconds in an isolated
+offscreen instance. Expect four on AC, one on battery, four on battery
+with a separate five-minute output rotation, and zero during either
+indefinite pause or pause on battery. The test blocks wallpaper application.
+It does not count unrelated kernel wakeups, compositor work or hardware
+power-state transitions.
+
+To replay the 11 weather cases three times at each resolution, run:
+
+```sh
+cargo build --locked --release --bin qs-wallpaper
+DAYLIGHT_BATTERY=/sys/class/power_supply/BAT0 cargo test --locked --lib weather_replay -- --ignored --nocapture
+```
+
+Omit `DAYLIGHT_BATTERY` for CPU and peak RSS alone. With it set, the
+battery must expose `energy_now` in µWh and report `Discharging` at both
+boundaries. The delta covers the whole machine during a burst of 99 frames.
+Background load and battery gauge resolution can dominate the reading.
+This is a diagnostic, not a daily wallpaper energy estimate or a CI limit.
+See the [power audit](daylight-power.md) for a full-day schedule replay
+and the measured variability of background discharge.
 
 ## Exploratory benchmarks
 
