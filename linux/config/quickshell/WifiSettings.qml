@@ -165,6 +165,7 @@ ColumnLayout {
         ? "wifi-connecting" : LevelIcons.wifi(row.details.signalStrength)
       iconColor: page.signalColor(row.network)
       current: row.current
+      narrow: width < (row.current ? 520 : 370)
       locked: row.details.security !== WifiSecurityType.Open
       ColumnLayout {
         Layout.fillWidth: true
@@ -188,10 +189,22 @@ ColumnLayout {
       }
       actionDelegate: Component {
         RowLayout {
-          visible: !row.current
           spacing: 4
           Button {
-            visible: !row.offline
+            visible: row.current && row.details.connected && !!row.details.device.name
+            quiet: true
+            iconName: row.expanded ? "chevrons-down-up" : "info"
+            text: row.expanded ? "Hide connection details" : "Connection details"
+            description: text + " for " + row.details.name
+            Accessible.checkable: true
+            Accessible.checked: row.expanded
+            onClicked: {
+              page.disclosureToggled()
+              row.expanded = !row.expanded
+            }
+          }
+          Button {
+            visible: !row.current && !row.offline
             text: row.busy ? "Connecting…" : row.details.known || page.service.wifiCanConnectDiscovered(row.details) ? "Connect" : row.enterprise ? "Configure…" : "Unsupported"
             description: text + " " + (row.details.name || "hidden Wi-Fi")
             enabled: !page.setup && page.radioReady && !page.service.wifiConnecting
@@ -272,19 +285,6 @@ ColumnLayout {
       }
     }
 
-    Button {
-      visible: row.current && row.details.connected && !!row.details.device.name
-      quiet: true
-      iconName: "info"
-      text: row.expanded ? "Hide connection details" : "Connection details"
-      description: text + " for " + row.details.name
-      Accessible.checkable: true
-      Accessible.checked: row.expanded
-      onClicked: {
-        page.disclosureToggled()
-        row.expanded = !row.expanded
-      }
-    }
     Loader {
       Layout.fillWidth: true
       active: row.current && row.expanded && row.details.connected
@@ -401,8 +401,8 @@ ColumnLayout {
           }
           NetworkRow {
             Layout.fillWidth: true
-            Layout.topMargin: 12
-            Layout.bottomMargin: 12
+            Layout.topMargin: group.current && !entryRow.index ? 0 : 12
+            Layout.bottomMargin: group.current && entryRow.index === group.count - 1 ? 0 : 12
             network: entryRow.network
             current: group.current
             offline: group.offline
@@ -438,42 +438,42 @@ ColumnLayout {
   SettingsSection {
     Layout.fillWidth: true
     controller: page.controller
+    id: connectionCard
     title: "Connection"
     enabled: !page.setup
     iconName: "wifi"
-  RowLayout {
-    Layout.fillWidth: true
-    SettingsToggle {
-      Layout.fillWidth: true
-      controller: page.controller
-      text: "Wi-Fi"
-      description: page.service.wifiEnabled ? "Wi-Fi is on" : "Wi-Fi is off"
-      checked: page.service.wifiEnabled
-      enabled: page.service.wifiAvailable && (page.service.wifiEnabled || page.service.wifiHardwareEnabled)
-      Accessible.name: "Wi-Fi"
-      onClicked: {
-        page.actionKey = ""
-        page.service.clearErrors()
-        page.service.setWifiEnabled(!page.service.wifiEnabled)
+    headerActions: RowLayout {
+      spacing: 8
+      Button {
+        visible: page.radioReady
+        description: page.service.wifiRescanSuspended ? "Requesting scan…" : "Scan again"
+        text: connectionCard.width >= 460 ? description : ""
+        iconName: "refresh-cw"
+        quiet: true
+        enabled: page.radioReady && !page.service.wifiRescanSuspended
+        onClicked: page.service.rescanWifi()
+      }
+      SettingsToggle {
+        Layout.preferredWidth: indicator.implicitWidth
+        controller: page.controller
+        description: page.service.wifiEnabled ? "Wi-Fi is on" : "Wi-Fi is off"
+        checked: page.service.wifiEnabled
+        enabled: page.service.wifiAvailable && (page.service.wifiEnabled || page.service.wifiHardwareEnabled)
+        Accessible.name: "Wi-Fi"
+        onClicked: {
+          page.actionKey = ""
+          page.service.clearErrors()
+          page.service.setWifiEnabled(!page.service.wifiEnabled)
+        }
+      }
+      Button {
+        iconName: "info"
+        quiet: true
+        description: "Passwords go directly to NetworkManager. Saved networks and credentials are managed by NetworkManager, not stored in dotfiles."
       }
     }
-    Button {
-      iconName: "info"
-      quiet: true
-      description: "Passwords go directly to NetworkManager. Saved networks and credentials are managed by NetworkManager, not stored in dotfiles."
-    }
-  }
 
   NetworkGroup { Layout.fillWidth: true; entries: page.currentNetworks; current: true }
-  Button {
-    Layout.alignment: Qt.AlignRight
-    visible: page.radioReady
-    text: page.service.wifiRescanSuspended ? "Requesting scan…" : "Scan again"
-    iconName: "refresh-cw"
-    quiet: true
-    enabled: page.radioReady && !page.service.wifiRescanSuspended
-    onClicked: page.service.rescanWifi()
-  }
   RowLayout {
     Layout.fillWidth: true
     visible: page.currentNetworks.length === 0

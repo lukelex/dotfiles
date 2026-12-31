@@ -12,6 +12,7 @@ Rectangle {
   property int titleSize: Design.typography.section
   required property string iconName
   property Component headerIcon
+  property Component headerActions
   property string description: ""
   property string searchKey: ""
   property bool expandOnSearch: true
@@ -30,13 +31,16 @@ Rectangle {
   color: framed ? controller.controlSurface : "transparent"
   border.width: activeFocus ? Design.stroke.focus : framed ? 1 : 0
   border.color: activeFocus ? controller.controlActiveIcon : controller.controlSurfaceBorder
-  ColumnLayout {
+  GridLayout {
     id: subsectionContent
+    columns: 2
     anchors.fill: parent
     anchors.margins: Design.spacing.card
-    spacing: Design.spacing.card
+    columnSpacing: Design.spacing.small
+    rowSpacing: Design.spacing.card
     Controls.Button {
       id: subsectionHeader
+      Layout.columnSpan: subsection.headerActions ? 1 : 2
       Layout.fillWidth: true
       padding: 0
       horizontalPadding: subsection.collapsible ? Design.spacing.small : 0
@@ -107,7 +111,13 @@ Rectangle {
         border.color: subsection.controller.controlActiveIcon
       }
     }
+    Loader {
+      visible: active
+      active: !!subsection.headerActions
+      sourceComponent: subsection.headerActions
+    }
     Rectangle {
+      Layout.columnSpan: 2
       Layout.fillWidth: true
       implicitHeight: 1
       visible: subsection.expanded
@@ -115,11 +125,13 @@ Rectangle {
     }
     ColumnLayout {
       id: subsectionBody
+      Layout.columnSpan: 2
       Layout.fillWidth: true
       visible: subsection.expanded
       spacing: Design.spacing.row
     }
     Text {
+      Layout.columnSpan: 2
       Layout.fillWidth: true
       visible: subsection.statusText !== ""
       text: subsection.statusText

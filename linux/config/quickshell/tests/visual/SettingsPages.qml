@@ -97,14 +97,23 @@ TestCase {
     property bool ethernetAvailable: true
     property bool ethernetConnected: true
     property string ethernetName: "Ethernet"
-    property bool wifiEnabled: false
+    property bool wifiEnabled: test.laptop
     property bool addHiddenRequested: false
     property var connectingNetwork: null
-    property bool wifiAvailable: false
-    property bool wifiHardwareEnabled: false
+    property bool wifiAvailable: test.laptop
+    property bool wifiHardwareEnabled: test.laptop
     property bool wifiRescanSuspended: false
     property var _wifiDevices: []
-    property var knownNetworks: []
+    property var knownNetworks: test.laptop ? [sampleNetwork] : []
+    property QtObject sampleNetwork: QtObject {
+      property string name: "Example network"
+      property var device: ({ name: "wlan0" })
+      property bool connected: true
+      property bool known: true
+      property int security: 3
+      property real signalStrength: 0.87
+    }
+    function wifiStrengthText(strength) { return "Excellent" }
     property var discoveredNetworks: []
     property string wifiError: ""
     property bool bluetoothAvailable: false
@@ -776,6 +785,17 @@ TestCase {
       }
       waitForRendering(app)
       verify(app.currentPage.viewport.width > 0, key)
+      if (key === "connectivity" && laptop) {
+        const details = button(app, "Connection details")
+        verify(!!details)
+        if (!narrow) {
+          const scan = button(app, "Scan again")
+          const setup = button(app, "Add hidden network…")
+          verify(!!scan && !!setup)
+          verify(scan.mapToItem(details, 0, 0).y < 0)
+          verify(setup.mapToItem(scan, 0, 0).y < 150, "Connection actions should fit in three rows")
+        }
+      }
       if (key === "desktop") {
         const comfortable = findChild(app.currentPage, "density-comfortable")
         const compact = findChild(app.currentPage, "density-compact")
