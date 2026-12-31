@@ -3,8 +3,7 @@ use super::{mix, smooth, texture, Color};
 // A bright Earth lights the dark limb of a crescent. Avoid a ghost disc
 // at conjunction, and let twilight wash the faint light away.
 pub(super) fn earthshine(fraction: f64, night: f64, direct: f64) -> f64 {
-  0.14 * smooth(fraction / 0.045) * smooth((0.52 - fraction) / 0.4)
-    * night * night * direct
+  0.14 * smooth(fraction / 0.045) * smooth((0.52 - fraction) / 0.4) * night * night * direct
 }
 
 // Disc-local coordinates keep the basalt plains and crater rims attached

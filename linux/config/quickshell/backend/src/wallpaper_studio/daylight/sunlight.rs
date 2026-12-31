@@ -176,7 +176,11 @@ mod tests {
     let ridges: Vec<_> = (0..160).map(|i| [0.2 + i as f64 * 0.01; 5]).collect();
     let view = View::new(160, 90, Terrain::Alpine);
     let sample = |x, strength| {
-      let moon = super::super::Moon { x, altitude: 20., ..super::super::moon(0, 0., 0.) };
+      let moon = super::super::Moon {
+        x,
+        altitude: 20.,
+        ..super::super::moon(0, 0., 0.)
+      };
       Sunlight::moonlit(&ridges, None, &view, &moon, strength).light([100.; 3], 40, 0, 0., 0.)[0]
     };
     assert!(sample(0.75, 1.) > sample(0.25, 1.));
@@ -190,7 +194,11 @@ mod tests {
     ridges[80][0] = 0.25;
     let view = View::new(160, 90, Terrain::Alpine);
     let sample = |x, altitude, col| {
-      let moon = super::super::Moon { x, altitude, ..super::super::moon(0, 0., 0.) };
+      let moon = super::super::Moon {
+        x,
+        altitude,
+        ..super::super::moon(0, 0., 0.)
+      };
       Sunlight::moonlit(&ridges, None, &view, &moon, 1.).light([100.; 3], col, 0, 0., 0.)[0]
     };
     assert!(sample(0.2, 12., 110) < sample(0.2, 12., 50));

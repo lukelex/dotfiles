@@ -1323,9 +1323,11 @@ fn paint_frame<const CLEARING: bool>(r: &Request, path: &Path, w: i32, h: i32) -
     vec![]
   };
   let transmission: [f64; 256] = std::array::from_fn(|a| a as f64 / 255.);
-  // During clearing, shade broad areas of unobstructed sky in short spans.
+  // Shade broad areas of unobstructed sky in short spans on clear nights
+  // and during clearing. Aurora ribbons still need individual columns.
   // Retain full resolution around the disc, stars and foreground artwork.
-  let sky_top: Vec<_> = if CLEARING && rgba.is_none() && pixels.is_none() {
+  let moon_sky = moonlight > 0. && alt <= -5. && cover == 0. && aurora.is_empty();
+  let sky_top: Vec<_> = if (CLEARING || moon_sky) && rgba.is_none() && pixels.is_none() {
     ridges
       .iter()
       .map(|r| r.iter().copied().fold(1., f64::min))
@@ -1460,7 +1462,7 @@ fn paint_frame<const CLEARING: bool>(r: &Request, path: &Path, w: i32, h: i32) -
       let mut veil = texture_line(v * 11.);
       let mut billows = texture_line(v * 45.);
       let mut dispersing = clouds::sample(v, view.span, ambient.clouds, width, cover, air);
-      let sky_span = CLEARING && !sky_top.is_empty() && !water && !low_mist;
+      let sky_span = !sky_top.is_empty() && !water && !low_mist;
       let sun_row = (v - sun_y).abs() < 0.045;
       let moon_row = moon.visible * night > 0. && (v - moon.y * sky_scale).abs() < 0.055;
       let star_row = (1600. * view.span).ceil() as u32 * (v * 900.) as u32;
@@ -1477,6 +1479,7 @@ fn paint_frame<const CLEARING: bool>(r: &Request, path: &Path, w: i32, h: i32) -
           rainbow(c, (x - (1. - sun_x)) * aspect, bow_y, bow)
         }
       };
+      let mut wisps = cloud_line(v, ambient.clouds, view.span, width, true);
       let mut fast_sky = clouds::sky(width, view.span, daylight, |i| {
         let x = i as f64 / w as f64;
         let mut c = background;
@@ -1486,6 +1489,11 @@ fn paint_frame<const CLEARING: bool>(r: &Request, path: &Path, w: i32, h: i32) -
             [255., 166., 117.],
             blush / (1. + 13. * (x - sun_x).powi(2)),
           );
+        }
+        if !CLEARING && !weather.clear && v < 0.63 * sky_scale {
+          let cloud = wisps(i, x * view.span + ambient.clouds);
+          let veil = smooth((cloud - 0.48) / 0.36) * smooth(v / 0.24) * cloud_fade;
+          c = mix(c, highlight, veil * (0.03 + moonlight * 0.08 + daylight * 0.48 + gold * 0.23));
         }
         if let Some(bands) = aurora.get(i.min(width - 1)) {
           c = bands.light(c, v);
@@ -1507,7 +1515,11 @@ fn paint_frame<const CLEARING: bool>(r: &Request, path: &Path, w: i32, h: i32) -
             moonlight * moonlight::glow(d, halo),
           );
         }
-        clouds::grade(sky_light(dispersing(i, c), x), cover)
+        if CLEARING {
+          clouds::grade(sky_light(dispersing(i, c), x), cover)
+        } else {
+          c
+        }
       });
       let mut weather_row = weather.row(y, air, ice);
       let mut mountain = fuji.as_ref().map(|scene| scene.row(terrain_v));
