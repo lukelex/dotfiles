@@ -1,4 +1,4 @@
-use super::{smooth, solar, texture, Request, View, Weather};
+use super::{smooth, solar, texture, Request, Terrain, View, Weather};
 use serde::{Deserialize, Serialize};
 use std::{fs, path::Path};
 
@@ -94,6 +94,36 @@ pub(super) fn remaining(r: &Request, dir: &Path) -> f64 {
   }
 }
 
+// Surface observations cannot measure a vertical temperature gradient.
+// Approximate a trapped cloud layer on cool, humid, mostly clear mornings.
+pub(super) fn inversion(r: &Request, terrain: Terrain, alt: f64, hour: f64, direct: f64) -> f64 {
+  use Terrain::*;
+  let (Some((stamp, city)), Some(temp), Some(humidity)) =
+    (&r.observation, r.temperature, r.humidity)
+  else {
+    return 0.;
+  };
+  if !matches!(
+    terrain,
+    Alpine | Fuji | Milford | Highlands | Fjord | Dolomites | Patagonia
+  ) || !r.scheduled
+    || r.preview
+    || city.is_empty()
+    || *stamp <= 0
+    || !(0..1200).contains(&r.time.div_euclid(1000).saturating_sub(*stamp))
+    || !matches!(
+      r.weather.as_str(),
+      "moon" | "sun" | "cloud-moon" | "cloud-sun"
+    )
+    || !(80. ..=100.).contains(&humidity)
+    || !(-90. ..13.).contains(&temp)
+  {
+    return 0.;
+  }
+  let dawn = smooth((alt + 8.) / 9.) * smooth((23. - alt) / 18.) * smooth(-hour.sin() * 3.);
+  dawn * smooth((humidity - 80.) / 16.) * smooth((13. - temp) / 10.) * direct * (1. - r.mist)
+}
+
 pub(super) fn columns(
   ridges: &[[f64; 5]],
   view: &View,
@@ -118,6 +148,28 @@ pub(super) fn columns(
 #[cfg(test)]
 mod tests {
   use super::*;
+  #[test]
+  fn inversion_is_limited_to_fresh_humid_mountain_mornings() {
+    let mut r: Request = serde_json::from_value(serde_json::json!({
+      "time":10000000,"scheduled":true,"preview":false,"source":"",
+      "weather":"sun","observation":[10000,"Test"],"temperatureC":2,"humidity":96
+    }))
+    .unwrap();
+    let dawn = |r: &Request| inversion(r, Terrain::Alpine, 3., -1., 1.);
+    assert_eq!(dawn(&r), 1.);
+    assert_eq!(inversion(&r, Terrain::Lagoon, 3., -1., 1.), 0.);
+    assert_eq!(inversion(&r, Terrain::Fuji, 3., 1., 1.), 0.);
+    assert_eq!(inversion(&r, Terrain::Fuji, 25., -1., 1.), 0.);
+    r.mist = 1.;
+    assert_eq!(dawn(&r), 0.);
+    r.mist = 0.;
+    r.humidity = Some(75.);
+    assert_eq!(dawn(&r), 0.);
+    r.humidity = Some(96.);
+    r.time += 1200000;
+    assert_eq!(dawn(&r), 0.);
+  }
+
   #[test]
   fn valleys_and_water_hold_mist_longer_than_exposed_ground() {
     let view = View::new(160, 90, super::super::Terrain::Alpine);

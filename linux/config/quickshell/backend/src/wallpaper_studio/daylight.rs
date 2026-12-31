@@ -1167,6 +1167,13 @@ fn paint_frame<const CLEARING: bool>(r: &Request, path: &Path, w: i32, h: i32) -
   let aurora = terrain.aurora(alt, direct, lunar, r.time + ambient.aurora_ms, w);
   let width = w as usize;
   let rows = h as usize;
+  let inversion = fog::inversion(r, terrain, alt, hour, direct);
+  let bank_light = mix(air, horizon, 0.38);
+  let valley = if inversion > 0. && photo.is_none() {
+    fog::columns(&ridges, &view, shore, inversion)
+  } else {
+    vec![]
+  };
   let mist = if r.mist > 0. && photo.is_none() {
     fog::columns(&ridges, &view, shore, r.mist)
   } else {
@@ -1320,6 +1327,14 @@ fn paint_frame<const CLEARING: bool>(r: &Request, path: &Path, w: i32, h: i32) -
         1. - (1. - terrain_v) / view.height
       } else {
         y
+      };
+      // A shallow, almost level cloud top behind the two nearest ridges.
+      let band = !valley.is_empty() && (0.36..0.58).contains(&terrain_v);
+      let layer = |top| smooth((terrain_v - top) / 0.045) * smooth((0.58 - terrain_v) / 0.12);
+      let bank_weights = if band {
+        (layer(0.36), layer(0.405))
+      } else {
+        (0., 0.)
       };
       let sky_y = v / (0.63 * sky_scale);
       let background = mix(top, horizon, smooth(sky_y));
@@ -1596,6 +1611,11 @@ fn paint_frame<const CLEARING: bool>(r: &Request, path: &Path, w: i32, h: i32) -
               }
               if ground && damp > 0. {
                 c = c.map(|value| value * (1. - damp));
+              }
+              if band && k < 3 {
+                let (high, low) = valley[col];
+                let density = high * bank_weights.0 + low * bank_weights.1;
+                c = mix(c, bank_light, density * [1.65, 1.25, 0.65][k]);
               }
             }
             if let Some(ink) = shore_art.as_ref().and_then(|art| art.sample(col, surface)) {

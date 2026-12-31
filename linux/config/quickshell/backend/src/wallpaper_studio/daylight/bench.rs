@@ -202,6 +202,17 @@ fn aurora_frames() {
   );
 }
 
+#[test]
+#[ignore = "paired humid mountain dawn frames"]
+fn inversion_frames() {
+  paired(
+    &["", "scene:fuji", "scene:milford", "scene:highlands"],
+    4,
+    &[("", "", -7), ("", "sun", -7), ("", "cloud-sun", -7)],
+    Some("inversion"),
+  );
+}
+
 fn compare(scenes: &[&str], runs: usize, samples: &[(&str, &str, i64)]) {
   paired(scenes, runs, samples, None)
 }
@@ -231,11 +242,18 @@ fn paired(scenes: &[&str], runs: usize, samples: &[(&str, &str, i64)], history: 
           if let Some(kind) = history.filter(|_| !weather.is_empty()) {
             let stamp = request["time"].as_i64().unwrap() / 1000 - 600;
             request["observation"] = json!([stamp, "Test"]);
-            request["temperatureC"] = json!(if kind == "pillar" { -12 } else { 7 });
-            if kind == "pillar" {
+            request["temperatureC"] = json!(match kind {
+              "pillar" => -12,
+              "inversion" => 2,
+              _ => 7,
+            });
+            if matches!(kind, "pillar" | "inversion") {
               request["humidity"] = json!(95);
             }
-            for (name, _) in builds.iter().filter(|_| kind != "pillar") {
+            for (name, _) in builds
+              .iter()
+              .filter(|_| !matches!(kind, "pillar" | "inversion"))
+            {
               let dir = root.path().join(name).join("qs-daylight");
               std::fs::create_dir_all(&dir).unwrap();
               let state = if kind == "last-rain" {
@@ -253,8 +271,10 @@ fn paired(scenes: &[&str], runs: usize, samples: &[(&str, &str, i64)], history: 
             }
           }
           let req = request.to_string();
-          let date = if matches!(history, Some("clouds" | "last-rain" | "pillar"))
-            && date.is_empty()
+          let date = if matches!(
+            history,
+            Some("clouds" | "last-rain" | "pillar" | "inversion")
+          ) && date.is_empty()
             && !weather.is_empty()
           {
             weather
