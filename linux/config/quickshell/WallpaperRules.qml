@@ -132,7 +132,7 @@ ColumnLayout {
     Detail {
       text: daylight.selected < 0 && !!editor.library.rules.daylight
         ? "Adjusts the colors of " + decodeURIComponent(editor.library.rules.daylight.slice(7)) + " with local daylight."
-        : "Sunlight, stars and moonlight follow the location in Displays."
+        : "Sunlight, stars and moonlight follow your system time zone."
     }
     SettingsToggle {
       Layout.fillWidth: true

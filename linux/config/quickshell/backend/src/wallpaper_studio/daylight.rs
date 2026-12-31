@@ -334,17 +334,21 @@ fn zone_location(table: &str, zone: &str) -> Option<(f64, f64)> {
   Some((degrees(lat, 2)?, degrees(lon, 3)?))
 }
 
+pub(super) fn local_location(time: i64) -> (f64, f64) {
+  let zone = gdk_pixbuf::glib::TimeZone::local();
+  let table = fs::read_to_string("/usr/share/zoneinfo/zone.tab").unwrap_or_default();
+  zone_location(&table, &zone.identifier()).unwrap_or_else(|| {
+    // Fixed-offset zones have no representative city. Center daylight on local noon.
+    let interval = zone.find_interval(gdk_pixbuf::glib::TimeType::Universal, time / 1000);
+    let longitude = zone.offset(interval) as f64 / 240.;
+    (0., (longitude + 180.).rem_euclid(360.) - 180.)
+  })
+}
+
 fn request_at_location(input: &str) -> io::Result<Request> {
   let mut r: Request = serde_json::from_str(input)?;
   if r.latitude.is_nan() && r.longitude.is_nan() {
-    let zone = gdk_pixbuf::glib::TimeZone::local();
-    let table = fs::read_to_string("/usr/share/zoneinfo/zone.tab").unwrap_or_default();
-    (r.latitude, r.longitude) = zone_location(&table, &zone.identifier()).unwrap_or_else(|| {
-      // Fixed-offset zones have no representative city. Center daylight on local noon.
-      let interval = zone.find_interval(gdk_pixbuf::glib::TimeType::Universal, r.time / 1000);
-      let longitude = zone.offset(interval) as f64 / 240.;
-      (0., (longitude + 180.).rem_euclid(360.) - 180.)
-    });
+    (r.latitude, r.longitude) = local_location(r.time);
   } else if r.latitude.is_nan() || r.longitude.is_nan() {
     return Err(invalid("Expected both latitude and longitude"));
   }
@@ -2294,7 +2298,22 @@ mod tests {
   }
 
   #[test]
+  fn desktop_and_accelerated_lock_use_the_same_location() {
+    let desktop = request_at_location(
+      r#"{"source":"scene:fuji","time":1798675200000,"preview":false}"#,
+    )
+    .unwrap();
+    let lock = super::super::lock_frame::showcase_request(desktop.time, &desktop.source, "");
+    assert_eq!(lock["latitude"], desktop.latitude);
+    assert_eq!(lock["longitude"], desktop.longitude);
+  }
+
+  #[test]
   fn timezone_coordinates() {
+    let fortaleza = "BR\t-0343-03830\tAmerica/Fortaleza\tBrazil";
+    let (lat, lon) = zone_location(fortaleza, "America/Fortaleza").unwrap();
+    assert!((lat + 3.71667).abs() < 0.00001);
+    assert_eq!(lon, -38.5);
     let table = "DK\t+5540+01235\tEurope/Copenhagen\nBR\t-2332-04637\tAmerica/Sao_Paulo\tBrazil\nUS\t+404251-0740023\tAmerica/New_York";
     let (lat, lon) = zone_location(table, "America/Sao_Paulo").unwrap();
     assert!((lat + 23.53333).abs() < 0.00001);

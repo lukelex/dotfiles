@@ -22,8 +22,8 @@ fn showcase_time(start: i64, now: i64) -> Option<i64> {
   Some((start + 60 + elapsed / 15 * 3600) * 1000)
 }
 
-fn accelerated(prefs: &Value, now: i64) -> Option<(Value, i64)> {
-  if prefs["lockScreen"]["acceleratedDaylight"] != true || !on_ac() {
+fn accelerated(options: &Value, now: i64) -> Option<(Value, i64)> {
+  if options["acceleratedDaylight"] != true || !on_ac() {
     return None;
   }
   let collection = collection::Collection::load().ok()?;
@@ -54,12 +54,17 @@ fn accelerated(prefs: &Value, now: i64) -> Option<(Value, i64)> {
     String::new()
   };
   Some((
-    json!({
-      "time":time, "preview":false, "source":source, "seasonDate":season_date,
-      "latitude":prefs["display"]["latitude"], "longitude":prefs["display"]["longitude"]
-    }),
+    showcase_request(time, &source, &season_date),
     now + 15 - (now - start) % 15,
   ))
+}
+
+pub(super) fn showcase_request(time: i64, source: &str, season_date: &str) -> Value {
+  let (latitude, longitude) = daylight::local_location(time);
+  json!({
+    "time":time, "preview":false, "source":source, "seasonDate":season_date,
+    "latitude":latitude, "longitude":longitude
+  })
 }
 
 // Sample the already decoded thumbnail once per revision. Prefer the less
@@ -170,7 +175,7 @@ pub(super) fn publish(outputs: &[String]) -> io::Result<()> {
     .duration_since(std::time::UNIX_EPOCH)
     .map_err(io::Error::other)?
     .as_secs() as i64;
-  let (request, next) = accelerated(&prefs, now).unwrap_or_default();
+  let (request, next) = accelerated(options, now).unwrap_or_default();
   let dir = xdg("XDG_CACHE_HOME", ".cache")?.join("dotfiles/lock");
   ensure(&dir)?;
   let guard = fs::File::create(dir.join("frame.lock"))?;

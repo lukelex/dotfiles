@@ -82,7 +82,7 @@ ColumnLayout {
       try { urls = JSON.parse(output.text) } catch (_) { urls = null }
       if (code || status || !Array.isArray(urls) || urls.length !== gallery.items.length
           || !urls.every(url => typeof url === "string" && (!url || url.startsWith("file:///")))) {
-        gallery.problem = "Preview unavailable. Check the location in Displays."
+        gallery.problem = "Landscape previews are unavailable."
         return
       }
       gallery.frames = []
