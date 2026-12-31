@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Controls.Basic as Controls
 import QtQuick.Layouts
 import QtMultimedia
 
@@ -12,8 +11,9 @@ ColumnLayout {
   property bool pending: false
   property string problem: ""
   MediaDevices { id: devices }
-  Controls.ComboBox {
+  SettingsChoice {
     id: choice
+    controller: view.controller
     Layout.fillWidth: true
     Accessible.name: "Camera"
     model: devices.videoInputs.map(device => device.description)

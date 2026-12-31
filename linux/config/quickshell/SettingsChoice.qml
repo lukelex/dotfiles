@@ -87,10 +87,17 @@ Controls.ComboBox {
     }
   }
   popup: Controls.Popup {
-    y: choice.height + 4
+    // Measure in window coordinates after any enclosing scroll view has moved.
+    property real fieldTop: 0
+    onAboutToShow: fieldTop = choice.mapToItem(null, 0, 0).y
+    readonly property real above: fieldTop - 4
+    readonly property real below: (choice.hostWindow?.height ?? 640) - fieldTop - choice.height - 4
+    readonly property real desiredHeight: Math.min(contentItem.implicitHeight + 8, 240)
+    readonly property bool openAbove: desiredHeight > below && above > below
+    y: openAbove ? -height - 4 : choice.height + 4
     width: choice.width
     padding: 4
-    implicitHeight: Math.min(contentItem.implicitHeight + 8, 240, (choice.hostWindow?.height ?? 640) - 80)
+    implicitHeight: Math.max(0, Math.min(desiredHeight, openAbove ? above : below))
     contentItem: ListView {
       clip: true
       implicitHeight: contentHeight

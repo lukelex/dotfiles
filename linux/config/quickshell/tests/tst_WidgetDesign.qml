@@ -24,6 +24,29 @@ TestCase {
     property var activeKeys: []
   }
 
+  SettingsChoice {
+    id: selector
+    controller: fixture.theme
+    visible: false
+    model: 40
+  }
+
+  function test_popupPlacement() {
+    selector.visible = true
+    for (const top of [82, 150]) {
+      selector.y = top
+      selector.popup.open()
+      tryCompare(selector.popup, "opened", true)
+      const menu = selector.popup.background
+      const y = menu.mapToItem(selector, 0, 0).y
+      verify(y >= selector.height + 4 || y + menu.height <= -4,
+             `menu at ${y} with height ${menu.height} overlaps ${selector.height}px field`)
+      verify(top + y >= 0 && top + y + menu.height <= fixture.height)
+      selector.popup.close()
+    }
+    selector.visible = false
+  }
+
   QuickAction {
     id: action
     controller: fixture.theme
