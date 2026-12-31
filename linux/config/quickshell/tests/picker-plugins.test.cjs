@@ -182,7 +182,13 @@ import "file://${path.resolve(__dirname, '../StatePaths.js')}" as StatePaths
 PickerAlarms {
   id: store
   onFailure: Qt.exit(2)
-  onExpired: (kind, label) => Qt.exit(kind === "timer" && label === "tea ☕" && !store.pending.length ? 0 : 3)
+  property int starts: 0
+  onTimerStarted: (label, durationMs) => {
+    if (label !== "tea ☕" || durationMs !== 10000 || store.pending.length !== 2) return Qt.exit(9)
+    ++store.starts
+  }
+  onExpired: (kind, label, durationMs) => Qt.exit(kind === "timer" && label === "tea ☕"
+    && durationMs === 10000 && !store.pending.length ? 0 : 3)
   Component.onCompleted: Qt.callLater(function() {
     if (!store.ready || !decodeURI(StatePaths.local("x.conf")).endsWith("state %231/dotfiles/x.conf"))
       return Qt.exit(4)
@@ -193,8 +199,8 @@ PickerAlarms {
   }
   run(`store.schedule("rem", {delay: 60000, label: "it's 你好"})
     store.schedule("timer", {delay: 10000, label: "tea ☕"})
-    Qt.exit(store.pending.length === 2 ? 0 : 5)`);
-  run(`if (store.pending.length !== 2 || store.pending[1].label !== "it's 你好") return Qt.exit(6)
+    Qt.exit(store.pending.length === 2 && store.starts === 1 ? 0 : 5)`);
+  run(`if (store.starts || store.pending.length !== 2 || store.pending[1].label !== "it's 你好") return Qt.exit(6)
     store.cancel(store.pending[1].id)
     store.database.transaction(tx => tx.executeSql("UPDATE alarms SET due = 1"))
     Qt.quit()`);

@@ -41,6 +41,19 @@ function parse(input, reminder, now) {
   return { delay: duration * 1000, duration: parts.join(" "), label: rest }
 }
 
+function timerLabel(label, durationMs) {
+  if (!durationMs) return label
+  let seconds = Math.round(durationMs / 1000)
+  const parts = []
+  for (const [unit, size] of [["day", 86400], ["hour", 3600], ["minute", 60], ["second", 1]]) {
+    const count = Math.floor(seconds / size)
+    if (count) parts.push(count + " " + unit + (count === 1 ? "" : "s"))
+    seconds %= size
+  }
+  const duration = parts.join(" ")
+  return label ? label + " (" + duration + ")" : duration
+}
+
 function remaining(due, now) {
   const seconds = Math.max(0, Math.ceil((due - now) / 1000))
   const pad = number => String(number).padStart(2, "0")

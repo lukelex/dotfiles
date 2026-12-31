@@ -5,6 +5,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import "plugins"
+import "plugins/Alarms.js" as Alarms
 import "ApplicationSearch.js" as Search
 import "StatePaths.js" as State
 import "DesignTokens.js" as Design
@@ -161,12 +162,12 @@ ApplicationPickerView {
 
   PickerAlarms {
     id: alarms
-    function notify(title, label) {
-      const summary = label ? title + ": " + label : title
-      if (!popup.controller.preferences?.backend?.postNotice("alarm", summary, ""))
-        Quickshell.execDetached(["timeout", "5", "notify-send", "-a", "Application picker", "--", summary])
+    function notify(title, body) {
+      if (!popup.controller.preferences?.backend?.postNotice("alarm", title, body))
+        Quickshell.execDetached(["timeout", "5", "notify-send", "-a", "Application picker", "--", title, body])
     }
-    onExpired: (kind, label) => {
+    onTimerStarted: (label, durationMs) => notify("Timer started", Alarms.timerLabel(label, durationMs))
+    onExpired: (kind, label, durationMs) => {
       if (kind === "timer" && popup.registry.rows[0]?.timerDue) {
         const rows = popup.registry.rows
         const surviving = rows.filter(row => pending.some(item => item.id === row.cancelId))
@@ -176,7 +177,8 @@ ApplicationPickerView {
           popup.selected = Math.max(0, selected)
         }
       }
-      notify(kind === "timer" ? "Timer finished" : "Reminder", label)
+      if (kind === "timer") notify("Timer finished", Alarms.timerLabel(label, durationMs))
+      else notify("Reminder: " + label, "")
     }
     onFailure: message => notify(message, "")
   }

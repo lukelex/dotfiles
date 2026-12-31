@@ -8,7 +8,8 @@ QtObject {
   property var database: null
   property var pending: []
   property bool ready: false
-  signal expired(string kind, string label)
+  signal expired(string kind, string label, double durationMs)
+  signal timerStarted(string label, double durationMs)
   signal failure(string message)
 
   // One transaction per user action or due batch. Keep the sorted snapshot
@@ -38,7 +39,9 @@ QtObject {
       failure("Choose a future time")
       return
     }
-    change(tx => tx.executeSql("INSERT INTO alarms(kind, due, label) VALUES(?, ?, ?)", [kind, due, spec.label]))
+    const saved = change(tx => tx.executeSql("INSERT INTO alarms(kind, due, label, duration_ms) VALUES(?, ?, ?, ?)",
+      [kind, due, spec.label, kind === "timer" ? due - now : null]))
+    if (saved && kind === "timer") timerStarted(spec.label, due - now)
   }
 
   function cancel(id) {
@@ -58,12 +61,12 @@ QtObject {
     if (!pending.length || pending[0].due > now) return arm()
     const due = []
     const committed = change(tx => {
-      const rows = tx.executeSql("SELECT kind, label FROM alarms WHERE due <= ? ORDER BY due, id", [now]).rows
+      const rows = tx.executeSql("SELECT kind, label, duration_ms FROM alarms WHERE due <= ? ORDER BY due, id", [now]).rows
       for (let i = 0; i < rows.length; ++i) due.push(rows.item(i))
       tx.executeSql("DELETE FROM alarms WHERE due <= ?", [now])
     })
     if (committed) {
-      for (const item of due) expired(item.kind, item.label)
+      for (const item of due) expired(item.kind, item.label, item.duration_ms || 0)
     } else {
       wake.interval = 60000
       wake.restart()
@@ -76,6 +79,9 @@ QtObject {
       database = LocalStorage.openDatabaseSync("dotfiles.picker.alarms", "1.0", "Timers and reminders", 1048576)
       change(tx => {
         tx.executeSql("CREATE TABLE IF NOT EXISTS alarms (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL CHECK(kind IN ('timer','rem')), due INTEGER NOT NULL, label TEXT NOT NULL)")
+        // Existing alarms have no recorded start time. Leave their duration unknown.
+        if (!tx.executeSql("SELECT name FROM pragma_table_info('alarms') WHERE name = 'duration_ms'").rows.length)
+          tx.executeSql("ALTER TABLE alarms ADD COLUMN duration_ms INTEGER")
         tx.executeSql("CREATE INDEX IF NOT EXISTS alarms_due ON alarms(due)")
       })
     } catch (_) {

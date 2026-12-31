@@ -334,6 +334,12 @@ TestCase {
     choose("timer: 15m tea")
     compare(actions, [["timer", 900000, "tea"]])
   }
+  function test_timerNotifications() {
+    compare(Alarms.timerLabel("Tea", 900000), "Tea (15 minutes)")
+    compare(Alarms.timerLabel("", 5400000), "1 hour 30 minutes")
+    compare(Alarms.timerLabel("Stretch", 1000), "Stretch (1 second)")
+    compare(Alarms.timerLabel("Legacy", 0), "Legacy")
+  }
   function test_timerOverview() {
     registry.update("timer:")
     compare(registry.rows.length, 1)
