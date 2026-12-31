@@ -1,5 +1,12 @@
 use super::{mix, smooth, texture, Color};
 
+// A bright Earth lights the dark limb of a crescent. Avoid a ghost disc
+// at conjunction, and let twilight wash the faint light away.
+pub(super) fn earthshine(fraction: f64, night: f64, direct: f64) -> f64 {
+  0.14 * smooth(fraction / 0.045) * smooth((0.52 - fraction) / 0.4)
+    * night * night * direct
+}
+
 // Disc-local coordinates keep the basalt plains and crater rims attached
 // to the moon as the terminator moves. Sample only inside the lunar limb.
 pub(super) fn surface(dx: f64, dy: f64, (sin, cos): (f64, f64)) -> f64 {
@@ -58,6 +65,16 @@ pub(super) fn cloud_edge(color: Color, opacity: f64, distance_sq: f64, strength:
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn earthshine_peaks_on_a_crescent_in_a_dark_sky() {
+    let crescent = earthshine(0.12, 1., 1.);
+    assert!(crescent > 0. && crescent < 0.2);
+    assert!(earthshine(0.12, 0.4, 1.) < crescent);
+    assert_eq!(earthshine(0., 1., 1.), 0.);
+    assert_eq!(earthshine(0.12, 1., 0.), 0.);
+    assert_eq!(earthshine(0.6, 1., 1.), 0.);
+  }
 
   #[test]
   fn maria_rotate_with_the_disc_and_stay_darker_than_highlands() {

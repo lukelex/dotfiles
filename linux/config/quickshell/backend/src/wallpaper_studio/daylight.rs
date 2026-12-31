@@ -1159,6 +1159,7 @@ fn paint_frame<const CLEARING: bool>(r: &Request, path: &Path, w: i32, h: i32) -
   let shore = terrain.shore();
   let moonlight = lunar * night;
   let halo = moonlight::halo(cover);
+  let earthshine = moonlight::earthshine(moon.fraction, night, direct);
   let surface_moon = alt <= 0. && moon_trail(terrain, 0.) > 0.;
   let clearance = if alt > 0. {
     disc_clearance(&ridges, &view, sun_x, sun_y, aspect)
@@ -1632,11 +1633,10 @@ fn paint_frame<const CLEARING: bool>(r: &Request, path: &Path, w: i32, h: i32) -
                   let [a, b, z] = moon.direction;
                   let lit = smooth(0.5 + 18. * (dx * a + dy * b + (1. - d).sqrt() * z));
                   let albedo = moonlight::surface(dx, dy, moon.rotation);
-                  // Let the actual twilight sky show through the unlit side.
                   c = mix(
                     c,
                     light.map(|v| v * albedo),
-                    lit
+                    (lit + (1. - lit) * earthshine)
                       * moon.visible
                       * night
                       * smooth((1. - d) * 10.)
