@@ -49,10 +49,10 @@ Scope {
   readonly property bool controlCenterVisible: Object.values(root.panelsByScreen).some(panel => panel?.controlCenter?.visible)
   onControlCenterVisibleChanged: {
     if (!controlCenterVisible) {
-      applySystemSample("")
+      // Keep the last readings, but never average CPU usage across a closed panel.
+      previousCpuTotal = -1
+      previousCpuIdle = -1
       idleInhibited = null
-      cpuTemperatureAvailable = false
-      gpuTemperatureAvailable = false
     }
   }
   property var notificationCenterTarget: null
@@ -829,8 +829,11 @@ Scope {
     const valid = cpu.length === 2 && cpu.every(Number.isSafeInteger) && cpu[0] >= cpu[1] && cpu[1] >= 0
     const total = cpu[0] - root.previousCpuTotal
     const idle = cpu[1] - root.previousCpuIdle
-    root.cpuUsage = valid && root.previousCpuTotal >= 0 && total > 0 && idle >= 0 && idle <= total
-      ? Math.round((1 - idle / total) * 100) : NaN
+    // The first valid sample establishes a baseline without replacing the displayed usage.
+    if (!valid || root.previousCpuTotal >= 0) {
+      root.cpuUsage = valid && total > 0 && idle >= 0 && idle <= total
+        ? Math.round((1 - idle / total) * 100) : NaN
+    }
     root.previousCpuTotal = valid ? cpu[0] : -1
     root.previousCpuIdle = valid ? cpu[1] : -1
 

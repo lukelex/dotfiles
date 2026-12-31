@@ -429,47 +429,22 @@ Scope {
             width: parent.width - 2 * Design.spacing.card
             spacing: Design.spacing.related
 
-            Controls.AbstractButton {
-              id: metricDetails
+            Text {
               width: parent.width
               height: Design.panel.headerHeight
-              checkable: true
-              hoverEnabled: true
-              Accessible.name: (checked ? "Hide" : "Show") + " temperatures and load average"
-              background: Rectangle {
-                radius: Design.radius.control
-                color: Design.actionFill(popup.controller, false, metricDetails.hovered, metricDetails.down, "transparent")
-                border.color: metricDetails.visualFocus ? popup.controller.controlActiveIcon : "transparent"
-                border.width: metricDetails.visualFocus ? Design.stroke.focus : 0
-              }
-              contentItem: Text {
-                color: popup.controller.controlPrimaryText
-                font.family: popup.controller.fontFamily
-                font.pixelSize: Design.typography.section
-                font.bold: true
-                verticalAlignment: Text.AlignVCenter
-                text: "System"
-                LucideIcon {
-                  anchors.right: parent.right
-                  anchors.verticalCenter: parent.verticalCenter
-                  width: 16
-                  height: 16
-                  color: popup.controller.controlSecondaryText
-                  source: popup.controller.icon("chevron-right")
-                  rotation: metricDetails.checked ? 90 : 0
-                  Behavior on rotation {
-                    enabled: !popup.reducedMotion
-                    NumberAnimation { duration: Design.motion.enter; easing.type: Easing.OutCubic }
-                  }
-                }
-              }
+              color: popup.controller.controlPrimaryText
+              font.family: popup.controller.fontFamily
+              font.pixelSize: Design.typography.section
+              font.bold: true
+              verticalAlignment: Text.AlignVCenter
+              text: "System"
             }
 
             SystemUsage {
               controller: popup.controller
               iconName: "cpu"
               percentage: popup.controller.cpuUsage
-              title: "CPU" + (popup.controller.cpuTemperatureAvailable && metricDetails.checked
+              title: "CPU" + (popup.controller.cpuTemperatureAvailable
                 ? " - " + Math.round(popup.controller.cpuTemperature) + "\u00b0C" : "")
               value: Number.isFinite(popup.controller.cpuUsage) ? popup.controller.cpuUsage + "%" : "—"
               width: parent.width
@@ -500,13 +475,13 @@ Scope {
               iconName: "microchip"
               visible: Number.isFinite(popup.controller.gpuUsage)
               percentage: visible ? popup.controller.gpuUsage : 0
-              title: "GPU" + (popup.controller.gpuTemperatureAvailable && metricDetails.checked ? " - " + Math.round(popup.controller.gpuTemperature) + "\u00b0C" : "")
+              title: "GPU" + (popup.controller.gpuTemperatureAvailable
+                ? " - " + Math.round(popup.controller.gpuTemperature) + "\u00b0C" : "")
               value: visible ? popup.controller.gpuUsage + "%" : ""
               width: parent.width
             }
 
             Row {
-              visible: metricDetails.checked
               height: 18
               spacing: 8
               width: parent.width

@@ -44,7 +44,7 @@ Test names are relative to `tests/` and indicate coverage, not a visual pass.
 | MEDIA-01 | Control playback | Clock → player → pause, resume or seek | Reflect actual player; handle player exit | Sound → Applications | Implemented | today-center.test.cjs |
 | PRIVACY-01 | Identify capture | Mic or camera → inspect apps; mic → mute | Distinguish unavailable monitoring from inactivity | Sound → Microphone | Implemented | recording-applications.test.cjs |
 | DEVICE-01 | Check peripherals | Headset or gamepad indicator → inspect battery | Label unknown charge; handle unplug | Gamepads → input test | Implemented | tst_GamepadSettings.qml |
-| SYSTEM-01 | Check load | Sliders → System → details | Show observed readings or unavailable | Overview | Implemented | control-center.test.cjs |
+| SYSTEM-01 | Check load | Sliders → System | Show load and available temperatures immediately | Overview | Implemented | control-center.test.cjs |
 | SESSION-01 | Leave the desk | Avatar → session command → confirm when destructive | Cancel safely; lock before suspend | Users → current profile | Implemented | tst_AccountControls.qml |
 | FINGERPRINT-01 | Manage my fingerprints | Users → Fingerprints → add, verify or confirm removal | Refresh enrolled fingers after changes; cancel scans or retry failures | Users → Fingerprints | Implemented | tst_Fingerprints.qml |
 | TRAY-01 | Access background apps | Sliders → tray → app menu | Menu stays open across pointer crossing; Escape returns | Startup applications | Implemented | control-center.test.cjs |

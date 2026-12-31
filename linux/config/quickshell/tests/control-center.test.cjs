@@ -141,6 +141,32 @@ test('disk usage converts bytes to GiB and clears invalid or missing readings', 
   }
 });
 
+test('reopening retains CPU readings until fresh samples replace them', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../Bar.qml'), 'utf8');
+  const handler = source.match(/onControlCenterVisibleChanged: (\{[^]*?\n  \})/)[1];
+  const root = {
+    controlCenterVisible: false, previousCpuTotal: -1, previousCpuIdle: -1, cpuUsage: NaN,
+    readPercentage: loadFunction('Bar.qml', 'readPercentage', {}),
+    sensorTemperature: loadFunction('Bar.qml', 'sensorTemperature', {}),
+  };
+  const sample = root.applySystemSample = loadFunction('Bar.qml', 'applySystemSample', { root });
+  const temperatures = loadFunction('Bar.qml', 'applyTemperatures', { root });
+  sample('100 20');
+  assert.ok(Number.isNaN(root.cpuUsage));
+  sample('200 40');
+  temperatures({ 'k10temp-pci-00c3': { Tctl: { temp1_input: 61 } } });
+  vm.runInNewContext(handler, root);
+  assert.equal(root.cpuTemperatureAvailable, true);
+  assert.equal(root.cpuTemperature, 61);
+  assert.equal(root.cpuUsage, 80);
+  sample('1000 600');
+  assert.equal(root.cpuUsage, 80);
+  sample('1100 670');
+  assert.equal(root.cpuUsage, 30);
+  temperatures({});
+  assert.equal(root.cpuTemperatureAvailable, false);
+});
+
 test('failed system samples clear stale readings and break the CPU baseline', () => {
   const root = { previousCpuTotal: -1, readPercentage: loadFunction('Bar.qml', 'readPercentage', {}) };
   const sample = loadFunction('Bar.qml', 'applySystemSample', { root });
@@ -170,10 +196,22 @@ test('sensor temperature selection only accepts matching chips with usable readi
   assert.equal(sensorTemperature(sensors, /^nvidia/i), null);
 });
 
-test('Control Center shows available processor temperatures in expanded system details', () => {
+test('Control Center shows temperatures and load without expanding System', () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'ControlCenter.qml'), 'utf8');
-  assert.match(source, /title: "CPU" \+ \(popup\.controller\.cpuTemperatureAvailable && metricDetails\.checked\s+\? " - " \+ Math\.round\(popup\.controller\.cpuTemperature\)/);
-  assert.match(source, /title: "GPU" \+ \(popup\.controller\.gpuTemperatureAvailable && metricDetails\.checked\s+\? " - " \+ Math\.round\(popup\.controller\.gpuTemperature\)/);
+  const system = source.split('id: systemMetrics')[1].split('OptionalModule {')[0];
+  assert.doesNotMatch(system, /checkable:|chevron-right|\.checked/);
+  const load = system.slice(system.lastIndexOf('Row {'));
+  assert.match(load, /text: "Load \(1m\)"/);
+  assert.doesNotMatch(load, /visible:/);
+  for (const name of ['CPU', 'GPU']) {
+    const expression = system.match(new RegExp(`title: ("${name}"[\\s\\S]*?)\\s+value:`))[1];
+    const title = new Function('popup', `return ${expression}`);
+    const sensor = name.toLowerCase() + 'Temperature';
+    const controller = { [sensor]: 52.6, [sensor + 'Available']: true };
+    assert.equal(title({ controller }), `${name} - 53°C`);
+    controller[sensor + 'Available'] = false;
+    assert.equal(title({ controller }), name);
+  }
 });
 
 test('hover centers use one non-grabbing preview window per bar', () => {
