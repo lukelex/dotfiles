@@ -19,6 +19,31 @@ test('Bluetooth has its own bar target and independent hover/click/close lifecyc
   assert.match(bar, /trafficMonitoringEnabled: Qt\.binding\(\(\) => root.connectivityTarget !== null && root.connectivityTarget.visible/);
 });
 
+const summary = vm.runInNewContext(`(${bar.match(/  function bluetoothSummary\([^]*?\n  \}/)[0]})`);
+
+test('Bluetooth summary distinguishes adapter state from device connections', () => {
+  const service = { bluetoothAvailable: true, bluetoothEnabled: false, connectedBluetoothDevices: [] };
+  assert.equal(summary(null), 'Bluetooth status unavailable');
+  assert.equal(summary({}), 'No Bluetooth adapter');
+  assert.equal(summary(service), 'Bluetooth off');
+  service.bluetoothBlocked = true;
+  assert.equal(summary(service), 'Bluetooth blocked by hardware');
+  assert.equal(summary({ ...service, bluetoothChanging: true }), 'Updating Bluetooth…');
+  service.bluetoothEnabled = true;
+  service.bluetoothConnecting = true;
+  assert.equal(summary(service), 'Bluetooth on · No devices connected\nConnecting…\nAn adapter is hardware blocked');
+});
+
+test('Bluetooth hint prioritizes low batteries without reordering the service or retaining removed devices', () => {
+  const devices = ['Headset', 'Keyboard', 'Mouse', 'Travel\npad'].map(name => ({ name }));
+  const service = { bluetoothAvailable: true, bluetoothEnabled: true, connectedBluetoothDevices: devices,
+    lowBattery: device => device.low };
+  devices[3].low = true;
+  assert.equal(summary(service), 'Bluetooth · 4 connected\nTravel pad · Battery low\nHeadset\nKeyboard\n+1 more');
+  assert.equal(devices.pop().name, 'Travel\npad');
+  assert.equal(summary(service), 'Bluetooth · 3 connected\nHeadset\nKeyboard\nMouse');
+});
+
 const routes = [
   ['showNotifications', 'notificationCenter', 'notificationCenterTarget'],
   ['openDateTime', 'todayCenter', 'todayCenterTarget'],

@@ -479,6 +479,29 @@ Scope {
     return LevelIcons.volume(root.audioAvailable ? root.audioVolume : NaN, root.audioMuted)
   }
 
+  function bluetoothSummary(service) {
+    if (!service) return "Bluetooth status unavailable"
+    if (!service.bluetoothAvailable) return "No Bluetooth adapter"
+    if (service.bluetoothChanging) return "Updating Bluetooth…"
+    if (!service.bluetoothEnabled)
+      return service.bluetoothBlocked ? "Bluetooth blocked by hardware" : "Bluetooth off"
+
+    const devices = service.connectedBluetoothDevices
+    const lines = [devices.length ? "Bluetooth · " + devices.length + " connected" : "Bluetooth on · No devices connected"]
+    if (service.bluetoothConnecting) lines.push("Connecting…")
+    if (service.bluetoothBlocked) lines.push("An adapter is hardware blocked")
+    const low = []
+    const other = []
+    for (const device of devices) {
+      const name = device.name.replace(/[\r\n\t]/g, " ").trim() || "Unnamed device"
+      if (service.lowBattery(device)) low.push(name + " · Battery low")
+      else other.push(name)
+    }
+    lines.push(...low.concat(other).slice(0, 3))
+    if (devices.length > 3) lines.push("+" + (devices.length - 3) + " more")
+    return lines.join("\n")
+  }
+
   function networkSummary(network) {
     if (!network) return "Network status unavailable"
     const lines = []
@@ -1814,6 +1837,7 @@ Scope {
           height: root.barFontSize
           width: root.barFontSize
           id: bluetoothWidget
+          readonly property string summary: root.bluetoothSummary(root.bluetooth)
           LucideIcon {
             anchors.fill: parent
             source: root.icon(!root.bluetooth?.bluetoothAvailable ? "info" : !root.bluetooth.bluetoothEnabled
@@ -1821,13 +1845,19 @@ Scope {
             color: !root.bluetooth ? root.muted : root.bluetooth.connectedBluetoothDevices.some(device => root.bluetooth.lowBattery(device))
               ? (bluetoothCenter.visible ? root.controlWarningText : Design.warningYellow) : bluetoothCenter.visible ? root.controlPrimaryText : root.bluetooth.connectedBluetoothDevices.length > 0 ? root.foreground : root.muted
           }
+          SettingsHint {
+            controller: root
+            requested: bluetoothTrigger.containsMouse && !bluetoothTrigger.panelOpen
+              && !root.preferences.value("desktop.hoverPreviews", true)
+            text: bluetoothWidget.summary
+          }
           PanelTrigger {
+            id: bluetoothTrigger
             controller: root
             panelOpen: bluetoothCenter.visible
             Accessible.role: Accessible.Button
             Accessible.name: "Bluetooth"
-            Accessible.description: !root.bluetooth?.bluetoothAvailable ? "No adapter"
-              : root.bluetooth.bluetoothEnabled ? root.bluetooth.connectedBluetoothDevices.length + " connected" : "Off"
+            Accessible.description: bluetoothWidget.summary
             Accessible.onPressAction: hostPanel.openBluetooth(true)
             onEntered: { if (root.preferences.value("desktop.hoverPreviews", true)) hostPanel.previewAfterPause(this, () => hostPanel.openBluetooth()) }
             onExited: bluetoothCenter.scheduleClose()
