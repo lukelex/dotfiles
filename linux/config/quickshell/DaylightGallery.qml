@@ -15,7 +15,6 @@ ColumnLayout {
   property var selection: null
   readonly property string scene: selection ?? library.scene
   readonly property string weather: weatherPreview.icons[weatherPreview.currentIndex] || library.condition
-  readonly property int selectedIndex: items.indexOf(scene)
   readonly property string selectedName: label(scene)
   readonly property string selectedFrame: loaded === request ? sample : ""
   readonly property string previewFrame: playback.frame || selectedFrame
@@ -63,11 +62,7 @@ ColumnLayout {
   readonly property int columns: Math.max(1, Math.floor((width + Design.spacing.small)
     / ([108, 130, 200][library.state.density ?? 1] + Design.spacing.small)))
   function label(key) {
-    const row = catalogue.entries?.byKey[key]
-    if (row) return row.name
-    if (!scenes.includes(key)) return "Custom photo"
-    const id = key ? key.slice(6) : "alpine-lake"
-    return id.charAt(0).toUpperCase() + id.slice(1).replace(/-/g, " ")
+    return catalogue.entries?.byKey[key]?.name ?? (scenes.includes(key) ? "Landscape" : "Custom photo")
   }
   function image(key) {
     return catalogue.images[key] ?? ""
@@ -98,7 +93,6 @@ ColumnLayout {
     pixels: Math.ceil(gallery.width / (gallery.discovering ? Math.min(3, gallery.columns) : gallery.columns)
       * gallery.Screen.devicePixelRatio)
   }
-  readonly property var items: scenes.includes(scene) ? scenes : [...scenes, scene]
   readonly property bool active: visible && library.browsing && scenes.length > 0
   readonly property bool editable: !library.busy && !library.applying
   property int manual: -1
@@ -326,7 +320,7 @@ ColumnLayout {
       controller: gallery.controller
       text: "Fullscreen preview"
       enabled: !!gallery.selectedFrame && gallery.loaded === gallery.request && !large.running && !playback.busy && !playback.playing
-      onClicked: viewer.inspect(gallery.selectedIndex)
+      onClicked: viewer.inspect(gallery.scene)
     }
     SettingsChoice {
       controller: gallery.controller
@@ -440,13 +434,12 @@ ColumnLayout {
               Layout.fillWidth: true
               Layout.preferredHeight: width * 0.62
               controller: gallery.controller
-              objectName: "sceneTile" + gallery.items.indexOf(tile.scene)
+              objectName: "sceneTile:" + tile.scene
               path: tile.scene
               frame: tile.url
               frameSize: Qt.size(catalogue.pixels, Math.ceil(catalogue.pixels * 9 / 16))
               failed: !!catalogue.problem && !tile.url
               applied: gallery.library.mode === "daylight" && tile.scene === gallery.library.scene
-              showFavorite: gallery.scenes.includes(tile.scene)
               canFavorite: gallery.editable
               liked: gallery.library.state.landscapeChoices?.[tile.scene] === "favorite"
               onToggleFavorite: key => gallery.favorite(key)
@@ -456,13 +449,13 @@ ColumnLayout {
               Accessible.selected: tile.selected
               enabled: gallery.editable && !large.running
               Keys.onPressed: event => {
-                if (event.key === Qt.Key_F && open.showFavorite) {
+                if (event.key === Qt.Key_F) {
                   gallery.favorite(tile.scene)
                   event.accepted = true
                   return
                 }
                 if (event.key === Qt.Key_Space) {
-                  viewer.inspect(gallery.items.indexOf(tile.scene))
+                  viewer.inspect(tile.scene)
                   event.accepted = true
                   return
                 }
@@ -504,24 +497,24 @@ ColumnLayout {
   Controls.Menu {
     id: sceneMenu
     property string key: ""
-    readonly property int index: gallery.items.indexOf(key)
+    readonly property bool available: gallery.scenes.includes(key)
     function openFor(tile) {
       key = tile.path
       popup(tile, 0, tile.height)
     }
     Controls.MenuItem {
       text: "Select wallpaper"
-      enabled: gallery.editable && sceneMenu.index >= 0
+      enabled: gallery.editable && sceneMenu.available
       onTriggered: gallery.picked(sceneMenu.key)
     }
     Controls.MenuItem {
       text: "Fullscreen preview    Space"
-      enabled: sceneMenu.index >= 0 && !playback.playing && !playback.busy
-      onTriggered: viewer.inspect(sceneMenu.index)
+      enabled: sceneMenu.available && !playback.playing && !playback.busy
+      onTriggered: viewer.inspect(sceneMenu.key)
     }
     Controls.MenuItem {
       text: gallery.library.state.landscapeChoices?.[sceneMenu.key] === "favorite" ? "Remove favorite    F" : "Add favorite    F"
-      enabled: gallery.editable && gallery.scenes.includes(sceneMenu.key)
+      enabled: gallery.editable && sceneMenu.available
       onTriggered: gallery.favorite(sceneMenu.key)
     }
     Controls.MenuItem {
@@ -546,22 +539,28 @@ ColumnLayout {
   }
   Window {
     id: viewer
+    objectName: "daylightViewer"
     title: "Daylight preview"
     transientParent: gallery.Window.window
     color: gallery.controller.controlBackground
     property string request: ""
     property bool failed: false
     property string key: ""
-    readonly property int index: gallery.items.indexOf(key)
+    property var navigation: []
     function move(step) {
-      const keys = gallery.shown.includes(key) ? gallery.shown : gallery.items
-      const target = keys[keys.indexOf(key) + step]
-      if (target !== undefined) inspect(gallery.items.indexOf(target))
+      const target = navigation[navigation.indexOf(key) + step]
+      if (target !== undefined) inspect(target)
     }
-    function inspect(index) {
+    function inspect(source) {
       if (playback.busy || playback.playing || large.running || !gallery.loaded || (!visible && gallery.loaded !== gallery.request)) return
+      if (source !== gallery.scene && !gallery.scenes.includes(source)) return
+      // Keep the original browsing order while favorites change in fullscreen.
+      if (!visible) {
+        navigation = gallery.shown.includes(source) ? gallery.shown
+          : gallery.scenes.includes(source) ? gallery.scenes : [...gallery.scenes, source]
+      }
       const data = JSON.parse(gallery.loaded)
-      key = gallery.items[index]
+      key = source
       data.source = key
       if (gallery.Screen.width && gallery.Screen.height) {
         data.displays = [{ name: gallery.Screen.name,
@@ -609,8 +608,8 @@ ColumnLayout {
       showFavorite: gallery.scenes.includes(viewer.key)
       liked: gallery.library.state.landscapeChoices?.[viewer.key] === "favorite"
       editable: gallery.editable
-      ready: viewer.index >= 0 && full.status === Image.Ready
-      canMove: !large.running
+      ready: (viewer.key === gallery.scene || showFavorite) && full.status === Image.Ready
+      canMove: !large.running && viewer.navigation.length > 1
       onNavigate: step => viewer.move(step)
       onFavorite: gallery.favorite(viewer.key)
       onSelectImage: { viewer.hide(); gallery.picked(viewer.key) }
