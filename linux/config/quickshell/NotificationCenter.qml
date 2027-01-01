@@ -43,7 +43,7 @@ PinnableCenter {
   readonly property real width: Math.min(Design.panel.width, panel.screen.width - Design.panel.gap * 2)
   property var activationReturn: null
   property var restoreAfterOpen: null
-  readonly property bool compactHeader: width < 400
+  readonly property bool compactHeader: width < 352
   property bool overflowRequested: false
   property bool muteRequested: false
   property string senderKey: ""

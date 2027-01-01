@@ -281,7 +281,7 @@ TestCase {
     const rows = []
     for (const type of ["VPN", "Power", "Sound", "Network", "Today", "Notifications", "Gamepads", "Control"])
       for (const palette of ["light", "dark"])
-        for (const size of type === "Today" ? [300, 432, 640] : type === "Control" ? [300, 360, 432] : [300, 432])
+        for (const size of type === "Today" ? [300, 432, 640] : ["Control", "Notifications"].includes(type) ? [300, 360, 432] : [300, 432])
           for (const state of ["normal", "empty", "problem", ...(type === "Power" ? ["charging", "pending-charge"]
             : type === "VPN" ? ["edited", "pending", "locations"] : type === "Gamepads" ? ["failed", "receiver"]
             : type === "Control" ? ["night-error"] : type === "Notifications" ? ["long"] : [])])
@@ -443,6 +443,12 @@ TestCase {
     }
     if (data.type === "Notifications" && empty) verify(canvas.height < 200)
     if (data.type === "Notifications" && !empty) {
+      verify(!labels(canvas, "Notifications")[0].truncated)
+      for (const title of ["Do not disturb", "Mute sounds", "Clear all"]) {
+        const controls = labels(canvas, title).filter(item => item.truncated !== undefined)
+        compare(controls.length, data.size === 300 ? 0 : 1)
+        if (controls.length) verify(!controls[0].truncated)
+      }
       compare(labels(canvas, "Show more").length, notices.longText ? 1 : 0)
       const sender = labels(canvas, "Browser")[0]
       const age = labels(canvas, "2m")[0]
