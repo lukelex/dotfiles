@@ -123,6 +123,7 @@ Item {
           rowSpacing: 8
 
           Repeater {
+            id: cells
             model: tray.items
             onItemRemoved: (index, removed) => {
               if (hint.cell === removed) hint.cell = null
@@ -133,6 +134,7 @@ Item {
               id: cell
 
               required property var modelData
+              required property int index
               objectName: "tray:" + modelData.id
               readonly property string description: tray.tooltipText(modelData)
 
@@ -153,6 +155,25 @@ Item {
               }
               Keys.onSpacePressed: event => { if (!event.isAutoRepeat) activateItem() }
               Keys.onReturnPressed: event => { if (!event.isAutoRepeat) activateItem() }
+              Keys.onEnterPressed: event => { if (!event.isAutoRepeat) activateItem() }
+              Keys.onPressed: event => {
+                if (event.modifiers !== Qt.NoModifier) return
+                const columns = iconGrid.columns
+                const column = index % columns
+                let next = index
+                switch (event.key) {
+                case Qt.Key_Left: if (column > 0) next--; break
+                case Qt.Key_Right: if (column + 1 < columns) next++; break
+                case Qt.Key_Up: next -= columns; break
+                case Qt.Key_Down: next += columns; break
+                case Qt.Key_Home: next = 0; break
+                case Qt.Key_End: next = cells.count - 1; break
+                default: return
+                }
+                event.accepted = true
+                if (next >= 0 && next < cells.count && next !== index)
+                  cells.itemAt(next)?.forceActiveFocus()
+              }
               Keys.onMenuPressed: tray.openMenu(cell.modelData, cell)
               onActiveFocusChanged: {
                 if (!activeFocus) {

@@ -467,6 +467,29 @@ TestCase {
         compare(trayAction, "activate")
         mouseClick(cell, 16, 16, Qt.MiddleButton)
         compare(trayAction, "secondary")
+        cell.forceActiveFocus()
+        keyClick(Qt.Key_Right)
+        const second = findChild(canvas, "tray:app1")
+        verify(second.activeFocus)
+        keyClick(Qt.Key_Left)
+        verify(cell.activeFocus)
+        if (problem) {
+          const grid = cell.parent
+          const scroll = grid.parent.parent
+          keyClick(Qt.Key_Down)
+          verify(findChild(canvas, "tray:app" + grid.columns).activeFocus)
+          keyClick(Qt.Key_Up)
+          verify(cell.activeFocus)
+          keyClick(Qt.Key_End)
+          const last = findChild(canvas, "tray:app27")
+          verify(last.activeFocus)
+          verify(last.mapToItem(scroll, 0, last.height).y <= scroll.height)
+          keyClick(Qt.Key_Home)
+          verify(cell.activeFocus && scroll.contentY === 0)
+        }
+        compare(trayAction, "secondary")
+        keyClick(Qt.Key_Enter)
+        compare(trayAction, "activate")
       }
       panel.historyPinned = false
       const history = findChild(canvas, "notificationHistory")
