@@ -729,6 +729,19 @@ TestCase {
       }
     }
     if (data.type === "Notifications" && data.state === "normal") {
+      const groupTime = labels(canvas, "1 unread · 2m")[0]
+      const timestampHint = findChild(canvas, "groupPreviewHint")
+      mouseMove(groupTime, 5, 5)
+      tryVerify(() => timestampHint.visible)
+      compare(timestampHint.text, "14:30")
+      mouseMove(canvas, 2, 2)
+      tryVerify(() => !timestampHint.visible)
+      const group = groupTime.parent.parent
+      group.forceActiveFocus()
+      tryVerify(() => timestampHint.visible)
+      verify(group.Accessible.name.includes("1 unread"))
+      verify(!group.Accessible.description.includes("unread"))
+      verify(group.Accessible.description.includes("14:30"))
       compare(labels(canvas, "2 unread").length, 1)
       notices.read = true
       compare(labels(canvas, "0 unread").length, 1)

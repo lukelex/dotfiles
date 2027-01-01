@@ -753,7 +753,8 @@ PinnableCenter {
         + (unread ? unread + " unread; " : "")
         + notificationGroup.records.length + " notifications; " + (notificationGroup.expanded ? "collapse" : "expand")
       Accessible.expanded: notificationGroup.expanded
-      Accessible.description: groupSummary.text + "; " + groupStatus.Accessible.name
+      Accessible.description: (Design.criticalNotice(header.latest) ? "Critical. " : "")
+        + groupSummary.text + "; " + groupStatus.timestamp
       Accessible.onPressAction: notificationGroup.toggleExpanded()
       Keys.onSpacePressed: event => { if (!event.isAutoRepeat) notificationGroup.toggleExpanded() }
       Keys.onReturnPressed: event => { if (!event.isAutoRepeat) notificationGroup.toggleExpanded() }
@@ -845,8 +846,9 @@ PinnableCenter {
           objectName: "groupPreviewHint"
           controller: notificationGroup.controller
           maximumWidth: Math.min(296, popup.width - 32)
-          visible: (groupHover.hovered || header.activeFocus) && (groupApp.truncated || groupSummary.truncated)
-          text: [groupApp.truncated ? groupApp.text : "", groupSummary.truncated ? groupSummary.text : ""]
+          visible: (groupHover.hovered || header.activeFocus) && text !== ""
+          text: [groupApp.truncated ? groupApp.text : "", groupSummary.truncated ? groupSummary.text : "",
+            groupTimeHover.hovered || header.activeFocus ? groupStatus.timestamp : ""]
             .filter(Boolean).join("\n")
         }
         Text {
@@ -876,6 +878,8 @@ PinnableCenter {
 
         Text {
           id: groupStatus
+          readonly property string timestamp: popup.service.exactTime(header.latest)
+          HoverHandler { id: groupTimeHover }
           color: notificationGroup.controller.controlSecondaryText
           font.family: notificationGroup.controller.fontFamily
           font.pixelSize: 10
@@ -887,7 +891,7 @@ PinnableCenter {
           text: (Design.criticalNotice(header.latest) ? "Critical · " : "")
             + (header.unread ? header.unread + " unread · " : "")
             + popup.service.timeAgo(header.latest)
-          Accessible.name: text + "; " + popup.service.exactTime(header.latest)
+          Accessible.ignored: true
         }
       }
 
