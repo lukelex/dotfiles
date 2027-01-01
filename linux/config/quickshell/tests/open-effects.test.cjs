@@ -59,4 +59,6 @@ test('failed hover refresh discards the click rather than guessing', () => {
   assert.ok(s.error);
   s.finishQuery('passthrough off (effects active)');
   assert.equal(s.action.running, undefined);
+  assert.equal(s.error, '');
+  assert.equal(s.available, true);
 });

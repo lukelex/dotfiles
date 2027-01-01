@@ -10,12 +10,11 @@ Item {
   width: effects.controller.barFontSize
   readonly property bool available: effects.service.available || effects.service.pending || effects.service.error.length > 0
 
-  Rectangle {
-    anchors.fill: parent
-    anchors.margins: -3
-    radius: 4
-    color: effects.controller.foreground
-    opacity: effectsHover.containsMouse ? 0.14 : 0
+  readonly property string action: service.pending ? "wait" : !service.available ? "refresh" : "toggle"
+  function activate(intent) {
+    if (intent !== action) return
+    if (intent === "refresh") service.refresh()
+    else if (intent === "toggle") service.toggle()
   }
   SettingsHint {
     controller: effects.controller
@@ -24,7 +23,7 @@ Item {
   }
   LucideIcon {
     anchors.fill: parent
-    source: effects.controller.icon(effects.service.pending ? "refresh-cw" : "sparkles")
+    source: effects.controller.icon(effects.service.pending ? "refresh-cw" : effects.service.error ? "info" : "sparkles")
     color: effects.service.error ? effects.controller.urgent
       : !effects.service.available || effects.service.bypass ? effects.controller.muted : effects.controller.controlActiveIcon
   }
@@ -34,17 +33,19 @@ Item {
     height: 2
     rotation: -45
     color: effects.controller.muted
-    visible: effects.service.available && effects.service.bypass && !effects.service.pending
+    visible: effects.service.available && effects.service.bypass && !effects.service.pending && !effects.service.error
   }
-  MouseArea {
+  PanelTrigger {
     id: effectsHover
-    anchors.fill: parent
-    hoverEnabled: true
+    controller: effects.controller
+    panelOpen: false
+    property string intent: ""
     cursorShape: effects.service.pending ? Qt.BusyCursor : Qt.PointingHandCursor
     Accessible.role: Accessible.Button
     Accessible.name: effects.service.description
-    Accessible.onPressAction: effects.service.toggle()
-    onEntered: effects.service.refresh()
-    onClicked: effects.service.toggle()
+    Accessible.onPressAction: effects.activate(effects.action)
+    onEntered: if (effects.action === "toggle") effects.service.refresh()
+    onPressed: intent = effects.action
+    onClicked: effects.activate(intent)
   }
 }

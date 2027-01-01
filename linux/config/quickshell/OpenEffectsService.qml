@@ -21,10 +21,11 @@ QtObject {
   property bool waitingForQuery: false
   property string error: ""
   property bool targetBypass: false
-  readonly property string description: error || (pending ? "OpenEffects: applying…"
-    : !available ? "OpenEffects unavailable"
-    : bypass ? "OpenEffects: bypassed — click to enable effects"
-    : "OpenEffects: effects active — click to bypass")
+  readonly property string description: pending ? (waitingForQuery ? "OpenEffects: checking status…"
+    : targetBypass ? "OpenEffects: bypassing effects…" : "OpenEffects: enabling effects…")
+    : !available ? "OpenEffects unavailable — click to check again"
+    : (error ? error + "\n" : "OpenEffects: ") + (bypass ? "Bypassed — click to enable effects"
+      : "Effects active — click to bypass")
 
   function refresh() {
     if (probe.enabled) {
@@ -56,7 +57,9 @@ QtObject {
   }
 
   function finishQuery(state) {
+    const recovering = !available && !pending
     available = state === "passthrough off (effects active)" || state === "passthrough on (all effects bypassed)"
+    if (recovering && available) error = ""
     if (available)
       bypass = state === "passthrough on (all effects bypassed)"
     if (waitingForQuery) {
@@ -91,7 +94,7 @@ QtObject {
 
   function finishToggle(code) {
     if (code !== 0) {
-      error = "OpenEffects: toggle failed — click to retry"
+      error = "OpenEffects: toggle failed"
       pending = false
     }
     refresh()
