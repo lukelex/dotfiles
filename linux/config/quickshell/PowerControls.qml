@@ -73,8 +73,17 @@ Column {
       }
 
       BatteryFlow {
+        id: flow
         width: parent.width
         controller: controls.battery
+        visible: !history.visible || !unplugged
+      }
+
+      BatteryHistory {
+        id: history
+        width: parent.width
+        controller: controls.battery
+        currentReading: flow.unplugged ? "Now " + flow.watts(flow.rate) : ""
       }
 
       Text {
@@ -107,9 +116,5 @@ Column {
   ChargeLimitEditor {
     width: parent.width
     controller: controls.popup.controller
-  }
-  BatteryHistory {
-    width: parent.width
-    controller: controls.battery
   }
 }

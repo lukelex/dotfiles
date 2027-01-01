@@ -13,6 +13,7 @@ TestCase {
   property bool dark: true
   property bool empty: false
   property bool problem: false
+  property string powerState: "discharging"
   property int screenWidth: 456
   readonly property var theme: Object.assign({}, Design.palette(dark), {
     icon: name => Qt.resolvedUrl("icons/" + name + ".svg"),
@@ -29,13 +30,14 @@ TestCase {
       active: problem, activation: problem ? "/active/1" : "", pending: false }] },
     run: (action, args) => test.tunnel = [action, args.uuid, args.activation].join(":"),
     notificationService: notices, batteryAvailable: !empty, batteryPercentage: problem ? 12 : 76,
-    batteryState: "discharging", batteryTime: "4 hr 32 min",
+    batteryState: powerState, batteryTime: "4 hr 32 min",
     batteryRateAvailable: !problem, batteryWatts: 8.4, batteryCapacity: 60, batteryEnergy: 45.6,
     batteryHealthAvailable: true, batteryHealth: 94, powerProfileAvailable: true, powerProfile: "balanced",
     powerProfileChoices: ["power-saver", "balanced", "performance"], powerProfileDegradation: "",
-    powerService: { requestedProfile: problem ? "performance" : "", panelBusy: false,
+    powerService: { requestedProfile: problem ? "performance" : "", panelBusy: false, onBattery: powerState === "discharging",
       panelData: { device: "sample", limit: 80, limited: true,
-        samples: Array.from({ length: 60 }, (_, i) => [-i * 30, 7 + 3 * Math.sin(i), 2]) } },
+        input: { watts: 24, limit: 65 },
+        samples: Array.from({ length: 60 }, (_, i) => [-i * 30, 7 + 3 * Math.sin(i), powerState === "charging" ? 1 : 2]) } },
     audioAvailable: !empty, audioIcon: () => "volume-2", audioMuted: problem, audioVolume: 64,
     microphoneAvailable: !empty, microphoneMuted: false, defaultMicrophone: null, microphoneVolume: 42,
     audioControlError: "", microphoneControlError: problem ? "Could not confirm the microphone adjustment." : ""
@@ -151,7 +153,7 @@ TestCase {
     for (const type of ["VPN", "Power", "Sound", "Network", "Today", "Notifications", "Gamepads", "Control"])
       for (const palette of ["light", "dark"])
         for (const size of type === "Today" ? [300, 432, 640] : [300, 432])
-          for (const state of ["normal", "empty", "problem"])
+          for (const state of ["normal", "empty", "problem", ...(type === "Power" ? ["charging", "pending-charge"] : [])])
             rows.push({ tag: [type, palette, size, state].join("-"), type, size, palette, state })
     return rows
   }
@@ -190,6 +192,7 @@ TestCase {
     dark = data.palette === "dark"
     empty = data.state === "empty"
     problem = data.state === "problem"
+    powerState = ["charging", "pending-charge"].includes(data.state) ? data.state : "discharging"
     screenWidth = data.size + 24
     const media = Qt.createComponent("../../Quickshell/Services/Mpris/PlayerFixture.qml")
     compare(media.status, Component.Ready, media.errorString())
@@ -226,6 +229,17 @@ TestCase {
     compare(canvas.width, data.size)
     verify(canvas.height <= height)
     waitForRendering(canvas, 250)
+    if (data.type === "Power" && !empty) {
+      if (powerState === "discharging") {
+        const now = labels(canvas, problem ? "Now Unavailable" : "Now 8.4 W")[0]
+        verify(now && !now.truncated)
+        compare(labels(canvas, "Charger input").length, 0)
+        if (problem) compare(labels(canvas, "Switching to Performance…").length, 1)
+      } else {
+        compare(labels(canvas, "24.0 W").length, 1)
+        compare(labels(canvas, powerState === "charging" ? "15.6 W" : "Charging paused · 80% limit").length, 1)
+      }
+    }
     if (data.type === "Control") {
       compare(labels(canvas, "System").length, 1)
       if (!empty) compare(labels(canvas, "Load (1m)  0.42").length, 1)

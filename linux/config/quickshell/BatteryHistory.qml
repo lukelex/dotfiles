@@ -6,6 +6,7 @@ import "DesignTokens.js" as Design
 Column {
   id: chart
   required property var controller
+  property string currentReading: ""
   readonly property var samples: controller.powerService?.panelData.samples ?? []
   readonly property bool charging: controller.batteryState === "charging"
   readonly property var points: samples.filter(row => row[2] === (charging ? 1 : 2)
@@ -15,13 +16,29 @@ Column {
   visible: controller.batteryAvailable && (charging || controller.batteryState === "discharging") && points.length > 0
   spacing: Design.spacing.small
 
-  Text {
+  Flow {
     width: parent.width
-    text: (chart.charging ? "Charging" : "Discharge") + " · 30 min · Avg " + chart.average.toFixed(1) + " W"
-    wrapMode: Text.Wrap
-    font.family: chart.controller.fontFamily
-    font.pixelSize: Design.typography.body
-    color: chart.controller.controlPrimaryText
+    spacing: Design.spacing.tight
+    Text {
+      id: summary
+      width: Math.min(parent.width, implicitWidth)
+      text: (chart.charging ? "Charging" : "Discharge") + " · 30 min · Avg " + chart.average.toFixed(1) + " W"
+      wrapMode: Text.Wrap
+      font.family: chart.controller.fontFamily
+      font.pixelSize: Design.typography.body
+      color: chart.controller.controlPrimaryText
+    }
+    Text {
+      visible: !!text
+      text: chart.currentReading
+      width: Math.min(parent.width, Math.max(implicitWidth, parent.width - summary.width - parent.spacing))
+      horizontalAlignment: width > implicitWidth ? Text.AlignRight : Text.AlignLeft
+      wrapMode: Text.Wrap
+      font.family: chart.controller.fontFamily
+      font.pixelSize: Design.typography.body
+      font.bold: true
+      color: chart.controller.controlPrimaryText
+    }
   }
 
   Canvas {
