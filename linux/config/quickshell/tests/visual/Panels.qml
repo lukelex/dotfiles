@@ -148,6 +148,7 @@ TestCase {
     property string activationError: ""
     property var live: ({})
     property var clearedHistory: []
+    function undoClearHistory() { clearedHistory = [] }
     property bool read: false
     property var unreadIds: new Set(test.empty || read ? [] : [1, 2])
     property var history: test.empty ? [] : [1, 2, 3].map(id => ({ id, appName: id === 1 ? "Browser" : "Mail",
@@ -677,6 +678,20 @@ TestCase {
       keyClick(Qt.Key_Return)
       tryCompare(test, "joined", "Cafe")
       compare(field.text, "")
+    }
+    if (data.type === "Notifications" && empty) {
+      const initialHeight = popup.height
+      for (const count of [1, 3]) {
+        notices.clearedHistory = Array(count).fill({})
+        tryVerify(() => popup.height > initialHeight)
+        canvas.height = popup.height
+        waitForRendering(canvas, 250)
+        const undo = findChild(canvas, "undoClear")
+        verify(undo.Accessible.name.includes(count === 1 ? "1 notification cleared." : "3 notifications cleared."))
+        verify(undo.mapToItem(canvas, 0, undo.height).y <= canvas.height)
+        mouseClick(undo)
+        tryCompare(popup, "height", initialHeight)
+      }
     }
     if (data.type === "Notifications" && data.state === "normal") {
       compare(labels(canvas, "2 unread").length, 1)

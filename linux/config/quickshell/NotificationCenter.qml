@@ -1425,21 +1425,24 @@ PinnableCenter {
           id: undoLabel
           width: Math.max(1, parent.width - undoButton.width - 12)
           anchors.verticalCenter: parent.verticalCenter
-          text: popup.service.clearedHistory.length + " notifications cleared.\nUndo restores history only, not app actions."
+          text: (popup.service.clearedHistory.length === 1 ? "1 notification cleared."
+            : popup.service.clearedHistory.length + " notifications cleared.")
+            + "\nUndo restores history only. App actions stay unavailable."
           textFormat: Text.PlainText
           wrapMode: Text.Wrap
           color: popup.controller.controlSecondaryText
           font.family: popup.controller.fontFamily
-          font.pixelSize: 11
+          font.pixelSize: Design.typography.caption
         }
         NotificationButton {
           id: undoButton
+          objectName: "undoClear"
           controller: popup.controller
           anchors.right: parent.right
           anchors.verticalCenter: parent.verticalCenter
           keyboardEnabled: popup.pinned
           text: "Undo"
-          description: "Restore cleared notification history"
+          description: "Undo clear. " + undoLabel.text
           onClicked: popup.service.undoClearHistory()
         }
       }
