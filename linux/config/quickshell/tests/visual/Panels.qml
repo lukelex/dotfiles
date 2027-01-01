@@ -162,6 +162,62 @@ TestCase {
     color: test.theme.controlBackground
     radius: Design.radius.panel
   }
+  QtObject {
+    id: zones
+    property string currentZone: "Europe/London"
+    property string suggestedZone: ""
+    property string error: ""
+    property bool checking: false
+    property bool applying: false
+    property string result: ""
+    function accept() { result = suggestedZone }
+    function reject() { result = "keep" }
+  }
+  function test_timezone_data() {
+    const cases = []
+    for (const palette of ["light", "dark"])
+      for (const size of [300, 370])
+        cases.push({ tag: ["Timezone", palette, size].join("-"), palette, size })
+    return cases
+  }
+  function test_timezone(data) {
+    failOnWarning(/.*/)
+    dark = data.palette === "dark"
+    zones.suggestedZone = "America/Argentina/Buenos_Aires"
+    zones.result = ""
+    canvas.width = data.size
+    const component = Qt.createComponent("../../TimezonePrompt.qml")
+    compare(component.status, Component.Ready, component.errorString())
+    const prompt = createTemporaryObject(component, canvas, {
+      controller: theme, service: zones, x: 16, y: 16, width: data.size - 32
+    })
+    waitForRendering(canvas, 250)
+    canvas.height = prompt.implicitHeight + 32
+    waitForRendering(canvas, 250)
+    const zone = findChild(prompt, "suggested")
+    verify(zone.paintedWidth <= zone.width + 1 && !zone.truncated)
+    grabImage(canvas).save(data.tag + ".png")
+    const change = findChild(prompt, "change")
+    mousePress(change)
+    verify(change.pressed)
+    zones.suggestedZone = "Asia/Tokyo"
+    mouseRelease(change)
+    compare(zones.result, "")
+    zones.checking = true
+    verify(!change.enabled)
+    zones.checking = false
+    waitForRendering(canvas, 250)
+    mouseClick(change)
+    compare(zones.result, "Asia/Tokyo")
+    zones.applying = true
+    verify(!change.enabled && !findChild(prompt, "keep").enabled)
+    prompt.forceActiveFocus()
+    keyClick(Qt.Key_Escape)
+    compare(zones.result, "Asia/Tokyo")
+    zones.applying = false
+    keyClick(Qt.Key_Escape)
+    compare(zones.result, "keep")
+  }
   function test_privacy_data() {
     const rows = []
     for (const palette of ["dark", "light"])
