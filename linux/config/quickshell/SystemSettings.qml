@@ -169,6 +169,9 @@ FloatingWindow {
     restorePage.stop()
     settingsSearch.clear()
     if (!visible) {
+      // After an i3 close, FloatingWindow can still remember a show request.
+      // Clear it so the next visible = true actually maps the native window.
+      visible = false
       navigation = [{ section }]
       position = 0
     }
