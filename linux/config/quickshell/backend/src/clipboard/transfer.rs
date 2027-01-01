@@ -64,9 +64,6 @@ pub(super) fn choose(list: &str) -> Option<(&'static str, &'static str)> {
 }
 
 pub fn capture(wayland: bool, budget: usize) -> Result<(&'static str, Vec<u8>)> {
-  if let Some(payload) = super::native::capture(wayland, budget)? {
-    return Ok(payload);
-  }
   let read = |target: &str, limit| {
     if !wayland {
       output(
@@ -118,48 +115,9 @@ pub(super) fn decode(target: &str, mut data: Vec<u8>) -> Vec<u8> {
   data
 }
 
-pub fn thumbnail(mime: &str, data: &[u8]) -> Result<Vec<u8>> {
-  // Only force a known raster decoder, never infer delegates from contents.
-  if !IMAGES.contains(&mime) {
-    return Err("invalid format".into());
-  }
-  let bytes = output(
-    &[
-      "magick",
-      "-limit",
-      "thread",
-      "1",
-      "-limit",
-      "memory",
-      "96MiB",
-      "-limit",
-      "map",
-      "0",
-      "-limit",
-      "disk",
-      "0",
-      &format!("{}:-[0]", &mime[6..]),
-      "-thumbnail",
-      "80x80>",
-      "-strip",
-      "png:-",
-    ],
-    input(data)?,
-    65536,
-    4,
-  )?;
-  if bytes.is_empty() {
-    return Err("empty thumbnail".into());
-  }
-  Ok(bytes)
-}
-
 pub fn restore(wayland: bool, (mime, data): (String, Vec<u8>)) -> Result<()> {
   if !matches!(mime.as_str(), TEXT | URI) && !IMAGES.contains(&mime.as_str()) {
     return Err("invalid format".into());
-  }
-  if super::native::restore(wayland, &mime, input(&data)?)? {
-    return Ok(());
   }
   let mut cmd = if wayland {
     Command::new("wl-copy")

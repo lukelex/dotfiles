@@ -604,7 +604,8 @@ mod tests {
     assert_ne!(file, path);
     assert_eq!(upload(&d, &file, 3600, &stop)?, "https://example.org/link");
     assert!(upload(&d, &file, 900, &stop).is_err());
-    drop(cancel);
+    // A concurrent test may briefly inherit the descriptor across fork.
+    cancel.shutdown(std::net::Shutdown::Write)?;
     assert!(upload(&d, &file, 3600, &stop).is_err());
     Ok(())
   }
