@@ -154,7 +154,8 @@ TestCase {
     function undoClearHistory() { clearedHistory = [] }
     property bool read: false
     property var unreadIds: new Set(test.empty || read ? [] : [1, 2])
-    property var history: test.empty ? [] : [1, 2, 3].map(id => ({ id, appName: id === 1 ? "Browser" : "Mail",
+    property var history: test.empty ? [] : [1, 2, 3].map(id => ({ id, appName: id === 1 ? "Browser"
+      : longText ? "Mail and calendar for the engineering department" : "Mail",
       summary: id === 1 ? (longText ? "Download complete: all project documents and supporting material are ready to review in the shared folder" : "Download complete") : "New message",
       body: id === 1 ? "Report.pdf" : "Hello",
       time: now - id * 60000, urgency: test.problem && id === 1 ? "critical" : "normal" }))
@@ -498,6 +499,14 @@ TestCase {
     }
     grabImage(canvas).save(data.tag + ".png")
     if (notices.longText) {
+      const hint = findChild(canvas, "groupPreviewHint")
+      const app = labels(canvas, notices.history[1].appName)[0]
+      verify(app.truncated)
+      mouseMove(app, 4, 4)
+      tryVerify(() => hint.visible)
+      compare(hint.text, notices.history[1].appName)
+      mouseMove(canvas, 2, 2)
+      tryVerify(() => !hint.visible)
       const summary = labels(canvas, notices.history[0].summary)[0]
       verify(summary.truncated)
       mouseClick(labels(canvas, "Show more")[0])

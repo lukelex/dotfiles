@@ -840,7 +840,17 @@ PinnableCenter {
         }
         spacing: 2
 
+        HoverHandler { id: groupHover }
+        NotificationHint {
+          objectName: "groupPreviewHint"
+          controller: notificationGroup.controller
+          maximumWidth: Math.min(296, popup.width - 32)
+          visible: (groupHover.hovered || header.activeFocus) && (groupApp.truncated || groupSummary.truncated)
+          text: [groupApp.truncated ? groupApp.text : "", groupSummary.truncated ? groupSummary.text : ""]
+            .filter(Boolean).join("\n")
+        }
         Text {
+          id: groupApp
           color: notificationGroup.controller.controlSecondaryText
           elide: Text.ElideRight
           font.family: notificationGroup.controller.fontFamily
