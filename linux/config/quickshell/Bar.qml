@@ -31,7 +31,9 @@ Scope {
     active: true
     property var devices: []
     property bool available: false
+    property bool lostReadings: false
     onSampled: (text, code) => {
+      lostReadings = code !== 0 && (lostReadings || devices.length > 0)
       available = code === 0
       devices = available ? JSON.parse(text) : []
     }
@@ -1217,7 +1219,7 @@ Scope {
         panel: hostPanel
         service: gamepads
         title: gamepads.devices.length === 1 ? "Gamepad" : "Gamepads"
-        subtitle: gamepads.devices.length + " connected"
+        subtitle: gamepads.lostReadings ? "" : gamepads.devices.length + " connected"
         settingsPage: "gamepads"
         settingsDescription: "Gamepad details and input testing"
         controlsModule: "GamepadDetails.qml"
@@ -1842,22 +1844,30 @@ Scope {
         }
         Item {
           id: gamepadWidget
-          visible: gamepads.devices.length > 0
-          width: gamepadReadings.implicitWidth
+          visible: gamepads.devices.length > 0 || gamepads.lostReadings
+          width: gamepads.lostReadings ? root.barFontSize : gamepadReadings.implicitWidth
           height: root.barFontSize
           onVisibleChanged: if (!visible) gamepadCenter.requestClose(true)
           HeadphoneBatteryModule {
             id: gamepadReadings
+            visible: !gamepads.lostReadings
             controller: root
             deviceIcon: "gamepad-2"
             devices: gamepads.devices
             showTooltip: false
           }
+          LucideIcon {
+            anchors.fill: parent
+            visible: gamepads.lostReadings
+            source: root.icon("gamepad-2")
+            color: root.controlWarningText
+          }
           PanelTrigger {
             controller: root
             panelOpen: gamepadCenter.visible
             Accessible.role: Accessible.Button
-            Accessible.name: "Gamepad details: " + gamepads.devices.map(device => device.name).join(", ")
+            Accessible.name: gamepads.lostReadings ? "Gamepad status unavailable"
+              : "Gamepad details: " + gamepads.devices.map(device => device.name).join(", ")
             Accessible.onPressAction: hostPanel.openGamepads(true)
             onEntered: if (root.preferences.value("desktop.hoverPreviews", true)) hostPanel.previewAfterPause(this, () => hostPanel.openGamepads())
             onExited: gamepadCenter.scheduleClose()

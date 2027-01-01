@@ -266,7 +266,8 @@ TestCase {
       for (const palette of ["light", "dark"])
         for (const size of type === "Today" ? [300, 432, 640] : [300, 432])
           for (const state of ["normal", "empty", "problem", ...(type === "Power" ? ["charging", "pending-charge"]
-            : type === "VPN" ? ["edited", "pending", "locations"] : type === "Notifications" ? ["long"] : [])])
+            : type === "VPN" ? ["edited", "pending", "locations"] : type === "Gamepads" ? ["failed", "receiver"]
+            : type === "Notifications" ? ["long"] : [])])
             rows.push({ tag: [type, palette, size, state].join("-"), type, size, palette, state })
     return rows
   }
@@ -279,6 +280,7 @@ TestCase {
   }
   property int toggles: 0
   property string trayAction: ""
+  property int padChecks: 0
   QtObject {
     id: menuApp
     property string id: "app0"
@@ -341,7 +343,10 @@ TestCase {
     const types = {
       Control: ["ControlCenter", { trigger: trigger }],
       Gamepads: ["StatusCenter", { title: "Gamepads", controlsModule: "GamepadDetails.qml", settingsPage: "gamepads",
-        service: { devices: empty ? [] : [{ id: "sample", name: "Wireless controller", connection: "Bluetooth",
+        service: { available: data.state !== "failed", reading: false, refresh: () => test.padChecks++,
+          devices: empty || data.state === "failed" ? [] : data.state === "receiver"
+          ? [{ id: "sample", name: "Wireless controller", connection: "2.4 GHz USB receiver", hardwareId: "2dc8:3013", percentage: null }]
+          : [{ id: "sample", name: "Wireless controller", connection: "Bluetooth",
           percentage: problem ? 8 : 74, charging: false }] } }],
       VPN: ["StatusCenter", { title: "VPN", controlsModule: "VpnPanel.qml", settingsPage: "network", settingsField: "vpn", service: vpn }],
       Power: ["StatusCenter", { title: "Power", controlsModule: "PowerControls.qml", settingsPage: "power", service: theme.powerService }],
@@ -391,7 +396,17 @@ TestCase {
       compare(canvas.height, popup.height)
       if (!empty) compare(labels(canvas, "Load (1m)  0.42").length, 1)
     }
-    if (data.type === "Gamepads" && !empty) {
+    if (data.type === "Gamepads" && data.state === "failed") {
+      compare(labels(canvas, "Gamepad status unavailable").length, 1)
+      compare(labels(canvas, "No gamepads connected").length, 0)
+      padChecks = 0
+      mouseClick(findChild(canvas, "retryGamepads"))
+      compare(padChecks, 1)
+    } else if (data.type === "Gamepads" && data.state === "receiver") {
+      compare(labels(canvas, "Connect over Bluetooth to check the charge.").length, 1)
+      for (const text of ["Battery: Unavailable", "2.4 GHz USB receiver"])
+        compare(labels(canvas, text)[0].lineCount, 1)
+    } else if (data.type === "Gamepads" && !empty) {
       compare(labels(canvas, "Wireless controller").length, 1)
       compare(labels(canvas, problem ? "Battery: 8% · Low" : "Battery: 74%").length, 1)
     }

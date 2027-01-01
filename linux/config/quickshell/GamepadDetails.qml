@@ -83,10 +83,15 @@ Column {
             onClicked: details.controller.openSystemSettings(details.popup.panel.screen, "gamepads", "pad:" + card.device.id)
           }
         }
-        RowLayout {
-          Label { text: card.device.connection || "Connection unknown" }
+        GridLayout {
+          Layout.fillWidth: true
+          columns: width >= connection.implicitWidth + battery.implicitWidth + columnSpacing ? 2 : 1
+          columnSpacing: Design.spacing.small
+          rowSpacing: Design.spacing.tight
+          Label { id: connection; text: card.device.connection || "Connection unknown" }
           Label {
-            horizontalAlignment: Text.AlignRight
+            id: battery
+            horizontalAlignment: parent.columns === 2 ? Text.AlignRight : Text.AlignLeft
             color: card.low ? details.controller.controlWarningText : details.controller.controlPrimaryText
             text: "Battery: " + card.batteryText
           }
@@ -99,9 +104,22 @@ Column {
       }
     }
   }
-  Label {
+  RowLayout {
     width: parent.width
     visible: details.popup.service.devices.length === 0
-    text: "No gamepads connected"
+    readonly property bool failed: details.popup.service.available === false
+    Label {
+      color: parent.failed ? details.controller.controlWarningText : details.controller.controlSecondaryText
+      text: parent.failed ? "Gamepad status unavailable" : "No gamepads connected"
+    }
+    SettingsButton {
+      objectName: "retryGamepads"
+      controller: details.controller
+      visible: parent.failed
+      focusPolicy: details.popup.pinned ? Qt.StrongFocus : Qt.NoFocus
+      enabled: !details.popup.service.reading
+      text: enabled ? "Retry" : "Checking…"
+      onClicked: details.popup.service.refresh()
+    }
   }
 }
