@@ -1940,6 +1940,19 @@ Scope {
 
           visible: !!root.notificationService
           id: bellWidget
+          readonly property int popups: root.notificationService?.popup.length ?? 0
+          readonly property int unread: root.notificationService?.unreadIds.size ?? 0
+          readonly property string summary: [
+            popups + (popups === 1 ? " active notification" : " active notifications") + " · " + unread + " unread in history",
+            root.notificationService?.dndScheduleStatus
+          ].filter(Boolean).join("\n")
+          SettingsHint {
+            controller: root
+            requested: bellTrigger.containsMouse && !bellTrigger.panelOpen
+              && !root.preferences.value("desktop.hoverPreviews", true)
+            text: "Do Not Disturb " + (root.doNotDisturb ? "on" : "off") + " · Click to toggle\n"
+              + bellWidget.summary + "\nHistory: Super+Ctrl+N"
+          }
           LucideIcon {
             anchors.fill: parent
             source: root.icon(root.doNotDisturb ? "bell-off" : "bell")
@@ -1962,19 +1975,23 @@ Scope {
           }
 
           PanelTrigger {
+            id: bellTrigger
+            property bool dndAtPress: false
             controller: root
             panelOpen: !!hostPanel.notificationCenter?.visible
-            Accessible.role: Accessible.Button
+            Accessible.role: Accessible.CheckBox
+            Accessible.checkable: true
+            Accessible.checked: root.doNotDisturb
             Accessible.name: "Toggle Do Not Disturb"
-              + ((root.notificationService?.popup.length ?? 0) > 0 ? "; active notifications" : "; no active notifications")
-              + (root.doNotDisturb ? "; Do Not Disturb on" : "; Do Not Disturb off")
+            Accessible.description: bellWidget.summary
             Accessible.onPressAction: root.toggleDoNotDisturb()
             onEntered: {
               if (root.preferences.value("desktop.hoverPreviews", true))
                 hostPanel.previewAfterPause(this, () => hostPanel.showNotifications())
             }
             onExited: hostPanel.notificationCenter?.scheduleClose()
-            onClicked: root.toggleDoNotDisturb()
+            onPressed: dndAtPress = root.doNotDisturb
+            onClicked: if (dndAtPress === root.doNotDisturb) root.toggleDoNotDisturb()
             TapHandler { acceptedButtons: Qt.RightButton; onTapped: root.openSystemSettings(hostPanel.screen, "notifications") }
           }
         }

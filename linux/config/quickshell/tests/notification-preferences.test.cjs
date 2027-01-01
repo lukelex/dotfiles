@@ -10,21 +10,40 @@ test('bell honors preview preferences and retains one-click DND and keyboard his
   const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
   const bell = read('Bar.qml').split('id: bellWidget')[1].split('id: controlTrigger')[0];
   const entered = bell.match(/onEntered: (\{[^]*?\n\s*\})/)[1];
+  const pressed = bell.match(/onPressed: (.*)/)[1];
   const clicked = bell.match(/onClicked: (.*)/)[1];
   for (const enabled of [false, true]) {
     const calls = [];
     const context = vm.createContext({
-      root: { preferences: { value: key => key === 'desktop.hoverPreviews' && enabled },
+      root: { doNotDisturb: false, preferences: { value: key => key === 'desktop.hoverPreviews' && enabled },
         toggleDoNotDisturb: () => calls.push('dnd') },
       hostPanel: { previewAfterPause: (_, action) => action(), showNotifications: () => calls.push('preview') },
     });
     vm.runInContext(entered, context);
+    vm.runInContext(pressed, context);
     vm.runInContext(clicked, context);
     assert.deepEqual(calls, enabled ? ['preview', 'dnd'] : ['dnd']);
+    calls.length = 0;
+    for (const state of [true, false]) {
+      vm.runInContext(pressed, context);
+      context.root.doNotDisturb = state;
+      vm.runInContext(clicked, context);
+      assert.deepEqual(calls, []);
+    }
   }
   assert.doesNotMatch(read('NotificationCenter.qml'), /hoverDelay:/);
   assert.match(read('../i3/bindings.conf'), /\$mod\+Ctrl\+n .*qs ipc call notifications toggleCenter/);
   assert.match(read('../hypr/keybindings.lua'), /SUPER .*CTRL \+ N.*qs ipc call notifications toggleCenter/);
+});
+
+test('bell hint distinguishes live popups from unread history and carries quiet hours', () => {
+  const bell = fs.readFileSync(path.join(__dirname, '../Bar.qml'), 'utf8').split('id: bellWidget')[1];
+  const summary = bell.match(/readonly property string summary: (\[[^]*?\.join\("\\n"\))/)[1];
+  const context = { popups: 0, unread: 3, root: { notificationService: { dndScheduleStatus: 'Quiet hours active' } } };
+  assert.equal(vm.runInNewContext(summary, context), '0 active notifications · 3 unread in history\nQuiet hours active');
+  context.popups = 1;
+  context.root.notificationService.dndScheduleStatus = '';
+  assert.equal(vm.runInNewContext(summary, context), '1 active notification · 3 unread in history');
 });
 
 function preferences(names, values = {}, globals = {}) {
