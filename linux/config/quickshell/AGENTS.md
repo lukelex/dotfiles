@@ -64,7 +64,7 @@ in the same change. Only mark Verified after the documented manual pass.
 
 ## State And Backend Contracts
 
-- Before changing daylight wallpaper scenes, their artwork or rendering behavior, follow [the scene guidelines](backend/src/wallpaper_studio/AGENTS.md). Save a release baseline before editing.
+- [Dayridge](https://github.com/lukelex/dayridge) owns wallpaper rendering, scenes and performance budgets. Update its release and archive checksum in `linux/packages.yaml`. Refresh the greeter to update its public copy. Keep Quickshell integration tests here.
 - Extend `backend/src/lib.rs` and its Rust modules for new backend behavior. Do not introduce Python workers or scripts. Reuse existing IPC and bounded command helpers, and benchmark changes against the previous implementation with isolated data.
 
 - `shell.qml` composes the shell; `DesignTokens.js` owns shared visual values; `Bar.qml` binds them to preferences and owns per-screen wiring. Presentation components consume shared services rather than duplicating backend state or polling.

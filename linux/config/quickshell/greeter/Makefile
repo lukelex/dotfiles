@@ -21,6 +21,7 @@ ifneq ($(WALLPAPER),)
 endif
 
 native: stage
+	install -Dm755 "$(HOME)/.local/bin/dayridge" "$(dest)/dayridge"
 	cargo build --quiet --locked --release --manifest-path ../backend/Cargo.toml --bin qs-greeter
 	install -Dm755 ../backend/target/release/qs-greeter "$(dest)/qs-greeter"
 	$(shell pkg-config --variable=libexecdir Qt6Core)/moc $$(pkg-config --cflags Qt6Qml Qt6Gui) native/keyboard.cpp -o "$(DESTDIR)/keyboard.moc"

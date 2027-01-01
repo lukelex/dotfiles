@@ -19,6 +19,8 @@ function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wallpaper-power-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   fs.mkdirSync(path.join(root, 'bin'));
+  fs.mkdirSync(path.join(root, '.local/bin'), { recursive: true });
+  fs.symlinkSync(path.join(os.homedir(), '.local/bin/dayridge'), path.join(root, '.local/bin/dayridge'));
   fs.mkdirSync(path.join(root, 'dotfiles/linux'), { recursive: true });
   fs.writeFileSync(path.join(root, 'dotfiles/linux/variables.env'), 'LUCIDE_PATH=/icons\n');
   const file = path.join(root, 'preferences.json');

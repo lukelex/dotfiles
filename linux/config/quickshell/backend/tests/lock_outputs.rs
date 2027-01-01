@@ -6,6 +6,9 @@ use std::{fs, process::Command};
 fn lock_reuses_desktop_crops_and_falls_back_for_missing_outputs() {
   let home = tempfile::tempdir().unwrap();
   let root = home.path();
+  fs::create_dir_all(root.join(".local/bin")).unwrap();
+  std::os::unix::fs::symlink(qs_backend::settings::home().unwrap().join(".local/bin/dayridge"),
+    root.join(".local/bin/dayridge")).unwrap();
   let dir = root.join("wallpaper-displays");
   fs::create_dir(&dir).unwrap();
   let image = |path, color| {

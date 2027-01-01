@@ -1,6 +1,9 @@
 # Daylight wallpaper benchmark
 
-## Required release check
+These measurements and commands describe the former in-tree renderer.
+Current release checks run in [Dayridge](https://github.com/lukelex/dayridge).
+
+## Historical release check
 
 From `linux/config/quickshell/backend` in a checkout with full Git history:
 

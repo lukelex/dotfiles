@@ -7,6 +7,9 @@ use std::{
 #[test]
 fn wallpaper_checks_floating_fullscreen_over_private_i3_socket() {
   let dir = tempfile::tempdir().unwrap();
+  std::fs::create_dir_all(dir.path().join(".local/bin")).unwrap();
+  std::os::unix::fs::symlink(qs_backend::settings::home().unwrap().join(".local/bin/dayridge"),
+    dir.path().join(".local/bin/dayridge")).unwrap();
   let path = dir.path().join("i3");
   let listener = UnixListener::bind(&path).unwrap();
   let server = std::thread::spawn(move || {

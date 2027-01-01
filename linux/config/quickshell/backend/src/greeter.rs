@@ -1,6 +1,8 @@
 //! Unprivileged greeter requests. No session bus, home directory or credentials.
 use dbus::blocking::Connection;
 use std::{fs, io, path::Path, time::Duration};
+#[path = "greeter_frame.rs"]
+mod frame;
 
 const LOGIN: &str = "org.freedesktop.login1";
 const MANAGER: &str = "org.freedesktop.login1.Manager";
@@ -67,10 +69,10 @@ pub fn run(args: &[String]) -> io::Result<String> {
         .map(|_| String::new())
         .map_err(|e| io::Error::other(e.to_string()))
     }
-    [cmd] if cmd == "shade" => return crate::wallpaper_studio::greeter_frame(None),
+    [cmd] if cmd == "shade" => return frame::prepare(None),
     [cmd, stamp] if cmd == "daylight" => {
       let time = stamp.parse::<i64>().map_err(|_| invalid())?;
-      return crate::wallpaper_studio::greeter_frame(Some(time));
+      return frame::prepare(Some(time));
     }
     _ => (),
   }

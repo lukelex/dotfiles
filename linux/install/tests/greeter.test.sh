@@ -14,7 +14,7 @@ grep -qF '/usr/share/dotfiles/greeter/i3-session' "$dest/greeter/Sessions.js"
 grep -qF 'XKB_DEFAULT_LAYOUT=us XKB_DEFAULT_VARIANT=mac /usr/bin/cage -s -m extend' "$stage/etc/greetd/config.toml"
 cmp linux/config/hypr/lock-quotes.txt "$dest/quotes.txt"
 cmp linux/config/quickshell/LucideIcon.qml "$dest/LucideIcon.qml"
-for icon in battery battery-low battery-charging network wifi wifi-off; do
+for icon in battery battery-warning battery-charging network wifi wifi-off; do
   cmp "linux/config/lucide/svg/$icon.svg" "$dest/icons/$icon.svg"
 done
 for file in greeter.qml greeter/Login.qml greeter/Keyboard.qml StatusProbe.qml DesignTokens.js lock/LockScreen.qml lock/LockBackdrop.qml; do
@@ -43,6 +43,7 @@ make() {
   command make -s -C "$3" stage "DESTDIR=$dir"
   sed -i "s|/usr/share/dotfiles/greeter/greeter.qml|$dest/greeter.qml|" "$dir/etc/greetd/config.toml"
   install -Dm755 /bin/true "$dir/usr/share/dotfiles/greeter/qs-greeter"
+  install -Dm755 /bin/true "$dir/usr/share/dotfiles/greeter/dayridge"
   install -Dm755 /bin/true "$dir/usr/share/dotfiles/greeter/greeter/native/libkeyboard.so"
 }
 install -Dm755 /bin/true "$dest/qs-greeter"
@@ -69,7 +70,8 @@ echo hyprland > "$stage/session-state/desktop"
 refresh
 grep -qx hyprland "$stage/session-state/desktop"
 cmp linux/config/quickshell/greeter/Login.qml "$dest/greeter/Login.qml"
-cmp <(echo install) "$stage/calls"
+test -x "$dest/dayridge"
+cmp <(printf 'install\ninstall\n') "$stage/calls"
 grep -qx public "$dest/sharp.jpg"
 ln -s /bin/true "$stage/bin/start-hyprland"
 refresh

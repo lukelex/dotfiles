@@ -17,7 +17,11 @@ pub mod randr;
 pub mod settings;
 pub mod systemd;
 pub mod timedated;
-pub mod wallpaper_studio;
+pub fn dayridge() -> io::Result<std::process::Command> {
+  let mut cmd = std::process::Command::new(settings::home()?.join(".local/bin/dayridge"));
+  cmd.env("DAYRIDGE_CONFIG", settings::file()?);
+  Ok(cmd)
+}
 pub mod x11_screen;
 pub mod xsecurelock;
 

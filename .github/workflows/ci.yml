@@ -63,6 +63,14 @@ jobs:
           node-version: "lts/*"
       - name: Install Quickshell test dependencies
         run: sudo apt-get update && sudo apt-get install -y imagemagick jq python3-gi gir1.2-glib-2.0 libglib2.0-dev libgtk-4-dev gsettings-desktop-schemas dbus libdbus-1-dev libcurl4-openssl-dev libpulse-dev libsndfile1 libudev-dev libsqlite3-dev libplist-dev libunistring-dev pkg-config xvfb xinput x11-xserver-utils iputils-ping
+      - name: Install the desktop profile's Dayridge release
+        run: |
+          spec=$(yq -o=json '.profiles.desktop.packages.desktop.dayridge' linux/packages.yaml)
+          archive=$(jq -r .archive <<< "$spec")
+          curl -fsSL "https://github.com/lukelex/dayridge/releases/download/$(jq -r .ref <<< "$spec")/$archive" -o "$RUNNER_TEMP/$archive"
+          echo "$(jq -r .sha256 <<< "$spec")  $RUNNER_TEMP/$archive" | sha256sum -c -
+          mkdir -p "$HOME/.local/bin"
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$HOME/.local/bin" --strip-components=1 dayridge/dayridge
       - name: Build native helpers for Settings and picker tests
         run: |
           cargo build --locked --manifest-path linux/config/quickshell/backend/Cargo.toml --bin qs-wallpaper --bin qs-backend
@@ -77,18 +85,6 @@ jobs:
           cargo test --locked --example service_cost
           cargo test --locked x11_virtual_devices -- --ignored
           cargo test --locked --bin qs-picker dialog_interactions -- --ignored
-      - name: Enforce fixed and per-change Daylight budgets
-        working-directory: linux/config/quickshell/backend
-        env:
-          CHANGE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          if git diff --quiet "$CHANGE_BASE" HEAD -- \
-            src/wallpaper_studio src/wallpaper_studio.rs src/wallpaper.rs src/bin/qs-wallpaper.rs \
-            Cargo.toml Cargo.lock build.rs '../Wallpaper*.qml' '../Daylight*.qml' \
-            ../plugins/Wallpapers.qml ../../../scripts/wallpaper ../../../../.github/workflows/ci.yml; then
-            exit 0
-          fi
-          cargo test --locked --lib daylight_budget -- --ignored --nocapture
 
   shellcheck:
     runs-on: ubuntu-latest

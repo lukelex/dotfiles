@@ -300,6 +300,15 @@ profiles:
           services:
             system:
               - cups
+        dayridge:
+          source: github
+          repo: lukelex/dayridge
+          ref: v0.2.0
+          archive: dayridge-v0.2.0-linux-x86_64.tar.gz
+          sha256: 3f4e436c904f170a12a1318532bbb854501440203a982de286249d77ac8332cc
+          files:
+            - source: dayridge
+              target: $HOME/.local/bin/dayridge
         dbus:
         ddcutil:
         etcher-bin:
