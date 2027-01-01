@@ -38,6 +38,8 @@ Scope {
       if (!dragging)
         previewValue = value
     }
+    // A display can report the same level after rounding a request.
+    onBusyChanged: if (!busy && !dragging) previewValue = value
 
     height: 72
     opacity: enabled ? 1 : 0.55
@@ -80,6 +82,7 @@ Scope {
 
     LevelTrack {
       id: track
+      objectName: "brightnessTrack"
 
       anchors {
         left: parent.left
@@ -104,17 +107,22 @@ Scope {
         anchors.bottomMargin: -13
         cursorShape: slider.busy ? Qt.ArrowCursor : Qt.PointingHandCursor
         enabled: !slider.busy && Number.isFinite(slider.value)
+        function levelAt(x) {
+          const fraction = (x - track.thumbSize / 2) / Math.max(1, width - track.thumbSize)
+          return Math.max(0, Math.min(100, fraction * 100))
+        }
         onPositionChanged: function(mouse) {
           if (pressed)
-            slider.previewValue = Math.max(0, Math.min(100, mouse.x / width * 100))
+            slider.previewValue = levelAt(mouse.x)
         }
         onPressed: function(mouse) {
           slider.dragging = true
-          slider.previewValue = Math.max(0, Math.min(100, mouse.x / width * 100))
+          slider.previewValue = levelAt(mouse.x)
         }
         onReleased: {
           slider.dragging = false
           slider.valueChangedByUser(Math.round(slider.previewValue))
+          if (!slider.busy) slider.previewValue = slider.value
         }
         onCanceled: {
           slider.dragging = false

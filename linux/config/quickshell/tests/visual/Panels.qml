@@ -15,12 +15,18 @@ TestCase {
   property bool problem: false
   property string powerState: "discharging"
   property int screenWidth: 456
+  property bool applyingBrightness: false
+  property var brightnessRequests: []
   readonly property var theme: Object.assign({}, Design.palette(dark), {
     icon: name => Qt.resolvedUrl("icons/" + name + ".svg"),
     fontFamily: Design.typography.family, currentDate: new Date(2026, 11, 27, 14, 32),
     preferences: { value: (key, fallback) => fallback }, doNotDisturb: problem,
     connectivity: network, vpnService: vpn,
-    darkMode: dark, keepAwake: problem, brightnessBusy: problem, brightness: empty ? NaN : 72,
+    darkMode: dark, keepAwake: problem, brightnessBusy: problem || applyingBrightness, brightness: empty ? NaN : 72,
+    setBrightness: value => {
+      test.brightnessRequests.push(value)
+      test.applyingBrightness = true
+    },
     nightModeAvailable: !empty, nightModeEnabled: dark, idleLockStatus: "Idle lock: 10 min",
     cpuUsage: empty ? NaN : 21, cpuTemperatureAvailable: !empty, cpuTemperature: 54,
     memoryTotalGib: empty ? 0 : 32, memoryUsedGib: 12, memoryPercentage: 37.5,
@@ -360,7 +366,8 @@ TestCase {
     const [name, options] = types[data.type]
     const component = Qt.createComponent("../../" + name + ".qml")
     compare(component.status, Component.Ready, component.errorString())
-    const popup = createTemporaryObject(component, test, Object.assign({ controller: theme, panel }, options))
+    const controller = data.type === "Control" ? Qt.binding(() => test.theme) : theme
+    const popup = createTemporaryObject(component, test, Object.assign({ controller, panel }, options))
     verify(!!popup)
     if (data.type === "Control") popup.requestOpen()
     else popup.requestOpen(true)
@@ -501,6 +508,27 @@ TestCase {
       compare(toggles, 1)
     }
     if (data.type === "Control") {
+      const track = findChild(canvas, "brightnessTrack")
+      brightnessRequests = []
+      if (empty) {
+        verify(!track.visible)
+      } else if (problem) {
+        mouseClick(track)
+        compare(brightnessRequests.length, 0)
+      } else {
+        const edge = track.thumbSize / 2
+        mousePress(track, edge, 3)
+        compare(labels(canvas, "0%").length, 1)
+        mouseMove(track, track.width - edge, 3)
+        compare(labels(canvas, "100%").length, 1)
+        compare(brightnessRequests.length, 0)
+        mouseRelease(track, track.width - edge, 3)
+        compare(brightnessRequests, [100])
+        mouseClick(track)
+        compare(brightnessRequests, [100])
+        applyingBrightness = false
+        compare(labels(canvas, "72%").length, 1)
+      }
       if (!empty) {
         const cell = findChild(canvas, "tray:app0")
         compare(cell.Accessible.name, "app0")
