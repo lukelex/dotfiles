@@ -306,10 +306,22 @@ Scope {
       y: Design.panel.padding
       width: parent.width - Design.panel.padding * 2
       height: Design.panel.headerHeight
+      // Label History first: the same bell on the bar toggles Do Not Disturb.
+      readonly property real actionSpace: width - Math.ceil(headingText.implicitWidth) - settingsButton.width
+        - (historyButton.visible ? 3 : 2) * Design.spacing.small
+      function labeledWidth(label) {
+        return Design.panel.headerHeight + Design.spacing.small + Math.ceil(actionFont.advanceWidth(label))
+      }
+      FontMetrics {
+        id: actionFont
+        font.family: popup.controller.fontFamily
+        font.pixelSize: Design.typography.body
+      }
       Text {
+        id: headingText
         anchors.left: parent.left
         anchors.right: historyButton.visible ? historyButton.left : lockButton.left
-        anchors.rightMargin: 8
+        anchors.rightMargin: Design.spacing.small
         anchors.verticalCenter: parent.verticalCenter
         color: popup.controller.controlPrimaryText
         font.family: popup.controller.fontFamily
@@ -329,12 +341,15 @@ Scope {
         focusPolicy: Qt.NoFocus
         iconName: "bell"
         quiet: true
-        text: header.width >= 380 ? "History" : ""
+        height: header.height
+        width: text ? implicitWidth : header.height
+        text: header.actionSpace >= header.labeledWidth("History") + header.height ? "History" : ""
         description: "Notification history"
         onClicked: popup.panel.showNotifications(true)
       }
       SettingsButton {
         id: lockButton
+        objectName: "controlLock"
         anchors.right: settingsButton.left
         anchors.rightMargin: Design.spacing.small
         anchors.verticalCenter: parent.verticalCenter
@@ -342,12 +357,15 @@ Scope {
         focusPolicy: Qt.NoFocus
         iconName: "lock"
         quiet: true
-        text: header.width >= 340 ? "Lock" : ""
+        height: header.height
+        width: text ? implicitWidth : header.height
+        text: header.actionSpace >= header.labeledWidth("Lock") + (historyButton.visible ? historyButton.width : 0) ? "Lock" : ""
         description: "Lock screen"
         onClicked: popup.controller.lockScreen()
       }
       HeaderSettingsButton {
         id: settingsButton
+        objectName: "controlSettings"
         anchors.right: parent.right
         controller: popup.controller
         description: "System Settings"

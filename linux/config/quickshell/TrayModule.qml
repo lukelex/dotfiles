@@ -101,15 +101,22 @@ Item {
           color: tray.controller.controlSecondaryText
           font.family: tray.controller.fontFamily
           font.pixelSize: Design.typography.caption
-          text: iconGrid.implicitHeight > iconScroll.height ? tray.items.values.length + " items" : ""
+          text: iconScroll.overflow ? tray.items.values.length + " items" : ""
         }
       }
 
       Flickable {
         id: iconScroll
+        readonly property int cellSize: 36
+        readonly property int maxRows: 3
+        // Decide overflow before reserving the gutter, independent of grid height.
+        readonly property bool overflow: cells.count > maxRows * columnsFor(width)
+        function columnsFor(space) {
+          return Math.max(1, Math.floor((space + iconGrid.columnSpacing) / (cellSize + iconGrid.columnSpacing)))
+        }
 
         width: parent.width
-        height: Math.min(124, iconGrid.implicitHeight)
+        height: Math.min(maxRows * cellSize + (maxRows - 1) * iconGrid.rowSpacing, iconGrid.implicitHeight)
         contentWidth: width
         contentHeight: iconGrid.implicitHeight
         clip: true
@@ -119,8 +126,8 @@ Item {
         Grid {
           id: iconGrid
 
-          width: iconScroll.width - (iconScroll.contentHeight > iconScroll.height ? 12 : 0)
-          columns: Math.max(1, Math.floor((width + columnSpacing) / (36 + columnSpacing)))
+          width: iconScroll.width - (iconScroll.overflow ? 12 : 0)
+          columns: iconScroll.columnsFor(width)
           columnSpacing: 8
           rowSpacing: 8
 
@@ -140,8 +147,8 @@ Item {
               objectName: "tray:" + modelData.id
               readonly property string description: tray.tooltipText(modelData)
 
-              width: 36
-              height: 36
+              width: iconScroll.cellSize
+              height: iconScroll.cellSize
               opacity: modelData.status === Status.Passive ? 0.55 : 1
               Accessible.name: description
               Accessible.description: (modelData.status === Status.NeedsAttention ? "Needs attention. " : "")

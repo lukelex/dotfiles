@@ -28,6 +28,8 @@ TestCase {
     themeBusy: problem, keepAwakeBusy: problem,
     toggleTheme: () => test.quickRequest = "darkMode",
     toggleKeepAwake: () => test.quickRequest = "keepAwake",
+    lockScreen: () => test.quickRequest = "lock",
+    openSystemSettings: screen => test.quickRequest = screen === panel.screen ? "settings" : "wrong screen",
     setBrightness: value => {
       test.brightnessRequests.push(value)
       test.applyingBrightness = true
@@ -279,7 +281,7 @@ TestCase {
     const rows = []
     for (const type of ["VPN", "Power", "Sound", "Network", "Today", "Notifications", "Gamepads", "Control"])
       for (const palette of ["light", "dark"])
-        for (const size of type === "Today" ? [300, 432, 640] : [300, 432])
+        for (const size of type === "Today" ? [300, 432, 640] : type === "Control" ? [300, 360, 432] : [300, 432])
           for (const state of ["normal", "empty", "problem", ...(type === "Power" ? ["charging", "pending-charge"]
             : type === "VPN" ? ["edited", "pending", "locations"] : type === "Gamepads" ? ["failed", "receiver"]
             : type === "Control" ? ["night-error"] : type === "Notifications" ? ["long"] : [])])
@@ -598,6 +600,17 @@ TestCase {
       }
       panel.historyPinned = false
       const history = findChild(canvas, "notificationHistory")
+      const lock = findChild(canvas, "controlLock")
+      const settings = findChild(canvas, "controlSettings")
+      compare(history.text, data.size >= 360 ? "History" : "")
+      compare(lock.text, data.size === 432 ? "Lock" : "")
+      verify(history.x + history.width < lock.x && lock.x + lock.width < settings.x)
+      quickRequest = ""
+      mouseClick(lock)
+      compare(quickRequest, "lock")
+      mouseClick(settings)
+      compare(quickRequest, "settings")
+      verify(!panel.historyPinned)
       verify(history.visible)
       verify(!labels(canvas, "Control Center")[0].truncated)
       if (empty) verify(!labels(canvas, "Night mode unavailable\nIdle lock: 10 min")[0].truncated)
