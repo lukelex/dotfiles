@@ -92,7 +92,7 @@ Scope {
   readonly property var applicationPicker: pickerLoader.instance?.picker ?? null
   OptionalModule {
     id: pickerLoader
-    module: StandardPaths.writableLocation(StandardPaths.HomeLocation) + "/projects/pickbolt/ui/"
+    module: StandardPaths.writableLocation(StandardPaths.HomeLocation) + "/.local/opt/pickbolt/ui/"
       + (root.hyprlandSession ? "WaylandPickerWindow.qml" : "X11PickerWindow.qml")
     initialProperties: () => ({ controller: root })
   }

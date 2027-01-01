@@ -28,9 +28,10 @@ The configs favor a quiet status surface, quick keyboard workflows, and panels
 that reveal detail only when needed. Shared helpers keep the Hyprland and i3
 setups familiar across Wayland and X11.
 
-Clone [Pickbolt](https://github.com/lukelex/pickbolt) into `~/projects/pickbolt`
-and build its release helpers before starting Quickshell. The desktop shell
-loads its UI and supplies preferences, settings and notifications.
+The desktop profile installs [Pickbolt](https://github.com/lukelex/pickbolt)
+under `~/.local/opt/pickbolt`. Quickshell loads its UI and supplies preferences,
+settings and notifications. To upgrade, update `ref` and `sha256` in the
+`pickbolt` entry in `linux/packages.yaml`, sync and reload Quickshell.
 
 Press **Super+D** to search applications. The shelf fills with up to six apps
 as you launch them. Use **↑/↓** or **Ctrl+K/J** to select a match, **Enter** to
@@ -78,7 +79,7 @@ server, or choose a profile in the wizard. For a specific machine:
 ./linux/install/all --host <name>
 ```
 
-The installer uses `dotpkg` v0.20.0 or newer from `PATH`. Install or
+The installer uses `dotpkg` v0.21.2 or newer from `PATH`. Install or
 update it before running the scripts; they do not download a separate version.
 For local development, build the frontend and supply it explicitly:
 

@@ -9,7 +9,7 @@ The lock, idle owner, keyboard manager, connectivity monitor, firmware
 profile and scheduled tasks remain independent.
 
 **Super+D** opens [Pickbolt](https://github.com/lukelex/pickbolt) on i3 and
-Hyprland. Quickshell loads the window from `~/projects/pickbolt/ui/` and
+Hyprland. Quickshell loads the window from `~/.local/opt/pickbolt/ui/` and
 supplies its desktop services. Run only the desktop shell in this setup.
 Check available commands with
 `qs -p "$HOME/dotfiles/linux/config/quickshell/shell.qml" ipc call pickbolt commands`.

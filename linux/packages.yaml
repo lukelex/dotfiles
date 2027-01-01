@@ -300,6 +300,7 @@ profiles:
           services:
             system:
               - cups
+        curl:
         dayridge:
           source: github
           repo: lukelex/dayridge
@@ -397,6 +398,33 @@ profiles:
         pambase:
         pavucontrol:
         pcmanfm:
+        pickbolt:
+          source: github
+          repo: lukelex/pickbolt
+          ref: v0.4.0
+          archive: pickbolt-linux-x86_64.tar.gz
+          sha256: 0b7ba34d2067a7746b72a62e66030b92e143cb7bf57d55a4ed55ec693d6a754a
+          files:
+            - source: pickbolt
+              target: $HOME/.local/opt/pickbolt/pickbolt
+            - source: shell.qml
+              target: $HOME/.local/opt/pickbolt/shell.qml
+          directories:
+            - source: backend
+              target: $HOME/.local/opt/pickbolt/backend
+            - source: integrations
+              target: $HOME/.local/opt/pickbolt/integrations
+            - source: lucide
+              target: $HOME/.local/opt/pickbolt/lucide
+            - source: plugins
+              target: $HOME/.local/opt/pickbolt/plugins
+            - source: scripts
+              target: $HOME/.local/opt/pickbolt/scripts
+            - source: ui
+              target: $HOME/.local/opt/pickbolt/ui
+          configs:
+            - linux/config/pickbolt:$XDG_CONFIG_HOME/pickbolt
+            - linux/config/pickbolt-launcher:$HOME/.local/bin/pickbolt
         pipewire-alsa:
         pipewire-jack:
         pipewire-pulse:
@@ -405,6 +433,7 @@ profiles:
         polkit:
         polkit-gnome:
         postbird-bin:
+        python-gobject:
         qt5-wayland:
         qt5ct:
         qt6-base:
@@ -417,7 +446,6 @@ profiles:
         quickshell:
           configs:
             - linux/config/quickshell:$XDG_CONFIG_HOME/quickshell
-            - linux/config/pickbolt:$XDG_CONFIG_HOME/pickbolt
             - linux/config/quickshell/quickshell.service:$XDG_CONFIG_HOME/systemd/user/quickshell.service
             - linux/config/quickshell/quickshell-system-settings.desktop:$HOME/.local/share/applications/quickshell-system-settings.desktop
             - linux/config/quickshell/quickshell-system-settings.png:$HOME/.local/share/icons/hicolor/128x128/apps/quickshell-system-settings.png

@@ -23,7 +23,7 @@ test('Super+D opens then dismisses the picker through the shortcut socket', () =
 });
 
 test('TIMER-01: Pickbolt uses the desktop timer, question and launch history stores', () => {
-  assert.match(bar, /projects\/pickbolt\/ui\//);
+  assert.match(bar, /\/\.local\/opt\/pickbolt\/ui\//);
   assert.match(bar, /pickerBackend: preferences.backend/);
   assert.match(bar, /pickerStoragePrefix: "dotfiles\.picker"/);
   assert.match(bar, /pickerHistoryLocation: State.local\("application-picker.conf"\)/);
