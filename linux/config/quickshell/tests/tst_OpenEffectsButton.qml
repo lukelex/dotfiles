@@ -30,6 +30,8 @@ TestCase {
   }
   function test_actions() {
     failOnWarning(/.*/)
+    const trigger = findChild(button, "effectsTrigger")
+    verify(trigger.Accessible.checkable && trigger.Accessible.checked)
     mouseMove(button, 8, 8)
     tryCompare(fixture, "checks", 1)
     mouseClick(button, -2, 8)
@@ -41,6 +43,7 @@ TestCase {
     compare(toggles, 1)
     available = false
     error = "Unavailable"
+    verify(!trigger.Accessible.checkable && !trigger.Accessible.checked)
     verify(button.available)
     mouseClick(button)
     compare(checks, 2)
@@ -49,6 +52,13 @@ TestCase {
     error = ""
     mouseRelease(button)
     compare(toggles, 1)
+    for (const state of [true, false]) {
+      mousePress(button)
+      bypass = state
+      mouseRelease(button)
+      compare(toggles, 1)
+      compare(trigger.Accessible.checked, !state)
+    }
     bypass = true
     mouseClick(button)
     compare(toggles, 2)
