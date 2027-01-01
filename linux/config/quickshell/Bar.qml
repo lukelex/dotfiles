@@ -479,6 +479,27 @@ Scope {
     return LevelIcons.volume(root.audioAvailable ? root.audioVolume : NaN, root.audioMuted)
   }
 
+  function networkSummary(network) {
+    if (!network) return "Network status unavailable"
+    const lines = []
+    if (network.ethernetConnected) lines.push("Ethernet connected")
+    if (network.wifiConnected) {
+      const strength = network.wifiStrength
+      const signal = strength > 0 && strength <= 1
+        ? network.wifiStrengthText(strength) + " signal" : "Signal unknown"
+      const name = network.wifiSsid.replace(/[\r\n\t]/g, " ")
+      lines.push((name ? "Wi-Fi: " + name : "Wi-Fi connected") + " · " + signal)
+    }
+    if (network.wifiConnecting) lines.push("Wi-Fi connecting…")
+    if (!lines.length) {
+      lines.push(!network.wifiAvailable ? "Wi-Fi unavailable"
+        : !network.wifiHardwareEnabled ? "Wi-Fi blocked by hardware"
+        : !network.wifiEnabled ? "Wi-Fi off" : "Wi-Fi disconnected")
+    }
+    lines.push(network.internetStatus)
+    return lines.join("\n")
+  }
+
   function audioOutputSummary() {
     if (!root.audioAvailable) return "Output unavailable"
     const name = root.audioService.outputDescription(root.defaultAudioSink) || "Audio output"
@@ -1736,6 +1757,7 @@ Scope {
           height: root.barFontSize
           width: root.barFontSize
           id: networkWidget
+          readonly property string summary: root.networkSummary(root.connectivity)
           LucideIcon {
             anchors.fill: parent
             source: root.icon(!root.connectivity ? "info" : !root.connectivity.wifiConnected && root.connectivity.ethernetConnected ? "ethernet-port"
@@ -1744,12 +1766,19 @@ Scope {
               : root.connectivity && (root.connectivity.wifiConnected || root.connectivity.ethernetConnected) ? root.foreground : root.muted
           }
 
+          SettingsHint {
+            controller: root
+            requested: networkTrigger.containsMouse && !networkTrigger.panelOpen
+              && !root.preferences.value("desktop.hoverPreviews", true)
+            text: networkWidget.summary
+          }
           PanelTrigger {
+            id: networkTrigger
             controller: root
             panelOpen: connectivityCenter.visible
             Accessible.role: Accessible.Button
             Accessible.name: "Network connections"
-            Accessible.description: root.connectivity?.internetStatus ?? "Internet status unknown"
+            Accessible.description: networkWidget.summary
             Accessible.onPressAction: hostPanel.openConnectivity(true)
             onEntered: { if (root.preferences.value("desktop.hoverPreviews", true)) hostPanel.previewAfterPause(this, () => hostPanel.openConnectivity()) }
             onExited: connectivityCenter.scheduleClose()

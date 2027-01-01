@@ -14,6 +14,28 @@ test('wired connectivity is exposed and replaces a disconnected Wi-Fi icon', () 
   assert.match(source, /root\.connectivity\.wifiConnected \|\| root\.connectivity\.ethernetConnected\) \? root\.foreground : root\.muted/);
 });
 
+test('network hint keeps links, signal and system internet status separate', () => {
+  const summary = vm.runInNewContext(`(${source.match(/  function networkSummary\([^]*?\n  \}/)[0]})`);
+  const wifiStrengthText = vm.runInNewContext(`(${serviceSource.match(/  function wifiStrengthText\([^]*?\n  \}/)[0].replace(': string', '')})`);
+  const network = { wifiAvailable: true, wifiHardwareEnabled: true, wifiEnabled: true,
+    wifiConnected: true, wifiSsid: 'Office\nGuest', wifiStrength: 0.5, wifiStrengthText,
+    ethernetConnected: true, internetStatus: 'Sign-in required' };
+  assert.equal(summary(network), 'Ethernet connected\nWi-Fi: Office Guest · Good signal\nSign-in required');
+  network.ethernetConnected = false;
+  network.internetStatus = 'Internet status unknown';
+  network.wifiSsid = '';
+  for (const wifiStrength of [0, NaN, -1, 32])
+    assert.equal(summary({ ...network, wifiStrength }), 'Wi-Fi connected · Signal unknown\nInternet status unknown');
+  network.wifiConnected = false;
+  assert.equal(summary({ ...network, ethernetConnected: true, wifiConnecting: true }),
+    'Ethernet connected\nWi-Fi connecting…\nInternet status unknown');
+  assert.match(summary(network), /^Wi-Fi disconnected\n/);
+  assert.match(summary({ ...network, wifiEnabled: false }), /^Wi-Fi off\n/);
+  assert.match(summary({ ...network, wifiHardwareEnabled: false }), /^Wi-Fi blocked by hardware\n/);
+  assert.match(summary({ ...network, wifiAvailable: false }), /^Wi-Fi unavailable\n/);
+  assert.equal(summary(null), 'Network status unavailable');
+});
+
 test('power widget replaces the battery tooltip and supports profile-only systems', () => {
   const widget = source.match(/id: batteryWidget[^]*?\n        \}/)[0];
   assert.doesNotMatch(widget, /batteryWatts|batteryRateAvailable/);
