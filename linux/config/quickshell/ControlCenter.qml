@@ -57,6 +57,7 @@ Scope {
 
     QuickAction {
       id: toggle
+      objectName: "nightModeToggle"
       anchors.right: parent.right
       height: 30
       width: 116
@@ -423,8 +424,8 @@ Scope {
               controller: popup.controller
               title: "Brightness"
               iconName: "sun"
-              toggleAvailable: popup.controller.nightModeAvailable
-              toggleTitle: "Night mode"
+              toggleAvailable: popup.controller.nightModeAvailable && !popup.controller.nightModeBusy
+              toggleTitle: popup.controller.nightModeBusy ? "Updating…" : "Night mode"
               toggleIcon: toggleActive ? "moon-star" : "moon"
               toggleActive: popup.controller.nightModeEnabled
               onToggleRequested: popup.controller.toggleNightMode()
@@ -433,6 +434,16 @@ Scope {
               onValueChangedByUser: function(value) {
                 popup.controller.setBrightness(value)
               }
+            }
+
+            Text {
+              visible: !!text
+              width: parent.width
+              text: popup.controller.nightModeError || ""
+              color: popup.controller.controlWarningText
+              font.family: popup.controller.fontFamily
+              font.pixelSize: Design.typography.body
+              wrapMode: Text.Wrap
             }
 
             Text {

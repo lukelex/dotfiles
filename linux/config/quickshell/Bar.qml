@@ -380,6 +380,9 @@ Scope {
   property bool darkMode: true
   property bool nightModeEnabled: false
   property bool nightModeAvailable: false
+  property var nightModeTarget: null
+  readonly property bool nightModeBusy: nightModeTarget !== null || nightModeToggle.running || nightAction.running
+  property string nightModeError: ""
   property bool keepAwake: false
   readonly property var vpnService: vpnLoader.item
   OptionalModule {
@@ -586,8 +589,22 @@ Scope {
   }
 
   function toggleNightMode() {
-    if (!nightModeToggle.running && !nightAction.running && !nightAction.run(["helper", "nightmode", "toggle"], 12))
+    if (!root.nightModeAvailable || root.nightModeBusy) return
+    root.nightModeError = ""
+    root.nightModeTarget = !root.nightModeEnabled
+    nightStatus.obsolete = nightStatus.running
+    if (!nightAction.run(["helper", "nightmode", "toggle"], 12))
       nightModeToggle.running = true
+  }
+
+  function finishNightMode(success) {
+    if (success) {
+      nightConfirmation.restart()
+    } else {
+      root.nightModeTarget = null
+      root.nightModeError = "Night mode change failed."
+    }
+    if (!root.preferences.backend.enabled) nightStatus.running = true
   }
 
   function toggleAudio() {
@@ -730,7 +747,7 @@ Scope {
   BackendProbe {
     backend: root.preferences.backend
     module: "night-light"
-    active: root.controlCenterVisible && !nightModeToggle.running && !nightAction.running
+    active: (root.controlCenterVisible || root.nightModeTarget !== null) && !nightModeToggle.running && !nightAction.running
     onSampled: (text, code) => root.applyNightStatus(code === 0 ? text : "")
   }
   StatusProbe {
@@ -745,14 +762,36 @@ Scope {
   }
   StatusProbe {
     id: nightStatus
+    property bool obsolete: false
     probeCommand: ["systemctl", "--user", "show", "gammastep", "--property=LoadState,ActiveState"]
-    onSampled: text => root.applyNightStatus(text)
+    onSampled: text => {
+      if (!obsolete) root.applyNightStatus(text)
+      else Qt.callLater(() => {
+        if (!nightAction.running && !nightModeToggle.running && !root.preferences.backend.enabled)
+          nightStatus.running = true
+      })
+      obsolete = false
+    }
+  }
+  Timer {
+    id: nightConfirmation
+    interval: 6000
+    onTriggered: {
+      root.nightModeTarget = null
+      root.nightModeError = "Could not confirm Night mode."
+    }
   }
   function applyNightStatus(text) {
     const fields = text.trim().split("\n")
     const state = fields.find(field => field.startsWith("ActiveState="))?.slice(12)
     root.nightModeAvailable = fields.includes("LoadState=loaded") && !!state
     root.nightModeEnabled = root.nightModeAvailable && ["active", "activating", "reloading"].includes(state)
+    if (root.nightModeTarget !== null && nightConfirmation.running) {
+      nightConfirmation.stop()
+      if (!root.nightModeAvailable || root.nightModeEnabled !== root.nightModeTarget)
+        root.nightModeError = "Could not confirm Night mode."
+      root.nightModeTarget = null
+    }
   }
 
   Timer {
@@ -800,17 +839,13 @@ Scope {
   BackendAction {
     id: nightAction
     backend: root.preferences.backend
-    onFinished: {
-      if (root.controlCenterVisible && !root.preferences.backend.enabled) nightStatus.running = true
-    }
+    onFinished: code => root.finishNightMode(code === 0)
   }
 
   Process {
     id: nightModeToggle
     command: ["timeout", "--kill-after=1s", "10s", root.quickshellScripts + "/nightmode", "toggle"]
-    onExited: {
-      if (root.controlCenterVisible && !root.preferences.backend.enabled) nightStatus.running = true
-    }
+    onExited: (code, status) => root.finishNightMode(code === 0 && status === 0)
   }
 
   Process {

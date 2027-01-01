@@ -64,6 +64,36 @@ test('hover re-entry reverses a morph but cannot reopen a panel dismissed for se
   assert.equal(popup.closePending, true);
 });
 
+test('Night mode waits for observed state, blocks duplicates and permits retry after failure', () => {
+  let calls = 0;
+  const root = { nightModeAvailable: true, nightModeEnabled: false, nightModeTarget: null,
+    get nightModeBusy() { return this.nightModeTarget !== null; },
+    preferences: { backend: { enabled: true } } };
+  const globals = { root, nightStatus: { running: false },
+    nightAction: { run() { calls++; return true; } },
+    nightConfirmation: { restart() { this.running = true; }, stop() { this.running = false; } } };
+  const toggle = loadFunction('Bar.qml', 'toggleNightMode', globals);
+  const finish = loadFunction('Bar.qml', 'finishNightMode', globals);
+  const observe = loadFunction('Bar.qml', 'applyNightStatus', globals);
+  toggle();
+  finish(true);
+  toggle();
+  assert.equal(calls, 1);
+  assert.equal(root.nightModeEnabled, false);
+  observe('LoadState=loaded\nActiveState=inactive');
+  assert.match(root.nightModeError, /confirm/);
+  toggle();
+  finish(false);
+  assert.match(root.nightModeError, /failed/);
+  toggle();
+  finish(true);
+  observe('LoadState=loaded\nActiveState=active');
+  assert.equal(root.nightModeEnabled, true);
+  assert.equal(root.nightModeBusy, false);
+  assert.equal(root.nightModeError, '');
+  assert.equal(calls, 3);
+});
+
 test('brightness ignores duplicate changes while the previous command is applying', () => {
   const root = {
     brightnessBusy: true,

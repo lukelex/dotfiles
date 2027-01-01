@@ -17,6 +17,7 @@ TestCase {
   property int screenWidth: 456
   property bool applyingBrightness: false
   property var brightnessRequests: []
+  property int nightRequests: 0
   readonly property var theme: Object.assign({}, Design.palette(dark), {
     icon: name => Qt.resolvedUrl("icons/" + name + ".svg"),
     fontFamily: Design.typography.family, currentDate: new Date(2026, 11, 27, 14, 32),
@@ -28,6 +29,8 @@ TestCase {
       test.applyingBrightness = true
     },
     nightModeAvailable: !empty, nightModeEnabled: dark, idleLockStatus: "Idle lock: 10 min",
+    nightModeBusy: problem, nightModeError: dataNightError ? "Could not confirm Night mode." : "",
+    toggleNightMode: () => test.nightRequests++,
     cpuUsage: empty ? NaN : 21, cpuTemperatureAvailable: !empty, cpuTemperature: 54,
     memoryTotalGib: empty ? 0 : 32, memoryUsedGib: 12, memoryPercentage: 37.5,
     diskUsage: empty ? null : problem ? { usedGib: 120000, totalGib: 128000 } : { usedGib: 450, totalGib: 512 },
@@ -267,6 +270,7 @@ TestCase {
     hint.applications = []
     verify(!hint.visible)
   }
+  property bool dataNightError: false
   function test_render_data() {
     const rows = []
     for (const type of ["VPN", "Power", "Sound", "Network", "Today", "Notifications", "Gamepads", "Control"])
@@ -274,7 +278,7 @@ TestCase {
         for (const size of type === "Today" ? [300, 432, 640] : [300, 432])
           for (const state of ["normal", "empty", "problem", ...(type === "Power" ? ["charging", "pending-charge"]
             : type === "VPN" ? ["edited", "pending", "locations"] : type === "Gamepads" ? ["failed", "receiver"]
-            : type === "Notifications" ? ["long"] : [])])
+            : type === "Control" ? ["night-error"] : type === "Notifications" ? ["long"] : [])])
             rows.push({ tag: [type, palette, size, state].join("-"), type, size, palette, state })
     return rows
   }
@@ -329,6 +333,7 @@ TestCase {
     dark = data.palette === "dark"
     empty = data.state === "empty"
     problem = data.state === "problem"
+    dataNightError = data.state === "night-error"
     vpnState = data.type === "VPN" ? data.state : ""
     powerState = ["charging", "pending-charge"].includes(data.state) ? data.state : "discharging"
     screenWidth = data.size + 24
@@ -509,6 +514,12 @@ TestCase {
     }
     if (data.type === "Control") {
       const track = findChild(canvas, "brightnessTrack")
+      const night = findChild(canvas, "nightModeToggle")
+      compare(night.enabled, !empty && !problem)
+      if (dataNightError) compare(labels(canvas, "Could not confirm Night mode.").length, 1)
+      nightRequests = 0
+      mouseClick(night)
+      compare(nightRequests, empty || problem ? 0 : 1)
       brightnessRequests = []
       if (empty) {
         verify(!track.visible)
