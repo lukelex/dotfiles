@@ -99,7 +99,8 @@ function palette(dark, accent) {
     color => dark ? luminance(color) >= 0.35 : luminance(color) <= 0.17)
   return {
     foreground: "#F3F4F5",
-    workspaceActive: dark ? "#FFA657" : "#C65300",
+    workspaceUrgent: dark ? "#FF8278" : "#B52D24",
+    workspaceEmptyOpacity: dark ? 0.55 : 0.75,
     urgent: "#DA4939",
     muted: "#A9ADB4",
     controlActive: active,

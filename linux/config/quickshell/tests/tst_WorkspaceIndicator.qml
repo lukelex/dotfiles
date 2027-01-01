@@ -54,20 +54,21 @@ TestCase {
       compare(marker.height, 16)
       compare(marker.slotWidth, 20)
       const pill = marker.item as Rectangle
-      verify(pill.opacity < 0.5)
+      compare(pill.opacity, theme.workspaceEmptyOpacity)
+      verify(Qt.colorEqual(pill.color, theme.controlSecondaryText))
       marker.occupied = true
       compare(pill.opacity, 1)
-      verify(Qt.colorEqual(pill.color, theme.controlActiveIcon))
+      verify(Qt.colorEqual(pill.color, theme.controlPrimaryText))
       marker.selected = true
       tryCompare(marker, "width", 32)
       compare(marker.slotWidth, 36)
-      verify(Qt.colorEqual(pill.color, theme.workspaceActive))
+      verify(Qt.colorEqual(pill.color, theme.controlActiveIcon))
       compare(marker.x + marker.width / 2, 12)
       marker.selected = false
       tryCompare(marker, "width", 16)
       compare(marker.x + marker.width / 2, 12)
       marker.urgent = true
-      verify(Qt.colorEqual(pill.color, theme.urgent))
+      verify(Qt.colorEqual(pill.color, theme.workspaceUrgent))
       marker.urgent = false
       choice = "dots"
       compare(marker.width, marker.height)
@@ -78,7 +79,7 @@ TestCase {
       compare(marker.width, 14)
       marker.selected = true
       tryCompare(marker, "width", 24)
-      verify(Qt.colorEqual((marker.item as Rectangle).color, theme.workspaceActive))
+      verify(Qt.colorEqual((marker.item as Rectangle).color, theme.controlActiveIcon))
       choice = "bars"
       tryCompare(marker, "height", 18)
       marker.selected = false
@@ -94,7 +95,7 @@ TestCase {
       verify(ring.children[0].visible)
       marker.selected = true
       compare(ring.width, 18)
-      verify(Qt.colorEqual(ring.border.color, theme.workspaceActive))
+      verify(Qt.colorEqual(ring.border.color, theme.controlActiveIcon))
       choice = "applications"
       const app = marker.item as Item
       const fallback = app.children[1] as Text

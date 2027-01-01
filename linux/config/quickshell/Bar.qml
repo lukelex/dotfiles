@@ -176,7 +176,8 @@ Scope {
   readonly property var designPalette: Design.palette(root.darkMode, root.appearance.border)
   readonly property var barMetrics: Design.barMetrics(preferences.value("desktop.density", "comfortable") === "compact")
   readonly property color foreground: designPalette.foreground
-  readonly property color workspaceActive: designPalette.workspaceActive
+  readonly property color workspaceUrgent: designPalette.workspaceUrgent
+  readonly property real workspaceEmptyOpacity: designPalette.workspaceEmptyOpacity
   readonly property color urgent: designPalette.urgent
   readonly property color muted: designPalette.muted
   required property var preferences

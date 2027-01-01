@@ -18,9 +18,9 @@ Loader {
 
   readonly property string style: controller.preferences.value("desktop.workspaceIndicator", "pills")
   readonly property real slotWidth: style === "pills" ? width + Design.spacing.tight : 24
-  readonly property color ink: urgent ? controller.urgent : selected ? controller.controlActiveIcon : foreground
-  readonly property color accent: selected ? controller.workspaceActive : urgent ? controller.urgent
-    : occupied ? controller.controlActiveIcon : controller.controlSecondaryText
+  readonly property color ink: urgent ? controller.workspaceUrgent : selected ? controller.controlActiveIcon : foreground
+  readonly property color accent: selected ? controller.controlActiveIcon : urgent ? controller.workspaceUrgent
+    : occupied ? foreground : controller.controlSecondaryText
   sourceComponent: {
     switch (style) {
     case "numbers": return digits
@@ -112,7 +112,7 @@ Loader {
       active: indicator.selected
       full: indicator.occupied
       foreground: indicator.foreground
-      outline: indicator.urgent ? indicator.controller.urgent : foreground
+      outline: indicator.urgent ? indicator.controller.workspaceUrgent : foreground
       transitionTick: indicator.transitionTick
       onActivated: indicator.activated()
     }
@@ -129,7 +129,7 @@ Loader {
         : indicator.accent
       border.color: indicator.ink
       border.width: pill ? 0 : 1
-      opacity: indicator.selected || indicator.occupied || indicator.urgent ? 1 : pill ? 0.32 : 0.55
+      opacity: indicator.selected || indicator.occupied || indicator.urgent ? 1 : pill ? indicator.controller.workspaceEmptyOpacity : 0.55
       Behavior on width {
         NumberAnimation { duration: 160; easing.type: Easing.OutQuad }
       }
@@ -144,7 +144,7 @@ Loader {
     height: 2
     radius: 1
     visible: indicator.urgent
-    color: indicator.controller.urgent
+    color: indicator.controller.workspaceUrgent
   }
 
   Component {
