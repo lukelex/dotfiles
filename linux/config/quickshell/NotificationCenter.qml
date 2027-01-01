@@ -1324,7 +1324,8 @@ PinnableCenter {
             wrapMode: Text.Wrap
             text: [popup.service.history.length ? popup.service.unreadIds.size + " unread" : "",
               popup.service.dndScheduleStatus, popup.compactHeader && popup.controller.doNotDisturb
-                && !popup.service.scheduledDndActive ? "Do not disturb" : ""]
+                && !popup.service.scheduledDndActive ? "Do not disturb" : "",
+              popup.compactHeader && popup.service.notificationSoundsMuted ? "Sounds muted" : ""]
               .filter(Boolean).join(" · ")
           }
         }

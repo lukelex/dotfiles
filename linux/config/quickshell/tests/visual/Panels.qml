@@ -140,6 +140,7 @@ TestCase {
     function muteApplication(key, minutes) { if (key === "mail") duration = minutes }
     property bool reduceMotion: true
     property bool notificationSoundsMuted: false
+    property bool scheduledDndActive: test.problem
     property bool allowCriticalDuringDnd: true
     property string dndScheduleStatus: test.problem ? "Quiet hours active" : ""
     property double now: test.theme.currentDate.getTime()
@@ -337,6 +338,7 @@ TestCase {
     notices.read = false
     notices.longText = data.state === "long"
     notices.lastRead = 0
+    notices.notificationSoundsMuted = data.type === "Notifications" && data.state === "problem"
     dark = data.palette === "dark"
     empty = data.state === "empty"
     problem = data.state === "problem"
@@ -445,6 +447,10 @@ TestCase {
     if (data.type === "Notifications" && empty) verify(canvas.height < 200)
     if (data.type === "Notifications" && !empty) {
       verify(!labels(canvas, "Notifications")[0].truncated)
+      if (problem) {
+        const status = "2 unread · Quiet hours active" + (data.size === 300 ? " · Sounds muted" : "")
+        compare(labels(canvas, status).length, 1)
+      }
       for (const title of ["Do not disturb", "Mute sounds", "Clear all"]) {
         const controls = labels(canvas, title).filter(item => item.truncated !== undefined)
         compare(controls.length, data.size === 300 ? 0 : 1)
