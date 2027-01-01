@@ -685,6 +685,8 @@ TestCase {
       }
       catalogue.retry()
       tryVerify(() => browser.groups.length === 2)
+      compare(browser.groups[0].keys, [""])
+      compare(browser.groups[1].keys, ["scene:anse"])
       compare(browser.selectedName, "Alpine Lake")
       tryVerify(() => !!catalogue.problem)
       verify(!!browser.image(""))
@@ -694,6 +696,8 @@ TestCase {
       browser.switchView(DaylightGallery.AllScenes, "lake")
       compare(browser.shown, ["", "scene:anse"])
       const search = findChild(browser, "sceneSearch")
+      search.text = "alPine"
+      compare(browser.shown, [""])
       search.text = "SEYCHELLES"
       compare(browser.shown, ["scene:anse"])
       search.clear()

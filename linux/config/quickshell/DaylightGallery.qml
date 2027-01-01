@@ -58,8 +58,11 @@ ColumnLayout {
   readonly property var categories: catalogue.entries?.categories ?? []
   readonly property string query: search.text.trim().toLowerCase()
   readonly property bool discovering: !!catalogue.entries && mode === DaylightGallery.Discover && !query
-  readonly property int columns: Math.max(1, Math.floor((width + Design.spacing.small)
-    / ([108, 130, 200][library.state.density ?? 1] + Design.spacing.small)))
+  readonly property int columns: {
+    const minimum = [108, 130, 200][library.state.density ?? 1]
+    const count = Math.max(1, Math.floor((width + Design.spacing.small) / (minimum + Design.spacing.small)))
+    return discovering ? Math.min(3, count) : count
+  }
   function label(key) {
     return catalogue.entries?.byKey[key]?.name ?? (scenes.includes(key) ? "Landscape" : "Custom photo")
   }
@@ -69,17 +72,14 @@ ColumnLayout {
   readonly property var groups: {
     const data = catalogue.entries
     if (!data) return []
-    if (discovering) return categories.map(c => ({id: c.id, name: c.name, keys: data.keys.filter(k => {
-      const row = data.byKey[k]
-      return row.featured && row.categories[0] === c.id
-    })})).filter(g => g.keys.length)
-    const keys = data.keys.filter(k => {
+    if (discovering) return data.featured
+    const keys = data.alphabetical.filter(k => {
       const row = data.byKey[k]
       return (mode !== DaylightGallery.Favorites || library.isLandscapeFavorite(k))
         && (mode !== DaylightGallery.AllScenes || !category || row.categories.includes(category))
-        && (row.name + " " + row.location).toLowerCase().includes(query)
+        && row.searchText.includes(query)
     })
-    return [{keys: keys.sort((a, b) => label(a).localeCompare(label(b)))}]
+    return [{keys}]
   }
   readonly property var shown: groups.reduce((list, group) => list.concat(group.keys), [])
   DaylightCatalogue {
@@ -89,8 +89,7 @@ ColumnLayout {
     studio: gallery.library.studio
     scenes: gallery.scenes
     requested: gallery.shown
-    pixels: Math.ceil(gallery.width / (gallery.discovering ? Math.min(3, gallery.columns) : gallery.columns)
-      * gallery.Screen.devicePixelRatio)
+    pixels: Math.ceil(gallery.width / gallery.columns * gallery.Screen.devicePixelRatio)
   }
   readonly property bool active: visible && library.browsing && scenes.length > 0
   readonly property bool editable: !library.busy && !library.applying
@@ -409,7 +408,7 @@ ColumnLayout {
       GridLayout {
         id: grid
         Layout.fillWidth: true
-        columns: gallery.discovering ? Math.min(3, gallery.columns) : gallery.columns
+        columns: gallery.columns
         columnSpacing: Design.spacing.small
         rowSpacing: Design.spacing.row
         Repeater {

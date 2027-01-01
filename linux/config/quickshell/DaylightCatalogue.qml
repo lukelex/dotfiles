@@ -39,20 +39,24 @@ Item {
         const obj = JSON.parse(output.text)
         if (code || status || obj.version !== 1 || !Array.isArray(obj.categories)
             || !Array.isArray(obj.scenes) || obj.scenes.length !== catalogue.scenes.length) throw Error()
-        const ids = new Set(obj.categories.map(c => c.id))
-        if (ids.size !== obj.categories.length) throw Error()
+        const groups = new Map(obj.categories.map(c => [c.id, {id: c.id, name: c.name, keys: []}]))
+        if (groups.size !== obj.categories.length) throw Error()
         const remaining = new Set(catalogue.scenes)
         const byKey = {}
-        const keys = []
+        const alphabetical = []
         for (const row of obj.scenes) {
           const source = catalogue.key(row.id)
           if (!remaining.delete(source) || typeof row.name !== "string"
               || !Array.isArray(row.categories) || !row.categories.length
-              || !row.categories.every(id => ids.has(id))) throw Error()
+              || !row.categories.every(id => groups.has(id))) throw Error()
+          if (row.featured) groups.get(row.categories[0]).keys.push(source)
+          row.searchText = (row.name + " " + (row.location ?? "")).toLowerCase()
           byKey[source] = row
-          keys.push(source)
+          alphabetical.push(source)
         }
-        catalogue.entries = { categories: obj.categories, byKey, keys }
+        alphabetical.sort((a, b) => byKey[a].name.localeCompare(byKey[b].name))
+        const featured = Array.from(groups.values()).filter(group => group.keys.length)
+        catalogue.entries = { categories: obj.categories, byKey, alphabetical, featured }
       } catch (_) {
         catalogue.entries = null
         catalogue.problem = "Could not load the Dayridge catalogue."
