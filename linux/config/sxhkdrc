@@ -34,7 +34,7 @@ super + ctrl + l
   u_exit lock
 
 super + d
-  "$HOME/dotfiles/linux/config/quickshell/scripts/open-applications.zsh" || rofi -show drun
+  "$HOME/dotfiles/linux/config/quickshell/scripts/open-applications.zsh"
 
 super + Return
   kitty

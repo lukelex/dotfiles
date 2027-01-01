@@ -107,9 +107,6 @@ pub fn run() -> Result<()> {
   fs::create_dir_all(&root)?;
   let wayland = env::var("XDG_SESSION_TYPE").as_deref() == Ok("wayland");
   let reader = History::open(&root)?;
-  if env::args().nth(1).as_deref() == Some("fallback") {
-    return transfer::fallback(wayland, &reader);
-  }
   let mut store = History::open(&root)?;
   let generation = AtomicU64::new(0);
   let (tx, rx) = mpsc::sync_channel::<(Request, u64)>(32);

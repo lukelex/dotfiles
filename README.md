@@ -20,7 +20,7 @@
 | --- | --- |
 | **Window managers** | [Hyprland](https://github.com/hyprwm/Hyprland) on Wayland · [i3](https://i3wm.org/) on X11 |
 | **Desktop shell** | [Quickshell](https://quickshell.outfoxxed.me/) bar, panels, notifications, and OSDs |
-| **Application picker** | Quickshell on both desktops · [Fuzzel](https://codeberg.org/dnkl/fuzzel) fallback on Hyprland · [rofi](https://github.com/davatorium/rofi) fallback on i3 |
+| **Application picker** | Pickbolt in Quickshell on both desktops |
 | **Compositor** | Hyprland effects · [Picom](https://github.com/yshui/picom) for i3 |
 | **Editor** | [Neovim](https://neovim.io/) with lazy.nvim |
 
@@ -30,8 +30,7 @@ setups familiar across Wayland and X11.
 
 Clone [Pickbolt](https://github.com/lukelex/pickbolt) into `~/projects/pickbolt`
 and build its release helpers before starting Quickshell. The desktop shell
-loads its UI and supplies preferences, settings and notifications. Without the checkout,
-**Super+D** falls back to rofi or Fuzzel.
+loads its UI and supplies preferences, settings and notifications.
 
 Press **Super+D** to search applications. The shelf fills with up to six apps
 as you launch them. Use **↑/↓** or **Ctrl+K/J** to select a match, **Enter** to
@@ -56,19 +55,6 @@ expression with its result so you can keep calculating.
       <a href="screenshots/calion.png"><img src="screenshots/calion.png" alt="Quickshell calendar with weather forecast" width="100%"></a>
       <p align="center"><sub>Quickshell · Calendar and weather</sub></p>
     </td>
-  </tr>
-</table>
-
-### Fuzzel themes
-
-Three launcher palettes, including a light theme. These are design previews of
-the launcher configuration.
-
-<table>
-  <tr>
-    <td width="33%"><a href="designs/fuzzel/01-slate.png"><img src="designs/fuzzel/01-slate.png" alt="Slate Fuzzel theme preview" width="100%"></a><p align="center"><sub>Slate · default</sub></p></td>
-    <td width="33%"><a href="designs/fuzzel/02-graphite.png"><img src="designs/fuzzel/02-graphite.png" alt="Graphite Fuzzel theme preview" width="100%"></a><p align="center"><sub>Graphite · compact</sub></p></td>
-    <td width="33%"><a href="designs/fuzzel/03-porcelain.png"><img src="designs/fuzzel/03-porcelain.png" alt="Porcelain light Fuzzel theme preview" width="100%"></a><p align="center"><sub>Porcelain · light</sub></p></td>
   </tr>
 </table>
 
@@ -148,7 +134,6 @@ OpenCode desktop app.
 - [`linux/config/`](linux/config/) — application and desktop configurations.
 - [`linux/scripts/`](linux/scripts/) — system helpers, installed as `u_*` commands on desktop setups.
 - [`linux/hosts/README.md`](linux/hosts/README.md) — host overlay format.
-- [`linux/config/fuzzel/README.md`](linux/config/fuzzel/README.md) — launcher themes and shortcuts.
 
 <details>
 <summary><strong>How installation works</strong></summary>

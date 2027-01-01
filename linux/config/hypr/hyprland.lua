@@ -2,12 +2,6 @@ require("workspaces")
 require("windowrules")
 require("keybindings")
 
-hl.layer_rule({
-  match = { namespace = "^fuzzel$" },
-  blur = true,
-  no_anim = true,
-})
-
 -- Match Picom: blur the bar's popups, leaving the dock and transparent margins clear.
 hl.layer_rule({
   match = { namespace = "^quickshell$" },

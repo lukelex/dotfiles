@@ -1,11 +1,8 @@
 use super::{checked, home};
 use crate::lock;
-use qs_backend::atomic;
 use std::{
-  env, fs,
-  io::{self, Write},
+  env, io,
   os::unix::process::CommandExt,
-  path::PathBuf,
   process::{Command, Stdio},
 };
 
@@ -84,55 +81,4 @@ pub fn settings(args: &[&str]) -> io::Result<()> {
     return Err(io::Error::other(result));
   }
   Ok(())
-}
-
-pub fn fuzzel(args: &[&str]) -> io::Result<()> {
-  let file = env::var_os("XDG_STATE_HOME")
-    .filter(|s| !s.is_empty())
-    .map(PathBuf::from)
-    .unwrap_or(home()?.join(".local/state"))
-    .join("fuzzel/theme");
-  let dir = home()?.join("dotfiles/linux/config/fuzzel/themes");
-  let mut theme = fs::read_to_string(&file)
-    .unwrap_or_default()
-    .trim()
-    .to_owned();
-  let valid = |s: &str| matches!(s, "slate" | "graphite" | "porcelain");
-  if !valid(&theme) {
-    theme = "slate".into()
-  }
-  let launch = |theme: &str| {
-    let mut cmd = Command::new("fuzzel");
-    cmd.arg(format!("--config={}/{theme}.ini", dir.display()));
-    cmd
-  };
-  if args.first() != Some(&"--theme") {
-    return Err(launch(&theme).args(args).exec());
-  }
-  let mut menu = launch(&theme)
-    .args([
-      "--dmenu",
-      "--only-match",
-      "--no-sort",
-      &format!("--select={theme}"),
-      "--lines=3",
-      "--prompt=Theme: ",
-      "--placeholder=Choose a launcher theme",
-      "--cache=/dev/null",
-    ])
-    .stdin(Stdio::piped())
-    .stdout(Stdio::piped())
-    .spawn()?;
-  menu
-    .stdin
-    .take()
-    .unwrap()
-    .write_all(b"Slate\nGraphite\nPorcelain\n")?;
-  let out = menu.wait_with_output()?;
-  let choice = String::from_utf8_lossy(&out.stdout).trim().to_lowercase();
-  if !out.status.success() || !valid(&choice) {
-    return Ok(());
-  }
-  atomic(&file, &format!("{choice}\n"))?;
-  Err(launch(&choice).exec())
 }

@@ -111,26 +111,21 @@ class Clipboard(unittest.TestCase):
     with self.assertRaises(ValueError):
       self.history.put(URI, b"file://other.host/a.png")
 
-  def test_shortcut_and_fallback_share_history(self):
-    self.history.put(TEXT, b"sample\ntext")
-    (self.home / "dotfiles/linux/config").mkdir(parents=True)
-    (self.home / "dotfiles/linux/config/quickshell").symlink_to(ROOT)
+  def test_shortcut_only_uses_pickbolt(self):
     for name, script in {
       "qs": 'echo "$@" >> "$HOME/calls"\necho "$RESULT"',
       "rofi": 'echo rofi >> "$HOME/calls"; cat >/dev/null; echo 0',
       "u_fuzzel": 'echo fuzzel >> "$HOME/calls"; cat >/dev/null; echo 0',
-      "xclip": 'cat > "$HOME/x11"',
-      "wl-copy": 'cat > "$HOME/wayland"',
     }.items():
       path = self.home / name
       path.write_text("#!/bin/sh\n" + script + "\n")
       path.chmod(0o700)
     for session in ("x11", "wayland"):
       for result in ("ok", "unavailable"):
-        sp.run([ROOT.parents[1] / "scripts/clipboard"], check=True,
+        proc = sp.run([ROOT.parents[1] / "scripts/clipboard"],
                env={"PATH": f"{self.home}:/usr/bin", "HOME": str(self.home), "RESULT": result,
                     "XDG_STATE_HOME": str(self.home), "XDG_SESSION_TYPE": session})
-      self.assertEqual((self.home / session).read_bytes(), b"sample\ntext")
+        self.assertEqual(proc.returncode, 0 if result == "ok" else 1)
     calls = (self.home / "calls").read_text().splitlines()
     self.assertEqual([line.split()[-1] for line in calls],
-                     ["openClipboard", "openClipboard", "rofi", "openClipboard", "openClipboard", "fuzzel"])
+                     ["openClipboard"] * 4)

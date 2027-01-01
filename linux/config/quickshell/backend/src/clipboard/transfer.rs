@@ -1,4 +1,4 @@
-use super::{History, Result, IMAGES, MIB, TEXT, URI};
+use super::{Result, IMAGES, MIB, TEXT, URI};
 use rustix::{
   event::{poll, PollFd, PollFlags},
   fs::{memfd_create, MemfdFlags},
@@ -198,44 +198,6 @@ pub fn restore(wayland: bool, (mime, data): (String, Vec<u8>)) -> Result<()> {
   }
   if !child.wait()?.success() {
     return Err("restore failed".into());
-  }
-  Ok(())
-}
-
-pub fn fallback(wayland: bool, history: &History) -> Result<()> {
-  let rows = history.rows()?;
-  if rows.is_empty() {
-    return Ok(());
-  }
-  let mut labels = String::new();
-  for row in &rows {
-    let line = format!(
-      "{} · {}",
-      row["name"].as_str().unwrap_or_default(),
-      row["detail"].as_str().unwrap_or_default()
-    );
-    labels.push_str(&line.split_whitespace().collect::<Vec<_>>().join(" "));
-    labels.push('\n');
-  }
-  let args: &[&str] = if wayland {
-    &["u_fuzzel", "--dmenu", "--index", "--prompt=clip: "]
-  } else {
-    &["rofi", "-dmenu", "-format", "i", "-p", "clip"]
-  };
-  let choice = Command::new(args[0])
-    .args(&args[1..])
-    .stdin(input(labels.as_bytes())?)
-    .stderr(Stdio::null())
-    .output()?;
-  if choice.status.success() {
-    let index = std::str::from_utf8(&choice.stdout)?
-      .trim()
-      .parse::<usize>()?;
-    let key = rows
-      .get(index)
-      .and_then(|r| r["key"].as_str())
-      .ok_or("invalid selection")?;
-    restore(wayland, history.payload(key)?)?;
   }
   Ok(())
 }

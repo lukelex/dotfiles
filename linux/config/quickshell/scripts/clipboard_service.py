@@ -59,18 +59,6 @@ def copy_file(wayland, url):
   restore(wayland, (URI, (path.as_uri() + "\r\n").encode()))
 
 
-def fallback(history, wayland):
-  rows = history.rows()
-  if not rows:
-    return
-  command = (["u_fuzzel", "--dmenu", "--index", "--prompt=clip: "] if wayland else
-             ["rofi", "-dmenu", "-format", "i", "-p", "clip"])
-  labels = "".join(" ".join((r["name"] + " · " + r["detail"]).split()) + "\n" for r in rows)
-  choice = sp.run(command, input=labels.encode(), stdout=sp.PIPE)
-  if choice.returncode == 0 and choice.stdout.strip().isdigit():
-    restore(wayland, history.payload(rows[int(choice.stdout)]["key"]))
-
-
 def serve(history, wayland):
   # Serialize mutations, but keep snapshot reads independent of slow clipboard
   # owners and image decoders. Coalesce bursts before starting another capture.
@@ -140,10 +128,7 @@ if __name__ == "__main__":
   try:
     history = History(state / "dotfiles/clipboard")
     wayland = os.environ.get("XDG_SESSION_TYPE") == "wayland"
-    if sys.argv[1:] == ["fallback"]:
-      fallback(history, wayland)
-    else:
-      serve(history, wayland)
+    serve(history, wayland)
   except Exception:
     # Never include clipboard contents in diagnostics.
     sys.exit(1)

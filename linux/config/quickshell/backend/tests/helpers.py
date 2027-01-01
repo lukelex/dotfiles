@@ -408,9 +408,6 @@ def main(binary, desktop):
     executable(root/'satty','echo edited > "$4"')
     run('screenshot')
     assert sum(p.read_text()=='edited\n' for p in images.iterdir())==1
-    executable(root/'fuzzel','if [ "$2" = --dmenu ]; then cat >/dev/null; echo Graphite; else echo "$1"; fi')
-    assert run('fuzzel','--theme').endswith('/graphite.ini')
-    assert run('fuzzel').endswith('/graphite.ini')
     executable(root/'qs','echo "$@" > "$HOME/qs-args"; echo ok')
     run('settings','search','two','words')
     assert (root/'qs-args').read_text().endswith('settings search two words\n')

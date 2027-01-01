@@ -1,8 +1,3 @@
 #!/usr/bin/bash
 
-if [[ $(timeout 1 qs -p "$HOME/dotfiles/linux/config/quickshell/shell.qml" ipc call bar openClipboard 2>/dev/null) == ok ]]; then
-  exit 0
-fi
-
-export PICKBOLT_CLIPBOARD_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles/clipboard"
-exec "$HOME/projects/pickbolt/backend/target/release/qs-clipboard" fallback
+[[ $(timeout 1 qs -p "$HOME/dotfiles/linux/config/quickshell/shell.qml" ipc call bar openClipboard 2>/dev/null) == ok ]]
