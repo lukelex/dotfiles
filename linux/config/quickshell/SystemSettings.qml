@@ -1742,6 +1742,7 @@ FloatingWindow {
           DaylightGallery {
             id: landscapes
             objectName: "landscapeBrowser"
+            viewport: preferenceScroll.flickable
             Layout.fillWidth: true
             visible: collectionSection.dynamicPage
             controller: window.controller

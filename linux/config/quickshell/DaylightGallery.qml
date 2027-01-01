@@ -11,12 +11,13 @@ ColumnLayout {
   id: gallery
   required property var controller
   required property var library
+  required property var viewport
   property var selection: null
   readonly property string scene: selection ?? library.scene
   readonly property string weather: weatherPreview.icons[weatherPreview.currentIndex] || library.condition
   readonly property int selectedIndex: items.indexOf(scene)
-  readonly property string selectedName: names[selectedIndex] ?? "Custom photo"
-  readonly property string selectedFrame: frames[selectedIndex] ?? ""
+  readonly property string selectedName: label(scene)
+  readonly property string selectedFrame: loaded === request ? sample : ""
   readonly property string previewFrame: playback.frame || selectedFrame
   readonly property date previewTime: {
     const time = new Date(instant.getTime())
@@ -33,10 +34,70 @@ ColumnLayout {
   readonly property var scenes: library.state.daylightScenes ?? []
   readonly property var members: (library.state.landscapeCollections ?? []).find(
     g => g[0] === library.state.landscapeCollection)?.[1] ?? scenes
-  readonly property var names: ["Alpine lake", "Anse Source d’Argent", "Sossusvlei", "Iguazú Falls", "Zhangjiajie",
-    "Lofoten", "Mount Fuji", "Reynisfjara", "Bora Bora", "Dolomites", "Milford Sound",
-    "Scottish Highlands", "Val d’Orcia, Tuscany", "Fitz Roy, Patagonia", "Algonquin, Canada",
-    "Geirangerfjord", "Jökulsárlón", "Arashiyama", "Grand Canyon", "Custom photo"]
+  property int mode: 0
+  property string category: ""
+  property real discoverOffset: -1
+  function switchView(next, filter = "") {
+    if (discovering) discoverOffset = viewport.contentY - viewport.originY
+    category = filter
+    mode = next
+    search.clear()
+    reposition.restart()
+  }
+  Timer {
+    id: reposition
+    interval: 16
+    onTriggered: {
+      const view = gallery.viewport
+      if (!gallery.active || view.moving) return
+      const top = filters.mapToItem(view.contentItem, 0, 0).y - 12
+      const target = gallery.discovering && gallery.discoverOffset >= 0
+        ? view.originY + gallery.discoverOffset : Math.min(top, view.contentY)
+      view.contentY = Math.max(view.originY, Math.min(target, view.originY + view.contentHeight - view.height))
+    }
+  }
+  property string sample: ""
+  readonly property var categories: catalogue.entries?.categories ?? []
+  readonly property string query: search.text.trim().toLowerCase()
+  readonly property bool discovering: !!catalogue.entries && mode === 0 && !query
+  readonly property int columns: Math.max(1, Math.floor((width + Design.spacing.small)
+    / ([108, 130, 200][library.state.density ?? 1] + Design.spacing.small)))
+  function label(key) {
+    const row = catalogue.entries?.byKey[key]
+    if (row) return row.name
+    if (!scenes.includes(key)) return "Custom photo"
+    const id = key ? key.slice(6) : "alpine-lake"
+    return id.charAt(0).toUpperCase() + id.slice(1).replace(/-/g, " ")
+  }
+  function image(key) {
+    return catalogue.images[key] ?? ""
+  }
+  readonly property var groups: {
+    const data = catalogue.entries
+    if (!data) return []
+    if (discovering) return categories.map(c => ({id: c.id, name: c.name, keys: data.keys.filter(k => {
+      const row = data.byKey[k]
+      return row.featured && row.categories[0] === c.id
+    })})).filter(g => g.keys.length)
+    const keys = data.keys.filter(k => {
+      const row = data.byKey[k]
+      return (mode !== 1 || library.state.landscapeChoices?.[k] === "favorite")
+        && (mode !== 2 || !category || row.categories.includes(category))
+        && (row.name + " " + row.location).toLowerCase().includes(query)
+    })
+    return [{keys: keys.sort((a, b) => label(a).localeCompare(label(b)))}]
+  }
+  readonly property var shown: groups.reduce((list, group) => list.concat(group.keys), [])
+  DaylightCatalogue {
+    id: catalogue
+    objectName: "daylightCatalogue"
+    active: gallery.active
+    studio: gallery.library.studio
+    scenes: gallery.scenes
+    requested: gallery.shown
+    pixels: Math.ceil(gallery.width / (gallery.discovering ? Math.min(3, gallery.columns) : gallery.columns)
+      * gallery.Screen.devicePixelRatio)
+  }
   readonly property var items: scenes.includes(scene) ? scenes : [...scenes, scene]
   readonly property bool active: visible && library.browsing && scenes.length > 0
   readonly property bool editable: !library.busy && !library.applying
@@ -47,7 +108,6 @@ ColumnLayout {
   readonly property int year: instant.getFullYear()
   readonly property int today: (Date.UTC(year, instant.getMonth(), instant.getDate()) - Date.UTC(year, 0, 1)) / 86400000
   readonly property date season: new Date(year, 0, 1 + (previewDay < 0 ? today : previewDay), 12)
-  property var frames: []
   property string loaded: ""
   property string problem: ""
   readonly property date instant: {
@@ -60,7 +120,7 @@ ColumnLayout {
     time: instant.getTime(),
     seasonDate: seasonal ? Qt.formatDate(season, "yyyy-MM-dd") : "",
     ambient: !!library.ambient,
-    weather, preview: true, source: scenes.includes(scene) ? "" : scene
+    weather, preview: true, source: scene
   }) : ""
   function command(action, request) {
     return ["timeout", "-k", "2", "15", library.studio, action, request]
@@ -73,7 +133,7 @@ ColumnLayout {
       viewer.hide()
       manual = -1
       previewDay = -1
-      frames = []
+      sample = ""
       loaded = ""
     }
   }
@@ -83,7 +143,7 @@ ColumnLayout {
     onTriggered: {
       if (!gallery.request || samples.running || viewer.visible || playback.playing) return
       samples.key = gallery.request
-      samples.command = gallery.command("daylightGallery", samples.key)
+      samples.command = gallery.command("daylight", samples.key)
       samples.running = true
     }
   }
@@ -94,16 +154,14 @@ ColumnLayout {
     onExited: (code, status) => {
       if (!gallery.active) return
       if (key !== gallery.request) { debounce.restart(); return }
-      let urls
-      try { urls = JSON.parse(output.text) } catch (_) { urls = null }
-      if (code || status || !Array.isArray(urls) || urls.length !== gallery.items.length
-          || !urls.every(url => typeof url === "string" && (!url || url.startsWith("file:///")))) {
-        gallery.problem = "Landscape previews are unavailable."
+      const url = output.text.trim()
+      if (code || status || !url.startsWith("file:///")) {
+        gallery.problem = "Landscape preview unavailable."
         return
       }
-      gallery.frames = []
-      gallery.frames = urls
+      gallery.sample = ""
       gallery.loaded = key
+      gallery.sample = url
     }
   }
   component Caption: Text {
@@ -121,7 +179,10 @@ ColumnLayout {
     nameFilters: ["Images (*.png *.jpg *.jpeg *.webp *.bmp *.gif)"]
     onAccepted: gallery.picked(selectedFile.toString())
   }
-  onVisibleChanged: if (!visible) photo.close()
+  onVisibleChanged: if (!visible) {
+    photo.close()
+    discoverOffset = -1
+  }
   DaylightPlayback {
     id: playback
     objectName: "dayPlayback"
@@ -245,6 +306,13 @@ ColumnLayout {
       + (gallery.library.reduceMotion ? " Play day is off while Reduce motion is on."
         : gallery.library.onBattery ? " Play day is off on battery." : ""))
   }
+  SettingsButton {
+    visible: !!gallery.problem
+    text: "Retry preview"
+    controller: gallery.controller
+    enabled: !samples.running
+    onClicked: { gallery.problem = ""; debounce.restart() }
+  }
   Flow {
     Layout.fillWidth: true
     spacing: Design.spacing.small
@@ -269,82 +337,166 @@ ColumnLayout {
       onActivated: index => gallery.library.run("density", index)
     }
   }
-  GridLayout {
-    id: grid
+  Flow {
+    id: filters
     Layout.fillWidth: true
-    columns: Math.max(1, Math.floor((gallery.width + columnSpacing) / ([108, 130, 200][gallery.library.state.density ?? 1] + columnSpacing)))
-    columnSpacing: Design.spacing.small
-    rowSpacing: Design.spacing.row
+    visible: !!catalogue.entries
+    spacing: Design.spacing.small
     Repeater {
-      id: tiles
-      model: gallery.items.length
-      delegate: ColumnLayout {
-        id: tile
-        onActiveFocusChanged: if (activeFocus && !open.activeFocus && focus) open.forceActiveFocus(Qt.TabFocusReason)
+      model: ["Discover", "Favorites", "All scenes"]
+      delegate: SettingsButton {
         required property int index
-        readonly property string scene: gallery.items[index] ?? ""
-        readonly property bool selected: scene === gallery.scene && (gallery.selection !== null || gallery.library.mode === "daylight")
-        readonly property string label: gallery.names[index] ?? ""
-        readonly property string url: gallery.frames[index] ?? ""
+        required property string modelData
+        controller: gallery.controller
+        text: (primary ? "✓ " : "") + modelData
+        primary: gallery.mode === index
+        Accessible.role: Accessible.RadioButton
+        Accessible.checked: primary
+        onClicked: gallery.switchView(index)
+      }
+    }
+    SettingsChoice {
+      visible: gallery.mode === 2
+      controller: gallery.controller
+      Accessible.name: "Landscape category"
+      model: ["All categories", ...gallery.categories.map(c => c.name)]
+      currentIndex: gallery.categories.findIndex(c => c.id === gallery.category) + 1
+      onActivated: index => gallery.category = gallery.categories[index - 1]?.id ?? ""
+    }
+    SettingsTextField {
+      id: search
+      objectName: "sceneSearch"
+      width: Math.min(210, gallery.width)
+      controller: gallery.controller
+      placeholderText: "Search scenes or locations"
+      Accessible.name: placeholderText
+    }
+  }
+  RowLayout {
+    Layout.fillWidth: true
+    visible: !!notice.text
+    Caption {
+      id: notice
+      text: catalogue.problem || (catalogue.busy ? "Loading landscapes…"
+        : catalogue.entries && !gallery.shown.length ? gallery.mode === 1 && !gallery.query
+          ? "Use the heart on a landscape to add a favorite." : "No matching landscapes." : "")
+    }
+    SettingsButton {
+      controller: gallery.controller
+      visible: !!catalogue.problem
+      text: "Retry"
+      onClicked: catalogue.retry()
+    }
+  }
+  Repeater {
+    model: gallery.groups
+    delegate: ColumnLayout {
+      id: section
+      required property var modelData
+      Layout.fillWidth: true
+      RowLayout {
+        visible: gallery.discovering
         Layout.fillWidth: true
-        Layout.minimumWidth: 0
-        Layout.preferredWidth: 1
-        WallpaperTile {
-          id: open
-          Layout.fillWidth: true
-          Layout.preferredHeight: width * 0.62
+        Caption {
+          text: section.modelData.name ?? ""
+          color: gallery.controller.controlPrimaryText
+          font.bold: true
+        }
+        SettingsButton {
           controller: gallery.controller
-          objectName: "sceneTile" + tile.index
-          path: tile.scene
-          frame: tile.url
-          cacheFrame: false
-          applied: gallery.library.mode === "daylight" && tile.scene === gallery.library.scene
-          showFavorite: gallery.scenes.includes(tile.scene)
-          canFavorite: gallery.editable
-          liked: gallery.library.state.landscapeChoices?.[tile.scene] === "favorite"
-          onToggleFavorite: key => gallery.favorite(key)
-          onOpenActions: sceneMenu.openFor(open)
-          Accessible.name: tile.label
-          Accessible.description: [applied ? "Saved wallpaper" : "", liked ? "Favorite" : ""].filter(Boolean).join(" · ")
-          Accessible.selected: tile.selected
-          enabled: gallery.editable && !!tile.url && gallery.loaded === gallery.request && !large.running
-          Keys.onPressed: event => {
-            if (event.key === Qt.Key_F && open.showFavorite) {
-              gallery.favorite(tile.scene)
-              event.accepted = true
-              return
+          text: "See all"
+          description: "See all " + (section.modelData.name ?? "")
+          quiet: true
+          onClicked: {
+            gallery.switchView(2, section.modelData.id)
+            search.forceActiveFocus(Qt.TabFocusReason)
+          }
+        }
+      }
+      GridLayout {
+        id: grid
+        Layout.fillWidth: true
+        columns: gallery.discovering ? Math.min(3, gallery.columns) : gallery.columns
+        columnSpacing: Design.spacing.small
+        rowSpacing: Design.spacing.row
+        Repeater {
+          id: tiles
+          model: section.modelData.keys.length
+          delegate: ColumnLayout {
+            id: tile
+            onActiveFocusChanged: if (activeFocus && !open.activeFocus && focus) open.forceActiveFocus(Qt.TabFocusReason)
+            required property int index
+            readonly property string scene: section.modelData.keys[index] ?? ""
+            readonly property bool selected: scene === gallery.scene && (gallery.selection !== null || gallery.library.mode === "daylight")
+            readonly property string label: gallery.label(scene)
+            readonly property string url: gallery.image(scene)
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            Layout.preferredWidth: Math.max(1, (gallery.width - (grid.columns - 1) * grid.columnSpacing) / grid.columns)
+            Layout.maximumWidth: Layout.preferredWidth
+            Layout.alignment: Qt.AlignTop
+            WallpaperTile {
+              id: open
+              Layout.fillWidth: true
+              Layout.preferredHeight: width * 0.62
+              controller: gallery.controller
+              objectName: "sceneTile" + gallery.items.indexOf(tile.scene)
+              path: tile.scene
+              frame: tile.url
+              frameSize: Qt.size(catalogue.pixels, Math.ceil(catalogue.pixels * 9 / 16))
+              failed: !!catalogue.problem && !tile.url
+              applied: gallery.library.mode === "daylight" && tile.scene === gallery.library.scene
+              showFavorite: gallery.scenes.includes(tile.scene)
+              canFavorite: gallery.editable
+              liked: gallery.library.state.landscapeChoices?.[tile.scene] === "favorite"
+              onToggleFavorite: key => gallery.favorite(key)
+              onOpenActions: sceneMenu.openFor(open)
+              Accessible.name: tile.label
+              Accessible.description: [applied ? "Saved wallpaper" : "", liked ? "Favorite" : ""].filter(Boolean).join(" · ")
+              Accessible.selected: tile.selected
+              enabled: gallery.editable && !large.running
+              Keys.onPressed: event => {
+                if (event.key === Qt.Key_F && open.showFavorite) {
+                  gallery.favorite(tile.scene)
+                  event.accepted = true
+                  return
+                }
+                if (event.key === Qt.Key_Space) {
+                  viewer.inspect(gallery.items.indexOf(tile.scene))
+                  event.accepted = true
+                  return
+                }
+                const offset = ({[Qt.Key_Left]: -1, [Qt.Key_Right]: 1,
+                  [Qt.Key_Up]: -grid.columns, [Qt.Key_Down]: grid.columns})[event.key]
+                if (offset) {
+                  tiles.itemAt(tile.index + offset)?.forceActiveFocus(Qt.TabFocusReason)
+                  event.accepted = true
+                }
+              }
+              Keys.onReturnPressed: gallery.picked(tile.scene)
+              Keys.onEnterPressed: gallery.picked(tile.scene)
+              onClicked: gallery.picked(tile.scene)
             }
-            if (event.key === Qt.Key_Space) {
-              viewer.inspect(tile.index)
-              event.accepted = true
-              return
+            Caption {
+              text: (tile.selected ? "✓ " : "") + tile.label
+              color: gallery.controller.controlPrimaryText
+              font.bold: tile.selected
             }
-            const offset = ({[Qt.Key_Left]: -1, [Qt.Key_Right]: 1,
-              [Qt.Key_Up]: -grid.columns, [Qt.Key_Down]: grid.columns})[event.key]
-            if (offset) {
-              tiles.itemAt(tile.index + offset)?.forceActiveFocus(Qt.TabFocusReason)
-              event.accepted = true
+            RowLayout {
+              Layout.fillWidth: true
+              Caption {
+                text: [catalogue.entries?.byKey[tile.scene]?.location,
+                  gallery.library.state.landscapeChoices?.[tile.scene] === "exclude" ? "Excluded" : ""].filter(Boolean).join(" · ")
+              }
+              SettingsButton {
+                controller: gallery.controller
+                quiet: true
+                text: "…"
+                description: "Actions for " + tile.label
+                onClicked: sceneMenu.openFor(open)
+              }
             }
           }
-          Keys.onReturnPressed: gallery.picked(tile.scene)
-          Keys.onEnterPressed: gallery.picked(tile.scene)
-          onClicked: gallery.picked(tile.scene)
-        }
-        Caption {
-          text: (tile.selected ? "✓ " : "") + tile.label
-          color: gallery.controller.controlPrimaryText
-          font.bold: tile.selected
-        }
-        SettingsChoice {
-          Layout.fillWidth: true
-          visible: !!gallery.library.state.midnightRotation && gallery.members.includes(tile.scene)
-          controller: gallery.controller
-          Accessible.name: "Midnight rotation for " + tile.label
-          enabled: gallery.editable
-          readonly property var choices: ["include", "favorite", "exclude"]
-          model: ["Included", "Favorite", "Excluded"]
-          currentIndex: choices.indexOf(gallery.library.state.landscapeChoices?.[tile.scene] ?? "include")
-          onActivated: index => gallery.library.run("landscapeChoice", JSON.stringify([tile.scene, choices[index]]))
         }
       }
     }
@@ -372,6 +524,14 @@ ColumnLayout {
       enabled: gallery.editable && gallery.scenes.includes(sceneMenu.key)
       onTriggered: gallery.favorite(sceneMenu.key)
     }
+    Controls.MenuItem {
+      readonly property bool excluded: gallery.library.state.landscapeChoices?.[sceneMenu.key] === "exclude"
+      visible: !!gallery.library.state.midnightRotation && gallery.members.includes(sceneMenu.key)
+      height: visible ? implicitHeight : 0
+      enabled: visible && gallery.editable
+      text: excluded ? "Include in rotation" : "Exclude from rotation"
+      onTriggered: gallery.library.run("landscapeChoice", JSON.stringify([sceneMenu.key, excluded ? "include" : "exclude"]))
+    }
   }
   Process {
     id: large
@@ -394,8 +554,9 @@ ColumnLayout {
     property string key: ""
     readonly property int index: gallery.items.indexOf(key)
     function move(step) {
-      const target = index + step
-      if (target >= 0 && target < gallery.items.length && gallery.frames[target]) inspect(target)
+      const keys = gallery.shown.includes(key) ? gallery.shown : gallery.items
+      const target = keys[keys.indexOf(key) + step]
+      if (target !== undefined) inspect(gallery.items.indexOf(target))
     }
     function inspect(index) {
       if (playback.busy || playback.playing || large.running || !gallery.loaded || (!visible && gallery.loaded !== gallery.request)) return
@@ -409,7 +570,7 @@ ColumnLayout {
       }
       request = JSON.stringify(data)
       failed = false
-      full.source = gallery.frames[index]
+      full.source = gallery.image(key)
       showFullScreen()
       requestActivate()
       large.key = request
@@ -444,7 +605,7 @@ ColumnLayout {
     WallpaperPreviewTools {
       id: tools
       controller: gallery.controller
-      caption: (gallery.names[viewer.index] ?? "Custom photo") + (viewer.failed ? " · Full resolution unavailable" : "")
+      caption: gallery.label(viewer.key) + (viewer.failed ? " · Full resolution unavailable" : "")
       showFavorite: gallery.scenes.includes(viewer.key)
       liked: gallery.library.state.landscapeChoices?.[viewer.key] === "favorite"
       editable: gallery.editable

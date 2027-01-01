@@ -26,7 +26,7 @@ pub fn previews(input: UnixStream, out: crate::server::Output) -> io::Result<()>
 }
 
 pub fn run(args: &[OsString]) -> io::Result<()> {
-  Err(qs_backend::dayridge()?.args(args).exec())
+  Err(qs_backend::wallpaper_command(args)?.exec())
 }
 
 pub fn action(args: &[&str]) -> io::Result<String> {

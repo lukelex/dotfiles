@@ -304,12 +304,22 @@ profiles:
         dayridge:
           source: github
           repo: lukelex/dayridge
+          ref: v0.3.0
+          archive: dayridge-v0.3.0-linux-x86_64.tar.gz
+          sha256: 5049c9acb75c802c8baa95f649870e3d5d6295656347002670816e0ca36dfb32
+          files:
+            - source: dayridge
+              target: $HOME/.local/bin/dayridge
+        # v0.3.0 intercepts photo thumbnail requests as landscape CLI options.
+        dayridge-photos:
+          source: github
+          repo: lukelex/dayridge
           ref: v0.2.0
           archive: dayridge-v0.2.0-linux-x86_64.tar.gz
           sha256: 3f4e436c904f170a12a1318532bbb854501440203a982de286249d77ac8332cc
           files:
             - source: dayridge
-              target: $HOME/.local/bin/dayridge
+              target: $HOME/.local/bin/dayridge-photos
         dbus:
         ddcutil:
         etcher-bin:

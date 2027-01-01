@@ -20,7 +20,8 @@ function fixture(t) {
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   fs.mkdirSync(path.join(root, 'bin'));
   fs.mkdirSync(path.join(root, '.local/bin'), { recursive: true });
-  fs.symlinkSync(path.join(os.homedir(), '.local/bin/dayridge'), path.join(root, '.local/bin/dayridge'));
+  for (const name of ['dayridge', 'dayridge-photos'])
+    fs.symlinkSync(path.join(os.homedir(), '.local/bin', name), path.join(root, '.local/bin', name));
   fs.mkdirSync(path.join(root, 'dotfiles/linux'), { recursive: true });
   fs.writeFileSync(path.join(root, 'dotfiles/linux/variables.env'), 'LUCIDE_PATH=/icons\n');
   const file = path.join(root, 'preferences.json');
@@ -471,6 +472,23 @@ test('rotation cycles through eligible favorites, persists pause and defers full
 const studio = process.env.QS_TEST_WALLPAPER || path.join(process.env.QS_TEST_RUST_BACKEND
   ? path.dirname(process.env.QS_TEST_RUST_BACKEND)
   : path.resolve(__dirname, '../backend/target/release'), 'qs-wallpaper');
+test('installed Dayridge exposes the desktop scenes and featured thumbnails', t => {
+  const f = fixture(t);
+  const read = (...args) => {
+    const result = f.wallpaper(...args);
+    assert.equal(result.status, 0, result.stderr);
+    return JSON.parse(result.stdout);
+  };
+  const catalogue = read('scenes', '--json');
+  assert.equal(catalogue.version, 1);
+  assert.deepEqual(catalogue.scenes.map(s => s.id === 'alpine-lake' ? '' : `scene:${s.id}`),
+    read('status').daylightScenes);
+  const featured = catalogue.scenes.find(s => s.featured);
+  const result = read('thumbnails', '--json', '--scene', featured.id);
+  assert.equal(result.thumbnails[0].id, featured.id);
+  assert.ok(fs.existsSync(result.thumbnails[0].path));
+});
+
 test('additional sources, collection membership and schedule choices stay local', t => {
   const f = collectionFixture(t);
   const extra = path.join(f.root, 'other');

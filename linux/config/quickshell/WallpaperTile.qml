@@ -14,6 +14,7 @@ Controls.Button {
   required property bool canFavorite
   property bool showFavorite: true
   property bool cacheFrame: true
+  property size frameSize: Qt.size(256, 160)
   property bool failed: false
   signal toggleFavorite(string key)
   signal openActions()
@@ -34,7 +35,7 @@ Controls.Button {
       source: thumb.frame
       asynchronous: true
       cache: thumb.cacheFrame
-      sourceSize: Qt.size(256, 160)
+      sourceSize: thumb.frameSize
       fillMode: Image.PreserveAspectCrop
       clip: true
     }

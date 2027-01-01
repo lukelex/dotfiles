@@ -18,7 +18,23 @@ pub mod settings;
 pub mod systemd;
 pub mod timedated;
 pub fn dayridge() -> io::Result<std::process::Command> {
-  let mut cmd = std::process::Command::new(settings::home()?.join(".local/bin/dayridge"));
+  dayridge_command("dayridge")
+}
+
+pub fn wallpaper_command(args: &[std::ffi::OsString]) -> io::Result<std::process::Command> {
+  // v0.3.0 claims all `thumbnails` requests, including the desktop photo protocol.
+  let mut cmd = match args {
+    [op, folder, ..] if op == "thumbnails" && folder != "--json" => {
+      dayridge_command("dayridge-photos")?
+    }
+    _ => dayridge()?,
+  };
+  cmd.args(args);
+  Ok(cmd)
+}
+
+fn dayridge_command(binary: &str) -> io::Result<std::process::Command> {
+  let mut cmd = std::process::Command::new(settings::home()?.join(".local/bin").join(binary));
   cmd.env("DAYRIDGE_CONFIG", settings::file()?);
   Ok(cmd)
 }
