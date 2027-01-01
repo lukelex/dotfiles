@@ -14,7 +14,8 @@ TestCase {
 
   NotificationButton {
     id: button
-    controller: Object.assign({}, Design.palette(true), { fontFamily: "Sans" })
+    controller: Object.assign({}, Design.palette(true), { fontFamily: "Sans",
+      icon: name => Qt.resolvedUrl("../../lucide/svg/" + name + ".svg") })
     text: "Copy"
     description: "Copy notification text"
     x: 240
@@ -27,6 +28,7 @@ TestCase {
   }
 
   function test_hoverAndFocus() {
+    failOnWarning(/.*/)
     mouseMove(button, 10, 10)
     wait(100)
     verify(!hintVisible())
@@ -45,6 +47,11 @@ TestCase {
     tryVerify(hintVisible, 1000)
     mouseClick(button, 10, 10)
     compare(clicks.count, 2)
+    button.description = button.text
+    tryVerify(() => !hintVisible())
+    button.text = ""
+    button.iconName = "copy"
+    tryVerify(hintVisible, 1000)
     button.description = ""
     tryVerify(() => !hintVisible())
   }

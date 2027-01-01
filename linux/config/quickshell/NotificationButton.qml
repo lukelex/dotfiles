@@ -61,7 +61,8 @@ Controls.AbstractButton {
 
   NotificationHint {
     controller: button.controller
-    visible: button.enabled && button.description !== "" && (button.hovered || button.activeFocus)
+    visible: button.enabled && button.description !== "" && button.description !== button.text
+      && (button.hovered || button.activeFocus)
     text: button.description
   }
   HoverHandler { cursorShape: button.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor }
