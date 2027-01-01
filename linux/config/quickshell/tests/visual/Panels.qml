@@ -23,6 +23,7 @@ TestCase {
     icon: name => Qt.resolvedUrl("icons/" + name + ".svg"),
     fontFamily: Design.typography.family, currentDate: new Date(2026, 11, 27, 14, 32),
     preferences: { value: (key, fallback) => fallback }, doNotDisturb: problem,
+    toggleDoNotDisturb: () => test.quickRequest = "dnd",
     connectivity: network, vpnService: vpn,
     darkMode: dark, keepAwake: problem, brightnessBusy: problem || applyingBrightness, brightness: empty ? NaN : 72,
     themeBusy: problem, keepAwakeBusy: problem,
@@ -140,6 +141,7 @@ TestCase {
     function muteApplication(key, minutes) { if (key === "mail") duration = minutes }
     property bool reduceMotion: true
     property bool notificationSoundsMuted: false
+    function setNotificationSoundsMuted(value) { notificationSoundsMuted = value }
     property bool scheduledDndActive: test.problem
     property bool allowCriticalDuringDnd: true
     property string dndScheduleStatus: test.problem ? "Quiet hours active" : ""
@@ -684,6 +686,24 @@ TestCase {
       keyClick(Qt.Key_Return)
       tryCompare(test, "joined", "Cafe")
       compare(field.text, "")
+    }
+    if (data.type === "Notifications" && data.size === 300 && !empty) {
+      const more = findChild(canvas, "notificationOverflow")
+      const item = title => labels(test.Window.window.contentItem, title)[0]
+      const sounds = problem ? "Unmute notification sounds" : "Mute notification sounds"
+      const dnd = problem ? "Turn off Do Not Disturb" : "Turn on Do Not Disturb"
+      quickRequest = ""
+      mouseClick(more)
+      tryVerify(() => !!item(sounds))
+      mouseClick(item(sounds))
+      tryCompare(notices, "notificationSoundsMuted", !problem)
+      compare(quickRequest, "")
+      mouseClick(more)
+      tryVerify(() => !!item(dnd))
+      mouseClick(item(dnd))
+      tryCompare(test, "quickRequest", "dnd")
+      compare(notices.notificationSoundsMuted, !problem)
+      notices.notificationSoundsMuted = problem
     }
     if (data.type === "Notifications" && empty) {
       const initialHeight = popup.height

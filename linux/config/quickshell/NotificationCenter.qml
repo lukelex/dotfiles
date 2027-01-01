@@ -1268,11 +1268,11 @@ PinnableCenter {
       id: headerMenu
       host: popup
       Controls.Action {
-        text: "Do Not Disturb: " + (popup.controller.doNotDisturb ? "on" : "off")
+        text: popup.controller.doNotDisturb ? "Turn off Do Not Disturb" : "Turn on Do Not Disturb"
         onTriggered: popup.controller.toggleDoNotDisturb()
       }
       Controls.Action {
-        text: "Notification sounds: " + (popup.service.notificationSoundsMuted ? "muted" : "on")
+        text: popup.service.notificationSoundsMuted ? "Unmute notification sounds" : "Mute notification sounds"
         onTriggered: popup.service.setNotificationSoundsMuted(!popup.service.notificationSoundsMuted)
       }
       Controls.Action {
@@ -1341,6 +1341,7 @@ PinnableCenter {
 
         HeaderIconButton {
           id: overflowButton
+          objectName: "notificationOverflow"
           visible: popup.compactHeader
           anchors.right: modeButton.left
           anchors.rightMargin: 8
