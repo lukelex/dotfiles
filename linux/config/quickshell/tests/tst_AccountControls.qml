@@ -18,8 +18,11 @@ TestCase {
     notificationService: { reduceMotion: true }
   })
   signal shown()
+  signal focused()
+  function requestOpen(pin) { pinned = pin }
   signal escapeRequested(var event)
-  property QtObject service: QtObject {
+  property SessionFixture service: SessionFixture {}
+  component SessionFixture: QtObject {
     property var current: ({name: "test"})
     property var sessionInfo: ({suspend: true, switchUser: true, started: Date.now() - 185040000})
     property string sessionBusy: ""
@@ -37,6 +40,44 @@ TestCase {
   }
   function button(name) {
     return findChild(panel, name)
+  }
+  function init() {
+    panel.width = 400
+    pinned = true
+    service.calls = 0
+    service.sessionBusy = ""
+    service.sessionError = ""
+    service.sessionInfo = { suspend: true, switchUser: true }
+    fixture.shown()
+  }
+  function test_previewConfirmation() {
+    pinned = false
+    waitForRendering(panel, 250)
+    mouseClick(button("shutdown"))
+    verify(pinned)
+    panel.forceActiveFocus()
+    fixture.focused()
+    verify(button("cancel").activeFocus)
+    keyClick(Qt.Key_Return)
+    verify(button("shutdown").activeFocus)
+    compare(service.calls, 0)
+  }
+  function test_resizeNavigation() {
+    panel.width = 310
+    service.sessionInfo = { hibernate: true, switchUser: true }
+    button("hibernate").forceActiveFocus()
+    keyClick(Qt.Key_Down)
+    verify(button("logout").activeFocus)
+    keyClick(Qt.Key_Down)
+    verify(button("reboot").activeFocus)
+    keyClick(Qt.Key_Down)
+    verify(button("shutdown").activeFocus)
+    keyClick(Qt.Key_Up)
+    verify(button("reboot").activeFocus)
+    panel.width = 400
+    keyClick(Qt.Key_Left)
+    verify(button("logout").activeFocus)
+    compare(service.calls, 0)
   }
   function test_confirmation() {
     const restart = button("reboot")
@@ -65,6 +106,7 @@ TestCase {
     service.sessionBusy = ""
     service.sessionError = "Restart failed"
     compare(findChild(panel, "feedback").text, service.sessionError)
+    verify(Qt.colorEqual(button("feedback").color, controller.controlWarningText))
   }
   function test_layout() {
     verify(!button("hibernate").visible)

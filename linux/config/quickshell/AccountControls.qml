@@ -22,6 +22,7 @@ ColumnLayout {
   Connections {
     target: controls.popup
     function onShown() { controls.refresh() }
+    function onFocused() { if (controls.pending) cancel.forceActiveFocus() }
     function onEscapeRequested(event) { event.accepted = controls.cancelConfirmation() }
   }
   Connections {
@@ -116,6 +117,7 @@ ColumnLayout {
       if (entry.confirm) {
         controls.previous = this
         controls.pending = entry
+        if (!controls.popup.pinned) controls.popup.requestOpen(true)
         if (controls.popup.pinned) cancel.forceActiveFocus()
       } else {
         controls.submit(entry)
@@ -139,7 +141,7 @@ ColumnLayout {
     SessionCommand {
       id: switchUser
       visible: !!controls.info.switchUser
-      KeyNavigation.down: hibernate.visible ? hibernate : suspend.visible ? suspend : restart
+      KeyNavigation.down: hibernate.visible ? hibernate : suspend.visible ? suspend : exitCommands.columns === 1 ? logout : restart
       entry: ({name: "Switch user", action: "switch-user", symbol: "user"})
     }
   }
@@ -158,7 +160,7 @@ ColumnLayout {
       id: hibernate
       visible: !!controls.info.hibernate
       KeyNavigation.up: switchUser.visible ? switchUser : lock
-      KeyNavigation.down: restart
+      KeyNavigation.down: exitCommands.columns === 1 ? logout : restart
       entry: ({name: "Hibernate", action: "hibernate", symbol: "moon-star"})
     }
   }
@@ -169,24 +171,29 @@ ColumnLayout {
     color: controls.popup.controller.controlSurfaceBorder
   }
   Commands {
+    id: exitCommands
     visible: !controls.pending && !!controls.service.sessionInfo
     columns: controls.width < 340 ? 1 : 3
     SessionCommand {
       id: logout
       entry: ({action: "logout", name: "Log out", symbol: "log-out", confirm: true})
-      KeyNavigation.right: restart
+      KeyNavigation.right: exitCommands.columns === 3 ? restart : null
+      KeyNavigation.down: exitCommands.columns === 1 ? restart : null
       KeyNavigation.up: suspend.visible ? suspend : hibernate.visible ? hibernate : lock
     }
     SessionCommand {
       id: restart
       entry: ({action: "reboot", name: "Restart", symbol: "refresh-cw", confirm: true})
-      KeyNavigation.right: shutdown
-      KeyNavigation.up: hibernate.visible ? hibernate : suspend.visible ? suspend : lock
+      KeyNavigation.right: exitCommands.columns === 3 ? shutdown : null
+      KeyNavigation.left: exitCommands.columns === 3 ? logout : null
+      KeyNavigation.down: exitCommands.columns === 1 ? shutdown : null
+      KeyNavigation.up: exitCommands.columns === 1 ? logout : hibernate.visible ? hibernate : suspend.visible ? suspend : lock
     }
     SessionCommand {
       id: shutdown
       entry: ({action: "shutdown", name: "Shut down", symbol: "power", confirm: true})
-      KeyNavigation.up: restart.KeyNavigation.up
+      KeyNavigation.left: exitCommands.columns === 3 ? restart : null
+      KeyNavigation.up: exitCommands.columns === 1 ? restart : restart.KeyNavigation.up
     }
   }
   PageText {
@@ -223,6 +230,8 @@ ColumnLayout {
   PageText {
     objectName: "feedback"
     controller: controls.popup.controller
+    color: !controls.busy && controls.service.sessionError
+      ? controller.controlWarningText : controller.controlSecondaryText
     visible: !controls.pending && !!text
     text: controls.busy ? controls.service.sessionBusy + "…"
       : !controls.service.sessionInfo ? "Checking session options…" : controls.service.sessionError
