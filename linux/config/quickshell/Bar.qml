@@ -941,6 +941,7 @@ Scope {
 
   IpcHandler {
     target: "pickbolt"
+    function doctor(): string { return root.applicationPicker?.registry.doctor() ?? "Picker unavailable" }
     function open(): string { return root.openApplications() }
     function close(): void { root.applicationPicker?.requestClose() }
     function toggle(): string {
