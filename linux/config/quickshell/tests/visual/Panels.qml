@@ -64,13 +64,23 @@ TestCase {
   }
   property string tunnel: ""
   property string selectedVpn: ""
+  property string vpnState: ""
+  property string vpnAction: ""
   readonly property var vpn: ({
-    recentLocations: ["Sweden", "Canada", "United_States"], locations: ["Sweden", "United_States"],
+    recentLocations: ["Sweden", "Canada", "United_States"],
+    locations: vpnState === "locations" ? [] : ["Sweden", "United_States"],
     selectLocation: location => test.selectedVpn = location,
-    installed: !empty, busy: false, connected: false, statusKnown: !problem,
-    statusText: problem ? "Status unavailable" : "Disconnected", error: "", locationsError: "",
-    statusError: problem ? "Check the NordVPN daemon." : "", selectedLocation: "",
-    locationOptions: [{ value: "", label: "Recommended" }]
+    connectLocation: location => test.vpnAction = location,
+    refreshLocations: () => test.vpnAction = "locations",
+    refresh: () => test.vpnAction = "status",
+    installed: !empty, busy: vpnState === "pending", connected: vpnState === "edited", statusKnown: !problem,
+    pending: vpnState === "pending", requestedConnected: true, requestedLocation: "United_States",
+    refreshing: false, destinationEdited: vpnState === "edited",
+    statusText: problem ? "Status unavailable" : vpnState === "edited" ? "Connected / Sweden" : "Disconnected",
+    error: "", locationsError: vpnState === "locations" ? "Could not load destinations." : "",
+    statusError: problem ? "Check the NordVPN daemon." : "",
+    selectedLocation: ["edited", "pending"].includes(vpnState) ? "United_States" : "",
+    locationOptions: [{ value: "", label: "Recommended" }, { value: "United_States", label: "United States" }]
   })
   property string joined: ""
   QtObject {
@@ -105,6 +115,9 @@ TestCase {
   })
   QtObject {
     id: notices
+    property bool longText: false
+    property int lastRead: 0
+    function markRead(id) { lastRead = id }
     function appKey(record) { return record.appName.toLowerCase() }
     property var temporaryMutes: test.problem ? [{ key: "mail", name: "Mail", until: now + 1800000 }] : []
     property int duration: 0
@@ -122,11 +135,12 @@ TestCase {
     property bool read: false
     property var unreadIds: new Set(test.empty || read ? [] : [1, 2])
     property var history: test.empty ? [] : [1, 2, 3].map(id => ({ id, appName: id === 1 ? "Browser" : "Mail",
-      summary: id === 1 ? "Download complete" : "New message", body: id === 1 ? "Report.pdf" : "Hello",
+      summary: id === 1 ? (longText ? "Download complete: all project documents and supporting material are ready to review in the shared folder" : "Download complete") : "New message",
+      body: id === 1 ? "Report.pdf" : "Hello",
       time: now - id * 60000, urgency: test.problem && id === 1 ? "critical" : "normal" }))
     property var historyGroups: test.empty ? [] : [{ key: "app", records: history.slice(0, 1) }, { key: "mail", records: history.slice(1) }]
     function iconFor(record) { return { kind: "lucide", source: "bell" } }
-    function timeAgo(record) { return "2 min ago" }
+    function timeAgo(record) { return "2m" }
     function exactTime(record) { return "14:30" }
     function canActivate(record) { return false }
     function displayBody(record) { return record.body }
@@ -153,7 +167,8 @@ TestCase {
     for (const type of ["VPN", "Power", "Sound", "Network", "Today", "Notifications", "Gamepads", "Control"])
       for (const palette of ["light", "dark"])
         for (const size of type === "Today" ? [300, 432, 640] : [300, 432])
-          for (const state of ["normal", "empty", "problem", ...(type === "Power" ? ["charging", "pending-charge"] : [])])
+          for (const state of ["normal", "empty", "problem", ...(type === "Power" ? ["charging", "pending-charge"]
+            : type === "VPN" ? ["edited", "pending", "locations"] : type === "Notifications" ? ["long"] : [])])
             rows.push({ tag: [type, palette, size, state].join("-"), type, size, palette, state })
     return rows
   }
@@ -189,9 +204,12 @@ TestCase {
   function test_render(data) {
     failOnWarning(/.*/)
     notices.read = false
+    notices.longText = data.state === "long"
+    notices.lastRead = 0
     dark = data.palette === "dark"
     empty = data.state === "empty"
     problem = data.state === "problem"
+    vpnState = data.type === "VPN" ? data.state : ""
     powerState = ["charging", "pending-charge"].includes(data.state) ? data.state : "discharging"
     screenWidth = data.size + 24
     const media = Qt.createComponent("../../Quickshell/Services/Mpris/PlayerFixture.qml")
@@ -249,6 +267,12 @@ TestCase {
       compare(labels(canvas, problem ? "Battery: 8% · Low" : "Battery: 74%").length, 1)
     }
     if (data.type === "Notifications" && empty) verify(canvas.height < 200)
+    if (data.type === "Notifications" && !empty) {
+      compare(labels(canvas, "Show more").length, notices.longText ? 1 : 0)
+      const sender = labels(canvas, "Browser")[0]
+      const age = labels(canvas, "2m")[0]
+      verify(!sender.truncated && age.mapToItem(sender, 0, 0).x >= sender.width)
+    }
     if (data.type === "Network" && !empty) {
       const add = findChild(canvas, "addHiddenNetwork")
       verify(add.visible && add.mapToItem(canvas, 0, 0).y < 52)
@@ -283,6 +307,17 @@ TestCase {
       if (problem) compare(labels(canvas, "Stale weather data · Refresh failed").length, 1)
     }
     grabImage(canvas).save(data.tag + ".png")
+    if (notices.longText) {
+      const summary = labels(canvas, notices.history[0].summary)[0]
+      verify(summary.truncated)
+      mouseClick(labels(canvas, "Show more")[0])
+      tryCompare(summary, "truncated", false)
+      compare(notices.lastRead, 1)
+      canvas.height = popup.height
+      waitForRendering(canvas, 250)
+      mouseClick(labels(canvas, "Show less")[0])
+      tryCompare(summary, "truncated", true)
+    }
     if (data.type === "Today") {
       popup.changeMonth(-3)
       const month = findChild(canvas, "calendarMonth")
@@ -323,9 +358,31 @@ TestCase {
       if (!empty) {
         tunnel = ""
         selectedVpn = ""
+        vpnAction = ""
         compare(labels(canvas, "Canada").length, 0)
-        mouseClick(labels(canvas, "United States")[0])
-        compare(selectedVpn, "United_States")
+        const choice = findChild(canvas, "vpnDestination")
+        if (vpnState === "edited") {
+          compare(choice.displayText, "United States")
+          verify(!choice.contentItem.truncated)
+          compare(labels(canvas, "Connected / Sweden").length, 1)
+          mouseClick(findChild(canvas, "applyVpnLocation"))
+          compare(vpnAction, "United_States")
+        } else if (vpnState === "pending") {
+          verify(!choice.enabled)
+          const status = labels(canvas, "Connecting to United States…")[0]
+          verify(status && !status.truncated && status.paintedWidth <= status.width + 1)
+        } else if (vpnState === "locations") {
+          mouseClick(findChild(canvas, "retryVpnLocations"))
+          compare(vpnAction, "locations")
+        } else {
+          mouseClick(labels(canvas, "United States")[0])
+          compare(selectedVpn, "United_States")
+          compare(vpnAction, "")
+          if (problem) {
+            mouseClick(labels(canvas, "Retry")[0])
+            compare(vpnAction, "status")
+          }
+        }
         compare(tunnel, "")
         mouseClick(labels(canvas, problem ? "Disconnect" : "Connect")[0])
         compare(tunnel, problem ? "vpn:work:/active/1" : "vpn:work:")

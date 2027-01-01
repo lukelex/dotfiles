@@ -281,7 +281,9 @@ PinnableCenter {
         spacing: 3
 
         Row {
-          height: dismissButton.height
+          readonly property real metadataWidth: width - dismissButton.width - copyButton.width
+            - senderButton.width - spacing * 3
+          height: Math.max(dismissButton.height, appLabel.height)
           spacing: 6
           width: parent.width
 
@@ -294,8 +296,7 @@ PinnableCenter {
             font.pixelSize: Design.typography.caption
             text: card.record.appName
             textFormat: Text.PlainText
-            width: Math.max(0, parent.width - (timeLabel.visible ? timeLabel.width + parent.spacing : 0)
-              - dismissButton.width - copyButton.width - senderButton.width - parent.spacing * 3)
+            width: Math.max(0, parent.metadataWidth - (timeLabel.visible ? timeLabel.width + parent.spacing : 0))
             activeFocusOnTab: popup.pinned && truncated
             HoverHandler { id: appHover }
             NotificationHint {
@@ -307,14 +308,14 @@ PinnableCenter {
 
           Text {
             id: timeLabel
-            visible: parent.width >= 230
+            visible: parent.metadataWidth >= Math.min(appLabel.implicitWidth, 64) + width + parent.spacing
 
             anchors.baseline: appLabel.baseline
             color: card.controller.controlSecondaryText
             font.family: card.controller.fontFamily
             font.pixelSize: 10
             text: popup.service.timeAgo(card.record)
-            width: Math.max(28, implicitWidth)
+            width: Math.ceil(implicitWidth)
             horizontalAlignment: Text.AlignRight
             Accessible.name: popup.service.exactTime(card.record)
             HoverHandler { id: timeHover }
@@ -355,6 +356,7 @@ PinnableCenter {
           width: parent.width
           font.bold: card.unread
           Accessible.name: (card.unread ? "Unread. " : "") + card.record.appName + ": " + text
+          Accessible.description: popup.service.exactTime(card.record)
           color: card.controller.controlPrimaryText
           elide: Text.ElideRight
           font.family: card.controller.fontFamily
@@ -362,7 +364,7 @@ PinnableCenter {
           text: (Design.criticalNotice(card.record) ? "Critical · " : "") + card.record.summary
           textFormat: Text.PlainText
           wrapMode: Text.Wrap
-          maximumLineCount: card.expanded ? 2147483647 : 1
+          maximumLineCount: card.expanded ? 2147483647 : 2
         }
 
         Text {
@@ -389,6 +391,7 @@ PinnableCenter {
           focusPolicy: popup.pinned ? Qt.TabFocus : Qt.NoFocus
           hoverEnabled: true
           Accessible.name: card.expanded ? "Collapse notification text" : "Read full notification"
+          Accessible.expanded: card.expanded
           Keys.onReturnPressed: event => { if (!event.isAutoRepeat) clicked() }
           Keys.onEnterPressed: event => { if (!event.isAutoRepeat) clicked() }
           onClicked: {
@@ -749,6 +752,8 @@ PinnableCenter {
       Accessible.name: (header.latest ? header.latest.appName : "") + "; "
         + (unread ? unread + " unread; " : "")
         + notificationGroup.records.length + " notifications; " + (notificationGroup.expanded ? "collapse" : "expand")
+      Accessible.expanded: notificationGroup.expanded
+      Accessible.description: groupSummary.text + "; " + groupStatus.Accessible.name
       Accessible.onPressAction: notificationGroup.toggleExpanded()
       Keys.onSpacePressed: event => { if (!event.isAutoRepeat) notificationGroup.toggleExpanded() }
       Keys.onReturnPressed: event => { if (!event.isAutoRepeat) notificationGroup.toggleExpanded() }
@@ -846,8 +851,11 @@ PinnableCenter {
         }
 
         Text {
+          id: groupSummary
           color: notificationGroup.controller.controlPrimaryText
           elide: Text.ElideRight
+          wrapMode: Text.Wrap
+          maximumLineCount: 2
           font.family: notificationGroup.controller.fontFamily
           font.pixelSize: 12
           font.bold: true

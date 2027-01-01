@@ -8,6 +8,7 @@ Rectangle {
   id: action
   required property string title
   property string subtitle: ""
+  property bool wrapSubtitle: false
   property string failure: ""
   property string qualityText: ""
   property color qualityColor: action.host.controller.controlSecondaryText
@@ -96,6 +97,8 @@ Rectangle {
       ConnectivityLabel {
         id: statusText
         host: action.host
+        wrapMode: action.wrapSubtitle ? Text.Wrap : Text.NoWrap
+        elide: action.wrapSubtitle ? Text.ElideNone : Text.ElideRight
         width: Math.min(implicitWidth, Math.max(0, parent.width - qualityLabel.width))
         text: action.qualityText ? action.subtitle.slice(0, -action.qualityText.length) : action.subtitle
       }

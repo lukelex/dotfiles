@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "DesignTokens.js" as Design
 
 Column {
   id: vpn
@@ -14,12 +15,14 @@ Column {
   Action {
     width: parent.width
     title: "NordVPN"
+    wrapSubtitle: true
     iconName: "globe"
     radioSwitch: true
     active: vpn.service.connected
     enabled: vpn.service.installed && !vpn.service.busy
       && vpn.service.statusKnown
-    subtitle: vpn.service.statusText
+    subtitle: vpn.service.pending && vpn.service.requestedConnected && vpn.service.requestedLocation
+      ? "Connecting to " + vpn.service.requestedLocation.replace(/_/g, " ") + "…" : vpn.service.statusText
     onActivated: {
       vpn.popup.requestOpen()
       vpn.service.toggle()
@@ -34,7 +37,7 @@ Column {
       id: failure
       anchors.verticalCenter: parent.verticalCenter
       width: parent.width - (retry.visible ? retry.width + parent.spacing : 0)
-      text: vpn.service.error || vpn.service.statusError || vpn.service.locationsError || ""
+      text: vpn.service.error || vpn.service.statusError || ""
       color: vpn.popup.controller.controlWarningText
       elide: Text.ElideNone
       wrapMode: Text.Wrap
@@ -43,9 +46,10 @@ Column {
       id: retry
       controller: vpn.popup.controller
       visible: vpn.service.installed && !vpn.service.statusKnown
+      enabled: !vpn.service.refreshing && !vpn.service.busy
       focusPolicy: vpn.popup.pinned ? Qt.StrongFocus : Qt.NoFocus
       iconName: "refresh-cw"
-      text: "Retry"
+      text: vpn.service.refreshing ? "Checking…" : "Retry"
       description: "Refresh VPN status"
       onClicked: vpn.service.refresh()
     }
@@ -83,48 +87,86 @@ Column {
     }
   }
 
-  Row {
+  Grid {
+    id: destination
     width: parent.width
-    height: visible ? vpnLocations.implicitHeight : 0
-    spacing: 10
+    columnSpacing: Design.spacing.small
+    rowSpacing: Design.spacing.tight
+    verticalItemAlignment: Grid.AlignVCenter
+    columns: width >= destinationLabel.implicitWidth + columnSpacing + vpnLocations.preferredEditorWidth
+      + editor.actionSpace ? 2 : 1
     visible: vpn.service.installed
 
     Label {
-      anchors.verticalCenter: parent.verticalCenter
+      id: destinationLabel
       text: "Destination"
-      width: 80
     }
 
-    SettingsChoice {
-      id: vpnLocations
+    Row {
+      id: editor
+      spacing: Design.spacing.small
+      readonly property real actionSpace: applyVpnLocation.visible ? applyVpnLocation.width + spacing : 0
+      width: destination.width - (destination.columns === 2 ? destinationLabel.width + destination.columnSpacing : 0)
 
+      SettingsChoice {
+        id: vpnLocations
+        objectName: "vpnDestination"
+
+        anchors.verticalCenter: parent.verticalCenter
+        enabled: !vpn.service.busy
+        controller: vpn.popup.controller
+        focusPolicy: vpn.popup.pinned ? Qt.StrongFocus : Qt.NoFocus
+        model: vpn.service.locationOptions
+        textRole: "label"
+        valueRole: "value"
+        currentIndex: vpn.service.locationOptions.findIndex(option => option.value === vpn.service.selectedLocation)
+        width: Math.max(1, parent.width - editor.actionSpace)
+        Accessible.name: "VPN destination"
+        onPressedChanged: { if (pressed) vpn.popup.requestOpen(true) }
+        onActivated: index => vpn.service.selectLocation(model[index].value)
+      }
+
+      SettingsButton {
+        id: applyVpnLocation
+        objectName: "applyVpnLocation"
+        controller: vpn.popup.controller
+        focusPolicy: vpn.popup.pinned ? Qt.StrongFocus : Qt.NoFocus
+        text: "Apply"
+        primary: true
+        visible: vpn.service.connected && vpn.service.destinationEdited
+        enabled: !vpn.service.busy
+        description: "Connect to " + vpnLocations.displayText
+        onClicked: {
+          const location = vpn.service.selectedLocation
+          vpn.popup.requestOpen(true)
+          vpn.service.connectLocation(location)
+        }
+      }
+    }
+  }
+
+  Row {
+    width: parent.width
+    spacing: Design.spacing.small
+    visible: !!vpn.service.locationsError
+    Label {
+      width: parent.width - reload.width - parent.spacing
       anchors.verticalCenter: parent.verticalCenter
-      enabled: !vpn.service.busy
+      text: vpn.service.locationsError
+      color: vpn.popup.controller.controlWarningText
+      wrapMode: Text.Wrap
+      elide: Text.ElideNone
+    }
+    SettingsButton {
+      id: reload
+      objectName: "retryVpnLocations"
       controller: vpn.popup.controller
       focusPolicy: vpn.popup.pinned ? Qt.StrongFocus : Qt.NoFocus
-      model: vpn.service.locationOptions
-      textRole: "label"
-      valueRole: "value"
-      currentIndex: vpn.service.locationOptions.findIndex(option => option.value === vpn.service.selectedLocation)
-      width: parent.width - 90 - (applyVpnLocation.visible ? applyVpnLocation.width + 10 : 0)
-      Accessible.name: "VPN destination"
-      onPressedChanged: { if (pressed) vpn.popup.requestOpen(true) }
-      onActivated: index => vpn.service.selectLocation(model[index].value)
-    }
-
-    Action {
-      id: applyVpnLocation
-      anchors.verticalCenter: parent.verticalCenter
-      width: 64
-      height: 32
-      title: "Apply"
-      visible: vpn.service.connected && vpn.service.destinationEdited
-      enabled: !vpn.service.busy
-      Accessible.name: "Connect to selected VPN destination"
-      onActivated: {
-        vpn.popup.requestOpen(true)
-        vpn.service.connectLocation(vpn.service.selectedLocation)
-      }
+      enabled: !vpn.service.refreshing && !vpn.service.busy
+      iconName: "refresh-cw"
+      text: vpn.service.refreshing ? "Loading…" : "Retry"
+      description: "Reload VPN destinations"
+      onClicked: vpn.service.refreshLocations()
     }
   }
 }
