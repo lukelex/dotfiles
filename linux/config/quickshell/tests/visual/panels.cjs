@@ -46,11 +46,11 @@ ColumnLayout {
 }`);
   mock('Quickshell', {
     Scope: 'QtObject { default property list<QtObject> children }',
-    QsMenuAnchor: `QtObject {
+    QsMenuAnchor: `Item {
       property var menu
       component Anchor: QtObject { property var item }
       property Anchor anchor: Anchor {}
-      property bool visible: false
+      visible: false
       signal closed()
       function open() { visible = true }
       function close() { visible = false; closed() }

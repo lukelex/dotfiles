@@ -8,13 +8,15 @@ import QtQuick.Controls as Controls
 
 Item {
   id: tray
+  objectName: "systemTray"
 
   required property var controller
   required property var panel
 
   readonly property var items: SystemTray.items
   readonly property bool available: items.values.length > 0
-  readonly property bool menuOpen: menuAnchor.visible
+  // Keep the panel open during the deferred handoff to the native menu.
+  readonly property bool menuOpen: !!activeMenuCell || menuAnchor.visible
   property var activeMenuCell: null
   property var activeMenuItem: null
 
@@ -157,6 +159,11 @@ Item {
               Keys.onReturnPressed: event => { if (!event.isAutoRepeat) activateItem() }
               Keys.onEnterPressed: event => { if (!event.isAutoRepeat) activateItem() }
               Keys.onPressed: event => {
+                if (event.key === Qt.Key_F10 && event.modifiers === Qt.ShiftModifier) {
+                  event.accepted = true
+                  if (!event.isAutoRepeat) tray.openMenu(cell.modelData, cell)
+                  return
+                }
                 if (event.modifiers !== Qt.NoModifier) return
                 const columns = iconGrid.columns
                 const column = index % columns
@@ -174,7 +181,13 @@ Item {
                 if (next >= 0 && next < cells.count && next !== index)
                   cells.itemAt(next)?.forceActiveFocus()
               }
-              Keys.onMenuPressed: tray.openMenu(cell.modelData, cell)
+              Keys.onMenuPressed: event => {
+                if (!event.isAutoRepeat) tray.openMenu(cell.modelData, cell)
+              }
+              Keys.onEscapePressed: event => {
+                event.accepted = tray.menuOpen
+                if (event.accepted) tray.closeMenu()
+              }
               onActiveFocusChanged: {
                 if (!activeFocus) {
                   if (!mouseArea.containsMouse && hint.cell === cell) hint.cell = null
@@ -288,6 +301,7 @@ Item {
 
   QsMenuAnchor {
     id: menuAnchor
+    objectName: "trayMenuAnchor"
 
     menu: tray.activeMenuItem ? tray.activeMenuItem.menu : null
     anchor.item: tray.activeMenuCell

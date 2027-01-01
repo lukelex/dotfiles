@@ -147,6 +147,8 @@ TestCase {
   }
   Item {
     id: panel
+    function cancelHoverClose() {}
+    function requestHoverClose() {}
     property var notificationCenter: notices
     property bool historyPinned: false
     function showNotifications(pin) { historyPinned = pin }
@@ -277,6 +279,18 @@ TestCase {
   }
   property int toggles: 0
   property string trayAction: ""
+  QtObject {
+    id: menuApp
+    property string id: "app0"
+    property string title: ""
+    property string icon: ""
+    property int status: 0
+    property bool onlyMenu: false
+    property bool hasMenu: true
+    property QtObject menu: QtObject {}
+    function activate() { test.trayAction = "activate" }
+    function secondaryActivate() { test.trayAction = "secondary" }
+  }
   component Player: QtObject {
     required property string identity
     property string dbusName: identity
@@ -313,9 +327,9 @@ TestCase {
       const tray = Qt.createComponent("../../Quickshell/Services/SystemTray/TrayFixture.qml")
       compare(tray.status, Component.Ready, tray.errorString())
       const fixture = createTemporaryObject(tray, test)
-      fixture.setItems(Array.from({ length: empty ? 0 : problem ? 28 : 4 }, (_, index) => ({
-        id: "app" + index, title: index ? "App " + index : "", tooltipTitle: "", tooltipDescription: "",
-        status: index % 3, onlyMenu: false, icon: index ? theme.icon(["bell", "moon", "wifi", "globe"][index % 4]) : "",
+      fixture.setItems(Array.from({ length: empty ? 0 : problem ? 28 : 4 }, (_, index) => index === 0 ? menuApp : ({
+        id: "app" + index, title: "App " + index, tooltipTitle: "", tooltipDescription: "",
+        status: index % 3, onlyMenu: false, icon: theme.icon(["bell", "moon", "wifi", "globe"][index % 4]),
         activate: () => test.trayAction = "activate", secondaryActivate: () => test.trayAction = "secondary"
       })))
     }
@@ -490,6 +504,18 @@ TestCase {
         compare(trayAction, "secondary")
         keyClick(Qt.Key_Enter)
         compare(trayAction, "activate")
+        const anchor = findChild(canvas, "trayMenuAnchor")
+        trayAction = ""
+        keyClick(Qt.Key_F10, Qt.ShiftModifier)
+        compare(anchor.anchor.item, cell)
+        verify(findChild(canvas, "systemTray").menuOpen)
+        tryCompare(anchor, "visible", true)
+        keyClick(Qt.Key_Escape)
+        verify(!anchor.visible && cell.activeFocus)
+        keyClick(Qt.Key_Menu)
+        tryCompare(anchor, "visible", true)
+        keyClick(Qt.Key_Escape)
+        compare(trayAction, "")
       }
       panel.historyPinned = false
       const history = findChild(canvas, "notificationHistory")
