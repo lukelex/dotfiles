@@ -65,11 +65,35 @@ Scope {
   property var accountTarget: null
   readonly property AccountService accounts: AccountService {}
   property var audioOutputTarget: null
-  readonly property ClipboardService clipboardService: ClipboardService { preferences: root.preferences }
+  readonly property var clipboardService: applicationPicker?.clipboardService ?? null
+  readonly property QtObject pickerClipboard: QtObject {
+    readonly property string directory: decodeURIComponent(State.local("clipboard").slice(7))
+    readonly property bool enabled: root.preferences.ready && root.preferences.value("desktop.clipboardEnabled", false)
+    readonly property int limit: root.preferences.value("desktop.clipboardLimit", 100)
+    readonly property int mib: root.preferences.value("desktop.clipboardMiB", 128)
+  }
+  readonly property var pickerBackend: preferences.backend
+  readonly property string pickerAiAdapter: "opencode"
+  readonly property var pickerSessionCommands: ({
+    lock: ["u_exit", "lock"], suspend: ["u_exit", "suspend"],
+    reboot: ["u_exit", "reboot"], shutdown: ["u_exit", "shutdown"],
+    logout: ["u_exit", "logout"]
+  })
+  // Only these desktop capabilities are part of the external plugin host.
+  readonly property QtObject pickerServices: QtObject {
+    readonly property var settings: root.systemSettings
+    readonly property var vpn: root.vpnService
+    readonly property bool batteryAvailable: root.batteryAvailable
+    function openSettings(screen, section) { root.openSystemSettings(screen, section) }
+  }
+  readonly property bool pickerReducedMotion: notificationService?.reduceMotion ?? true
+  readonly property string pickerStoragePrefix: "dotfiles.picker"
+  readonly property url pickerHistoryLocation: State.local("application-picker.conf")
   readonly property var applicationPicker: pickerLoader.instance?.picker ?? null
   OptionalModule {
     id: pickerLoader
-    module: root.hyprlandSession ? "WaylandPickerWindow.qml" : "X11PickerWindow.qml"
+    module: StandardPaths.writableLocation(StandardPaths.HomeLocation) + "/projects/pickbolt/ui/"
+      + (root.hyprlandSession ? "WaylandPickerWindow.qml" : "X11PickerWindow.qml")
     initialProperties: () => ({ controller: root })
   }
   readonly property var systemSettings: settingsLoader.item
@@ -912,7 +936,21 @@ Scope {
   function openApplications(prefix = "") {
     const panel = root.focusedPanel()
     if (!panel?.prepareOpen(root.applicationPicker)) return "unavailable"
-    return root.applicationPicker.open(panel, prefix) ? "ok" : "unavailable"
+    return root.applicationPicker.open(panel.screen, prefix) ? "ok" : "unavailable"
+  }
+
+  IpcHandler {
+    target: "pickbolt"
+    function open(): string { return root.openApplications() }
+    function close(): void { root.applicationPicker?.requestClose() }
+    function toggle(): string {
+      if (!root.applicationPicker?.host.visible) return root.openApplications()
+      root.applicationPicker.requestClose()
+      return "ok"
+    }
+    function commands(): string {
+      return Array.from(root.applicationPicker?.registry.routes.keys() ?? []).join(" ")
+    }
   }
 
   // A connection is a single open request. Keep the shortcut off the Qt

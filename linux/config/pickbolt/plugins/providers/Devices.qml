@@ -1,17 +1,41 @@
 pragma ComponentBehavior: Bound
 import QtQml
 
-PickerPlugin {
+QtObject {
   id: devices
-  required property var controller
-  required property var targetScreen
-  required property bool active
+  readonly property int apiVersion: 1
+  property var host
+  readonly property var service: displays ? host?.services.settings?.monitors ?? null : host?.services.vpn ?? null
+  function openSettings() { host.services.openSettings(host.screen, displays ? "monitors" : "network") }
+  readonly property bool active: host?.prefix === keyword + ":"
   required property bool displays
-  keyword: displays ? "display" : "vpn"
-  name: displays ? "Display profiles" : "NordVPN"
-  icon: displays ? "monitor" : "network"
-  description: displays ? "Try a saved display layout" : "Connect, switch country or disconnect"
-  readonly property var service: displays ? controller.systemSettings?.monitors : controller.vpnService
+  readonly property string keyword: displays ? "display" : "vpn"
+  readonly property string name: displays ? "Display profiles" : "NordVPN"
+  readonly property string icon: displays ? "monitor" : "network"
+  function plugin(api) {
+    host = api
+    return {
+      keyword, name, icon,
+      description: displays ? "Try a saved display layout" : "Connect, switch country or disconnect",
+      available: Qt.binding(() => !!api.services.settings && (devices.displays || !!devices.service)),
+      query: (text, respond) => devices.search(text, respond),
+      activate: row => devices.apply(row),
+      secondaryActions: (row, menu) => {
+        if (devices.displays) {
+          if (row.trial) menu.add("Review layout before applying", "launch", {review: true}, "monitor")
+          if (row.settings) menu.copy("Copy display status", row.detail)
+          else {
+            menu.copy("Copy profile name", row.name)
+            menu.settings("Open Displays", "monitors")
+          }
+        } else {
+          if (row.location) menu.copy("Copy country", row.location.replace(/_/g, " "))
+          if (!row.settings) menu.settings("Open Network settings", "network")
+          menu.copy("Copy VPN status", row.detail)
+        }
+      }
+    }
+  }
   property bool started: false
   property var pending: null
   readonly property bool waiting: !service || (displays ? service.reading : service.refreshing)
@@ -21,8 +45,7 @@ PickerPlugin {
     pending = null
     deadline.stop()
   }
-  Timer {
-    id: deadline
+  readonly property Timer deadline: Timer {
     interval: 12000
     onTriggered: devices.finish([], "Could not refresh " + devices.name, true)
   }
@@ -72,19 +95,18 @@ PickerPlugin {
     }
     finish(rows, displays ? "No matching display profiles" : "No matching VPN locations")
   }
-  query: (text, respond) => {
-    if (!devices.controller.systemSettings) return respond([], "System Settings unavailable", true)
-    if (devices.displays) devices.controller.systemSettings.prepareMonitors()
-    else if (!devices.service) return respond([], "VPN service unavailable", true)
+  function search(text, respond) {
+    if (displays) host.services.settings.prepareMonitors()
+    if (!devices.displays && !devices.service) return respond([], "VPN service unavailable", true)
     devices.pending = {text, respond}
     deadline.restart()
     Qt.callLater(devices.resolve)
     return () => { devices.pending = null; deadline.stop() }
   }
-  activate: row => {
+  function apply(row) {
     const service = devices.service
     if (devices.displays) {
-      devices.controller.openSystemSettings(devices.targetScreen, "monitors")
+      devices.openSettings()
       const profile = service?.snapshot.profiles.find(p => p.name === row.name)
       if (!row.trial || !profile?.available || profile.session !== service.snapshot.session
           || service.dirty || service.busy || service.pending || service.error
@@ -92,7 +114,7 @@ PickerPlugin {
       if (row.review) service.chooseProfile(row.name)
       else service.activateProfile(row.name)
     } else {
-      devices.controller.openSystemSettings(devices.targetScreen, "network")
+      devices.openSettings()
       if (!service || row.settings || service.busy || !service.statusKnown) return
       if (row.connect && service.locationOptions.some(o => o.value === row.location))
         service.connectLocation(row.location)

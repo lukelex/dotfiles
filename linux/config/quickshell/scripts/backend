@@ -13,7 +13,6 @@ build() {
   test -x "$root/backend/target/release/qs-opencode"
   test -x "$root/backend/target/release/qs-share"
   test -x "$root/backend/target/release/qs-picker"
-  test -x "$root/backend/target/release/qs-clipboard"
   test -x "$root/backend/target/release/qs-audio"
   test -x "$root/backend/target/release/qs-desktop"
   test -x "$root/backend/target/release/network-monitor"
@@ -49,7 +48,6 @@ case "${1:-status}" in
     target="$root/backend/target/release"
     case "${1:-}" in
       wallpaper) native=("${QS_TEST_WALLPAPER:-$target/qs-wallpaper}") ;;
-      clipboard) native=("$target/qs-clipboard") ;;
       appearance|updates) native=("$target/qs-desktop" "$1") ;;
       night-light) native=("$target/qs-backend" settings run-night-light) ;;
       network-monitor) native=("$target/network-monitor") ;;

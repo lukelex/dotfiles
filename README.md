@@ -28,13 +28,18 @@ The configs favor a quiet status surface, quick keyboard workflows, and panels
 that reveal detail only when needed. Shared helpers keep the Hyprland and i3
 setups familiar across Wayland and X11.
 
+Clone [Pickbolt](https://github.com/lukelex/pickbolt) into `~/projects/pickbolt`
+and build its release helpers before starting Quickshell. The desktop shell
+loads its UI and supplies preferences, settings and notifications. Without the checkout,
+**Super+D** falls back to rofi or Fuzzel.
+
 Press **Super+D** to search applications. The shelf fills with up to six apps
 as you launch them. Use **↑/↓** or **Ctrl+K/J** to select a match, **Enter** to
 open it, and **Shift+F10** or right-click for available desktop actions.
 **Escape** returns from actions or closes the picker. Launch counts stay in
 `$XDG_STATE_HOME/dotfiles/application-picker.conf` (default `~/.local/state/dotfiles/`).
 
-Type **`:`** to browse [picker plugins](linux/config/quickshell/plugins/README.md).
+Type **`:`** to browse [picker plugins](https://github.com/lukelex/pickbolt/blob/main/plugins/README.md).
 For quick math, try `=sqrt(81) + 2` or `calc: (125 + 75) * 1.15`.
 **Enter** copies the result and closes the picker. **Tab** replaces the
 expression with its result so you can keep calculating.

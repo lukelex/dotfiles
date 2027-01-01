@@ -4,4 +4,5 @@ if [[ $(timeout 1 qs -p "$HOME/dotfiles/linux/config/quickshell/shell.qml" ipc c
   exit 0
 fi
 
-exec "$HOME/dotfiles/linux/config/quickshell/scripts/backend" run clipboard fallback
+export PICKBOLT_CLIPBOARD_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles/clipboard"
+exec "$HOME/projects/pickbolt/backend/target/release/qs-clipboard" fallback

@@ -304,7 +304,14 @@ async fn choose(source: &str, wayland: bool) -> Result<Option<Source>> {
     }
     url if url.starts_with("file://") => Ok(Some(Source::files(formats::files(url.as_bytes())?)?)),
     key => {
-      let history = History::open(&super::history_root()?)?;
+      let root = match env::var_os("PICKBOLT_CLIPBOARD_DIR") {
+        Some(dir) => PathBuf::from(dir),
+        None => super::history_root()?,
+      };
+      if !root.is_absolute() || !root.join("history.sqlite").is_file() {
+        return Err("no saved clipboard history".into());
+      }
+      let history = History::open(&root)?;
       if key != "history" {
         return Ok(Some(Source::payload(history.payload(key)?)?));
       }

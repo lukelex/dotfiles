@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
-import "plugins"
 
 ColumnLayout {
   id: controls
@@ -37,7 +36,6 @@ ColumnLayout {
     interval: 60000
     onTriggered: controls.now = Date.now()
   }
-  SessionActions { id: session }
   function cancelConfirmation() {
     if (!pending) return false
     pending = null
@@ -134,7 +132,7 @@ ColumnLayout {
     columns: controls.info.switchUser && controls.width >= 280 ? 2 : 1
     SessionCommand {
       id: lock
-      entry: session.actions.find(a => a.action === "lock")
+      entry: ({action: "lock", name: "Lock", symbol: "lock"})
       KeyNavigation.right: switchUser.visible ? switchUser : null
       KeyNavigation.down: suspend.visible ? suspend : hibernate.visible ? hibernate : logout
     }
@@ -151,7 +149,7 @@ ColumnLayout {
     SessionCommand {
       id: suspend
       visible: !!controls.info.suspend
-      entry: session.actions.find(a => a.action === "suspend")
+      entry: ({action: "suspend", name: "Suspend", symbol: "moon"})
       KeyNavigation.right: hibernate.visible ? hibernate : null
       KeyNavigation.up: lock
       KeyNavigation.down: logout
@@ -175,19 +173,19 @@ ColumnLayout {
     columns: controls.width < 340 ? 1 : 3
     SessionCommand {
       id: logout
-      entry: Object.assign({}, session.actions.find(a => a.action === "logout"), {name: "Log out"})
+      entry: ({action: "logout", name: "Log out", symbol: "log-out", confirm: true})
       KeyNavigation.right: restart
       KeyNavigation.up: suspend.visible ? suspend : hibernate.visible ? hibernate : lock
     }
     SessionCommand {
       id: restart
-      entry: Object.assign({}, session.actions.find(a => a.action === "reboot"), {name: "Restart"})
+      entry: ({action: "reboot", name: "Restart", symbol: "refresh-cw", confirm: true})
       KeyNavigation.right: shutdown
       KeyNavigation.up: hibernate.visible ? hibernate : suspend.visible ? suspend : lock
     }
     SessionCommand {
       id: shutdown
-      entry: Object.assign({}, session.actions.find(a => a.action === "shutdown"), {name: "Shut down"})
+      entry: ({action: "shutdown", name: "Shut down", symbol: "power", confirm: true})
       KeyNavigation.up: restart.KeyNavigation.up
     }
   }

@@ -2219,7 +2219,7 @@ FloatingWindow {
                 Label {
                   Layout.fillWidth: true
                   text: clips.confirming ? "Delete all entries, including pins?" : clips.service.problem
-                    || (!clips.service.ready ? "Loading clipboard history…"
+                    || (clips.service.empty ? "Clipboard history is off" : !clips.service.ready ? "Loading clipboard history…"
                     : clips.service.count + " saved · " + (clips.service.size / 1048576).toFixed(1) + " MiB")
                   color: clips.service.problem ? window.controller.controlWarningText : window.controller.controlSecondaryText
                 }
