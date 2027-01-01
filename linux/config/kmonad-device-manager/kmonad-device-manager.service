@@ -6,6 +6,7 @@ Documentation=https://github.com/lukelex/kmonad-device-manager
 Type=notify
 NotifyAccess=main
 WatchdogSec=30s
+Environment=KMONAD_CONFIG_DIR=%h/.config/kmonad
 EnvironmentFile=-%h/.config/kmonad-device-manager/env
 ExecStart=/usr/bin/env %h/.local/bin/kmonad-device-manager
 KillMode=control-group

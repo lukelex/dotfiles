@@ -350,12 +350,18 @@ profiles:
         kmonad-device-manager:
           source: github
           repo: lukelex/kmonad-device-manager
-          ref: v2.0.0
-          archive: kmonad-device-manager-2.0.0-linux-amd64.tar.gz
-          sha256: 5a87762d98e4925de7849f3ee688d36eb52219f328da265a0606dcc075a00b84
+          ref: v3.0.0
+          archive: kmonad-device-manager-3.0.0-linux-amd64.tar.gz
+          sha256: 49f8f3d1fca96cb5d4d37c69e3f4079ac99cb2b3f5b1206a862accbdd91150e6
           files:
             - source: usr/bin/kmonad-device-manager
               target: $HOME/.local/bin/kmonad-device-manager
+            - source: usr/lib/kmonad-device-manager/engines/a4d70bbd3865d02575a1083df904f7cb6f79abc9168e0da9716b0b2755645f6e/kmonad
+              target: $HOME/.local/lib/kmonad-device-manager/engines/a4d70bbd3865d02575a1083df904f7cb6f79abc9168e0da9716b0b2755645f6e/kmonad
+            - source: usr/lib/kmonad-device-manager/engines/a4d70bbd3865d02575a1083df904f7cb6f79abc9168e0da9716b0b2755645f6e/engine.lock
+              target: $HOME/.local/lib/kmonad-device-manager/engines/a4d70bbd3865d02575a1083df904f7cb6f79abc9168e0da9716b0b2755645f6e/engine.lock
+            - source: usr/lib/kmonad-device-manager/engines/a4d70bbd3865d02575a1083df904f7cb6f79abc9168e0da9716b0b2755645f6e/LICENSE
+              target: $HOME/.local/lib/kmonad-device-manager/engines/a4d70bbd3865d02575a1083df904f7cb6f79abc9168e0da9716b0b2755645f6e/LICENSE
             - source: usr/share/bash-completion/completions/kmonad-device-manager
               target: $HOME/.local/share/bash-completion/completions/kmonad-device-manager
             - source: usr/share/fish/vendor_completions.d/kmonad-device-manager.fish

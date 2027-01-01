@@ -318,19 +318,19 @@ full sync. `--packages-only` skips the bundle and the OpenCode config links.
 
 ### Keyboard device manager
 
-Desktop syncs install KMonad Device Manager **v2.0.0** from a checksum-pinned
+Desktop syncs install KMonad Device Manager **v3.0.0** from a checksum-pinned
 GitHub release (amd64). dotpkg owns the binary, bash/fish completions, man page,
 license, group membership, config links, and user service. The small
 `linux/install/kmonad-device-manager` step prepares the uinput rule and kernel
 module before resource reconciliation. Fresh group membership takes effect
 after logging out and back in. `--packages-only` skips this system setup.
 
-The service, zsh completion (missing from the upstream release archive), and
-device rules in `linux/config/kmonad-device-manager` come from v2.0.0. Keyboard
+The adapted service, zsh completion, and device rules in
+`linux/config/kmonad-device-manager` come from v3.0.0. Keyboard
 configs are linked from `linux/config/kmonad`; an existing manager `env` file
 continues to override the default config directory.
 
-For upgrades, update `ref`, `archive`, and `sha256` in the manifest's
+For upgrades, update `ref`, `archive`, `sha256`, and the engine digest paths in the manifest's
 `kmonad-device-manager` entry, review the vendored service/completion/rules
 against the new release, then run `./linux/install/sync --restart-services`.
 Release discovery is manual; `dotpkg update` only updates dotpkg itself.

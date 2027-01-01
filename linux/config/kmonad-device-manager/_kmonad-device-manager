@@ -1,5 +1,5 @@
 #compdef kmonad-device-manager
-# From lukelex/kmonad-device-manager v2.0.0 (MIT; see LICENSE).
+# From lukelex/kmonad-device-manager v3.0.0 (MIT; see LICENSE).
 local -a candidates
 case "$words[2]" in
   --doctor) candidates=(--doctor --help --json) ;;
