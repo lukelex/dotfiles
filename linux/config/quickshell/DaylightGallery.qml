@@ -222,7 +222,7 @@ ColumnLayout {
           objectName: "playDay"
           controller: gallery.controller
           text: playback.playing ? "Stop" : "Play day"
-          enabled: playback.playing || (playback.allowed && !playback.busy && !large.running
+          enabled: playback.playing || (playback.allowed && !playback.busy && !viewer.busy
             && !!gallery.selectedFrame)
           onClicked: {
             if (playback.playing) playback.stop()
@@ -318,7 +318,7 @@ ColumnLayout {
     SettingsButton {
       controller: gallery.controller
       text: "Fullscreen preview"
-      enabled: !!gallery.selectedFrame && !large.running && !playback.busy && !playback.playing
+      enabled: viewer.canOpen
       onClicked: viewer.inspect(gallery.scene)
     }
     SettingsChoice {
@@ -446,7 +446,7 @@ ColumnLayout {
               Accessible.name: tile.label
               Accessible.description: [applied ? "Saved wallpaper" : "", liked ? "Favorite" : ""].filter(Boolean).join(" · ")
               Accessible.selected: tile.selected
-              enabled: gallery.editable && !large.running
+              enabled: gallery.editable && !viewer.busy
               Keys.onPressed: event => {
                 if (event.key === Qt.Key_F) {
                   gallery.favorite(tile.scene)
@@ -508,7 +508,7 @@ ColumnLayout {
     }
     Controls.MenuItem {
       text: "Fullscreen preview    Space"
-      enabled: sceneMenu.available && !playback.playing && !playback.busy
+      enabled: sceneMenu.available && viewer.canOpen
       onTriggered: viewer.inspect(sceneMenu.key)
     }
     Controls.MenuItem {
@@ -525,94 +525,11 @@ ColumnLayout {
       onTriggered: gallery.library.run("landscapeChoice", JSON.stringify([sceneMenu.key, excluded ? "include" : "exclude"]))
     }
   }
-  Process {
-    id: large
-    property string key
-    stdout: StdioCollector { id: fullOutput }
-    onExited: (code, status) => {
-      if (!viewer.visible || key !== viewer.request) return
-      const url = fullOutput.text.trim()
-      if (!code && !status && url.startsWith("file:///")) full.source = url
-      else viewer.failed = true
-    }
-  }
-  Window {
+  DaylightViewer {
     id: viewer
     objectName: "daylightViewer"
-    title: "Daylight preview"
-    transientParent: gallery.Window.window
-    color: gallery.controller.controlBackground
-    property string request: ""
-    property bool failed: false
-    property string key: ""
-    property var navigation: []
-    function move(step) {
-      const target = navigation[navigation.indexOf(key) + step]
-      if (target !== undefined) inspect(target)
-    }
-    function inspect(source) {
-      if (playback.busy || playback.playing || large.running || !gallery.loaded || (!visible && gallery.loaded !== gallery.request)) return
-      if (source !== gallery.scene && !gallery.scenes.includes(source)) return
-      // Keep the original browsing order while favorites change in fullscreen.
-      if (!visible) {
-        navigation = gallery.shown.includes(source) ? gallery.shown
-          : gallery.scenes.includes(source) ? gallery.scenes : [...gallery.scenes, source]
-      }
-      const data = JSON.parse(gallery.loaded)
-      key = source
-      data.source = key
-      if (gallery.Screen.width && gallery.Screen.height) {
-        data.displays = [{ name: gallery.Screen.name,
-          width: Math.round(gallery.Screen.width * gallery.Screen.devicePixelRatio),
-          height: Math.round(gallery.Screen.height * gallery.Screen.devicePixelRatio) }]
-      }
-      request = JSON.stringify(data)
-      failed = false
-      full.source = gallery.image(key)
-      showFullScreen()
-      requestActivate()
-      large.key = request
-      large.command = gallery.command("daylightInspect", request)
-      large.running = true
-    }
-    onVisibleChanged: if (!visible) {
-      request = ""
-      full.source = ""
-      if (gallery.request && gallery.loaded !== gallery.request) debounce.restart()
-    }
-    Shortcut { sequence: "Escape"; enabled: viewer.visible; onActivated: viewer.hide() }
-    Image {
-      id: full
-      anchors.fill: parent
-      anchors.bottomMargin: tools.height + 28
-      focus: true
-      Keys.onSpacePressed: viewer.hide()
-      Keys.onLeftPressed: viewer.move(-1)
-      Keys.onRightPressed: viewer.move(1)
-      Keys.onPressed: event => {
-        if (event.key === Qt.Key_F) {
-          gallery.favorite(viewer.key)
-          event.accepted = true
-        }
-      }
-      fillMode: Image.PreserveAspectFit
-      cache: false
-      asynchronous: true
-      TapHandler { onTapped: viewer.hide() }
-    }
-    WallpaperPreviewTools {
-      id: tools
-      controller: gallery.controller
-      caption: gallery.label(viewer.key) + (viewer.failed ? " · Full resolution unavailable" : "")
-      showFavorite: gallery.scenes.includes(viewer.key)
-      liked: gallery.library.isLandscapeFavorite(viewer.key)
-      editable: gallery.editable
-      ready: (viewer.key === gallery.scene || showFavorite) && full.status === Image.Ready
-      canMove: !large.running && viewer.navigation.length > 1
-      onNavigate: step => viewer.move(step)
-      onFavorite: gallery.favorite(viewer.key)
-      onSelectImage: { viewer.hide(); gallery.picked(viewer.key) }
-      onClosePreview: viewer.hide()
-    }
+    browser: gallery
+    playbackActive: playback.busy || playback.playing
+    onVisibleChanged: if (!visible && gallery.request && gallery.loaded !== gallery.request) debounce.restart()
   }
 }

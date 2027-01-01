@@ -79,14 +79,13 @@ def prepare(base):
       signal exited(int code, int status)
       signal started()
       property string input
-      property bool failCatalogue: true
+      property int catalogueAttempts: 0
       property bool failOne: true
       onRunningChanged: if (running && command[4]?.endsWith("/qs-wallpaper")) {
         Qt.callLater(function reportWallpaper() {
           if (!process) return
           const image = Qt.resolvedUrl("../../wallpaper.png").toString()
-          if (command[5] === "scenes" && failCatalogue) {
-            failCatalogue = false
+          if (command[5] === "scenes" && ++catalogueAttempts === 1) {
             running = false
             exited(1, 0)
             return
@@ -94,7 +93,8 @@ def prepare(base):
           if (command[5] === "scenes") stdout.text = JSON.stringify({version: 1,
             categories: [{id: "lake", name: "Lakes"}, {id: "coast", name: "Coasts"}],
             scenes: [{id: "alpine-lake", name: "Alpine Lake", location: "", categories: ["lake"], featured: true},
-              {id: "anse", name: "Anse", location: "Seychelles", categories: ["coast", "lake"], featured: true}]})
+              {id: catalogueAttempts === 2 ? "alpine-lake" : "anse", name: "Anse", location: "Seychelles",
+                categories: ["coast", catalogueAttempts === 3 ? "unknown" : "lake"], featured: true}]})
           else if (command[5] === "thumbnails") {
             const partial = failOne && command.includes("anse")
             failOne = false

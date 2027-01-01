@@ -39,15 +39,20 @@ Item {
         const obj = JSON.parse(output.text)
         if (code || status || obj.version !== 1 || !Array.isArray(obj.categories)
             || !Array.isArray(obj.scenes) || obj.scenes.length !== catalogue.scenes.length) throw Error()
-        const ids = obj.categories.map(c => c.id)
+        const ids = new Set(obj.categories.map(c => c.id))
+        if (ids.size !== obj.categories.length) throw Error()
+        const remaining = new Set(catalogue.scenes)
         const byKey = {}
+        const keys = []
         for (const row of obj.scenes) {
           const source = catalogue.key(row.id)
-          if (!catalogue.scenes.includes(source) || byKey[source] || typeof row.name !== "string"
-              || !Array.isArray(row.categories) || !ids.includes(row.categories[0])) throw Error()
+          if (!remaining.delete(source) || typeof row.name !== "string"
+              || !Array.isArray(row.categories) || !row.categories.length
+              || !row.categories.every(id => ids.has(id))) throw Error()
           byKey[source] = row
+          keys.push(source)
         }
-        catalogue.entries = { categories: obj.categories, byKey, keys: obj.scenes.map(s => catalogue.key(s.id)) }
+        catalogue.entries = { categories: obj.categories, byKey, keys }
       } catch (_) {
         catalogue.entries = null
         catalogue.problem = "Could not load the Dayridge catalogue."
@@ -70,6 +75,7 @@ Item {
       const args = ["timeout", "-k", "2", "45", catalogue.studio, "thumbnails", "--json", "--size", catalogue.size]
       for (const k of keys) args.push("--scene", catalogue.entries.byKey[k].id)
       pictures.batch = catalogue.batch
+      pictures.pending = new Set(keys)
       pictures.command = args
       pictures.running = true
     }
@@ -81,6 +87,7 @@ Item {
   Process {
     id: pictures
     property string batch
+    property var pending
     stdout: StdioCollector { id: result }
     onExited: (code, status) => {
       if (batch !== catalogue.batch) { if (catalogue.batch) delay.restart(); return }
@@ -90,11 +97,11 @@ Item {
         const next = Object.assign({}, catalogue.images)
         for (const row of obj.thumbnails) {
           const k = catalogue.key(row.id)
-          if (catalogue.requested.includes(k) && row.path?.startsWith("/"))
+          if (row.path?.startsWith("/") && pending.delete(k))
             next[k] = "file://" + row.path.split("/").map(part => encodeURIComponent(part)).join("/")
         }
         catalogue.images = next
-        if (catalogue.requested.some(k => !next[k])) throw Error()
+        if (pending.size) throw Error()
       } catch (_) { catalogue.problem = "Some thumbnails are unavailable." }
     }
   }
