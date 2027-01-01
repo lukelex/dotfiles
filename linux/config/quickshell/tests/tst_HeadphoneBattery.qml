@@ -81,12 +81,32 @@ TestCase {
     bar.devices = []
   }
 
+  function test_longHint() {
+    failOnWarning(/.*/)
+    details.visible = false
+    bar.devices = [{ name: "Wireless noise cancelling headset with a long model name", percentage: 8, charging: false }]
+    waitForRendering(bar)
+    const hint = findChild(bar, "batteryHint")
+    mouseMove(bar, 5, 5)
+    tryCompare(hint, "active", true)
+    verify(hint.item.width <= 320)
+    verify(hint.item.contentItem.lineCount > 1)
+    verify(hint.text.includes("Battery low"))
+    bar.showTooltip = false
+    tryCompare(hint, "active", false)
+    bar.devices = []
+    bar.showTooltip = true
+    details.visible = true
+  }
+
   function test_liveReadings() {
     const first = { name: "Headset", percentage: 90, charging: false }
     bar.devices = [first, { name: "Headset", percentage: 20, charging: false }]
     const second = bar.children[1]
     compare(second.description, "Headset: 20%")
     const bolt = findChild(second, "chargingBolt")
+    const warning = findChild(second, "lowCharge")
+    verify(!warning.visible)
     compare(bolt.opacity, 0)
     const before = second.width
     bar.devices = [first, { name: "Headset", percentage: 20, charging: true }]
@@ -95,9 +115,13 @@ TestCase {
     bar.devices = [first, { name: "Headset", percentage: 19, charging: false }]
     compare(bar.children[1], second)
     compare(second.description, "Headset: 19% · Battery low")
+    verify(warning.visible)
+    compare(bolt.opacity, 0)
+    compare(second.width, before)
     verify(Qt.colorEqual(second.children[0].children[0].color, Design.warningYellow))
     bar.devices = [first, { name: "Headset", percentage: null, charging: true }]
     compare(second.description, "Headset: Battery percentage unavailable · Charging")
+    verify(!warning.visible)
     compare(bolt.opacity, 1)
     verify(!findChild(second, "batteryFill"))
     bar.devices = [bar.devices[1]]

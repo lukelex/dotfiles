@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import "DesignTokens.js" as Design
-import QtQuick.Controls as Controls
 
 Row {
   id: module
@@ -31,14 +30,17 @@ Row {
 
       Row {
         id: deviceRow
+        anchors.verticalCenter: parent.verticalCenter
         spacing: 4
         LucideIcon {
+          anchors.verticalCenter: parent.verticalCenter
           width: module.controller.barFontSize
           height: module.controller.barFontSize
           source: module.controller.icon(module.deviceIcon)
           color: deviceWidget.low ? Design.warningYellow : module.controller.foreground
         }
         Text {
+          anchors.verticalCenter: parent.verticalCenter
           visible: deviceWidget.device.percentage !== null
           text: deviceWidget.device.percentage === null ? "" : deviceWidget.device.percentage + "%"
           font.family: module.controller.fontFamily
@@ -46,11 +48,24 @@ Row {
           color: deviceWidget.low ? Design.warningYellow : module.controller.foreground
         }
         ChargingBolt {
+          id: bolt
           opacity: deviceWidget.device.charging ? 1 : 0
           iconSize: module.controller.barFontSize
           controller: module.controller
           color: module.controller.foreground
         }
+      }
+      Text {
+        objectName: "lowCharge"
+        anchors.verticalCenter: parent.verticalCenter
+        x: bolt.x + (bolt.width - width) / 2
+        visible: deviceWidget.low
+        text: "!"
+        font.family: module.controller.fontFamily
+        font.pixelSize: module.controller.barFontSize
+        font.bold: true
+        color: Design.warningYellow
+        Accessible.ignored: true
       }
       MouseArea {
         id: deviceHover
@@ -58,22 +73,11 @@ Row {
         hoverEnabled: module.showTooltip
         acceptedButtons: Qt.NoButton
       }
-      Controls.ToolTip {
-        visible: deviceHover.containsMouse
-        delay: 500
+      SettingsHint {
+        objectName: "batteryHint"
+        controller: module.controller
+        requested: module.showTooltip && deviceHover.containsMouse
         text: deviceWidget.description
-        contentItem: Text {
-          text: deviceWidget.description
-          textFormat: Text.PlainText
-          font.family: module.controller.fontFamily
-          font.pixelSize: 11
-          color: module.controller.controlPrimaryText
-        }
-        background: Rectangle {
-          radius: 7
-          color: module.controller.controlSurface
-          border.color: module.controller.controlSurfaceBorder
-        }
       }
     }
   }
