@@ -123,6 +123,7 @@ Loader {
     id: shape
     Rectangle {
       readonly property bool pill: indicator.style === "pills"
+      readonly property bool emptyPill: pill && !indicator.selected && !indicator.occupied && !indicator.urgent
       property real hoverAmount: pill && indicator.hovered ? 1 : 0
       Behavior on hoverAmount {
         NumberAnimation {
@@ -132,13 +133,15 @@ Loader {
       }
       width: pill ? Design.workspacePillSize * (indicator.selected ? 2 : 1) : (indicator.selected ? 12 : 8)
       height: pill ? Design.workspacePillSize : width
+      scale: emptyPill ? 0.75 : 1
+      Behavior on scale { NumberAnimation { duration: Design.motion.enter; easing.type: Easing.OutQuad } }
       radius: height / 2
       color: !pill ? (indicator.selected || indicator.occupied ? indicator.ink : "transparent")
-        : indicator.occupied && !indicator.selected && !indicator.urgent
-          ? Qt.tint(indicator.accent, Qt.alpha(indicator.controller.controlHover, 0.18 * hoverAmount))
-          : indicator.accent
-      border.color: indicator.ink
-      border.width: pill ? 0 : 1
+        : emptyPill ? "transparent"
+        : indicator.selected || indicator.urgent ? indicator.accent
+        : Qt.tint(indicator.controller.controlSecondaryText, Qt.alpha(indicator.foreground, 0.35 + 0.65 * hoverAmount))
+      border.color: !pill ? indicator.ink : emptyPill ? indicator.controller.controlSecondaryText : indicator.controller.workspaceEdge
+      border.width: emptyPill ? 2 : 1
       opacity: indicator.selected || indicator.occupied || indicator.urgent ? 1
         : pill ? Math.min(1, indicator.controller.workspaceEmptyOpacity + 0.2 * hoverAmount) : 0.55
       Behavior on width {

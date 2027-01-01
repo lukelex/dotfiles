@@ -12,7 +12,7 @@ Rectangle {
   implicitWidth: row.implicitWidth + 2 * inset
   implicitHeight: 26
   radius: height / 2
-  color: Qt.alpha(controller.controlBackground, 0.9)
+  color: pills ? "transparent" : Qt.alpha(controller.controlBackground, 0.9)
 
   data: Row {
     id: row

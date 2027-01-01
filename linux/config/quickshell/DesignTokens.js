@@ -110,7 +110,8 @@ function palette(dark, accent) {
   return {
     foreground: "#F3F4F5",
     workspaceUrgent: dark ? "#FF8278" : "#B52D24",
-    workspaceEmptyOpacity: dark ? 0.55 : 0.75,
+    workspaceEmptyOpacity: 0.8,
+    workspaceEdge: dark ? "#59202430" : "#73F4F7FC",
     urgent: "#DA4939",
     muted: "#A9ADB4",
     controlActive: active,

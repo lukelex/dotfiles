@@ -204,6 +204,7 @@ Scope {
   readonly property color foreground: designPalette.foreground
   readonly property color workspaceUrgent: designPalette.workspaceUrgent
   readonly property real workspaceEmptyOpacity: designPalette.workspaceEmptyOpacity
+  readonly property color workspaceEdge: designPalette.workspaceEdge
   readonly property color urgent: designPalette.urgent
   readonly property color muted: designPalette.muted
   required property var preferences
