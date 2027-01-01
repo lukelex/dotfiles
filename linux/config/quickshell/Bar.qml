@@ -1417,6 +1417,7 @@ Scope {
                     return workspaceItem.appId ? Quickshell.iconPath(workspaceItem.appId.toLowerCase(), true) : ""
                   }
                   selected: workspaceItem.selected
+                  hovered: workspaceMouse.containsMouse
                   occupied: workspaceItem.occupied
                   urgent: !!workspaceItem.workspace?.urgent
                   foreground: root.controlPrimaryText

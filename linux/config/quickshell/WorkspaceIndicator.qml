@@ -12,6 +12,7 @@ Loader {
   required property color foreground
   required property int fontSize
   property bool urgent: false
+  property bool hovered: false
   property string appIcon: ""
   property int transitionTick: 0
   signal activated()
@@ -122,14 +123,20 @@ Loader {
     id: shape
     Rectangle {
       readonly property bool pill: indicator.style === "pills"
+      property real hoverAmount: pill && indicator.hovered ? 1 : 0
+      Behavior on hoverAmount {
+        NumberAnimation { duration: 120; easing.type: Easing.OutQuad }
+      }
       width: pill ? Design.workspacePillSize * (indicator.selected ? 2 : 1) : (indicator.selected ? 12 : 8)
       height: pill ? Design.workspacePillSize : width
       radius: height / 2
       color: !pill ? (indicator.selected || indicator.occupied ? indicator.ink : "transparent")
-        : indicator.accent
+        : indicator.occupied && !indicator.selected && !indicator.urgent
+          ? Qt.lighter(indicator.accent, 1 + 0.25 * hoverAmount) : indicator.accent
       border.color: indicator.ink
       border.width: pill ? 0 : 1
-      opacity: indicator.selected || indicator.occupied || indicator.urgent ? 1 : pill ? indicator.controller.workspaceEmptyOpacity : 0.55
+      opacity: indicator.selected || indicator.occupied || indicator.urgent ? 1
+        : pill ? Math.min(1, indicator.controller.workspaceEmptyOpacity + 0.2 * hoverAmount) : 0.55
       Behavior on width {
         NumberAnimation { duration: 160; easing.type: Easing.OutQuad }
       }

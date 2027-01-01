@@ -39,6 +39,32 @@ TestCase {
     }
   }
 
+  function test_pillHover() {
+    for (const darkMode of [true, false]) {
+      dark = darkMode
+      choice = "pills"
+      marker.selected = false
+      marker.occupied = false
+      const pill = marker.item as Rectangle
+      tryCompare(marker, "width", 16)
+      marker.hovered = true
+      tryCompare(pill, "opacity", theme.workspaceEmptyOpacity + 0.2)
+      compare(marker.slotWidth, 20)
+      marker.occupied = true
+      verify(pill.color.r > marker.foreground.r)
+      marker.urgent = true
+      verify(Qt.colorEqual(pill.color, theme.workspaceUrgent))
+      marker.urgent = false
+      marker.selected = true
+      verify(Qt.colorEqual(pill.color, theme.controlActiveIcon))
+      marker.selected = false
+      marker.hovered = false
+      tryVerify(() => Qt.colorEqual(pill.color, marker.foreground))
+      marker.occupied = false
+      tryCompare(pill, "opacity", theme.workspaceEmptyOpacity)
+    }
+  }
+
   function test_styles() {
     for (const darkMode of [true, false]) {
       dark = darkMode
