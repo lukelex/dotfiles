@@ -8,10 +8,13 @@ Item {
   property bool checkableAction: true
   property bool warning: false
   property bool showState: false
+  property bool busy: false
+  enabled: !busy
   readonly property bool stacked: !showState && height >= 48
   opacity: enabled ? 1 : Design.settings.disabled
   Accessible.role: checkableAction ? Accessible.CheckBox : Accessible.Button
   Accessible.name: title
+  Accessible.description: busy ? "Applying…" : ""
   Accessible.checkable: checkableAction
   Accessible.checked: active
   Accessible.onPressAction: { if (enabled) activated() }
@@ -80,7 +83,7 @@ Item {
         color: action.controller.controlSecondaryText
         font.family: action.controller.fontFamily
         font.pixelSize: Design.typography.caption
-        text: action.active ? "On" : "Off"
+        text: action.busy ? "Applying…" : action.active ? "On" : "Off"
       }
     }
   }
@@ -90,6 +93,11 @@ Item {
     anchors.fill: parent
     hoverEnabled: true
     cursorShape: Qt.PointingHandCursor
-    onClicked: action.activated()
+    property bool activeAtPress: false
+    onPressed: activeAtPress = action.active
+    onClicked: {
+      if (!action.checkableAction || activeAtPress === action.active)
+        action.activated()
+    }
   }
 }

@@ -379,12 +379,14 @@ Scope {
   readonly property bool brightnessBusy: brightnessSet.running || brightnessChannel.applying
   property real brightness: NaN
   property bool darkMode: true
+  readonly property bool themeBusy: themeToggle.running || themeAction.running
   property bool nightModeEnabled: false
   property bool nightModeAvailable: false
   property var nightModeTarget: null
   readonly property bool nightModeBusy: nightModeTarget !== null || nightModeToggle.running || nightAction.running
   property string nightModeError: ""
   property bool keepAwake: false
+  readonly property bool keepAwakeBusy: keepAwakeProcess.running || awakeAction.running
   readonly property var vpnService: vpnLoader.item
   OptionalModule {
     id: vpnLoader
@@ -660,20 +662,20 @@ Scope {
 
   function applyKeepAwake(value) {
     root.keepAwake = value
-    if (root.hyprlandSession || keepAwakeProcess.running || awakeAction.running) return
+    if (root.hyprlandSession || root.keepAwakeBusy) return
     const args = ["helper", "keep-awake", value ? "on" : "off", String(root.preferences.value("idle.x11ScreenOffSeconds", 1200))]
     if (!awakeAction.run(args, 4)) keepAwakeProcess.running = true
   }
 
   function toggleKeepAwake() {
-    if (keepAwakeProcess.running || awakeAction.running)
+    if (root.keepAwakeBusy)
       return
 
     keepAwakeSettings.keepAwake = !root.keepAwake
   }
 
   function toggleTheme() {
-    if (themeToggle.running || themeAction.running)
+    if (root.themeBusy)
       return
     if (!themeAction.run(["desktop", "theme", "toggle"], 15)) themeToggle.running = true
   }

@@ -18,12 +18,16 @@ TestCase {
   property bool applyingBrightness: false
   property var brightnessRequests: []
   property int nightRequests: 0
+  property string quickRequest: ""
   readonly property var theme: Object.assign({}, Design.palette(dark), {
     icon: name => Qt.resolvedUrl("icons/" + name + ".svg"),
     fontFamily: Design.typography.family, currentDate: new Date(2026, 11, 27, 14, 32),
     preferences: { value: (key, fallback) => fallback }, doNotDisturb: problem,
     connectivity: network, vpnService: vpn,
     darkMode: dark, keepAwake: problem, brightnessBusy: problem || applyingBrightness, brightness: empty ? NaN : 72,
+    themeBusy: problem, keepAwakeBusy: problem,
+    toggleTheme: () => test.quickRequest = "darkMode",
+    toggleKeepAwake: () => test.quickRequest = "keepAwake",
     setBrightness: value => {
       test.brightnessRequests.push(value)
       test.applyingBrightness = true
@@ -514,6 +518,14 @@ TestCase {
     }
     if (data.type === "Control") {
       const track = findChild(canvas, "brightnessTrack")
+      compare(labels(canvas, "Applying…").length, problem ? 2 : 0)
+      for (const name of ["darkMode", "keepAwake"]) {
+        const toggle = findChild(canvas, name + "Toggle")
+        quickRequest = ""
+        compare(toggle.enabled, !problem)
+        mouseClick(toggle)
+        compare(quickRequest, problem ? "" : name)
+      }
       const night = findChild(canvas, "nightModeToggle")
       compare(night.enabled, !empty && !problem)
       if (dataNightError) compare(labels(canvas, "Could not confirm Night mode.").length, 1)

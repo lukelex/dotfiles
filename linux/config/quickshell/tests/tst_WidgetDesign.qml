@@ -186,6 +186,12 @@ TestCase {
     compare(surface.color, Qt.color(theme.controlActivePressed))
     mouseRelease(action, 40, 30)
     compare(presses.count, 1)
+    for (const state of [false, true]) {
+      mousePress(action, 40, 30)
+      action.active = state
+      mouseRelease(action, 40, 30)
+      compare(presses.count, 1)
+    }
     action.forceActiveFocus()
     compare(surface.border.width, Design.stroke.focus)
     keyClick(Qt.Key_Space)

@@ -384,6 +384,8 @@ Scope {
           readonly property real cellWidth: (width + spacing) / columns - spacing
 
           QuickAction {
+            objectName: "darkModeToggle"
+            busy: popup.controller.themeBusy
             active: popup.controller.darkMode
             showState: true
             controller: popup.controller
@@ -395,6 +397,8 @@ Scope {
           }
 
           QuickAction {
+            objectName: "keepAwakeToggle"
+            busy: popup.controller.keepAwakeBusy
             active: popup.controller.keepAwake
             showState: true
             controller: popup.controller
