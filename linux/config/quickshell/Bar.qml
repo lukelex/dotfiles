@@ -479,6 +479,14 @@ Scope {
     return LevelIcons.volume(root.audioAvailable ? root.audioVolume : NaN, root.audioMuted)
   }
 
+  function audioOutputSummary() {
+    if (!root.audioAvailable) return "Output unavailable"
+    const name = root.audioService.outputDescription(root.defaultAudioSink) || "Audio output"
+    const level = Number.isFinite(root.audioVolume) && root.audioVolume >= 0
+      ? Math.round(root.audioVolume) + "%" : "Volume unavailable"
+    return name + " · " + (root.audioMuted ? "Muted · " : "") + level
+  }
+
   function sensorTemperature(sensors, chipPattern) {
     for (const chipName of Object.keys(sensors)) {
       if (!chipPattern.test(chipName))
@@ -1885,6 +1893,7 @@ Scope {
 
         Item {
           id: volumeWidget
+          readonly property string summary: root.audioOutputSummary()
           readonly property string deviceIcon: root.audioAvailable && !root.audioMuted
             ? root.audioService.outputIcon(root.defaultAudioSink) : ""
           readonly property bool showDevice: ["headphones", "bluetooth", "monitor"].includes(deviceIcon)
@@ -1902,7 +1911,7 @@ Scope {
               ? root.controlPrimaryText : root.audioAvailable && !root.audioMuted ? root.foreground : root.muted
           }
           Item {
-            visible: volumeWidget.showDevice
+            visible: volumeWidget.showDevice && Number.isFinite(root.audioVolume) && root.audioVolume >= 0
             anchors.bottom: parent.bottom
             anchors.horizontalCenter: parent.horizontalCenter
             width: parent.width - 2
@@ -1910,19 +1919,25 @@ Scope {
             Rectangle { anchors.fill: parent; radius: 1; color: outputIcon.color; opacity: 0.3 }
             Rectangle {
               height: parent.height
-              width: parent.width * Math.max(0, Math.min(1, root.audioVolume / 100))
+              width: parent.visible ? parent.width * Math.min(1, root.audioVolume / 100) : 0
               radius: 1
               color: outputIcon.color
             }
           }
 
+          SettingsHint {
+            controller: root
+            requested: volumeTrigger.containsMouse && !hostPanel.audioOutputCenter?.visible
+              && !root.preferences.value("desktop.hoverPreviews", true)
+            text: volumeWidget.summary
+          }
           PanelTrigger {
+            id: volumeTrigger
             controller: root
             panelOpen: !!hostPanel.audioOutputCenter?.visible && hostPanel.audioOutputCenter.trigger === volumeWidget
             Accessible.role: Accessible.Button
             Accessible.name: "Select sound devices"
-            Accessible.description: !root.audioAvailable ? "Output unavailable" : root.audioMuted
-              ? "Muted" : "Volume " + Math.round(root.audioVolume) + "%"
+            Accessible.description: volumeWidget.summary
             Accessible.onPressAction: hostPanel.openAudioOutput(true)
             onEntered: { if (root.preferences.value("desktop.hoverPreviews", true)) hostPanel.previewAfterPause(this, () => hostPanel.openAudioOutput()) }
             onExited: {

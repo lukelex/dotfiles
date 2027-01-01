@@ -28,6 +28,30 @@ test('bar audio volume and mute state use the live PipeWire default sink', () =>
 
 });
 
+test('bar describes the current output and distinguishes silence, mute and missing levels', () => {
+  const service = {};
+  service.friendlyDescription = loadFunction('friendlyDescription', {});
+  service.outputDescription = loadFunction('outputDescription', { service });
+  const root = { audioService: service, audioAvailable: true, audioMuted: false, audioVolume: 0,
+    defaultAudioSink: { name: 'usb-Audeze_Maxwell' } };
+  const summary = loadBarFunction('audioOutputSummary', { root });
+  assert.equal(summary(), 'Maxwell headphones · 0%');
+  root.audioMuted = true;
+  root.audioVolume = 42.6;
+  assert.equal(summary(), 'Maxwell headphones · Muted · 43%');
+  root.defaultAudioSink = { name: 'speaker', description: 'Desk speakers' };
+  root.audioMuted = false;
+  root.audioVolume = 115;
+  assert.equal(summary(), 'Desk speakers · 115%');
+  for (const value of [NaN, -1, Infinity]) {
+    root.audioVolume = value;
+    assert.equal(summary(), 'Desk speakers · Volume unavailable');
+  }
+  root.audioAvailable = false;
+  root.defaultAudioSink = null;
+  assert.equal(summary(), 'Output unavailable');
+});
+
 test('playback groups active streams by app and actual destination', () => {
   const collect = loadFunction('collectPlaybackApplications', {
     PwLinkState: { Active: 1 },
