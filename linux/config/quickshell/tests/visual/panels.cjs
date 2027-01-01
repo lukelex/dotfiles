@@ -46,6 +46,15 @@ ColumnLayout {
 }`);
   mock('Quickshell', {
     Scope: 'QtObject { default property list<QtObject> children }',
+    QsMenuAnchor: `QtObject {
+      property var menu
+      component Anchor: QtObject { property var item }
+      property Anchor anchor: Anchor {}
+      property bool visible: false
+      signal closed()
+      function open() { visible = true }
+      function close() { visible = false; closed() }
+    }`,
     'singleton DesktopEntries': 'QtObject { function heuristicLookup(name) { return null } }',
     'singleton Quickshell': 'QtObject { property string clipboardText; function iconPath(name, check) { return "" } }',
   });
@@ -64,14 +73,15 @@ ColumnLayout {
       function animate(open) {}
       function reset() {}
     }`,
-    TrayModule: `Item {
-      required property var controller
-      required property var panel
-      property bool available: false
-      property bool menuOpen: false
-      signal menuClosed()
-    }`
   })) fs.writeFileSync(path.join(work, name + '.qml'), 'import QtQuick\n' + source);
+  mock('Quickshell.Services.SystemTray', {
+    'singleton SystemTray': 'QtObject { property var items: ({ values: [] }) }',
+    Status: 'QtObject { enum State { Active, Passive, NeedsAttention } }',
+    TrayFixture: 'import Quickshell.Services.SystemTray\nQtObject { function setItems(values) { SystemTray.items = { values } } }',
+  });
+  // The synthetic item list is a JS array, not a native ObjectModel.
+  const tray = path.join(work, 'TrayModule.qml');
+  fs.writeFileSync(tray, fs.readFileSync(tray, 'utf8').replace('model: tray.items', 'model: tray.items.values'));
   mock('Quickshell.Networking', { ConnectionState: 'QtObject { enum State { Connecting } }' });
   mock('Quickshell.Services.Mpris', {
     'singleton Mpris': 'QtObject { property var players: ({ values: [] }) }',

@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import Quickshell
 import Quickshell.Services.SystemTray
 import QtQuick
+import "DesignTokens.js" as Design
 import QtQuick.Controls as Controls
 
 Item {
@@ -24,8 +25,9 @@ Item {
   visible: available
 
   function tooltipText(item) {
-    const title = item.tooltipTitle || item.title
-    return item.tooltipDescription ? title + "\n" + item.tooltipDescription : title
+    const title = item.tooltipTitle?.trim() || item.title?.trim() || item.id?.trim() || "Tray application"
+    const detail = item.tooltipDescription?.trim()
+    return detail && detail !== title ? title + "\n" + detail : title
   }
 
   function openMenu(item, cell) {
@@ -81,12 +83,24 @@ Item {
       width: parent.width - 28
       spacing: 10
 
-      Text {
-        color: tray.controller.controlPrimaryText
-        font.family: tray.controller.fontFamily
-        font.pixelSize: 12
-        text: "System tray"
-        font.bold: true
+      Row {
+        width: parent.width
+        Text {
+          width: parent.width - countLabel.width
+          color: tray.controller.controlPrimaryText
+          font.family: tray.controller.fontFamily
+          font.pixelSize: Design.typography.section
+          text: "System tray"
+          font.bold: true
+        }
+        Text {
+          id: countLabel
+          anchors.verticalCenter: parent.verticalCenter
+          color: tray.controller.controlSecondaryText
+          font.family: tray.controller.fontFamily
+          font.pixelSize: Design.typography.caption
+          text: iconGrid.implicitHeight > iconScroll.height ? tray.items.values.length + " items" : ""
+        }
       }
 
       Flickable {
@@ -103,7 +117,7 @@ Item {
         Grid {
           id: iconGrid
 
-          width: iconScroll.width
+          width: iconScroll.width - (iconScroll.contentHeight > iconScroll.height ? 12 : 0)
           columns: Math.max(1, Math.floor((width + columnSpacing) / (36 + columnSpacing)))
           columnSpacing: 8
           rowSpacing: 8
@@ -119,12 +133,15 @@ Item {
               id: cell
 
               required property var modelData
+              objectName: "tray:" + modelData.id
               readonly property string description: tray.tooltipText(modelData)
 
               width: 36
               height: 36
               opacity: modelData.status === Status.Passive ? 0.55 : 1
               Accessible.name: description
+              Accessible.description: (modelData.status === Status.NeedsAttention ? "Needs attention. " : "")
+                + (modelData.onlyMenu ? "Open menu" : "Activate application")
               Accessible.role: Accessible.Button
               Accessible.onPressAction: activateItem()
               activeFocusOnTab: true
@@ -158,6 +175,7 @@ Item {
               }
 
               Image {
+                id: nativeIcon
                 anchors.centerIn: parent
                 asynchronous: true
                 fillMode: Image.PreserveAspectFit
@@ -166,6 +184,15 @@ Item {
                 source: cell.modelData.icon
                 sourceSize: Qt.size(24, 24)
                 width: 24
+              }
+
+              LucideIcon {
+                anchors.centerIn: parent
+                width: Design.icon.section
+                height: width
+                visible: nativeIcon.status === Image.Null || nativeIcon.status === Image.Error
+                source: visible ? tray.controller.icon("box") : ""
+                color: tray.controller.controlPrimaryText
               }
 
               Rectangle {

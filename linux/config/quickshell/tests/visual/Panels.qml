@@ -220,6 +220,7 @@ TestCase {
     return matches
   }
   property int toggles: 0
+  property string trayAction: ""
   component Player: QtObject {
     required property string identity
     property string dbusName: identity
@@ -252,6 +253,16 @@ TestCase {
     vpnState = data.type === "VPN" ? data.state : ""
     powerState = ["charging", "pending-charge"].includes(data.state) ? data.state : "discharging"
     screenWidth = data.size + 24
+    if (data.type === "Control") {
+      const tray = Qt.createComponent("../../Quickshell/Services/SystemTray/TrayFixture.qml")
+      compare(tray.status, Component.Ready, tray.errorString())
+      const fixture = createTemporaryObject(tray, test)
+      fixture.setItems(Array.from({ length: empty ? 0 : problem ? 28 : 4 }, (_, index) => ({
+        id: "app" + index, title: index ? "App " + index : "", tooltipTitle: "", tooltipDescription: "",
+        status: index % 3, onlyMenu: false, icon: index ? theme.icon(["bell", "moon", "wifi", "globe"][index % 4]) : "",
+        activate: () => test.trayAction = "activate", secondaryActivate: () => test.trayAction = "secondary"
+      })))
+    }
     const media = Qt.createComponent("../../Quickshell/Services/Mpris/PlayerFixture.qml")
     compare(media.status, Component.Ready, media.errorString())
     const player = createTemporaryObject(media, test)
@@ -284,6 +295,11 @@ TestCase {
     canvas.width = popup.width
     waitForRendering(canvas, 250)
     canvas.height = popup.height
+    if (data.type === "Control") {
+      // The tray grid reflows when the outer scrollbar releases its gutter.
+      waitForRendering(canvas, 250)
+      canvas.height = popup.height
+    }
     compare(canvas.width, data.size)
     verify(canvas.height <= height)
     waitForRendering(canvas, 250)
@@ -300,6 +316,9 @@ TestCase {
     }
     if (data.type === "Control") {
       compare(labels(canvas, "System").length, 1)
+      compare(labels(canvas, "System tray").length, empty ? 0 : 1)
+      if (problem) compare(labels(canvas, "28 items").length, 1)
+      compare(canvas.height, popup.height)
       if (!empty) compare(labels(canvas, "Load (1m)  0.42").length, 1)
     }
     if (data.type === "Gamepads" && !empty) {
@@ -384,6 +403,15 @@ TestCase {
       compare(toggles, 1)
     }
     if (data.type === "Control") {
+      if (!empty) {
+        const cell = findChild(canvas, "tray:app0")
+        compare(cell.Accessible.name, "app0")
+        trayAction = ""
+        mouseClick(cell)
+        compare(trayAction, "activate")
+        mouseClick(cell, 16, 16, Qt.MiddleButton)
+        compare(trayAction, "secondary")
+      }
       panel.historyPinned = false
       const history = findChild(canvas, "notificationHistory")
       verify(history.visible)
