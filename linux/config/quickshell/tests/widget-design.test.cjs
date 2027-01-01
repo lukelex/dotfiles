@@ -9,6 +9,26 @@ const design = {};
 vm.runInNewContext(fs.readFileSync(path.join(root, 'DesignTokens.js'), 'utf8')
   .replace(/^\.pragma library/, ''), design);
 
+test('clock shifts only when necessary and preserves both trigger margins', () => {
+  for (const bar of [640, 901, 1920]) {
+    for (const time of [54, 86.5]) {
+      for (const left of [100, bar / 2 - 20, bar / 2 + 12]) {
+        for (const right of [bar / 2 - 10, bar / 2 + 30, bar - 100]) {
+          const { x, width } = design.clockBounds(bar, left, right, time)
+          const start = Math.ceil(left + 8)
+          const end = Math.floor(right - 8)
+          assert.equal(width >= time, end - start >= time)
+          if (width < time) continue
+          assert.ok(x >= start && x + width <= end)
+          if (Math.min(bar - 2 * start, 2 * end - bar) >= time)
+            assert.equal(x + width / 2, bar / 2)
+          else assert.equal(width, Math.ceil(time))
+        }
+      }
+    }
+  }
+});
+
 test('compact status icons keep adjacent trigger hit areas separate', () => {
   const compact = design.barMetrics(true);
   const comfortable = design.barMetrics(false);

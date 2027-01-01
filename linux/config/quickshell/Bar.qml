@@ -1485,17 +1485,15 @@ Scope {
       Item {
         id: centerWidgets
 
-        anchors {
-          horizontalCenter: parent.horizontalCenter
-          verticalCenter: parent.verticalCenter
-        }
-        width: Math.max(0, 2 * Math.min(
-          hostPanel.width / 2 - leftWidgets.x - leftWidgets.width - 8,
-          rightWidgets.x - hostPanel.width / 2 - 8))
+        anchors.verticalCenter: parent.verticalCenter
+        readonly property var bounds: Design.clockBounds(hostPanel.width,
+          leftWidgets.x + leftWidgets.width, rightWidgets.x, timeText.implicitWidth)
+        x: bounds.x
+        width: bounds.width
         height: parent.height
         visible: width >= timeText.implicitWidth
         readonly property int iconSpace: root.barFontSize + 6
-        readonly property bool showIcons: width >= timeText.implicitWidth + 2 * iconSpace + 16 + shortDate.advanceWidth
+        readonly property bool showIcons: width >= timeText.implicitWidth + 2 * iconSpace + 16 + Math.ceil(fullDate.advanceWidth)
         TextMetrics {
           id: shortDate
           font: dateText.font
@@ -1562,6 +1560,7 @@ Scope {
               anchors.margins: -4
               Accessible.role: Accessible.Button
               Accessible.name: "Open calendar and weather"
+              Accessible.description: timeText.text + ", " + fullDate.text
               Accessible.onPressAction: hostPanel.openDateTime(true)
               cursorShape: Qt.PointingHandCursor
               onClicked: hostPanel.openDateTime(true)
@@ -1607,6 +1606,7 @@ Scope {
               anchors.fill: parent
               Accessible.role: Accessible.Button
               Accessible.name: "Open calendar and weather"
+              Accessible.description: fullDate.text
               Accessible.onPressAction: hostPanel.openDateTime(true)
               cursorShape: Qt.PointingHandCursor
               onClicked: hostPanel.openDateTime(true)

@@ -66,6 +66,16 @@ function actionFill(theme, selected, hovered, pressed, resting = theme.controlSu
   return pressed ? theme.controlPressed : hovered ? theme.controlHover : resting
 }
 
+function clockBounds(barWidth, leftEdge, rightEdge, timeWidth) {
+  // Leave room for the four-pixel hit areas on both adjacent controls.
+  const left = Math.ceil(leftEdge + 8)
+  const right = Math.floor(rightEdge - 8)
+  const centered = Math.min(barWidth - 2 * left, 2 * right - barWidth)
+  // Only move off center to keep the time visible.
+  const width = Math.max(0, Math.min(right - left, Math.max(centered, Math.ceil(timeWidth))))
+  return { x: Math.max(left, Math.min(right - width, Math.round((barWidth - width) / 2))), width }
+}
+
 function barMetrics(compact) {
   // Each PanelTrigger extends four pixels on either side of its glyph.
   return { height: compact ? 34 : 40, fontSize: compact ? 16 : 18, statusGap: compact ? 8 : 12 }
