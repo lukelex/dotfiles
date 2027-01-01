@@ -132,7 +132,8 @@ Loader {
       radius: height / 2
       color: !pill ? (indicator.selected || indicator.occupied ? indicator.ink : "transparent")
         : indicator.occupied && !indicator.selected && !indicator.urgent
-          ? Qt.lighter(indicator.accent, 1 + 0.25 * hoverAmount) : indicator.accent
+          ? Qt.tint(indicator.accent, Qt.alpha(indicator.controller.controlHover, 0.18 * hoverAmount))
+          : indicator.accent
       border.color: indicator.ink
       border.width: pill ? 0 : 1
       opacity: indicator.selected || indicator.occupied || indicator.urgent ? 1

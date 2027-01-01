@@ -51,7 +51,9 @@ TestCase {
       tryCompare(pill, "opacity", theme.workspaceEmptyOpacity + 0.2)
       compare(marker.slotWidth, 20)
       marker.occupied = true
-      verify(pill.color.r > marker.foreground.r)
+      const hovered = grabImage(marker).pixel(8, 8)
+      verify(Math.abs(hovered.r - marker.foreground.r) > 0.1)
+      compare(marker.slotWidth, 20)
       marker.urgent = true
       verify(Qt.colorEqual(pill.color, theme.workspaceUrgent))
       marker.urgent = false
