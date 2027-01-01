@@ -2430,7 +2430,7 @@ FloatingWindow {
         text: wallpaperAction.busy || library.busy ? "Saving…" : "Apply"
         objectName: "applyWallpaper"
         primary: true
-        enabled: wallpaperAction.sceneDraft === null || (!!landscapes.selectedFrame && landscapes.loaded === landscapes.request)
+        enabled: wallpaperAction.sceneDraft === null || !!landscapes.selectedFrame
         onClicked: {
           if (wallpaperAction.sceneDraft !== null) library.run("applyDaylight", wallpaperAction.sceneDraft)
           else wallpaperAction.run("choose", wallpaperAction.preview)

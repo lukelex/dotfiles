@@ -81,15 +81,11 @@ ColumnLayout {
   }
   ColumnLayout {
     id: daylight
-    readonly property var scenes: editor.library.state.daylightScenes ?? []
-    readonly property var groups: editor.library.state.landscapeCollections ?? []
-    readonly property string group: editor.library.state.landscapeCollection ?? ""
-    readonly property var members: groups.find(g => g[0] === group)?.[1] ?? scenes
-    readonly property int selected: scenes.indexOf(editor.library.rules.daylight ?? "")
+    readonly property bool builtIn: editor.library.landscapeScenes.includes(editor.library.rules.daylight ?? "")
     Layout.fillWidth: true
     visible: editor.dynamicPage
     Detail {
-      text: daylight.selected < 0 && !!editor.library.rules.daylight
+      text: !daylight.builtIn && !!editor.library.rules.daylight
         ? "Adjusts the colors of " + decodeURIComponent(editor.library.rules.daylight.slice(7)) + " with local daylight."
         : "Sunlight, stars and moonlight follow your system time zone."
     }
@@ -105,7 +101,7 @@ ColumnLayout {
       visible: !!editor.library.state.ambientTransitions
       text: editor.library.reduceMotion ? "Paused while Reduce motion is on."
         : editor.library.onBattery ? "Paused on battery."
-        : daylight.selected < 0 ? "Ambient transitions apply to built-in landscapes only."
+        : !daylight.builtIn ? "Ambient transitions apply to built-in landscapes only."
         : "Clouds, mist, reflections and auroras fade over 6 seconds."
     }
     SettingsToggle {
@@ -151,11 +147,11 @@ ColumnLayout {
       controller: editor.controller
       Accessible.name: "Midnight collection"
       enabled: !editor.library.busy && !editor.library.applying
-      model: ["All landscapes", ...daylight.groups.map(g => g[0])]
-      currentIndex: daylight.groups.findIndex(g => g[0] === daylight.group) + 1
+      model: ["All landscapes", ...editor.library.rotationCollections.map(g => g[0])]
+      currentIndex: editor.library.rotationIndex + 1
       onActivated: index => {
-        editor.library.run("landscapeCollection", index ? daylight.groups[index - 1][0] : "")
-        currentIndex = Qt.binding(() => daylight.groups.findIndex(g => g[0] === daylight.group) + 1)
+        editor.library.run("landscapeCollection", index ? editor.library.rotationCollections[index - 1][0] : "")
+        currentIndex = Qt.binding(() => editor.library.rotationIndex + 1)
       }
     }
     Detail {
@@ -191,7 +187,7 @@ ColumnLayout {
       controller: editor.controller
       text: "Rotate favorites only"
       enabled: !editor.library.busy && !editor.library.applying &&
-        (!!editor.library.state.landscapeFavoritesOnly || daylight.members.filter(id => editor.library.state.landscapeChoices?.[id] === "favorite").length >= 2)
+        (!!editor.library.state.landscapeFavoritesOnly || editor.library.rotationMembers.filter(id => editor.library.isLandscapeFavorite(id)).length >= 2)
       checked: !!editor.library.state.landscapeFavoritesOnly
       onClicked: editor.library.run("landscapeFavoritesOnly", editor.library.state.landscapeFavoritesOnly ? 0 : 1)
     }

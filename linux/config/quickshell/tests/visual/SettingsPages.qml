@@ -686,17 +686,24 @@ TestCase {
       verify(!browser.image("scene:anse"))
       catalogue.retry()
       tryVerify(() => !!browser.image("scene:anse"))
-      browser.switchView(2, "lake")
+      browser.switchView(DaylightGallery.AllScenes, "lake")
       compare(browser.shown, ["", "scene:anse"])
       const search = findChild(browser, "sceneSearch")
       search.text = "SEYCHELLES"
       compare(browser.shown, ["scene:anse"])
       search.clear()
-      browser.switchView(1)
+      browser.switchView(DaylightGallery.Favorites)
       compare(browser.shown, [])
-      service.state = Object.assign({}, service.state, {landscapeChoices: {"scene:anse": "favorite"}})
+      service.state = Object.assign({}, service.state, {
+        landscapeCollections: [["Coast", ["scene:anse"]]], landscapeCollection: "Coast",
+        landscapeChoices: {"scene:anse": "favorite", "": "exclude"}
+      })
+      compare(service.rotationMembers, ["scene:anse"])
+      verify(service.isLandscapeExcluded(""))
+      service.state = Object.assign({}, service.state, {landscapeCollection: ""})
+      compare(service.rotationMembers, ["", "scene:anse"])
       compare(browser.shown, ["scene:anse"])
-      browser.switchView(0)
+      browser.switchView(DaylightGallery.Discover)
       verify(!action.editing)
       const player = findChild(browser, "dayPlayback")
       const play = findChild(browser, "playDay")

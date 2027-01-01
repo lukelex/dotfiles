@@ -13,7 +13,7 @@ Scope {
   property bool onBattery: false
   property bool reduceMotion: true
   readonly property bool ambient: !!state.ambientTransitions && !reduceMotion && !onBattery
-    && (state.daylightScenes ?? []).includes(scene)
+    && landscapeScenes.includes(scene)
   property bool previewing: false
   property bool dark: true
   property string systemZone: ""
@@ -74,6 +74,12 @@ Scope {
   property var outputs: []
   signal rotate(string folderUrl, string output)
   property var state: ({})
+  readonly property var landscapeScenes: state.daylightScenes ?? []
+  readonly property var rotationCollections: state.landscapeCollections ?? []
+  readonly property int rotationIndex: rotationCollections.findIndex(group => group[0] === state.landscapeCollection)
+  readonly property var rotationMembers: rotationCollections[rotationIndex]?.[1] ?? landscapeScenes
+  function isLandscapeFavorite(key) { return state.landscapeChoices?.[key] === "favorite" }
+  function isLandscapeExcluded(key) { return state.landscapeChoices?.[key] === "exclude" }
   property string error: ""
   property string progress: ""
   property bool reload: false

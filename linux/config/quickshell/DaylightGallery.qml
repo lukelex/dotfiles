@@ -26,14 +26,13 @@ ColumnLayout {
   onSelectionChanged: playback.stop()
   function favorite(key) {
     if (!editable || !scenes.includes(key)) return
-    const liked = library.state.landscapeChoices?.[key] === "favorite"
+    const liked = library.isLandscapeFavorite(key)
     library.run("landscapeChoice", JSON.stringify([key, liked ? "include" : "favorite"]))
   }
   signal picked(string source)
-  readonly property var scenes: library.state.daylightScenes ?? []
-  readonly property var members: (library.state.landscapeCollections ?? []).find(
-    g => g[0] === library.state.landscapeCollection)?.[1] ?? scenes
-  property int mode: 0
+  readonly property var scenes: library.landscapeScenes
+  enum View { Discover, Favorites, AllScenes }
+  property int mode: DaylightGallery.Discover
   property string category: ""
   property real discoverOffset: -1
   function switchView(next, filter = "") {
@@ -58,7 +57,7 @@ ColumnLayout {
   property string sample: ""
   readonly property var categories: catalogue.entries?.categories ?? []
   readonly property string query: search.text.trim().toLowerCase()
-  readonly property bool discovering: !!catalogue.entries && mode === 0 && !query
+  readonly property bool discovering: !!catalogue.entries && mode === DaylightGallery.Discover && !query
   readonly property int columns: Math.max(1, Math.floor((width + Design.spacing.small)
     / ([108, 130, 200][library.state.density ?? 1] + Design.spacing.small)))
   function label(key) {
@@ -76,8 +75,8 @@ ColumnLayout {
     })})).filter(g => g.keys.length)
     const keys = data.keys.filter(k => {
       const row = data.byKey[k]
-      return (mode !== 1 || library.state.landscapeChoices?.[k] === "favorite")
-        && (mode !== 2 || !category || row.categories.includes(category))
+      return (mode !== DaylightGallery.Favorites || library.isLandscapeFavorite(k))
+        && (mode !== DaylightGallery.AllScenes || !category || row.categories.includes(category))
         && (row.name + " " + row.location).toLowerCase().includes(query)
     })
     return [{keys: keys.sort((a, b) => label(a).localeCompare(label(b)))}]
@@ -224,7 +223,7 @@ ColumnLayout {
           controller: gallery.controller
           text: playback.playing ? "Stop" : "Play day"
           enabled: playback.playing || (playback.allowed && !playback.busy && !large.running
-            && !!gallery.selectedFrame && gallery.loaded === gallery.request)
+            && !!gallery.selectedFrame)
           onClicked: {
             if (playback.playing) playback.stop()
             else playback.start()
@@ -319,7 +318,7 @@ ColumnLayout {
     SettingsButton {
       controller: gallery.controller
       text: "Fullscreen preview"
-      enabled: !!gallery.selectedFrame && gallery.loaded === gallery.request && !large.running && !playback.busy && !playback.playing
+      enabled: !!gallery.selectedFrame && !large.running && !playback.busy && !playback.playing
       onClicked: viewer.inspect(gallery.scene)
     }
     SettingsChoice {
@@ -350,7 +349,7 @@ ColumnLayout {
       }
     }
     SettingsChoice {
-      visible: gallery.mode === 2
+      visible: gallery.mode === DaylightGallery.AllScenes
       controller: gallery.controller
       Accessible.name: "Landscape category"
       model: ["All categories", ...gallery.categories.map(c => c.name)]
@@ -372,7 +371,7 @@ ColumnLayout {
     Caption {
       id: notice
       text: catalogue.problem || (catalogue.busy ? "Loading landscapes…"
-        : catalogue.entries && !gallery.shown.length ? gallery.mode === 1 && !gallery.query
+        : catalogue.entries && !gallery.shown.length ? gallery.mode === DaylightGallery.Favorites && !gallery.query
           ? "Use the heart on a landscape to add a favorite." : "No matching landscapes." : "")
     }
     SettingsButton {
@@ -402,7 +401,7 @@ ColumnLayout {
           description: "See all " + (section.modelData.name ?? "")
           quiet: true
           onClicked: {
-            gallery.switchView(2, section.modelData.id)
+            gallery.switchView(DaylightGallery.AllScenes, section.modelData.id)
             search.forceActiveFocus(Qt.TabFocusReason)
           }
         }
@@ -441,7 +440,7 @@ ColumnLayout {
               failed: !!catalogue.problem && !tile.url
               applied: gallery.library.mode === "daylight" && tile.scene === gallery.library.scene
               canFavorite: gallery.editable
-              liked: gallery.library.state.landscapeChoices?.[tile.scene] === "favorite"
+              liked: gallery.library.isLandscapeFavorite(tile.scene)
               onToggleFavorite: key => gallery.favorite(key)
               onOpenActions: sceneMenu.openFor(open)
               Accessible.name: tile.label
@@ -479,7 +478,7 @@ ColumnLayout {
               Layout.fillWidth: true
               Caption {
                 text: [catalogue.entries?.byKey[tile.scene]?.location,
-                  gallery.library.state.landscapeChoices?.[tile.scene] === "exclude" ? "Excluded" : ""].filter(Boolean).join(" · ")
+                  gallery.library.isLandscapeExcluded(tile.scene) ? "Excluded" : ""].filter(Boolean).join(" · ")
               }
               SettingsButton {
                 controller: gallery.controller
@@ -513,13 +512,13 @@ ColumnLayout {
       onTriggered: viewer.inspect(sceneMenu.key)
     }
     Controls.MenuItem {
-      text: gallery.library.state.landscapeChoices?.[sceneMenu.key] === "favorite" ? "Remove favorite    F" : "Add favorite    F"
+      text: gallery.library.isLandscapeFavorite(sceneMenu.key) ? "Remove favorite    F" : "Add favorite    F"
       enabled: gallery.editable && sceneMenu.available
       onTriggered: gallery.favorite(sceneMenu.key)
     }
     Controls.MenuItem {
-      readonly property bool excluded: gallery.library.state.landscapeChoices?.[sceneMenu.key] === "exclude"
-      visible: !!gallery.library.state.midnightRotation && gallery.members.includes(sceneMenu.key)
+      readonly property bool excluded: gallery.library.isLandscapeExcluded(sceneMenu.key)
+      visible: !!gallery.library.state.midnightRotation && gallery.library.rotationMembers.includes(sceneMenu.key)
       height: visible ? implicitHeight : 0
       enabled: visible && gallery.editable
       text: excluded ? "Include in rotation" : "Exclude from rotation"
@@ -606,7 +605,7 @@ ColumnLayout {
       controller: gallery.controller
       caption: gallery.label(viewer.key) + (viewer.failed ? " · Full resolution unavailable" : "")
       showFavorite: gallery.scenes.includes(viewer.key)
-      liked: gallery.library.state.landscapeChoices?.[viewer.key] === "favorite"
+      liked: gallery.library.isLandscapeFavorite(viewer.key)
       editable: gallery.editable
       ready: (viewer.key === gallery.scene || showFavorite) && full.status === Image.Ready
       canMove: !large.running && viewer.navigation.length > 1

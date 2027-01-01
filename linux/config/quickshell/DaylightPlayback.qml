@@ -22,7 +22,7 @@ Item {
     shown = -1
   }
   function start() {
-    if (!allowed || busy || !browser.request || !browser.selectedFrame || browser.request !== browser.loaded) return
+    if (!allowed || busy || !browser.request || !browser.selectedFrame) return
     original = browser.request
     source = browser.scene
     hour = 0
