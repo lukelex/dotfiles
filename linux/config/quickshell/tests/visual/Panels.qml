@@ -24,7 +24,8 @@ TestCase {
     nightModeAvailable: !empty, nightModeEnabled: dark, idleLockStatus: "Idle lock: 10 min",
     cpuUsage: empty ? NaN : 21, cpuTemperatureAvailable: !empty, cpuTemperature: 54,
     memoryTotalGib: empty ? 0 : 32, memoryUsedGib: 12, memoryPercentage: 37.5,
-    diskUsage: empty ? null : { usedGib: 450, totalGib: 512 }, loadAverage: empty ? NaN : 0.42,
+    diskUsage: empty ? null : problem ? { usedGib: 120000, totalGib: 128000 } : { usedGib: 450, totalGib: 512 },
+    loadAverage: empty ? NaN : 0.42,
     gpuUsage: empty ? NaN : 35, gpuTemperatureAvailable: !empty, gpuTemperature: 58,
     snapshot: { profiles: empty ? [] : [{ name: "Office", uuid: "work", vpn: true,
       active: problem, activation: problem ? "/active/1" : "", pending: false }] },
@@ -391,6 +392,18 @@ TestCase {
     }
     if (data.type === "Control") {
       compare(labels(canvas, "System").length, 1)
+      const disk = labels(canvas, "Disk (/)")[0]
+      const metric = disk.parent.parent
+      if (empty) {
+        compare(metric.Accessible.name, "Disk (/): Unavailable")
+        compare(metric.height, disk.parent.height)
+      } else {
+        const value = labels(canvas, problem ? "120000.0 / 128000.0 GiB" : "450.0 / 512.0 GiB")[0]
+        const point = value.mapToItem(disk, 0, 0)
+        verify(point.y >= disk.height || point.x >= disk.width)
+        verify(value.paintedWidth <= value.width + 1)
+        compare(metric.stacked, problem && data.size === 300)
+      }
       compare(labels(canvas, "System tray").length, empty ? 0 : 1)
       if (problem) compare(labels(canvas, "28 items").length, 1)
       compare(canvas.height, popup.height)

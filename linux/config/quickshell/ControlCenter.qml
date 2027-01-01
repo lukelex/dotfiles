@@ -173,15 +173,15 @@ Scope {
     required property string title
     required property string value
 
-    height: 30
+    readonly property bool stacked: heading.width + Design.spacing.small + reading.implicitWidth > width
+    height: (stacked ? heading.height + Design.spacing.tight + reading.height : Math.max(heading.height, reading.height))
+      + (meter.visible ? Design.spacing.small + meter.height : 0)
+    Accessible.role: Accessible.StaticText
+    Accessible.name: title + ": " + (value === "—" ? "Unavailable" : value)
 
     Row {
-      anchors {
-        left: parent.left
-        right: parent.right
-        top: parent.top
-      }
-      spacing: 8
+      id: heading
+      spacing: Design.spacing.small
 
       LucideIcon {
         anchors.verticalCenter: parent.verticalCenter
@@ -192,8 +192,7 @@ Scope {
       }
 
       Text {
-        id: metricLabel
-
+        Accessible.ignored: true
         anchors.verticalCenter: parent.verticalCenter
         color: metric.controller.controlSecondaryText
         font.family: metric.controller.fontFamily
@@ -201,19 +200,25 @@ Scope {
         text: metric.title
       }
 
-      Text {
-        anchors.verticalCenter: parent.verticalCenter
-        color: metric.percentage >= 90 ? metric.controller.controlWarningText : metric.controller.controlPrimaryText
-        font.family: metric.controller.fontFamily
-        font.pixelSize: Design.typography.body
-        font.bold: true
-        horizontalAlignment: Text.AlignRight
-        text: metric.value
-        width: parent.width - 16 - metricLabel.width - parent.spacing * 2
-      }
+    }
+
+    Text {
+      id: reading
+      Accessible.ignored: true
+      anchors.right: parent.right
+      y: metric.stacked ? heading.height + Design.spacing.tight : (heading.height - height) / 2
+      width: Math.min(implicitWidth, metric.width)
+      wrapMode: Text.Wrap
+      color: metric.percentage >= 90 ? metric.controller.controlWarningText : metric.controller.controlPrimaryText
+      font.family: metric.controller.fontFamily
+      font.pixelSize: Design.typography.body
+      font.bold: true
+      horizontalAlignment: Text.AlignRight
+      text: metric.value
     }
 
     UsageMeter {
+      id: meter
       anchors {
         bottom: parent.bottom
         left: parent.left
