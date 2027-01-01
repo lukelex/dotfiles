@@ -7,5 +7,5 @@ if [[ -n $XDG_RUNTIME_DIR && -S $socket ]] && zmodload zsh/net/socket && zsocket
   exit $?
 fi
 
-# Also works with a shell still running the previous configuration.
-[[ $(timeout 1 qs -p "$HOME/dotfiles/linux/config/quickshell/shell.qml" ipc call bar openApplications) == ok ]]
+# Use the same toggle when the shortcut socket is unavailable.
+[[ $(timeout 1 qs -p "$HOME/dotfiles/linux/config/quickshell/shell.qml" ipc call pickbolt toggle) == ok ]]

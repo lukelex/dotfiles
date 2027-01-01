@@ -5,6 +5,23 @@ const { test } = require('node:test');
 const vm = require('node:vm');
 const bar = fs.readFileSync(path.join(__dirname, '../Bar.qml'), 'utf8');
 
+test('Super+D opens then dismisses the picker through the shortcut socket', () => {
+  const method = bar.match(/write\(root\.(\w+)\(\) \+ "\\n"\)/)[1];
+  const picker = { host: { visible: false }, requestClose() { this.host.visible = false; } };
+  const root = { applicationPicker: picker, openApplications() {
+    picker.host.visible = true;
+    return 'ok';
+  } };
+  if (method === 'toggleApplications') {
+    const toggle = bar.match(/function toggleApplications\(\) \{[^]*?\n  \}/)[0];
+    root.toggleApplications = vm.runInNewContext(`(${toggle})`, { root });
+  }
+  for (const visible of [true, false]) {
+    assert.equal(root[method](), 'ok');
+    assert.equal(picker.host.visible, visible);
+  }
+});
+
 test('TIMER-01: Pickbolt uses the desktop timer, question and launch history stores', () => {
   assert.match(bar, /projects\/pickbolt\/ui\//);
   assert.match(bar, /pickerBackend: preferences.backend/);

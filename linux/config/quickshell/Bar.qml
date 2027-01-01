@@ -939,22 +939,24 @@ Scope {
     return root.applicationPicker.open(panel.screen, prefix) ? "ok" : "unavailable"
   }
 
+  function toggleApplications() {
+    if (!root.applicationPicker?.host.visible) return root.openApplications()
+    root.applicationPicker.requestClose()
+    return "ok"
+  }
+
   IpcHandler {
     target: "pickbolt"
     function doctor(): string { return root.applicationPicker?.registry.doctor() ?? "Picker unavailable" }
     function open(): string { return root.openApplications() }
     function close(): void { root.applicationPicker?.requestClose() }
-    function toggle(): string {
-      if (!root.applicationPicker?.host.visible) return root.openApplications()
-      root.applicationPicker.requestClose()
-      return "ok"
-    }
+    function toggle(): string { return root.toggleApplications() }
     function commands(): string {
       return Array.from(root.applicationPicker?.registry.routes.keys() ?? []).join(" ")
     }
   }
 
-  // A connection is a single open request. Keep the shortcut off the Qt
+  // A connection is a single toggle request. Keep the shortcut off the Qt
   // command-line client's startup path, but share its focus and panel logic.
   SocketServer {
     id: pickerSocket
@@ -964,7 +966,7 @@ Scope {
     handler: Socket {
       onConnectionStateChanged: {
         if (connected) {
-          write(root.openApplications() + "\n")
+          write(root.toggleApplications() + "\n")
           flush()
           connected = false
         } else {
