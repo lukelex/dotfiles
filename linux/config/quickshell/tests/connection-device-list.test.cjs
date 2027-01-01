@@ -10,7 +10,7 @@ function setup(keys) {
   const nodes = new Map();
   let focus = '';
   const view = { entries: keys.map(key => ({ key })), keyForEntry: entry => entry.key,
-    panelVisible: true, keyboardEnabled: true, interacting: false, moving: false,
+    panelVisible: true, keyboardEnabled: true, focusNeighborOnRemoval: true, interacting: false, moving: false,
     contentY: 0, height: 100, readingAnchor: null, pendingFocusKey: '', reconciling: false,
     focusFallback: { forceActiveFocus() { focus = 'fallback'; } } };
   Object.defineProperties(view, {

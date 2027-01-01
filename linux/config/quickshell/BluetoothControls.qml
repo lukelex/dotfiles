@@ -75,9 +75,9 @@ Column {
 
   Action {
     width: parent.width
-    title: !controls.service.bluetoothAvailable ? "No Bluetooth adapter"
-      : controls.service.bluetoothChanging ? "Updating Bluetooth…"
-      : controls.powered ? (controls.count ? controls.count + " connected" : "No devices connected")
+    title: !controls.service.bluetoothAvailable ? "No adapter"
+      : controls.service.bluetoothChanging ? "Updating…"
+      : controls.powered ? (controls.count ? controls.count + " connected" : "None connected")
       : controls.service.bluetoothBlocked ? "Hardware blocked" : "Bluetooth off"
     detail: "Bluetooth power · " + title
     iconName: controls.powered ? "bluetooth" : "bluetooth-off"
@@ -114,7 +114,11 @@ Column {
     id: list
     width: controls.width
     visible: controls.powered && entries.length > 0
-    maximumHeight: Math.max(150, Math.min(320, controls.popup.availableHeight * 0.38))
+    property bool showExpanded: false
+    maximumHeight: showExpanded ? Math.max(150, controls.popup.availableHeight - y
+      - Design.panel.headerHeight - 3 * Design.panel.padding - Design.spacing.small)
+      : Math.max(150, Math.min(320, controls.popup.availableHeight * 0.38))
+    FocusReveal { id: focusReveal; view: list; enabled: list.keyboardEnabled }
     keyForEntry: device => device.dbusPath
     panelVisible: controls.popup.visible
     keyboardEnabled: controls.popup.pinned
@@ -155,6 +159,10 @@ Column {
       onConnectedChanged: if (!connected && controls.expanded === entry) controls.expanded = null
       function reveal() {
         if (!activeFocus || list.moving) return
+        if (height > list.height) {
+          focusReveal.showFocusedItem()
+          return
+        }
         if (y < list.contentY) list.contentY = y
         else if (y + height > list.contentY + list.height)
           list.contentY = Math.max(0, Math.min(y, y + height - list.height))
@@ -201,6 +209,7 @@ Column {
             function activate() {
               controls.popup.requestOpen(true)
               if (deviceRow.connected) {
+                header.forceActiveFocus()
                 controls.expanded = deviceRow.open ? null : deviceRow.entry
               } else if (deviceRow.canAct) {
                 if (controls.manager.ready) controls.manager.run("connect", deviceRow.entry.dbusPath)
@@ -438,6 +447,8 @@ Column {
     }
   }
   Devices {
+    objectName: "connectedDevices"
+    showExpanded: !!controls.expanded
     entries: Device.ordered(controls.service.connectedBluetoothDevices,
       device => controls.service.routes(device), [])
   }

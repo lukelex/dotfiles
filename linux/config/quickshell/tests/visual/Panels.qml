@@ -38,10 +38,11 @@ TestCase {
         samples: Array.from({ length: 60 }, (_, i) => [-i * 30, 7 + 3 * Math.sin(i), 2]) } },
     audioAvailable: !empty, audioIcon: () => "volume-2", audioMuted: problem, audioVolume: 64,
     microphoneAvailable: !empty, microphoneMuted: false, defaultMicrophone: null, microphoneVolume: 42,
-    audioControlError: problem ? "Could not switch output." : ""
+    audioControlError: "", microphoneControlError: problem ? "Could not confirm the microphone adjustment." : ""
   })
   readonly property var audio: ({
-    panelOpened: () => {}, panelClosed: () => {}, refresh: () => {}, loading: false, error: "",
+    panelOpened: () => {}, panelClosed: () => {}, refresh: () => {}, loading: false,
+    errorTarget: problem ? "sink" : "", error: problem ? "Could not switch output device." : "",
     defaultSink: "hp", defaultSource: "mic", pendingSource: "", pendingSink: "", busy: false,
     outputs: empty ? [] : [{ name: "hp", description: "Wireless headphones", bus: "bluetooth" },
       { name: "usb", description: "USB monitor" }],
@@ -70,6 +71,14 @@ TestCase {
     locationOptions: [{ value: "", label: "Recommended" }]
   })
   property string joined: ""
+  QtObject {
+    id: officeNetwork
+    property string name: "Office"
+    property real signalStrength: 0.65
+    property var device: ({ name: "wifi0" })
+    property int state: -1
+    property bool connected: false
+  }
   readonly property var network: ({
     connectDiscoveredNetwork: (entry, password) => {
       if (password === "fixture123") test.joined = entry.name
@@ -80,10 +89,11 @@ TestCase {
     internetStatus: problem ? "Sign-in required" : empty ? "Offline" : "Internet connected",
     wifiConnected: !empty, wifiSsid: "Home network", wifiAvailable: true, wifiHardwareEnabled: true,
     wifiEnabled: !empty, wifiStrength: 0.82, wifiConnecting: false, ethernetBusy: false, ethernetError: "",
-    wifiError: problem ? "Office: connection failed." : "", activeNetwork: empty ? null : home, _wiredDevices: [],
+    wifiError: problem ? "Connection failed." : "", wifiErrorNetwork: problem ? officeNetwork : null,
+    activeNetwork: empty ? null : home, _wiredDevices: [],
     ethernetStatus: () => "No Ethernet adapter", connectionSpeed: () => 100,
-    formatSpeed: () => "123.4 KiB/s", savedNetworks: empty ? [] : [home, ...["Office", "Guest"].map((name, i) => ({
-      name, signalStrength: 0.65 - i * 0.3, device: { name: "wifi0" }, state: -1, connected: false }))]
+    formatSpeed: () => "123.4 KiB/s", savedNetworks: empty ? [] : [home, officeNetwork,
+      { name: "Guest", signalStrength: 0.35, device: { name: "wifi0" }, state: -1, connected: false }]
   })
   readonly property var weather: ({
     available: !empty, stale: problem, city: "London", country: "UK", temperature: 14, feelsLike: 12,
@@ -121,6 +131,9 @@ TestCase {
   }
   Item {
     id: panel
+    property var notificationCenter: notices
+    property bool historyPinned: false
+    function showNotifications(pin) { historyPinned = pin }
     property var previewWindow: null
     MouseArea { id: trigger }
     property Item contentItem: canvas
@@ -215,14 +228,34 @@ TestCase {
       const office = labels(canvas, "Office")[0]
       const signal = labels(canvas, "Good")[0]
       verify(Math.abs(office.mapToItem(signal, 0, 0).y) < 4)
+      if (problem) {
+        const failure = labels(canvas, network.wifiError)
+        compare(failure.length, 1)
+        verify(failure[0].mapToItem(office, 0, 0).y >= office.height)
+        verify(failure[0].mapToItem(labels(canvas, "Guest")[0], 0, failure[0].height).y <= 0)
+      }
     }
     if (data.type === "Sound") {
       compare(labels(canvas, "64%").length, empty ? 0 : 1)
       compare(labels(canvas, "Playing · USB monitor").length, empty ? 0 : 1)
+      if (problem) {
+        const mic = labels(canvas, "Built-in microphone")[0]
+        verify(labels(canvas, audio.error)[0].mapToItem(mic, 0, 0).y < 0)
+        verify(labels(canvas, theme.microphoneControlError)[0].mapToItem(mic, 0, 0).y > 0)
+      }
     }
     if (data.type === "Today" && !empty)
       compare(labels(canvas, "Evening playlist").length, 1)
     grabImage(canvas).save(data.tag + ".png")
+    if (data.type === "Control") {
+      panel.historyPinned = false
+      const history = findChild(canvas, "notificationHistory")
+      verify(history.visible)
+      verify(!labels(canvas, "Control Center")[0].truncated)
+      if (empty) verify(!labels(canvas, "Night mode unavailable\nIdle lock: 10 min")[0].truncated)
+      mouseClick(history)
+      verify(panel.historyPinned)
+    }
     if (data.type === "VPN") {
       compare(labels(canvas, "NordVPN").length, empty ? 0 : 1)
       compare(labels(canvas, "No saved VPN profiles.").length, empty ? 1 : 0)
@@ -241,7 +274,8 @@ TestCase {
       joined = ""
       mouseClick(labels(canvas, "Cafe")[0])
       tryVerify(() => labels(canvas, "Password for Cafe").length > 0)
-      const field = test.Window.window.activeFocusItem
+      const field = test.Window.window.activeFocusItem as TextInput
+      verify(!!field)
       compare(field.echoMode, TextInput.Password)
       field.text = "fixture123"
       keyClick(Qt.Key_Escape)

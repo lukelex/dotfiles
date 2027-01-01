@@ -19,6 +19,7 @@ QtObject {
     onReceived: data => service.receive(data)
     onInterrupted: {
       service.loading = false
+      service.errorTarget = ""
       service.error = "Audio devices are unavailable."
       if (service._switchKind)
         service.finishSwitch(1)
@@ -72,6 +73,7 @@ QtObject {
         service.pendingSink = ""
         service.outputSelectionTimeout.stop()
       }
+      service.errorTarget = input ? "source" : "sink"
       service.error = input ? "Could not switch input device." : "Could not switch output device."
     }
   }
@@ -90,6 +92,7 @@ QtObject {
   property string pendingSink: ""
   property string pendingSource: ""
   property string error: ""
+  property string errorTarget: ""
   property bool loading: false
   property bool loaded: false
   property bool _readSucceeded: false
@@ -522,10 +525,12 @@ QtObject {
       if (service.pendingSink && !service._switchKind && !setOutputProcess.running
           && !nextOutputs.some(output => output.name === service.pendingSink)) {
         service.pendingSink = ""
+        service.errorTarget = "sink"
         service.error = "That output device is no longer available."
         service.outputSelectionTimeout.stop()
       } else if (service.pendingSink && !service._switchKind && service.pendingSink === nextDefaultSink && !setOutputProcess.running) {
         service.pendingSink = ""
+        service.errorTarget = service._selectionWarning ? "sink" : ""
         service.error = service._selectionWarning
         service.outputSelectionTimeout.stop()
       }
@@ -533,14 +538,17 @@ QtObject {
       if (service.pendingSource && !service._switchKind && !setInputProcess.running
           && !nextInputs.some(input => input.name === service.pendingSource)) {
         service.pendingSource = ""
+        service.errorTarget = "source"
         service.error = "That input device is no longer available."
         service.inputSelectionTimeout.stop()
       } else if (service.pendingSource && !service._switchKind && service.pendingSource === nextDefaultSource && !setInputProcess.running) {
         service.pendingSource = ""
+        service.errorTarget = service._selectionWarning ? "source" : ""
         service.error = service._selectionWarning
         service.inputSelectionTimeout.stop()
       }
     } catch (_) {
+      service.errorTarget = ""
       service.error = "Audio devices are unavailable."
     }
   }
@@ -550,6 +558,7 @@ QtObject {
         || !service.outputs.some(output => output.name === name))
       return
 
+    service.errorTarget = ""
     service.error = ""
     service._requestedSink = name
     service._selectionWarning = ""
@@ -566,6 +575,7 @@ QtObject {
         || !service.inputs.some(input => input.name === name))
       return
 
+    service.errorTarget = ""
     service.error = ""
     // Apply the intent before migrating recording streams to an existing input.
     const node = service.microphoneNodes.find(input => input.name === name)
@@ -583,8 +593,10 @@ QtObject {
   }
 
   function _finishRefresh(exitCode) {
-    if (exitCode !== 0 || !service._readSucceeded)
+    if (exitCode !== 0 || !service._readSucceeded) {
+      service.errorTarget = ""
       service.error = "Audio devices are unavailable."
+    }
 
     service.loading = false
     if (service._refreshQueued) {
@@ -632,6 +644,7 @@ QtObject {
       if (!service.pendingSink)
         return
       service.pendingSink = ""
+      service.errorTarget = "sink"
       service.error = "Could not confirm the output device change."
       service.refresh(true)
     }
@@ -643,6 +656,7 @@ QtObject {
       if (!service.pendingSource)
         return
       service.pendingSource = ""
+      service.errorTarget = "source"
       service.error = "Could not confirm the input device change."
       service.refresh(true)
     }

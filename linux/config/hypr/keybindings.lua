@@ -40,6 +40,7 @@ hl.bind(SUPER .. " + CTRL + T", hl.dsp.exec_cmd("qs ipc call bar openCalendar"))
 hl.bind(SUPER .. " + CTRL + W", hl.dsp.exec_cmd("qs ipc call bar openConnectivity"))
 hl.bind(SUPER .. " + CTRL + V", hl.dsp.exec_cmd("qs ipc call bar openAudioOutput"))
 hl.bind(SUPER .. " + CTRL + M", hl.dsp.exec_cmd("qs ipc call bar toggleDoNotDisturb"))
+hl.bind(SUPER .. " + CTRL + N", hl.dsp.exec_cmd("qs ipc call notifications toggleCenter"))
 hl.bind(SUPER .. " + q", hl.dsp.window.close())
 hl.bind(SUPER .. " + SHIFT + Q", hl.dsp.window.kill())
 

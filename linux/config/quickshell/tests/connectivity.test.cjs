@@ -532,6 +532,7 @@ test('async failure preserves its reason through later state notifications and r
   service.onConnectionFailed(7);
   assert.equal(service._state.pending, false);
   assert.equal(service._state.wifiError, 'Connection failure 7');
+  assert.equal(service._state.failedNetwork, network);
   assert.equal(service._state.wifiErrorReason, 7);
   for (const state of [ConnectionState.Disconnected, ConnectionState.Connected]) {
     network.state = state;

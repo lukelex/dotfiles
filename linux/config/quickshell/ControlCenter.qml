@@ -294,7 +294,7 @@ Scope {
       height: Design.panel.headerHeight
       Text {
         anchors.left: parent.left
-        anchors.right: lockButton.left
+        anchors.right: historyButton.visible ? historyButton.left : lockButton.left
         anchors.rightMargin: 8
         anchors.verticalCenter: parent.verticalCenter
         color: popup.controller.controlPrimaryText
@@ -303,6 +303,21 @@ Scope {
         text: "Control Center"
         font.bold: true
         elide: Text.ElideRight
+      }
+      SettingsButton {
+        id: historyButton
+        objectName: "notificationHistory"
+        visible: !!popup.panel.notificationCenter
+        anchors.right: lockButton.left
+        anchors.rightMargin: Design.spacing.small
+        anchors.verticalCenter: parent.verticalCenter
+        controller: popup.controller
+        focusPolicy: Qt.NoFocus
+        iconName: "bell"
+        quiet: true
+        text: header.width >= 380 ? "History" : ""
+        description: "Notification history"
+        onClicked: popup.panel.showNotifications(true)
       }
       SettingsButton {
         id: lockButton
@@ -396,7 +411,7 @@ Scope {
               title: "Brightness"
               iconName: "sun"
               toggleAvailable: popup.controller.nightModeAvailable
-              toggleTitle: toggleAvailable ? "Night mode" : "Night unavailable"
+              toggleTitle: "Night mode"
               toggleIcon: toggleActive ? "moon-star" : "moon"
               toggleActive: popup.controller.nightModeEnabled
               onToggleRequested: popup.controller.toggleNightMode()
@@ -411,7 +426,8 @@ Scope {
               color: popup.controller.controlSecondaryText
               font.family: popup.controller.fontFamily
               font.pixelSize: 11
-              text: popup.controller.idleLockStatus || "Idle lock: —"
+              text: (popup.controller.nightModeAvailable ? "" : "Night mode unavailable\n")
+                + (popup.controller.idleLockStatus || "Idle lock: —")
               textFormat: Text.PlainText
               width: parent.width
               wrapMode: Text.Wrap

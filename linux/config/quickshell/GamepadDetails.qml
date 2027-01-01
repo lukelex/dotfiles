@@ -18,12 +18,24 @@ Column {
     elide: Text.ElideNone
   }
 
-  Repeater {
-    model: details.popup.service.devices.length
-    delegate: Rectangle {
+  ConnectionDeviceList {
+    id: pads
+    width: details.width
+    entries: details.popup.service.devices
+    // Unidentified devices only display readings; they have no input-test action.
+    keyForEntry: (device, index) => device.id ? "pad:" + device.id : "reading:" + index
+    panelVisible: details.popup.visible
+    keyboardEnabled: details.popup.pinned
+    focusFallback: details.closeButtonItem
+    focusNeighborOnRemoval: false
+    rowSpacing: details.spacing
+    maximumHeight: contentHeight
+    interactive: false
+    delegate: FocusScope {
       id: card
-      required property int index
-      readonly property var device: details.popup.service.devices[index]
+      required property var entry
+      readonly property var device: entry
+      objectName: "gamepad:" + (device.id || device.connection || device.name)
       readonly property bool low: Design.batteryLow(device.percentage, device.charging)
       readonly property string batteryText: {
         const parts = []
@@ -34,9 +46,12 @@ Column {
       }
       width: details.width
       implicitHeight: fields.implicitHeight + 2 * Design.spacing.card
-      radius: Design.radius.card
-      color: details.controller.controlSurface
-      border.color: details.controller.controlSurfaceBorder
+      Rectangle {
+        anchors.fill: parent
+        radius: Design.radius.card
+        color: details.controller.controlSurface
+        border.color: details.controller.controlSurfaceBorder
+      }
 
       ColumnLayout {
         id: fields
@@ -57,6 +72,7 @@ Column {
             color: details.controller.controlPrimaryText
           }
           SettingsButton {
+            objectName: "inputTest"
             visible: !!card.device.id
             controller: details.controller
             focusPolicy: details.popup.pinned ? Qt.StrongFocus : Qt.NoFocus

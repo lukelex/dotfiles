@@ -237,6 +237,16 @@ test('default confirmation preserves a partial stream migration warning', () => 
   })(audioPayload([{ name: 'sink-b', description: 'Speakers' }], 'sink-b'));
   assert.equal(service.pendingSink, '');
   assert.equal(service.error, service._selectionWarning);
+  assert.equal(service.errorTarget, 'sink');
+});
+
+test('failed input and output switches identify the affected picker', () => {
+  for (const kind of ['source', 'sink']) {
+    const service = serviceState({ _switchKind: kind });
+    loadFunction('finishSwitch', { service })(1);
+    assert.equal(service.errorTarget, kind);
+    assert.match(service.error, /Could not switch/);
+  }
 });
 
 test('an absent microphone does not hide outputs, but incomplete defaults cannot confirm a switch', () => {

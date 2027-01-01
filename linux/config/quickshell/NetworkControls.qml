@@ -10,6 +10,7 @@ Column {
   required property var closeButtonItem
   readonly property var alternatives: popup.service.savedNetworks.filter(network => network !== popup.service.activeNetwork)
   readonly property var nearby: popup.service.discoveredNetworks.filter(network => network.name && popup.service.wifiCanConnectDiscovered(network))
+  readonly property var failedNetwork: popup.service.wifiErrorNetwork
   property var joining: null
   onNearbyChanged: if (joining && !nearby.includes(joining)) joining = null
   onJoiningChanged: {
@@ -146,7 +147,8 @@ Column {
 
   Label {
     width: parent.width
-    visible: text !== ""
+    visible: text !== "" && !controls.alternatives.includes(controls.failedNetwork)
+      && !controls.nearby.includes(controls.failedNetwork)
     text: controls.popup.service.wifiError
     color: controls.popup.controller.controlWarningText
     elide: Text.ElideNone
@@ -167,6 +169,7 @@ Column {
     delegate: Action {
       required property var entry
       readonly property var modelData: entry
+      failure: entry && entry === controls.failedNetwork ? controls.popup.service.wifiError : ""
       readonly property bool connecting: modelData && (modelData.state === ConnectionState.Connecting
         || controls.popup.service.connectingNetwork === modelData)
       width: wifiScroll.rowWidth
@@ -217,6 +220,7 @@ Column {
     delegate: Action {
       required property var entry
       width: nearbyList.rowWidth
+      failure: entry && entry === controls.failedNetwork ? controls.popup.service.wifiError : ""
       flat: true
       title: entry?.name ?? ""
       iconName: LevelIcons.wifi(entry?.signalStrength)

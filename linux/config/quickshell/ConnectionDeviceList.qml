@@ -14,6 +14,7 @@ Flickable {
   property real maximumHeight: 180
   property real rowSpacing: 6
   property bool keepOrder: false
+  property bool focusNeighborOnRemoval: true
   readonly property real rowWidth: width - (contentHeight > height ? 12 : 0)
   readonly property bool interacting: listHover.hovered || moving || focusedKey !== ""
   readonly property string focusedKey: {
@@ -66,7 +67,7 @@ Flickable {
     const byKey = new Map()
     for (const entry of view.entries) {
       if (entry === null) continue
-      const row = { deviceKey: view.keyForEntry(entry), entry }
+      const row = { deviceKey: view.keyForEntry(entry, available.length), entry }
       available.push(row)
       byKey.set(row.deviceKey, row)
     }
@@ -110,7 +111,7 @@ Flickable {
     if (focused && !byKey.has(focused)) {
       const oldIndex = previous.findIndex(entry => entry.key === focused)
       const next = previous.slice(oldIndex + 1).find(entry => byKey.has(entry.key)) || survivors[survivors.length - 1]
-      view.pendingFocusKey = next ? next.key : "fallback"
+      view.pendingFocusKey = view.focusNeighborOnRemoval && next ? next.key : "fallback"
     }
 
     view.reconciling = true

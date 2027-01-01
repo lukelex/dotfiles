@@ -235,6 +235,7 @@ Scope {
   property int audioFeedbackMute: -1
   property int microphoneFeedbackMute: -1
   property string audioControlError: ""
+  property string microphoneControlError: ""
 
   onDefaultAudioSinkChanged: root.cancelAudioAdjustment()
   onAudioAvailableChanged: { if (!root.audioAvailable) root.cancelAudioAdjustment() }
@@ -243,6 +244,7 @@ Scope {
 
   function cancelAudioAdjustment(microphone = false) {
     if (microphone) {
+      root.microphoneControlError = ""
       root.pendingMicrophoneVolume = -1
       root.pendingMicrophoneNode = null
       root.microphoneFeedbackNode = null
@@ -251,6 +253,7 @@ Scope {
       microphoneApplyTimer.stop()
       microphoneFeedbackTimeout.stop()
     } else {
+      root.audioControlError = ""
       root.pendingAudioVolume = -1
       root.pendingAudioNode = null
       root.audioFeedbackNode = null
@@ -306,7 +309,8 @@ Scope {
       return
     if (mute >= 0 && node.audio.muted !== (mute === 1))
       return
-    root.audioControlError = ""
+    if (microphone) root.microphoneControlError = ""
+    else root.audioControlError = ""
     root.notificationService?.showOsd(microphone ? "Microphone" : "Volume",
       node.audio.muted ? 0 : Math.round(node.audio.volume * 100),
       root.icon(microphone ? (node.audio.muted ? "mic-off" : "mic") : root.audioIcon()))
@@ -723,7 +727,7 @@ Scope {
     interval: 1500
     onTriggered: {
       root.cancelAudioAdjustment(true)
-      root.audioControlError = "Could not confirm the microphone adjustment."
+      root.microphoneControlError = "Could not confirm the microphone adjustment."
     }
   }
 
@@ -1949,12 +1953,13 @@ Scope {
             controller: root
             panelOpen: !!hostPanel.notificationCenter?.visible
             Accessible.role: Accessible.Button
-            Accessible.name: "Notifications"
+            Accessible.name: "Toggle Do Not Disturb"
               + ((root.notificationService?.popup.length ?? 0) > 0 ? "; active notifications" : "; no active notifications")
               + (root.doNotDisturb ? "; Do Not Disturb on" : "; Do Not Disturb off")
             Accessible.onPressAction: root.toggleDoNotDisturb()
             onEntered: {
-              hostPanel.previewAfterPause(this, () => hostPanel.showNotifications())
+              if (root.preferences.value("desktop.hoverPreviews", true))
+                hostPanel.previewAfterPause(this, () => hostPanel.showNotifications())
             }
             onExited: hostPanel.notificationCenter?.scheduleClose()
             onClicked: root.toggleDoNotDisturb()

@@ -60,6 +60,14 @@ PinnableCenter {
     elide: Text.ElideRight
   }
 
+  component AdjustmentError: Label {
+    width: parent.width
+    visible: !!text
+    color: popup.controller.controlWarningText
+    wrapMode: Text.Wrap
+    elide: Text.ElideNone
+  }
+
   component DevicePicker: Column {
     id: picker
     required property string label
@@ -368,7 +376,7 @@ PinnableCenter {
           Label {
             width: parent.width
             visible: text !== ""
-            text: popup.service.error
+            text: popup.service.errorTarget ? "" : popup.service.error
             color: popup.controller.controlWarningText
             elide: Text.ElideNone
             wrapMode: Text.Wrap
@@ -391,6 +399,7 @@ PinnableCenter {
                 onInteracted: popup.requestOpen(true)
                 onChosen: option => popup.service.setDefaultSink(option.name)
               }
+              AdjustmentError { text: popup.service.errorTarget === "sink" ? popup.service.error : "" }
 
               VolumeControl {
                 title: "Output"
@@ -401,6 +410,7 @@ PinnableCenter {
                 onVolumeEdited: value => popup.controller.setAudioVolume(value)
                 onMuteRequested: popup.controller.toggleAudio()
               }
+              AdjustmentError { text: popup.controller.audioControlError }
 
               AudioRoutes {
                 visible: (!popup.pinned || !popup.service.mixer) && applications.length > 0
@@ -432,6 +442,7 @@ PinnableCenter {
                 onInteracted: popup.requestOpen(true)
                 onChosen: option => popup.service.setDefaultSource(option.name)
               }
+              AdjustmentError { text: popup.service.errorTarget === "source" ? popup.service.error : "" }
 
               VolumeControl {
                 title: "Microphone"
@@ -442,6 +453,7 @@ PinnableCenter {
                 onVolumeEdited: value => popup.controller.setMicrophoneVolume(value)
                 onMuteRequested: popup.controller.toggleMicrophone()
               }
+              AdjustmentError { text: popup.controller.microphoneControlError }
 
               Row {
                 width: parent.width
@@ -513,14 +525,6 @@ PinnableCenter {
                 popup.controller.openSystemSettings(popup.panel.screen, "audio", "stream:" + token)
               }
             }
-          }
-          Label {
-            width: parent.width
-            text: popup.controller.audioControlError
-            visible: !!text
-            color: popup.controller.controlWarningText
-            wrapMode: Text.Wrap
-            elide: Text.ElideNone
           }
 
         }

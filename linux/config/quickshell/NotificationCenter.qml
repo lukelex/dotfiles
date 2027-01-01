@@ -10,7 +10,6 @@ PinnableCenter {
   id: popup
 
   reducedMotion: service.reduceMotion
-  hoverDelay: 250
   readonly property bool closePending: closing
   onPreparing: popup.activationReturn = null
   onDismissing: {

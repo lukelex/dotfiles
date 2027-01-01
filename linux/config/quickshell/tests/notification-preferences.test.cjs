@@ -6,6 +6,27 @@ const { test } = require('node:test');
 
 const source = fs.readFileSync(path.join(__dirname, '../NotificationService.qml'), 'utf8');
 
+test('bell honors preview preferences and retains one-click DND and keyboard history', () => {
+  const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+  const bell = read('Bar.qml').split('id: bellWidget')[1].split('id: controlTrigger')[0];
+  const entered = bell.match(/onEntered: (\{[^]*?\n\s*\})/)[1];
+  const clicked = bell.match(/onClicked: (.*)/)[1];
+  for (const enabled of [false, true]) {
+    const calls = [];
+    const context = vm.createContext({
+      root: { preferences: { value: key => key === 'desktop.hoverPreviews' && enabled },
+        toggleDoNotDisturb: () => calls.push('dnd') },
+      hostPanel: { previewAfterPause: (_, action) => action(), showNotifications: () => calls.push('preview') },
+    });
+    vm.runInContext(entered, context);
+    vm.runInContext(clicked, context);
+    assert.deepEqual(calls, enabled ? ['preview', 'dnd'] : ['dnd']);
+  }
+  assert.doesNotMatch(read('NotificationCenter.qml'), /hoverDelay:/);
+  assert.match(read('../i3/bindings.conf'), /\$mod\+Ctrl\+n .*qs ipc call notifications toggleCenter/);
+  assert.match(read('../hypr/keybindings.lua'), /SUPER .*CTRL \+ N.*qs ipc call notifications toggleCenter/);
+});
+
 function preferences(names, values = {}, globals = {}) {
   const settings = {};
   const service = { temporaryMutes: [], soundChannel: { request: () => false }, soundSerial: 0, ...values };

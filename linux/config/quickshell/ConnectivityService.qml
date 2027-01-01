@@ -180,6 +180,7 @@ QtObject {
     : service._networks.find(network => network.state === ConnectionState.Connecting) || null
   readonly property bool wifiConnecting: service.connectingNetwork !== null
   readonly property string wifiError: service._state.wifiError
+  readonly property WifiNetwork wifiErrorNetwork: service._state.failedNetwork
   readonly property int wifiErrorReason: service._state.wifiErrorReason
 
   // No native availability flag: zero strength also includes out-of-range saved networks.
@@ -355,6 +356,8 @@ QtObject {
     property bool pending: false
     property bool sawConnecting: false
     property string wifiError: ""
+    property WifiNetwork failedNetwork: null
+    onWifiErrorChanged: failedNetwork = null
     property int wifiErrorReason: -1
     property string ethernetError: ""
     property NetworkDevice ethernetDevice: null
@@ -628,6 +631,7 @@ QtObject {
     service._connectionTimeout.stop()
     service._state.pending = false
     service._state.wifiError = error
+    service._state.failedNetwork = error ? service._state.requestedNetwork : null
     if (service._wifiSuggestionConnecting) {
       service._wifiSuggestionConnecting = false
       if (error)

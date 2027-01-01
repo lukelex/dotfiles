@@ -4,6 +4,10 @@ import ".."
 import "../DesignTokens.js" as Design
 
 TestCase {
+  id: test
+  width: 420
+  height: 300
+  property string destination: ""
   name: "HeadphoneBattery"
   when: windowShown
   visible: true
@@ -13,22 +17,48 @@ TestCase {
     devices: []
     controller: Object.assign({}, Design.palette(true), {
       fontFamily: "Sans", barFontSize: 16,
+      openSystemSettings: (screen, section, field) => test.destination = field,
       icon: name => Qt.resolvedUrl("../../lucide/svg/" + name + ".svg")
     })
   }
 
+  Item { id: closeButton }
   GamepadDetails {
     id: details
     width: 260
-    closeButtonItem: null
-    popup: ({ controller: bar.controller, service: bar })
+    closeButtonItem: closeButton
+    popup: ({ controller: bar.controller, service: bar, panel: { screen: null }, visible: true, pinned: true })
+  }
+
+  function test_identity() {
+    const pad = id => ({ id, name: "Generic controller", connection: "USB", percentage: null, charging: false })
+    bar.devices = [pad("A")]
+    waitForRendering(details)
+    const action = findChild(details, "inputTest")
+    action.forceActiveFocus()
+    const point = action.mapToItem(details, action.width / 2, action.height / 2)
+    mousePress(action)
+    verify(action.pressed)
+    bar.devices = [pad("B")]
+    waitForRendering(details)
+    mouseRelease(details, point.x, point.y)
+    compare(destination, "")
+    verify(closeButton.activeFocus)
+    const remaining = findChild(findChild(details, "gamepad:B"), "inputTest")
+    remaining.forceActiveFocus()
+    bar.devices = [pad("A"), Object.assign(pad("B"), { percentage: 52 })]
+    verify(remaining.activeFocus)
+    compare(findChild(details, "gamepad:B").batteryText, "52%")
+    keyClick(Qt.Key_Space)
+    compare(destination, "pad:B")
+    bar.devices = []
   }
 
   function test_gamepad() {
     bar.deviceIcon = "gamepad-2"
     bar.devices = [{ name: "Gamepad", percentage: null, charging: false }]
     compare(bar.children[0].description, "Gamepad: Battery percentage unavailable")
-    const card = details.children[0]
+    const card = findChild(details, "gamepad:Gamepad")
     compare(card.batteryText, "Unavailable")
     verify(card.implicitHeight > 0)
     bar.devices = [{ name: "Gamepad", percentage: 9, charging: false }]
@@ -44,10 +74,10 @@ TestCase {
     const wired = { name: "Generic Controller", connection: "USB", percentage: null, charging: false }
     const wireless = { name: "Generic Controller", connection: "Bluetooth", percentage: 67, charging: false }
     bar.devices = [wired, wireless]
-    compare(details.children[0].batteryText, "Unavailable")
-    compare(details.children[1].batteryText, "67%")
+    compare(findChild(details, "gamepad:USB").batteryText, "Unavailable")
+    compare(findChild(details, "gamepad:Bluetooth").batteryText, "67%")
     bar.devices = [wireless]
-    compare(details.children[0].batteryText, "67%")
+    compare(findChild(details, "gamepad:Bluetooth").batteryText, "67%")
     bar.devices = []
   }
 

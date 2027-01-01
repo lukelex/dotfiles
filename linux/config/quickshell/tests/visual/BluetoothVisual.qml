@@ -17,7 +17,7 @@ TestCase {
   property bool dark: true
   property bool pinned: true
   readonly property alias headerActions: tools
-  property int availableHeight: height
+  property int availableHeight: 704
   property var controller: Object.assign({}, Design.palette(dark), {
     fontFamily: Design.typography.family,
     icon: name => Qt.resolvedUrl("../../../lucide/svg/" + name + ".svg")
@@ -152,6 +152,12 @@ TestCase {
     controls.expanded = scenario === "expanded" ? connectedBluetoothDevices[0] : null
     waitForRendering(canvas, 250)
     verify(canvas.height <= height)
+    if (scenario === "unavailable") verify(!findText(controls, "No adapter").truncated)
+    if (scenario === "expanded") {
+      const list = findChild(controls, "connectedDevices")
+      const disconnect = findText(list, "Disconnect")
+      verify(disconnect.mapToItem(list, 0, disconnect.height).y <= list.height)
+    }
     grabImage(canvas).save(data.tag + ".png")
   }
   function findText(item, text) {
@@ -190,6 +196,25 @@ TestCase {
     compare(test.scanning, false)
     compare(controls.pairing, false)
     tryVerify(() => add.visible && tools.width >= add.width)
+  }
+  function test_shortViewport() {
+    failOnWarning(/.*/)
+    canvas.visible = true
+    settingsCanvas.visible = false
+    canvas.width = 300
+    availableHeight = 420
+    scenario = "expanded"
+    controls.expanded = headset
+    const list = findChild(controls, "connectedDevices")
+    const first = findText(list, "Use built-in microphone")
+    const last = findText(list, "Disconnect")
+    tryVerify(() => last.mapToItem(list, 0, last.height).y > list.height)
+    first.forceActiveFocus()
+    keyClick(Qt.Key_Tab)
+    tryVerify(() => last.activeFocus && last.mapToItem(list, 0, 0).y >= 0
+      && last.mapToItem(list, 0, last.height).y <= list.height)
+    controls.expanded = null
+    availableHeight = 704
   }
   function test_settings(data) {
     failOnWarning(/.*/)

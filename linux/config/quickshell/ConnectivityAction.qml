@@ -8,6 +8,7 @@ Rectangle {
   id: action
   required property string title
   property string subtitle: ""
+  property string failure: ""
   property string qualityText: ""
   property color qualityColor: action.host.controller.controlSecondaryText
   property string iconName: ""
@@ -21,8 +22,7 @@ Rectangle {
   readonly property bool showIcon: iconName !== ""
   signal activated()
 
-  height: Math.max(40, actionLabels.implicitHeight + 2 * Design.spacing.small)
-    + (showTraffic ? trafficColumn.implicitHeight + Design.spacing.small : 0)
+  height: Math.max(40, actionLabels.implicitHeight + 2 * Design.spacing.small) + extraHeight
   radius: 14
   color: Design.actionFill(host.controller, active, area.containsMouse, area.pressed, flat ? "transparent" : host.controller.controlSurface)
   border.width: flat ? 0 : Design.stroke.outline
@@ -31,7 +31,7 @@ Rectangle {
   activeFocusOnTab: enabled && action.host.pinned
   Accessible.role: radioSwitch ? Accessible.CheckBox : Accessible.Button
   Accessible.name: title
-  Accessible.description: detail
+  Accessible.description: detail + (failure ? "\n" + failure : "")
   Accessible.checkable: radioSwitch
   Accessible.checked: active
   Accessible.onPressAction: { if (enabled) activated() }
@@ -50,7 +50,9 @@ Rectangle {
     color: action.host.controller.controlPrimaryText
   }
 
-  readonly property real contentOffset: showTraffic ? -(trafficColumn.implicitHeight + Design.spacing.small) / 2 : 0
+  readonly property real extraHeight: (showTraffic ? trafficColumn.implicitHeight + Design.spacing.small : 0)
+    + (failure ? failureLabel.implicitHeight + Design.spacing.tight : 0)
+  readonly property real contentOffset: -extraHeight / 2
 
   Grid {
     id: actionLabels
@@ -105,6 +107,20 @@ Rectangle {
         color: action.qualityColor
       }
     }
+  }
+
+  ConnectivityLabel {
+    id: failureLabel
+    host: action.host
+    anchors.left: actionLabels.left
+    width: actionLabels.width
+    anchors.top: actionLabels.bottom
+    anchors.topMargin: Design.spacing.tight
+    visible: !!text
+    text: action.failure
+    color: action.host.controller.controlWarningText
+    wrapMode: Text.Wrap
+    elide: Text.ElideNone
   }
 
   Grid {
