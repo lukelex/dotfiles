@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import Quickshell
 import QtQuick
+import "DesignTokens.js" as Design
 import QtQuick.Controls.Basic as Controls
 
 Scope {
@@ -15,6 +16,8 @@ Scope {
   required property var applications
   property var applicationDetails: ({})
   property bool muted: false
+  readonly property string deviceSummary: applications.map(name =>
+    applicationDetails[name] ? name + ": " + applicationDetails[name] : name).join("; ")
   property bool shown: false
   readonly property bool hovered: trigger.containsMouse && trigger.visible
 
@@ -64,7 +67,7 @@ Scope {
   }
 
   Timer {
-    interval: 500
+    interval: popup.controller.preferences.value("desktop.hoverCloseDelayMs", 600)
     running: popup.shown && !popup.hovered && !surfaceHover.hovered
     onTriggered: popup.shown = false
   }
@@ -91,7 +94,7 @@ Scope {
       x: 16
       y: 16
       width: parent.width - 32
-      spacing: 12
+      spacing: Design.spacing.related
 
       Row {
         width: parent.width
@@ -106,18 +109,29 @@ Scope {
         }
 
         Text {
-          width: parent.width - 28
+          width: parent.width - 18 - appCount.width - 2 * parent.spacing
           text: popup.title
+          wrapMode: Text.Wrap
           color: popup.controller.controlPrimaryText
           font.family: popup.controller.fontFamily
-          font.pixelSize: 16
+          font.pixelSize: Design.typography.heading
+          font.bold: true
           textFormat: Text.PlainText
+        }
+        Text {
+          id: appCount
+          anchors.verticalCenter: parent.verticalCenter
+          text: popup.applications.length + (popup.applications.length === 1 ? " app" : " apps")
+          color: popup.controller.controlSecondaryText
+          font.family: popup.controller.fontFamily
+          font.pixelSize: Design.typography.body
         }
       }
 
       Text {
         width: parent.width
-        text: popup.muted ? "Inputs muted · Used by" : "Used by"
+        visible: popup.muted
+        text: "All active inputs muted"
         color: popup.controller.controlSecondaryText
         font.family: popup.controller.fontFamily
         font.pixelSize: 12
@@ -125,6 +139,7 @@ Scope {
       }
 
       Flickable {
+        id: list
         width: parent.width
         height: Math.min(appRows.implicitHeight, 220, Math.max(40, popup.panel.screen.height - 180))
         contentWidth: width
@@ -134,7 +149,7 @@ Scope {
 
         Column {
           id: appRows
-          width: parent.width
+          width: list.width - (list.contentHeight > list.height ? 12 : 0)
           spacing: 6
 
           Repeater {
@@ -144,16 +159,16 @@ Scope {
               id: appRow
               required property string modelData
               width: appRows.width
-              height: appText.implicitHeight + 20
-              radius: 8
+              height: appText.implicitHeight + 2 * Design.spacing.small
+              radius: Design.radius.control
               color: popup.controller.controlSurface
 
               Column {
                 id: appText
                 x: 12
-                y: 10
+                y: Design.spacing.small
                 width: parent.width - 24
-                spacing: 6
+                spacing: Design.spacing.tight
 
                 Text {
                   width: parent.width
@@ -162,7 +177,8 @@ Scope {
                   wrapMode: Text.Wrap
                   color: popup.controller.controlPrimaryText
                   font.family: popup.controller.fontFamily
-                  font.pixelSize: 13
+                  font.pixelSize: Design.typography.body
+                  font.bold: true
                 }
 
                 Text {
@@ -173,7 +189,7 @@ Scope {
                   wrapMode: Text.Wrap
                   color: popup.controller.controlSecondaryText
                   font.family: popup.controller.fontFamily
-                  font.pixelSize: 12
+                  font.pixelSize: Design.typography.caption
                 }
               }
             }

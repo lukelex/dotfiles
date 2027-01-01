@@ -162,6 +162,46 @@ TestCase {
     color: test.theme.controlBackground
     radius: Design.radius.panel
   }
+  function test_privacy_data() {
+    const rows = []
+    for (const palette of ["dark", "light"])
+      for (const size of [240, 300])
+        for (const state of ["webcam", "mixed", "muted"])
+          rows.push({ tag: ["Privacy", palette, size, state].join("-"), palette, size, state })
+    return rows
+  }
+  function test_privacy(data) {
+    failOnWarning(/.*/)
+    dark = data.palette === "dark"
+    screenWidth = data.size + 24
+    const camera = data.state === "webcam"
+    const muted = data.state === "muted"
+    const apps = camera ? ["Calls"] : ["Calls", "Browser"]
+    const devices = camera ? { Calls: "Desk camera · /dev/video0" }
+      : { Calls: "Built-in microphone", Browser: "USB headset" + (muted ? "" : " · Muted") }
+    const component = Qt.createComponent("../../PrivacyHint.qml")
+    compare(component.status, Component.Ready, component.errorString())
+    const hint = createTemporaryObject(component, test, {
+      controller: theme, panel, trigger: trigger, title: camera ? "Webcam" : "Microphone",
+      iconName: camera ? "webcam" : muted ? "mic-off" : "mic", muted,
+      applications: apps, applicationDetails: devices
+    })
+    hint.shown = true
+    canvas.width = hint.width
+    waitForRendering(canvas, 250)
+    canvas.height = hint.height
+    waitForRendering(canvas, 250)
+    compare(labels(canvas, camera ? "1 app" : "2 apps").length, 1)
+    compare(labels(canvas, "All active inputs muted").length, muted ? 1 : 0)
+    for (const app of apps) {
+      verify(hint.deviceSummary.includes(devices[app]))
+      const detail = labels(canvas, devices[app])[0]
+      verify(detail.mapToItem(canvas, 0, detail.height).y <= canvas.height)
+    }
+    grabImage(canvas).save(data.tag + ".png")
+    hint.applications = []
+    verify(!hint.visible)
+  }
   function test_render_data() {
     const rows = []
     for (const type of ["VPN", "Power", "Sound", "Network", "Today", "Notifications", "Gamepads", "Control"])

@@ -57,6 +57,9 @@ ColumnLayout {
       property var previewWindow
       property var sourceItem
       property int bodyTop: 52
+      property real bodyRadius
+      property real bodyLeft
+      property rect capsule: Qt.rect(0, 0, 32, 32)
       readonly property Item contentItem: host.panel.contentItem
       function animate(open) {}
       function reset() {}
@@ -83,7 +86,7 @@ ColumnLayout {
   for (const [file, imports] of [[path.join(visual, 'Panels.qml'), ['-import', work]], [path.join(__dirname, 'BluetoothVisual.qml'), []]])
     execFileSync(runner, [...imports, '-input', file], { cwd: output, stdio: 'inherit', env });
   const images = fs.readdirSync(output).filter(name => name.endsWith('.png'));
-  assert.equal(images.length, 36 + 8 * 2 * 2 * 3 + 6 + 8 + 12 + 4);
+  assert.equal(images.length, 36 + 8 * 2 * 2 * 3 + 6 + 8 + 12 + 4 + 12);
   if (baseline) {
     const changed = images.filter(name => !fs.existsSync(path.join(baseline, name))
       || !fs.readFileSync(path.join(output, name)).equals(fs.readFileSync(path.join(baseline, name))));

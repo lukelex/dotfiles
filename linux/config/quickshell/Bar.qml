@@ -1644,9 +1644,6 @@ Scope {
           height: root.barFontSize
           width: root.barFontSize
           visible: root.audioService?.microphoneInUse ?? false
-          Accessible.role: Accessible.Button
-          Accessible.name: "Microphone in use by " + (root.audioService?.recordingApplications ?? []).map(application => application.name).join(", ")
-            + ((root.audioService?.recordingMicrophonesMuted ?? false) ? "; inputs muted" : "")
           LucideIcon {
             anchors.fill: parent
             source: root.icon((root.audioService?.recordingMicrophonesMuted ?? false) ? "mic-off" : "mic")
@@ -1658,7 +1655,9 @@ Scope {
             anchors.fill: parent
             anchors.margins: -4
             Accessible.role: Accessible.Button
-            Accessible.name: parent.Accessible.name
+            Accessible.name: "Microphone in use by " + microphoneHint.applications.join(", ")
+              + (microphoneHint.muted ? "; inputs muted" : "")
+            Accessible.description: microphoneHint.deviceSummary + ". Open Sound to manage inputs."
             Accessible.onPressAction: hostPanel.openAudioOutput(true, microphoneHover.parent)
             cursorShape: Qt.PointingHandCursor
             hoverEnabled: true
@@ -1677,7 +1676,7 @@ Scope {
               const details = Object.create(null)
               for (const application of root.audioService?.recordingApplications ?? []) {
                 const device = application.inputDescription || application.inputName || "Unknown microphone"
-                const label = device + (application.muted ? " · Muted" : "")
+                const label = device + (application.muted && !microphoneHint.muted ? " · Muted" : "")
                 details[application.name] = details[application.name]
                   ? details[application.name] + "\n" + label : label
               }
@@ -1695,6 +1694,7 @@ Scope {
           color: root.controlActiveIcon
           Accessible.role: Accessible.StatusBar
           Accessible.name: "Webcam in use by " + (root.webcamService?.recordingApplications ?? []).join(", ")
+          Accessible.description: webcamHint.deviceSummary
           MouseArea {
             id: webcamHover
             anchors.fill: parent
@@ -1703,6 +1703,7 @@ Scope {
             acceptedButtons: Qt.NoButton
           }
           PrivacyHint {
+            id: webcamHint
             controller: root
             panel: hostPanel
             trigger: webcamHover
