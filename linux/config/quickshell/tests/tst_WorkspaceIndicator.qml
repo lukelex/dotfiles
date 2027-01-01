@@ -67,6 +67,23 @@ TestCase {
     }
   }
 
+  function test_rapidHoverReversal() {
+    choice = "pills"
+    marker.selected = false
+    marker.occupied = false
+    const pill = marker.item as Rectangle
+    tryCompare(marker, "width", 16)
+    marker.hovered = true
+    tryVerify(() => pill.opacity > theme.workspaceEmptyOpacity)
+    marker.hovered = false
+    wait(16)
+    marker.hovered = true
+    tryCompare(pill, "opacity", theme.workspaceEmptyOpacity + 0.2)
+    marker.hovered = false
+    tryCompare(pill, "opacity", theme.workspaceEmptyOpacity)
+    compare(marker.slotWidth, 20)
+  }
+
   function test_styles() {
     for (const darkMode of [true, false]) {
       dark = darkMode

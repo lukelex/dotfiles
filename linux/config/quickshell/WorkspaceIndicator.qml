@@ -125,7 +125,10 @@ Loader {
       readonly property bool pill: indicator.style === "pills"
       property real hoverAmount: pill && indicator.hovered ? 1 : 0
       Behavior on hoverAmount {
-        NumberAnimation { duration: 120; easing.type: Easing.OutQuad }
+        NumberAnimation {
+          duration: indicator.hovered ? 120 : Design.motion.press
+          easing.type: Easing.OutQuad
+        }
       }
       width: pill ? Design.workspacePillSize * (indicator.selected ? 2 : 1) : (indicator.selected ? 12 : 8)
       height: pill ? Design.workspacePillSize : width
