@@ -24,6 +24,22 @@ pub fn dayridge() -> io::Result<std::process::Command> {
 pub fn wallpaper_command(args: &[std::ffi::OsString]) -> io::Result<std::process::Command> {
   // v0.3.0 claims all `thumbnails` requests, including the desktop photo protocol.
   let mut cmd = match args {
+    // Dayridge v0.3.0 exposes the scene rule and rotation mode separately.
+    [op, folder, scene, flags @ ..] if op == "applyDaylight" => {
+      let scene = scene.to_str().ok_or_else(|| io::Error::other("Invalid scene"))?;
+      let rule = serde_json::to_string(&("daylight", scene))?;
+      let saved = query::run(
+        dayridge()?.arg("rule").arg(folder).arg(rule).arg("--summary"),
+        10,
+        None,
+      )?;
+      if !saved.status.success() {
+        return Err(io::Error::other(String::from_utf8_lossy(&saved.stderr).trim().to_owned()));
+      }
+      let mut mode = dayridge()?;
+      mode.arg("mode").arg(folder).arg("daylight").args(flags);
+      return Ok(mode);
+    }
     [op, folder, ..] if op == "thumbnails" && folder != "--json" => {
       dayridge_command("dayridge-photos")?
     }
