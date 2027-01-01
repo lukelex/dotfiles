@@ -304,9 +304,9 @@ profiles:
         dayridge:
           source: github
           repo: lukelex/dayridge
-          ref: v0.4.0
-          archive: dayridge-v0.4.0-linux-x86_64.tar.gz
-          sha256: 0432e4d71812ef21b178035cc3abe30d63abead9ab69850536362a4cbef51738
+          ref: v0.5.0
+          archive: dayridge-v0.5.0-linux-x86_64.tar.gz
+          sha256: 5ad1c516bb044ae417d38ebec841efc448c9864b58f78afdebec4df7ddbcd5a7
           files:
             - source: dayridge
               target: $HOME/.local/bin/dayridge
@@ -314,9 +314,9 @@ profiles:
         dayridge-photos:
           source: github
           repo: lukelex/dayridge
-          ref: v0.4.0
-          archive: dayridge-v0.4.0-linux-x86_64.tar.gz
-          sha256: 0432e4d71812ef21b178035cc3abe30d63abead9ab69850536362a4cbef51738
+          ref: v0.5.0
+          archive: dayridge-v0.5.0-linux-x86_64.tar.gz
+          sha256: 5ad1c516bb044ae417d38ebec841efc448c9864b58f78afdebec4df7ddbcd5a7
           files:
             - source: dayridge
               target: $HOME/.local/bin/dayridge-photos
