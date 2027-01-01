@@ -81,7 +81,7 @@ test('media player selection prefers a controllable player that is currently pla
   assert.match(source, /iconName: "skip-forward"/);
 });
 
-test('media source switching exposes at most two alternatives and hands playback over', () => {
+test('playing sources remain independently controllable alongside two paused suggestions', () => {
   const calls = [];
   const playing = { dbusName: 'playing', ready: true, canControl: true, isPlaying: true,
     canPause: true, pause: () => calls.push('pause current') };
@@ -100,11 +100,16 @@ test('media source switching exposes at most two alternatives and hands playback
   popup.activateMediaPlayer = loadFunction('activateMediaPlayer', { popup });
 
   assert.deepEqual(popup.otherMediaPlayers(), extras.slice(0, 2));
-  popup.availableMediaPlayers = () => [playing, { ...playing },
-    { dbusName: 'duplicate browser', trackTitle: 'Current track', isPlaying: false },
+  const simultaneous = { ...playing, dbusName: 'second' };
+  const duplicate = { dbusName: 'duplicate browser', trackTitle: 'Current track', isPlaying: false };
+  popup.availableMediaPlayers = () => [playing, { ...playing }, duplicate,
     { dbusName: 'empty', trackTitle: '', isPlaying: false },
-    ...extras, { dbusName: 'other playing', isPlaying: true }];
-  assert.deepEqual(popup.otherMediaPlayers(), extras.slice(0, 2));
+    ...extras, simultaneous];
+  assert.deepEqual(popup.otherMediaPlayers(), [simultaneous, duplicate, target]);
+  popup.activateMediaPlayer(simultaneous);
+  assert.equal(popup.activeMediaPlayer, simultaneous);
+  popup.activateMediaPlayer({ ...target });
+  assert.deepEqual(calls, []);
   popup.activateMediaPlayer(target);
   assert.equal(popup.selectedMediaPlayerKey, 'target');
   assert.deepEqual(calls, ['pause current', 'raise target', 'play target']);
@@ -112,7 +117,6 @@ test('media source switching exposes at most two alternatives and hands playback
   assert.match(source, /flickableDirection: Flickable\.HorizontalFlick/);
   assert.match(source, /popup\.activateMediaPlayer\(modelData\)/);
   assert.match(source, /inactivePlayerButton\.modelData\.trackTitle \|\| "No track information"/);
-  assert.match(source, /inactivePlayerButton\.modelData\.trackArtist \|\| "Unknown artist"/);
 });
 
 test('media playback toggle respects player capabilities', () => {

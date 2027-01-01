@@ -30,7 +30,6 @@ PinnableCenter {
   readonly property bool currentMonth: displayedMonth.getFullYear() === today.getFullYear() && displayedMonth.getMonth() === today.getMonth()
   readonly property real width: Math.max(1, Math.min(640, (panel.screen ? panel.screen.width : panel.width) - 24))
   readonly property bool stacked: width < 520
-  readonly property bool compactMediaControls: width < 460
   readonly property real availableHeight: Math.max(1, (panel.screen ? panel.screen.height : 768) - panel.height - 24)
   readonly property real height: Math.min(availableHeight, sections.implicitHeight + todayHeader.height + 3 * Design.panel.padding)
   readonly property var activeMediaPlayer: popup.selectMediaPlayer()
@@ -56,22 +55,22 @@ PinnableCenter {
     const active = popup.activeMediaPlayer
     if (!active)
       return []
-    const seen = new Set()
-    if (active.trackTitle)
-      seen.add(active.trackTitle + "\n" + active.trackArtist)
-    return popup.availableMediaPlayers().filter(player => {
-      const track = player.trackTitle ? player.trackTitle + "\n" + player.trackArtist : ""
-      if (popup.mediaPlayerKey(player) === popup.mediaPlayerKey(active) || player.isPlaying || !track || seen.has(track))
-        return false
-      seen.add(track)
-      return true
-    }).slice(0, 2)
+    const others = popup.availableMediaPlayers().filter(player =>
+      popup.mediaPlayerKey(player) !== popup.mediaPlayerKey(active))
+    // Two applications can be playing the same track independently.
+    return others.filter(player => player.isPlaying)
+      .concat(others.filter(player => !player.isPlaying && player.trackTitle).slice(0, 2))
   }
 
   function activateMediaPlayer(player) {
     const current = popup.activeMediaPlayer
-    if (current === player)
+    if (!player || current === player || !popup.availableMediaPlayers().includes(player))
       return
+
+    if (player.isPlaying) {
+      popup.selectedMediaPlayerKey = popup.mediaPlayerKey(player)
+      return
+    }
 
     if (current && current.isPlaying) {
       if (current.canPause)
@@ -172,6 +171,19 @@ PinnableCenter {
     font.pixelSize: 11
     textFormat: Text.PlainText
     elide: Text.ElideRight
+  }
+
+  component TransportAction: Action {
+    property var pressedPlayer: undefined
+    signal invoke(var player)
+    onPressed: pressedPlayer = popup.activeMediaPlayer
+    onCanceled: pressedPlayer = undefined
+    onClicked: {
+      const player = popup.activeMediaPlayer
+      const same = pressedPlayer === undefined || pressedPlayer === player
+      pressedPlayer = undefined
+      if (player && same) invoke(player)
+    }
   }
 
   component Action: Controls.AbstractButton {
@@ -309,9 +321,17 @@ PinnableCenter {
                 width: parent.width
                 spacing: 4
                 Label {
+                  id: monthLabel
+                  objectName: "calendarMonth"
                   width: parent.width - 72 - (todayButton.visible ? todayButton.width + parent.spacing : 0)
                   anchors.verticalCenter: parent.verticalCenter
-                  text: Qt.formatDate(popup.displayedMonth, "MMMM yyyy")
+                  TextMetrics {
+                    id: fullMonth
+                    font: monthLabel.font
+                    text: Qt.formatDate(popup.displayedMonth, "MMMM yyyy")
+                  }
+                  text: fullMonth.advanceWidth <= width ? fullMonth.text : Qt.formatDate(popup.displayedMonth, "MMM yyyy")
+                  Accessible.name: fullMonth.text
                   color: popup.controller.controlPrimaryText
                   font.pixelSize: 14
                 }
@@ -500,8 +520,10 @@ PinnableCenter {
 
                 Label {
                   width: parent.width
-                  text: popup.weather.loading ? (popup.weather.available ? "Refreshing..." : "Loading weather...") : !popup.weather.available ? "No weather data" : popup.weather.stale ? "Stale weather data" : ""
-                  color: popup.weather.stale ? popup.controller.controlWarningText : popup.controller.controlSecondaryText
+                  text: popup.weather.loading ? (popup.weather.available ? "Refreshing…" : "Loading weather…")
+                    : [!popup.weather.available ? "No weather data" : popup.weather.stale ? "Stale weather data" : "",
+                        popup.weather.error].filter(Boolean).join(" · ")
+                  color: popup.weather.stale || popup.weather.error ? popup.controller.controlWarningText : popup.controller.controlSecondaryText
                   visible: text !== ""
                   wrapMode: Text.Wrap
                   elide: Text.ElideNone
@@ -511,14 +533,6 @@ PinnableCenter {
                   text: popup.updatedText()
                   font.pixelSize: Design.typography.caption
                   visible: text !== ""
-                }
-                Label {
-                  width: parent.width
-                  text: popup.weather.error
-                  visible: text !== ""
-                  color: popup.controller.urgent
-                  wrapMode: Text.Wrap
-                  elide: Text.ElideNone
                 }
                 Flow {
                   width: parent.width
@@ -640,7 +654,7 @@ PinnableCenter {
         component MediaSection: Rectangle {
           id: mediaSection
           readonly property bool narrow: width < 360
-          readonly property bool inlineTransport: width >= 460
+          readonly property bool inlineTransport: width >= 460 || (!cover.visible && !narrow)
           readonly property int cardHeight: (inlineTransport ? 88 : narrow ? 124 : 128)
             + (mediaTimeline.visible ? (inlineTransport || narrow ? 40 : 0) : 0)
           height: cardHeight + (popup.inactiveMediaPlayers.length > 0 ? 60 : 0)
@@ -848,7 +862,7 @@ PinnableCenter {
                 : mediaSection.narrow && mediaTimeline.visible ? 48 : 9
               spacing: 4
 
-              Action {
+              TransportAction {
                 width: 36
                 height: 36
                 iconName: "skip-back"
@@ -856,9 +870,10 @@ PinnableCenter {
                 iconColor: "white"
                 overArtwork: true
                 enabled: popup.activeMediaPlayer && popup.activeMediaPlayer.canGoPrevious
-                onClicked: popup.activeMediaPlayer.previous()
+                onInvoke: player => player.previous()
               }
-              Action {
+              TransportAction {
+                objectName: "playPause"
                 width: 40
                 height: 40
                 iconName: popup.activeMediaPlayer && popup.activeMediaPlayer.isPlaying ? "pause" : "play"
@@ -868,9 +883,9 @@ PinnableCenter {
                 enabled: popup.activeMediaPlayer && (popup.activeMediaPlayer.canTogglePlaying
                   || popup.activeMediaPlayer.isPlaying && popup.activeMediaPlayer.canPause
                   || !popup.activeMediaPlayer.isPlaying && popup.activeMediaPlayer.canPlay)
-                onClicked: popup.toggleMediaPlayback(popup.activeMediaPlayer)
+                onInvoke: player => popup.toggleMediaPlayback(player)
               }
-              Action {
+              TransportAction {
                 width: 36
                 height: 36
                 iconName: "skip-forward"
@@ -878,7 +893,7 @@ PinnableCenter {
                 iconColor: "white"
                 overArtwork: true
                 enabled: popup.activeMediaPlayer && popup.activeMediaPlayer.canGoNext
-                onClicked: popup.activeMediaPlayer.next()
+                onInvoke: player => player.next()
               }
             }
           }
@@ -907,11 +922,18 @@ PinnableCenter {
                 Controls.AbstractButton {
                   id: inactivePlayerButton
                   required property var modelData
-                  width: Math.min(268, Math.max(154, (inactivePlayersStrip.width - 6) / 2))
+                  width: Math.min(268, popup.inactiveMediaPlayers.length === 1 ? inactivePlayersStrip.width
+                    : Math.max(154, (inactivePlayersStrip.width - 6) / 2))
                   height: 44
                   hoverEnabled: true
                   focusPolicy: popup.pinned ? Qt.StrongFocus : Qt.NoFocus
-                  Accessible.name: "Play " + (modelData.trackTitle || "untitled track")
+                  Accessible.name: (modelData.isPlaying ? "Control " : "Play on ") + modelData.identity
+                    + (modelData.trackTitle ? " · " + modelData.trackTitle : "")
+                  onActiveFocusChanged: if (activeFocus && !inactivePlayersStrip.moving) {
+                    const view = inactivePlayersStrip
+                    if (x < view.contentX) view.contentX = x
+                    else if (x + width > view.contentX + view.width) view.contentX = x + width - view.width
+                  }
                   onClicked: popup.activateMediaPlayer(modelData)
 
                   background: Rectangle {
@@ -975,7 +997,7 @@ PinnableCenter {
                       }
                       Label {
                         width: parent.width
-                        text: inactivePlayerButton.modelData.trackArtist || "Unknown artist"
+                        text: (inactivePlayerButton.modelData.isPlaying ? "Control " : "Play on ") + inactivePlayerButton.modelData.identity
                         font.pixelSize: 10
                       }
                     }

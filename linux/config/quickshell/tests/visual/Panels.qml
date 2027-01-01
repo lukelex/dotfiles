@@ -150,7 +150,7 @@ TestCase {
     const rows = []
     for (const type of ["VPN", "Power", "Sound", "Network", "Today", "Notifications", "Gamepads", "Control"])
       for (const palette of ["light", "dark"])
-        for (const size of [300, type === "Today" ? 640 : 432])
+        for (const size of type === "Today" ? [300, 432, 640] : [300, 432])
           for (const state of ["normal", "empty", "problem"])
             rows.push({ tag: [type, palette, size, state].join("-"), type, size, palette, state })
     return rows
@@ -162,6 +162,28 @@ TestCase {
       matches = matches.concat(labels(child, text))
     return matches
   }
+  property int toggles: 0
+  component Player: QtObject {
+    required property string identity
+    property string dbusName: identity
+    property bool ready: true
+    property bool canControl: true
+    property bool isPlaying: false
+    property string trackTitle: "Evening playlist"
+    property string trackArtist: "Local library"
+    property string trackArtUrl: ""
+    property bool canTogglePlaying: true
+    property bool canGoPrevious: true
+    property bool canGoNext: true
+    property bool canSeek: true
+    property bool positionSupported: !test.problem
+    property bool lengthSupported: !test.problem
+    property int length: 200
+    property int position: 85
+    function togglePlaying() { test.toggles++ }
+  }
+  Player { id: music; identity: "Music"; isPlaying: test.problem }
+  Player { id: browser; identity: "Browser"; isPlaying: true }
   function test_render(data) {
     failOnWarning(/.*/)
     notices.read = false
@@ -172,10 +194,8 @@ TestCase {
     const media = Qt.createComponent("../../Quickshell/Services/Mpris/PlayerFixture.qml")
     compare(media.status, Component.Ready, media.errorString())
     const player = createTemporaryObject(media, test)
-    player.setPlayers(empty ? [] : [{ ready: true, canControl: true, identity: "Music",
-      trackTitle: "Evening playlist", trackArtist: "Local library", trackArtUrl: "", isPlaying: false,
-      canTogglePlaying: true, canGoPrevious: true, canGoNext: true, canSeek: true,
-      positionSupported: !problem, lengthSupported: !problem, length: 200, position: 85 }])
+    toggles = 0
+    player.setPlayers(empty ? [] : problem ? [music, browser] : [music])
     const types = {
       Control: ["ControlCenter", { trigger: trigger }],
       Gamepads: ["StatusCenter", { title: "Gamepads", controlsModule: "GamepadDetails.qml", settingsPage: "gamepads",
@@ -244,9 +264,36 @@ TestCase {
         verify(labels(canvas, theme.microphoneControlError)[0].mapToItem(mic, 0, 0).y > 0)
       }
     }
-    if (data.type === "Today" && !empty)
-      compare(labels(canvas, "Evening playlist").length, 1)
+    if (data.type === "Today" && !empty) {
+      compare(labels(canvas, "Evening playlist").length, problem ? 2 : 1)
+      if (problem) compare(labels(canvas, "Stale weather data · Refresh failed").length, 1)
+    }
     grabImage(canvas).save(data.tag + ".png")
+    if (data.type === "Today") {
+      popup.changeMonth(-3)
+      const month = findChild(canvas, "calendarMonth")
+      tryVerify(() => month.Accessible.name === "September 2026")
+      waitForRendering(canvas, 250)
+      verify(!month.truncated)
+      popup.goToday()
+      waitForRendering(canvas, 250)
+    }
+    if (data.type === "Today" && !empty) {
+      if (problem) {
+        mouseClick(labels(canvas, "Control Browser")[0])
+        compare(popup.activeMediaPlayer.identity, "Browser")
+        compare(toggles, 0)
+      }
+      const play = findChild(canvas, "playPause")
+      mousePress(play)
+      verify(play.pressed)
+      player.setPlayers(problem ? [music] : [browser])
+      mouseRelease(play)
+      compare(toggles, 0)
+      waitForRendering(canvas, 250)
+      mouseClick(play)
+      compare(toggles, 1)
+    }
     if (data.type === "Control") {
       panel.historyPinned = false
       const history = findChild(canvas, "notificationHistory")
