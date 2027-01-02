@@ -173,6 +173,17 @@ PinnableCenter {
     elide: Text.ElideRight
   }
 
+  component MediaLabel: Label {
+    id: metadata
+    activeFocusOnTab: activeFocus || (popup.pinned && truncated)
+    HoverHandler { id: metadataHover }
+    SettingsHint {
+      controller: popup.controller
+      requested: metadata.truncated && (metadataHover.hovered || metadata.activeFocus)
+      text: metadata.text
+    }
+  }
+
   component TransportAction: Action {
     property var pressedPlayer: undefined
     signal invoke(var player)
@@ -772,7 +783,7 @@ PinnableCenter {
                   source: popup.controller.icon("disc")
                   color: "#DDE7F4"
                 }
-                Label {
+                MediaLabel {
                   width: Math.min(implicitWidth, Math.max(1, parent.parent.width - 20))
                   text: popup.activeMediaPlayer ? popup.activeMediaPlayer.identity : ""
                   elide: Text.ElideRight
@@ -781,7 +792,8 @@ PinnableCenter {
                 }
               }
 
-              Label {
+              MediaLabel {
+                objectName: "mediaTitle"
                 width: parent.width
                 text: popup.activeMediaPlayer && popup.activeMediaPlayer.trackTitle
                   ? popup.activeMediaPlayer.trackTitle : "No track information"
@@ -790,7 +802,7 @@ PinnableCenter {
                 font.pixelSize: 16
                 font.bold: true
               }
-              Label {
+              MediaLabel {
                 width: Math.max(1, parent.width - (mediaSection.narrow || mediaSection.inlineTransport ? 0 : 132))
                 text: popup.activeMediaPlayer ? popup.activeMediaPlayer.trackArtist : ""
                 elide: Text.ElideRight

@@ -563,7 +563,16 @@ TestCase {
         compare(popup.activeMediaPlayer.identity, "Browser")
         compare(toggles, 0)
       }
+      const title = findChild(canvas, "mediaTitle")
+      const current = popup.activeMediaPlayer
+      current.trackTitle = "An exceptionally long title that cannot fit in a single line even on the widest calendar panel"
+      tryVerify(() => title.truncated && title.activeFocusOnTab)
+      title.forceActiveFocus()
+      verify(title.activeFocus)
       const play = findChild(canvas, "playPause")
+      play.forceActiveFocus()
+      current.trackTitle = "Evening playlist"
+      tryVerify(() => !title.truncated && !title.activeFocusOnTab)
       mousePress(play)
       verify(play.pressed)
       player.setPlayers(problem ? [music] : [browser])
