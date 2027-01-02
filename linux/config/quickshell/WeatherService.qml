@@ -42,6 +42,7 @@ QtObject {
   readonly property var temperature: _snapshot.temperature ?? null
   readonly property var low: _snapshot.low ?? null
   readonly property var high: _snapshot.high ?? null
+  readonly property var precipitationProbability: _snapshot.precipitationProbability ?? null
   readonly property var feelsLike: _snapshot.feelsLike ?? null
   readonly property string description: _snapshot.description || ""
   readonly property var humidity: _snapshot.humidity ?? null

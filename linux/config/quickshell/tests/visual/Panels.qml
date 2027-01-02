@@ -141,6 +141,7 @@ TestCase {
     units: problem ? "imperial" : "metric",
     available: !empty, stale: problem, city: "London", country: "UK", temperature: 14, feelsLike: 12,
     low: problem ? -12 : 8, high: problem ? 103 : 18,
+    precipitationProbability: problem ? null : 40,
     updatedAt: empty ? 0 : theme.currentDate.getTime() / 1000 - (problem ? 7200 : 240),
     humidity: problem ? null : 50, wind: problem ? 0 : 3, conditionIcon: "cloud-sun", description: "Partly cloudy", loading: false,
     retryAfter: 0, error: problem ? "Refresh failed" : "", refresh: () => {},
@@ -547,7 +548,10 @@ TestCase {
       }
       const unit = problem ? "°F" : "°C"
       compare(forecast.Accessible.name, "Monday, 28 December · Cloudy, low 6" + unit + ", high 14" + unit
-        + ", Maximum precipitation probability 0%")
+        + ", Highest chance of precipitation: 0%")
+      const todayRain = findChild(canvas, "todayPrecipitation")
+      compare(findChild(todayRain, "forecastPrecipitation").text, problem ? "—" : "40%")
+      verify(todayRain.x + todayRain.width <= todayRain.parent.width + 1)
       const todayRange = findChild(canvas, "todayRange")
       compare(todayRange.Accessible.name, "Today, low " + weather.low + unit + ", high " + weather.high + unit)
       verify(todayRange.visible && todayRange.width <= todayRange.parent.width)
@@ -665,9 +669,15 @@ TestCase {
     if (data.type === "Today" && !empty) {
       verify(!findChild(canvas, "weatherDetails"))
       const firstForecast = findChild(canvas, "forecast:2026-12-28")
-      firstForecast.forceActiveFocus()
+      findChild(canvas, "todayPrecipitation").forceActiveFocus()
+      keyClick(Qt.Key_Tab)
+      verify(firstForecast.activeFocus)
       keyClick(Qt.Key_Tab)
       verify(findChild(canvas, "forecast:2026-12-29").activeFocus)
+      keyClick(Qt.Key_Tab)
+      keyClick(Qt.Key_Tab)
+      const credit = findChild(canvas, "weatherCredit")
+      verify(credit.activeFocus && credit.contentItem.font.underline)
       compare(labels(canvas, "Humidity").length, problem ? 0 : 1)
       compare(labels(canvas, "50%").length, problem ? 0 : 1)
       compare(labels(canvas, problem ? "0 mph" : "3 m/s").length, 1)

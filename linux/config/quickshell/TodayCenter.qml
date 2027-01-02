@@ -180,13 +180,33 @@ PinnableCenter {
     elide: Text.ElideRight
   }
 
+  component Precipitation: Row {
+    id: rain
+    required property var probability
+    readonly property bool available: Number.isFinite(probability) && probability >= 0 && probability <= 100
+    readonly property string description: available
+      ? "Highest chance of precipitation: " + Math.round(probability) + "%" : "Precipitation probability unavailable"
+    spacing: Design.spacing.tight
+    LucideIcon {
+      width: 14
+      height: 14
+      source: popup.controller.icon("droplet")
+      color: popup.controller.controlSecondaryText
+    }
+    Label {
+      objectName: "forecastPrecipitation"
+      text: rain.available ? Math.round(rain.probability) + "%" : "—"
+      font.underline: rain.activeFocus
+    }
+  }
+
   component TemperatureRange: Grid {
     id: temperatures
     required property var readings
     readonly property real pairWidth: low.implicitWidth + high.implicitWidth + columnSpacing
     columns: 2
     horizontalItemAlignment: Grid.AlignHCenter
-    columnSpacing: Design.spacing.tight
+    columnSpacing: 6
     rowSpacing: 2
     Row {
       id: low
@@ -242,7 +262,7 @@ PinnableCenter {
     Label {
       anchors.horizontalCenter: parent.horizontalCenter
       text: reading.value
-      font.pixelSize: Design.typography.body
+      font.pixelSize: 13
       font.weight: Font.Medium
       color: popup.controller.controlPrimaryText
       Accessible.ignored: true
@@ -251,7 +271,7 @@ PinnableCenter {
       width: parent.width
       horizontalAlignment: Text.AlignHCenter
       text: reading.caption
-      font.pixelSize: Design.typography.metadata
+      font.pixelSize: Design.typography.caption
       wrapMode: Text.WordWrap
       elide: Text.ElideNone
       Accessible.ignored: true
@@ -598,14 +618,32 @@ PinnableCenter {
                       wrapMode: Text.Wrap
                       elide: Text.ElideNone
                     }
-                    TemperatureRange {
-                      id: todayRange
-                      objectName: "todayRange"
-                      readings: popup.weather
-                      visible: Number.isFinite(popup.weather.low) && Number.isFinite(popup.weather.high)
-                      Accessible.role: Accessible.StaticText
-                      Accessible.name: "Today, low " + Math.round(popup.weather.low) + weatherColumn.unit
-                        + ", high " + Math.round(popup.weather.high) + weatherColumn.unit
+                    Flow {
+                      width: parent.width
+                      spacing: Design.spacing.tight
+                      TemperatureRange {
+                        id: todayRange
+                        objectName: "todayRange"
+                        readings: popup.weather
+                        visible: Number.isFinite(popup.weather.low) && Number.isFinite(popup.weather.high)
+                        Accessible.role: Accessible.StaticText
+                        Accessible.name: "Today, low " + Math.round(popup.weather.low) + weatherColumn.unit
+                          + ", high " + Math.round(popup.weather.high) + weatherColumn.unit
+                      }
+                      Precipitation {
+                        id: todayRain
+                        objectName: "todayPrecipitation"
+                        probability: popup.weather.precipitationProbability
+                        activeFocusOnTab: activeFocus || popup.pinned
+                        Accessible.role: Accessible.StaticText
+                        Accessible.name: "Today, " + description
+                        HoverHandler { id: rainHover }
+                        SettingsHint {
+                          controller: popup.controller
+                          requested: rainHover.hovered || todayRain.activeFocus
+                          text: todayRain.description
+                        }
+                      }
                     }
                   }
                 }
@@ -671,21 +709,17 @@ PinnableCenter {
                       readonly property string outlook: Qt.formatDate(popup.forecastDate(modelData.date), "dddd, d MMMM")
                         + " · " + modelData.condition
                       readonly property real pairWidth: temperatures.pairWidth
-                      readonly property var probability: modelData.precipitationProbability
-                      readonly property bool hasProbability: Number.isFinite(probability) && probability >= 0 && probability <= 100
-                      readonly property string precipitation: hasProbability
-                        ? "Maximum precipitation probability " + Math.round(probability) + "%" : "Precipitation probability unavailable"
                       width: forecastDays.dayWidth
                       spacing: 6
                       activeFocusOnTab: activeFocus || popup.pinned
                       Accessible.role: Accessible.StaticText
                       Accessible.name: outlook + ", low " + Math.round(modelData.low) + weatherColumn.unit
-                        + ", high " + Math.round(modelData.high) + weatherColumn.unit + ", " + precipitation
+                        + ", high " + Math.round(modelData.high) + weatherColumn.unit + ", " + chance.description
                       HoverHandler { id: forecastHover }
                       SettingsHint {
                         controller: popup.controller
                         requested: forecastHover.hovered || day.activeFocus
-                        text: day.outlook + " · " + day.precipitation
+                        text: day.outlook + " · " + chance.description
                       }
                       Label {
                         objectName: "forecastWeekday"
@@ -721,19 +755,10 @@ PinnableCenter {
                         anchors.horizontalCenter: parent.horizontalCenter
                         columns: forecastDays.stackReadings ? 1 : 2
                       }
-                      Row {
+                      Precipitation {
+                        id: chance
+                        probability: day.modelData.precipitationProbability
                         anchors.horizontalCenter: parent.horizontalCenter
-                        spacing: Design.spacing.tight
-                        LucideIcon {
-                          width: 14
-                          height: 14
-                          source: popup.controller.icon("droplet")
-                          color: popup.controller.controlSecondaryText
-                        }
-                        Label {
-                          objectName: "forecastPrecipitation"
-                          text: day.hasProbability ? Math.round(day.probability) + "%" : "—"
-                        }
                       }
                     }
                   }
@@ -766,14 +791,33 @@ PinnableCenter {
                     wrapMode: Text.Wrap
                     elide: Text.ElideNone
                   }
-                  Label {
+                  Controls.AbstractButton {
                     id: credit
+                    objectName: "weatherCredit"
                     visible: popup.weather.available
-                    text: "<a href=\"https://open-meteo.com/\">Open-Meteo</a>"
-                    textFormat: Text.StyledText
-                    linkColor: popup.controller.controlSecondaryText
-                    onLinkActivated: link => Qt.openUrlExternally(link)
-                    font.pixelSize: Design.typography.caption
+                    text: "Open-Meteo"
+                    focusPolicy: popup.pinned ? Qt.StrongFocus : Qt.NoFocus
+                    Accessible.role: Accessible.Link
+                    Accessible.name: "Open-Meteo weather data"
+                    HoverHandler { id: creditHover; cursorShape: Qt.PointingHandCursor }
+                    contentItem: Label {
+                      text: credit.text
+                      font.pixelSize: Design.typography.caption
+                      font.underline: creditHover.hovered || credit.visualFocus
+                    }
+                    background: Rectangle {
+                      color: "transparent"
+                      visible: credit.visualFocus
+                      radius: Design.radius.tooltip
+                      border.color: popup.controller.controlActiveIcon
+                      border.width: Design.stroke.focus
+                      anchors.fill: parent
+                      anchors.margins: -4
+                    }
+                    onClicked: {
+                      popup.requestClose(true)
+                      Qt.openUrlExternally("https://open-meteo.com/")
+                    }
                   }
                 }
                 Action {

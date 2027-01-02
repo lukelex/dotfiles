@@ -53,6 +53,7 @@ test('automatic location uses one keyless forecast request and shares a private 
   assert.equal(result.conditionIcon, 'moon');
   assert.equal(result.temperature, 12.5);
   assert.deepEqual([result.low, result.high], [2, 8]);
+  assert.equal(result.precipitationProbability, 20);
   assert.deepEqual(result.forecast.map(r => r.precipitationProbability), [0, 65, 100]);
   assert.match(f.log(), /precipitation_probability_max/);
   assert.deepEqual(result.forecast.map(r => r.icon), ['cloud-sun', 'cloud-rain', 'cloud-lightning']);
@@ -87,6 +88,7 @@ test('a cached forecast after local midnight uses the new day’s range', t => {
   fs.writeFileSync(file, JSON.stringify(cache));
   const result = f.run();
   assert.deepEqual([result.low, result.high], [3, 9]);
+  assert.equal(result.precipitationProbability, 0);
   assert.equal(result.forecast.length, 2);
 });
 

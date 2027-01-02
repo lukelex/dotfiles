@@ -380,6 +380,7 @@ fn read_snapshot(force: bool, stop: Option<&UnixStream>) -> io::Result<String> {
     "city":location["city"].as_str().unwrap_or_default(),"country":location["country_code"].as_str().unwrap_or_default(),
     "timezoneOffset":offset,"temperature":c["main"]["temp"],
     "low":current_day["low"],"high":current_day["high"],
+    "precipitationProbability":current_day["precipitationProbability"],
     "feelsLike":c["main"]["feels_like"],"description":w["description"].as_str().unwrap_or_default(),
     "humidity":c["main"]["humidity"],"wind":c["wind"]["speed"],"conditionCode":w["id"],
     "icon":w["icon"].as_str().unwrap_or_default(),"isDay":c["isDay"],
