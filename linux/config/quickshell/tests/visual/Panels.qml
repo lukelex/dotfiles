@@ -19,6 +19,9 @@ TestCase {
   property var brightnessRequests: []
   property int nightRequests: 0
   property string quickRequest: ""
+  QtObject { id: firstSink }
+  QtObject { id: secondSink }
+  property bool replacedSink: false
   readonly property var theme: Object.assign({}, Design.palette(dark), {
     icon: name => Qt.resolvedUrl("icons/" + name + ".svg"),
     fontFamily: Design.typography.family, currentDate: new Date(2026, 11, 27, 14, 32),
@@ -56,6 +59,9 @@ TestCase {
         input: { watts: 24, limit: 65 },
         samples: Array.from({ length: 60 }, (_, i) => [-i * 30, 7 + 3 * Math.sin(i), powerState === "charging" ? 1 : 2]) } },
     audioAvailable: !empty, audioIcon: () => "volume-2", audioMuted: problem, audioVolume: 64,
+    defaultAudioSink: replacedSink ? secondSink : firstSink,
+    toggleAudio: () => test.quickRequest = "output",
+    toggleMicrophone: () => test.quickRequest = "input",
     microphoneAvailable: !empty, microphoneMuted: false, defaultMicrophone: null, microphoneVolume: 42,
     audioControlError: "", microphoneControlError: problem ? "Could not confirm the microphone adjustment." : ""
   })
@@ -385,7 +391,7 @@ TestCase {
     const [name, options] = types[data.type]
     const component = Qt.createComponent("../../" + name + ".qml")
     compare(component.status, Component.Ready, component.errorString())
-    const controller = data.type === "Control" ? Qt.binding(() => test.theme) : theme
+    const controller = ["Control", "Sound"].includes(data.type) ? Qt.binding(() => test.theme) : theme
     const popup = createTemporaryObject(component, test, Object.assign({ controller, panel }, options))
     verify(!!popup)
     if (data.type === "Control") popup.requestOpen()
@@ -504,6 +510,18 @@ TestCase {
     }
     grabImage(canvas).save(data.tag + ".png")
     if (data.type === "Sound" && !empty) {
+      const mute = findChild(canvas, "mute:Output")
+      quickRequest = ""
+      mousePress(mute)
+      replacedSink = true
+      mouseRelease(mute)
+      compare(quickRequest, "")
+      mouseClick(mute)
+      compare(quickRequest, "output")
+      replacedSink = false
+      findChild(canvas, "mute:Microphone").forceActiveFocus()
+      keyClick(Qt.Key_Enter)
+      compare(quickRequest, "input")
       const output = findChild(canvas, "audioPicker:Output")
       const mic = findChild(canvas, "audioPicker:Microphone")
       verify(output.Accessible.expandable && !mic.Accessible.expandable)

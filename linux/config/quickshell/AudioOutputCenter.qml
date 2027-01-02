@@ -220,6 +220,7 @@ PinnableCenter {
 
   component VolumeControl: Column {
     id: volumeControl
+    required property var node
     required property string title
     required property string iconName
     required property bool muted
@@ -235,6 +236,8 @@ PinnableCenter {
       height: 36
 
       SoundAction {
+        objectName: "mute:" + volumeControl.title
+        targetNode: volumeControl.node
         width: 36
         text: ""
         accessibleName: (volumeControl.muted ? "Unmute " : "Mute ") + volumeControl.title.toLowerCase()
@@ -278,6 +281,7 @@ PinnableCenter {
     required property string iconName
     property string accessibleName: text
     property bool active: false
+    property var targetNode: null
     signal activated()
     width: parent.width
     height: 36
@@ -291,12 +295,13 @@ PinnableCenter {
     }
     Accessible.onPressAction: action.activate()
     Keys.onReturnPressed: event => { if (!event.isAutoRepeat) action.activate() }
+    Keys.onEnterPressed: event => { if (!event.isAutoRepeat) action.activate() }
     Keys.onSpacePressed: event => { if (!event.isAutoRepeat) action.activate() }
-    function activate() {
-      if (!action.enabled)
+    function activate(node = targetNode, state = active) {
+      if (!action.enabled || node !== targetNode || state !== active)
         return
       popup.requestOpen(true)
-      action.activated()
+      if (action.enabled && node === targetNode && state === active) action.activated()
     }
     Rectangle {
       anchors.fill: parent
@@ -328,10 +333,20 @@ PinnableCenter {
     }
     MouseArea {
       id: actionArea
+      property var pressedNode: null
+      property bool pressedState: false
       anchors.fill: parent
       cursorShape: Qt.PointingHandCursor
       hoverEnabled: true
-      onClicked: action.activate()
+      onPressed: {
+        pressedNode = action.targetNode
+        pressedState = action.active
+      }
+      onCanceled: pressedNode = null
+      onClicked: {
+        action.activate(pressedNode, pressedState)
+        pressedNode = null
+      }
     }
   }
 
@@ -427,6 +442,7 @@ PinnableCenter {
 
               VolumeControl {
                 title: "Output"
+                node: popup.controller.defaultAudioSink
                 enabled: popup.controller.audioAvailable
                 iconName: popup.controller.audioIcon()
                 muted: popup.controller.audioMuted
@@ -471,6 +487,7 @@ PinnableCenter {
 
               VolumeControl {
                 title: "Microphone"
+                node: popup.controller.defaultMicrophone
                 enabled: popup.controller.microphoneAvailable
                 iconName: popup.controller.microphoneMuted ? "mic-off" : "mic"
                 muted: popup.controller.microphoneMuted
