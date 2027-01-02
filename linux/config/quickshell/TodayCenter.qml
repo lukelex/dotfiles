@@ -512,6 +512,10 @@ PinnableCenter {
                       delegate: Grid {
                         id: forecastRow
                         required property var modelData
+                        objectName: "forecast:" + modelData.date
+                        readonly property string unit: popup.weather.units === "imperial" ? "°F" : "°C"
+                        readonly property string outlook: Qt.formatDate(popup.forecastDate(modelData.date), "dddd, d MMMM")
+                          + " · " + modelData.condition
                         readonly property bool stacked: forecastGrid.columns > 1
                         width: (forecastGrid.width + forecastGrid.spacing) / forecastGrid.columns - forecastGrid.spacing
                         columns: stacked ? 1 : 3
@@ -520,7 +524,14 @@ PinnableCenter {
                         columnSpacing: Design.spacing.small
                         rowSpacing: Design.spacing.tight
                         Accessible.role: Accessible.StaticText
-                        Accessible.name: Qt.formatDate(popup.forecastDate(modelData.date), "dddd") + ", " + modelData.condition + ", low " + modelData.low + ", high " + modelData.high
+                        Accessible.name: outlook + ", low " + Math.round(modelData.low) + unit
+                          + ", high " + Math.round(modelData.high) + unit
+                        HoverHandler { id: forecastHover }
+                        SettingsHint {
+                          controller: popup.controller
+                          requested: forecastHover.hovered
+                          text: forecastRow.outlook
+                        }
                         Label {
                           width: forecastRow.stacked ? forecastRow.width : 32
                           horizontalAlignment: forecastRow.stacked ? Text.AlignHCenter : Text.AlignLeft

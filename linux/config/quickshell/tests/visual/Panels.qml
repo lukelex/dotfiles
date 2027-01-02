@@ -125,6 +125,7 @@ TestCase {
       { name: "Guest", signalStrength: 0.35, device: { name: "wifi0" }, state: -1, connected: false }]
   })
   readonly property var weather: ({
+    units: problem ? "imperial" : "metric",
     available: !empty, stale: problem, city: "London", country: "UK", temperature: 14, feelsLike: 12,
     humidity: 50, wind: 3, conditionIcon: "cloud-sun", description: "Partly cloudy", loading: false,
     retryAfter: 0, error: problem ? "Refresh failed" : "", refresh: () => {},
@@ -494,6 +495,9 @@ TestCase {
       }
     }
     if (data.type === "Today" && !empty) {
+      const forecast = findChild(canvas, "forecast:2026-12-28")
+      const unit = problem ? "°F" : "°C"
+      compare(forecast.Accessible.name, "Monday, 28 December · Cloudy, low 6" + unit + ", high 14" + unit)
       compare(labels(canvas, "Evening playlist").length, problem ? 2 : 1)
       if (problem) compare(labels(canvas, "Stale weather data · Refresh failed").length, 1)
     }
