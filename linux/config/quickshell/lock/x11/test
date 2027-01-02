@@ -173,7 +173,9 @@ export TMPDIR="$lab"
 if [[ ${1:-} == --widgets || ${1:-} == --feed || ${1:-} == --media ]]; then
   export XDG_STATE_HOME="$lab/state" DOTFILES_PREFERENCES="$lab/preferences.json"
   mkdir -p cache/weather state/dotfiles
-  jq '.lockScreen.showNetwork=false | .lockScreen.showMedia=false |
+  # Xvfb has no built-in panel. Allow the synthetic readings on its output.
+  jq '.lockScreen.personalDetails="all displays" | .lockScreen.statusPosition="right" |
+    .lockScreen.showNotificationCount=true | .lockScreen.showNetwork=false | .lockScreen.showMedia=false |
     .lockScreen.showWeather=true | .lockScreen.showDnd=true |
     .notifications.lockScreenPrivacy="redact"' "$qs/../system-settings/preferences.json" >preferences.json
   echo '{"main":{"temp":21},"weather":[{"description":"clear sky"}]}' >cache/weather/current.json
@@ -181,7 +183,8 @@ if [[ ${1:-} == --widgets || ${1:-} == --feed || ${1:-} == --media ]]; then
   jq '.lockScreen |= with_entries(if .key | startswith("show") then .value=false else . end)' \
     preferences.json >minimal.json
   DOTFILES_PREFERENCES="$lab/minimal.json" "$qs/backend/target/release/qs-backend" session-lock widgets |
-    jq -e 'all(.[]; . == false)' >/dev/null
+    jq -e --slurpfile prefs minimal.json '. == ($prefs[0].lockScreen |
+      {showClock, clockSize, clockPosition, statusPosition, showDate, showInstructions, showFingerprintHint})' >/dev/null
   if [[ $1 == --media ]]; then
     jq '.lockScreen |= (.showMedia=true | .showMediaArtwork=true | .allowMediaKeys=true |
       .showNotificationPreviews=true)' preferences.json >next
@@ -201,6 +204,8 @@ PLAYER
   elif [[ $1 == --feed ]]; then
     touch feed pam/fixture-unavailable
   else
+    # Hold the simulated match until both widget captures are complete.
+    mkfifo pam/fixture-idle
     touch pam/fixture-match
   fi
 fi
@@ -625,7 +630,7 @@ if [[ -f pam/fixture-match ]]; then
     echo "Scanner released and input grabs retained across $cycle sleep cycles; unlock passed"
     exit 0
   fi
-  if [[ -p pam/fixture-idle ]]; then
+  if [[ -p pam/fixture-idle && ! -f preferences.json ]]; then
     xdotool key Escape Escape
     sleep .7
     kill -0 "$scanner"
@@ -637,9 +642,11 @@ if [[ -f pam/fixture-match ]]; then
   sleep .3
   snap fingerprint
   if [[ -p pam/fixture-idle ]]; then
-    sleep 20
-    kill -0 "$scanner"
-    xdotool key Escape
+    if [[ ! -f preferences.json ]]; then
+      sleep 20
+      kill -0 "$scanner"
+      xdotool key Escape
+    fi
     echo match >pam/fixture-idle
   fi
   wait "$locker"
