@@ -22,6 +22,7 @@ TestCase {
   QtObject { id: firstSink }
   QtObject { id: secondSink }
   property bool replacedSink: false
+  property var volumeEdits: []
   property string micState: ""
   readonly property var theme: Object.assign({}, Design.palette(dark), {
     icon: name => Qt.resolvedUrl("icons/" + name + ".svg"),
@@ -63,6 +64,7 @@ TestCase {
     defaultAudioSink: replacedSink ? secondSink : firstSink,
     toggleAudio: () => test.quickRequest = "output",
     toggleMicrophone: () => test.quickRequest = "input",
+    setAudioVolume: value => test.volumeEdits.push(value),
     microphoneAvailable: !empty, microphoneMuted: micState === "muted", defaultMicrophone: null, microphoneVolume: 42,
     audioControlError: "", microphoneControlError: problem ? "Could not confirm the microphone adjustment." : ""
   })
@@ -540,6 +542,20 @@ TestCase {
       compare(quickRequest, "")
       mouseClick(mute)
       compare(quickRequest, "output")
+      replacedSink = false
+      const level = findChild(canvas, "volume:Output")
+      volumeEdits = []
+      mousePress(level, level.width / 2, 18)
+      mouseMove(level, level.width / 4, 18)
+      verify(volumeEdits.length > 0)
+      const applied = volumeEdits.length
+      replacedSink = true
+      mouseMove(level, level.width - 4, 18)
+      mouseRelease(level, level.width - 4, 18)
+      compare(volumeEdits.length, applied)
+      compare(level.value, 64)
+      mouseClick(level, level.width / 2, 18)
+      verify(volumeEdits.length > applied)
       replacedSink = false
       findChild(canvas, "mute:Microphone").forceActiveFocus()
       keyClick(Qt.Key_Enter)

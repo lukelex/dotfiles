@@ -247,6 +247,21 @@ PinnableCenter {
       }
 
       LevelSlider {
+        id: volumeSlider
+        objectName: "volume:" + volumeControl.title
+        property bool interrupted: false
+        onPressedChanged: {
+          if (!pressed && interrupted) {
+            value = Qt.binding(() => volumeControl.volume)
+            interrupted = false
+          }
+        }
+        Connections {
+          target: volumeControl
+          function onNodeChanged() {
+            if (volumeSlider.pressed) volumeSlider.interrupted = true
+          }
+        }
         controller: popup.controller
         anchors.left: parent.left
         anchors.leftMargin: 44
@@ -260,7 +275,7 @@ PinnableCenter {
         stepSize: 1
         focusPolicy: popup.pinned ? Qt.StrongFocus : Qt.NoFocus
         Accessible.name: volumeControl.title + " volume"
-        onMoved: volumeControl.volumeEdited(value)
+        onMoved: if (!interrupted) volumeControl.volumeEdited(value)
 
       }
 
