@@ -858,7 +858,7 @@ PinnableCenter {
                 Rectangle {
                   anchors.left: parent.left
                   anchors.verticalCenter: parent.verticalCenter
-                  width: parent.width * (seekArea.pressed ? seekArea.dragFraction : popup.mediaProgress(popup.activeMediaPlayer))
+                  width: parent.width * (seekArea.previewing ? seekArea.dragFraction : popup.mediaProgress(popup.activeMediaPlayer))
                   height: 3
                   radius: 2
                   color: "white"
@@ -866,7 +866,7 @@ PinnableCenter {
                     visible: seekArea.enabled
                     anchors.verticalCenter: parent.verticalCenter
                     x: Math.max(0, Math.min(progressTrack.width - width, parent.width - width / 2))
-                    width: seekArea.pressed ? 12 : 10
+                    width: seekArea.previewing ? 12 : 10
                     height: width
                     radius: width / 2
                     color: "white"
@@ -875,11 +875,21 @@ PinnableCenter {
 
                 MouseArea {
                   id: seekArea
+                  objectName: "mediaSeek"
                   anchors.fill: parent
                   enabled: popup.activeMediaPlayer && popup.activeMediaPlayer.canSeek
                   cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                   property real dragFraction: 0
                   property var dragPlayer: null
+                  readonly property bool previewing: pressed && !!dragPlayer && dragPlayer === popup.activeMediaPlayer
+                  Connections {
+                    target: seekArea.dragPlayer
+                    function onTrackChanged() { seekArea.dragPlayer = null }
+                  }
+                  Connections {
+                    target: popup
+                    function onActiveMediaPlayerChanged() { seekArea.dragPlayer = null }
+                  }
                   onPressed: mouse => {
                     dragPlayer = popup.activeMediaPlayer
                     dragFraction = Math.max(0, Math.min(1, mouse.x / width))
@@ -889,7 +899,7 @@ PinnableCenter {
                       dragFraction = Math.max(0, Math.min(1, mouse.x / width))
                   }
                   onReleased: {
-                    if (dragPlayer === popup.activeMediaPlayer)
+                    if (dragPlayer && dragPlayer === popup.activeMediaPlayer)
                       popup.seekMediaPlayer(dragPlayer, dragFraction)
                     dragPlayer = null
                   }
@@ -900,7 +910,7 @@ PinnableCenter {
               Label {
                 anchors.left: parent.left
                 anchors.bottom: parent.bottom
-                text: popup.activeMediaPlayer ? popup.formatMediaTime(seekArea.pressed ? seekArea.dragFraction * popup.activeMediaPlayer.length
+                text: popup.activeMediaPlayer ? popup.formatMediaTime(seekArea.previewing ? seekArea.dragFraction * popup.activeMediaPlayer.length
                   : popup.activeMediaPlayer.position) : ""
                 color: "#DDE7F4"
                 font.pixelSize: 10

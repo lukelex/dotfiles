@@ -333,6 +333,7 @@ TestCase {
     property bool lengthSupported: !test.problem
     property int length: 200
     property int position: 85
+    signal trackChanged()
     function togglePlaying() { test.toggles++ }
   }
   Player { id: music; identity: "Music"; isPlaying: test.problem }
@@ -565,6 +566,19 @@ TestCase {
       }
       const title = findChild(canvas, "mediaTitle")
       const current = popup.activeMediaPlayer
+      if (!problem) {
+        const seek = findChild(canvas, "mediaSeek")
+        mousePress(seek, 10, 8)
+        verify(seek.previewing)
+        current.position = 0
+        current.trackChanged()
+        verify(!seek.previewing)
+        mouseRelease(seek, 10, 8)
+        compare(current.position, 0)
+        mouseClick(seek, seek.width / 2, 8)
+        verify(Math.abs(current.position - 100) <= 1)
+        current.position = 85
+      }
       current.trackTitle = "An exceptionally long title that cannot fit in a single line even on the widest calendar panel"
       tryVerify(() => title.truncated && title.activeFocusOnTab)
       title.forceActiveFocus()
