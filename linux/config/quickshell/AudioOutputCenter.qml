@@ -531,13 +531,15 @@ PinnableCenter {
               }
 
               SoundAction {
+                objectName: "muteAllInputs"
                 visible: popup.service.microphoneNodes.length > 0
                 text: popup.service.allMicrophonesMuted ? "All microphones muted"
-                  : popup.service.allMicrophonesMuteRequested && !popup.service.microphoneMuteError
-                    ? "Muting all microphones…" : "Mute all microphones"
+                  : !popup.service.allMicrophonesMuteRequested ? "Mute all microphones"
+                  : popup.service.microphoneMuteError ? "Retry muting all" : "Muting all microphones…"
+                accessibleName: enabled && popup.service.allMicrophonesMuteRequested ? "Retry muting all microphones" : text
                 iconName: "mic-off"
                 active: popup.service.allMicrophonesMuted
-                enabled: !popup.service.allMicrophonesMuteRequested || !!popup.service.microphoneMuteError
+                enabled: !active && (!popup.service.allMicrophonesMuteRequested || !!popup.service.microphoneMuteError)
                 onActivated: popup.service.muteAllMicrophones()
               }
 

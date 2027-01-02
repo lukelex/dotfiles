@@ -22,6 +22,7 @@ TestCase {
   QtObject { id: firstSink }
   QtObject { id: secondSink }
   property bool replacedSink: false
+  property string micState: ""
   readonly property var theme: Object.assign({}, Design.palette(dark), {
     icon: name => Qt.resolvedUrl("icons/" + name + ".svg"),
     fontFamily: Design.typography.family, currentDate: new Date(2026, 11, 27, 14, 32),
@@ -62,7 +63,7 @@ TestCase {
     defaultAudioSink: replacedSink ? secondSink : firstSink,
     toggleAudio: () => test.quickRequest = "output",
     toggleMicrophone: () => test.quickRequest = "input",
-    microphoneAvailable: !empty, microphoneMuted: false, defaultMicrophone: null, microphoneVolume: 42,
+    microphoneAvailable: !empty, microphoneMuted: micState === "muted", defaultMicrophone: null, microphoneVolume: 42,
     audioControlError: "", microphoneControlError: problem ? "Could not confirm the microphone adjustment." : ""
   })
   readonly property var audio: ({
@@ -76,7 +77,10 @@ TestCase {
       { name: "Player", outputName: "hp", outputDescription: "Headphones" },
       { name: "Calls", outputName: "usb", outputDescription: "USB monitor" }],
     recordingApplications: empty ? [] : [{ name: "Calls", inputName: "mic", inputDescription: "Built-in microphone" }],
-    microphoneNodes: empty ? [] : [{}], allMicrophonesMuted: false, allMicrophonesMuteRequested: false, microphoneMuteError: ""
+    microphoneNodes: empty ? [] : [{}], allMicrophonesMuted: micState === "muted",
+    allMicrophonesMuteRequested: !!micState,
+    microphoneMuteError: micState === "mute-error" ? "Could not confirm that all microphones are muted." : "",
+    muteAllMicrophones: () => test.quickRequest = "all"
   })
   QtObject {
     id: home
@@ -296,6 +300,7 @@ TestCase {
         for (const size of type === "Today" ? [300, 432, 640] : ["Control", "Notifications"].includes(type) ? [300, 360, 432] : [300, 432])
           for (const state of ["normal", "empty", "problem", ...(type === "Power" ? ["charging", "pending-charge"]
             : type === "VPN" ? ["edited", "pending", "locations"] : type === "Gamepads" ? ["failed", "receiver"]
+            : type === "Sound" ? ["muting", "muted", "mute-error"]
             : type === "Control" ? ["night-error"] : type === "Notifications" ? ["long"] : [])])
             rows.push({ tag: [type, palette, size, state].join("-"), type, size, palette, state })
     return rows
@@ -353,6 +358,7 @@ TestCase {
     dark = data.palette === "dark"
     empty = data.state === "empty"
     problem = data.state === "problem"
+    micState = data.type === "Sound" && data.state.startsWith("mut") ? data.state : ""
     dataNightError = data.state === "night-error"
     vpnState = data.type === "VPN" ? data.state : ""
     powerState = ["charging", "pending-charge"].includes(data.state) ? data.state : "discharging"
@@ -510,6 +516,14 @@ TestCase {
     }
     grabImage(canvas).save(data.tag + ".png")
     if (data.type === "Sound" && !empty) {
+      const all = findChild(canvas, "muteAllInputs")
+      const canMute = !micState || micState === "mute-error"
+      compare(all.enabled, canMute)
+      compare(all.text, micState === "mute-error" ? "Retry muting all" : micState === "muting"
+        ? "Muting all microphones…" : micState === "muted" ? "All microphones muted" : "Mute all microphones")
+      quickRequest = ""
+      mouseClick(all)
+      compare(quickRequest, canMute ? "all" : "")
       const mute = findChild(canvas, "mute:Output")
       quickRequest = ""
       mousePress(mute)
