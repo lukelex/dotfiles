@@ -160,8 +160,15 @@ PinnableCenter {
     const weather = popup.weather
     if (weather.loading)
       return weather.available ? "Updating…" : "Loading weather…"
-    if (!weather.available)
+    if (!weather.available) {
+      if (weather.failure === "cityNotFound")
+        return "Location not found"
+      if (weather.failure === "automaticLocation")
+        return "Couldn't determine location"
+      if (weather.failure === "provider")
+        return "Couldn't update weather"
       return "Weather unavailable"
+    }
     if (!weather.updatedAt)
       return weather.stale ? "Weather may be out of date" : ""
     const minutes = Math.max(0, Math.floor((popup.today.getTime() / 1000 - weather.updatedAt) / 60))
@@ -820,15 +827,30 @@ PinnableCenter {
                     }
                   }
                 }
-                Action {
-                  objectName: "weatherRetry"
+                Grid {
                   anchors.horizontalCenter: popup.weather.available ? undefined : parent.horizontalCenter
-                  text: popup.weather.retryAfter > 0 ? "Retry in " + popup.weather.retryAfter + "s" : "Retry"
-                  enabled: !(popup.weather.retryAfter > 0)
+                  columns: retry.width + editLocation.width + spacing > weatherColumn.width ? 1 : 2
+                  horizontalItemAlignment: Grid.AlignHCenter
+                  spacing: Design.spacing.tight
                   visible: !popup.weather.loading && (!popup.weather.available || popup.weather.stale || popup.weather.error !== "")
-                  onClicked: {
-                    popup.requestOpen(true)
-                    popup.weather.refresh(true)
+                  Action {
+                    id: retry
+                    objectName: "weatherRetry"
+                    text: popup.weather.retryAfter > 0 ? "Retry in " + popup.weather.retryAfter + "s" : "Retry"
+                    enabled: !(popup.weather.retryAfter > 0)
+                    onClicked: {
+                      popup.requestOpen(true)
+                      popup.weather.refresh(true)
+                    }
+                  }
+                  Action {
+                    id: editLocation
+                    objectName: "weatherLocation"
+                    visible: popup.weather.failure === "cityNotFound" || popup.weather.failure === "automaticLocation"
+                    text: popup.weather.failure === "cityNotFound" ? "Edit location" : "Settings"
+                    Accessible.name: "Change weather location"
+                    onClicked: popup.controller.openSystemSettings(popup.panel.screen, "weather",
+                      popup.weather.failure === "cityNotFound" ? "weather.city" : "weather.locationMode")
                   }
                 }
               }

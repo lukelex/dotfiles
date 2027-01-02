@@ -35,7 +35,8 @@ TestCase {
     toggleTheme: () => test.quickRequest = "darkMode",
     toggleKeepAwake: () => test.quickRequest = "keepAwake",
     lockScreen: () => test.quickRequest = "lock",
-    openSystemSettings: screen => test.quickRequest = screen === panel.screen ? "settings" : "wrong screen",
+    openSystemSettings: (screen, section, field) => test.quickRequest = screen !== panel.screen
+      ? "wrong screen" : section === "weather" && field ? field : "settings",
     setBrightness: value => {
       test.brightnessRequests.push(value)
       test.applyingBrightness = true
@@ -239,6 +240,24 @@ TestCase {
     const zone = findChild(prompt, "suggested")
     verify(zone.paintedWidth <= zone.width + 1 && !zone.truncated)
     grabImage(canvas).save(data.tag + ".png")
+    if (data.type === "Today" && empty) {
+      const edit = findChild(canvas, "weatherLocation")
+      verify(!edit.visible)
+      for (const [failure, message, target] of [
+        ["cityNotFound", "Location not found", "weather.city"],
+        ["automaticLocation", "Couldn't determine location", "weather.locationMode"],
+        ["provider", "Couldn't update weather", ""]
+      ]) {
+        popup.weather = Object.assign({}, weather, { failure })
+        waitForRendering(canvas, 250)
+        compare(labels(canvas, message).length, 1)
+        compare(edit.visible, !!target)
+        if (target) {
+          mouseClick(edit)
+          compare(quickRequest, target)
+        }
+      }
+    }
     const change = findChild(prompt, "change")
     mousePress(change)
     verify(change.pressed)

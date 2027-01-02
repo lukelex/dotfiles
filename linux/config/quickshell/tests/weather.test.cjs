@@ -25,6 +25,14 @@ function fixture(t) {
       sunrise: [today + 21600], sunset: [today + 64800] } };
   fs.writeFileSync(path.join(root, 'curl'), `#!/bin/sh
 echo "$*" >> "$HOME/log"
+if [ -f "$HOME/failure" ]; then
+  case "$(/bin/cat "$HOME/failure")" in
+    offline) exit 6 ;;
+    unknown) echo '{"generationtime_ms":0.1}' ;;
+    automatic) echo '{"success":false}' ;;
+  esac
+  exit 0
+fi
 case "$*" in
   *ipwho.is) echo '{"success":true,"latitude":10,"longitude":20,"city":"Test","country_code":"XX"}' ;;
   *geocoding-api.open-meteo.com/v1/search) echo '{"results":[{"name":"London","country_code":"GB","latitude":51,"longitude":0}]}' ;;
@@ -43,7 +51,20 @@ esac\n`, { mode: 0o700 });
     assert.equal(result.status, 0, result.stderr);
     return JSON.parse(result.stdout);
   }
-  return { run, data, cache, prefs, log: () => fs.readFileSync(path.join(root, 'log'), 'utf8') };
+  return { run, data, cache, prefs, fail: reason => fs.writeFileSync(path.join(root, 'failure'), reason),
+    log: () => fs.readFileSync(path.join(root, 'log'), 'utf8') };
+}
+
+for (const [failure, mode, expected] of [['offline', 'fixed', 'unavailable'],
+  ['unknown', 'fixed', 'cityNotFound'], ['automatic', 'automatic', 'automaticLocation']]) {
+  test(`location failure ${failure} survives cooldown without attempting a forecast`, t => {
+    const f = fixture(t);
+    f.prefs.weather.locationMode = mode;
+    f.fail(failure);
+    assert.equal(f.run().failure, expected);
+    assert.equal(f.run('--refresh').failure, expected);
+    assert.equal(f.log().trim().split('\n').length, 1);
+  });
 }
 
 test('automatic location uses one keyless forecast request and shares a private cache', t => {
@@ -123,6 +144,7 @@ test('unknown conditions on cold start report unavailable instead of invented we
   f.data.current.weather_code = 999;
   const result = f.run();
   assert.equal(result.available, false);
+  assert.equal(result.failure, 'provider');
   assert.equal(result.stale, true);
   assert.equal(result.temperature, null);
 });

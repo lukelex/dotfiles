@@ -35,6 +35,7 @@ QtObject {
   readonly property bool stale: _failed || _snapshot.stale !== false
     || _now - Math.min(updatedAt, _snapshot.forecastUpdatedAt || 0, _snapshot.locationUpdatedAt || 0) >= 1200
   readonly property string error: _failure || _snapshot.error || ""
+  readonly property string failure: _failed ? "unavailable" : (_snapshot.failure || "")
   readonly property real updatedAt: _snapshot.updatedAt || 0
   readonly property string city: _snapshot.city || ""
   readonly property string country: _snapshot.country || ""

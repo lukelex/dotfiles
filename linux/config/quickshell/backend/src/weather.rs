@@ -176,10 +176,10 @@ struct Cache<'a> {
   stop: Option<&'a UnixStream>,
   force: bool,
   fixed: Option<&'a str>,
-  failed: bool,
+  failure: String,
 }
 impl Cache<'_> {
-  fn request(&self, kind: &str, location: &Value) -> Option<Value> {
+  fn request(&self, kind: &str, location: &Value) -> Result<Value, &'static str> {
     let mut cmd = Command::new("curl");
     cmd.args([
       "--disable",
@@ -211,9 +211,7 @@ impl Cache<'_> {
         cmd.arg("https://ipwho.is");
       }
     } else {
-      if !valid_location(location) {
-        return None;
-      }
+      debug_assert!(valid_location(location));
       let units = if self.units == "imperial" {
         "temperature_unit=fahrenheit&wind_speed_unit=mph"
       } else {
@@ -228,15 +226,25 @@ impl Cache<'_> {
         "https://api.open-meteo.com/v1/forecast",
       ]);
     }
-    let result = query::run(&mut cmd, 11, self.stop).ok()?;
+    let result = query::run(&mut cmd, 11, self.stop).map_err(|_| "unavailable")?;
     if !result.status.success() {
-      return None;
+      // A DNS, connection or timeout error doesn't establish that the city is invalid.
+      return Err(match result.status.code() {
+        Some(6 | 7 | 28) => "unavailable",
+        _ => "provider",
+      });
     }
-    let data: Value = serde_json::from_slice(&result.stdout).ok()?;
+    let data: Value = serde_json::from_slice(&result.stdout).map_err(|_| "provider")?;
     if kind != "location" {
-      return normalize(&data, location);
+      return normalize(&data, location).ok_or("provider");
     }
     let v = if self.fixed.is_some() {
+      // Open-Meteo omits results for a successful search with no matches.
+      if data["results"].as_array().is_some_and(Vec::is_empty)
+        || (data["generationtime_ms"].is_number() && data.get("results").is_none())
+      {
+        return Err("cityNotFound");
+      }
       &data["results"][0]
     } else {
       &data
@@ -246,7 +254,14 @@ impl Cache<'_> {
       "city": v[name], "country_code": v["country_code"],
       "latitude": v["latitude"], "longitude": v["longitude"]
     });
-    (v["success"] != false && valid_location(&loc)).then_some(loc)
+    if v["success"] == false || !valid_location(&loc) {
+      return Err(if self.fixed.is_none() {
+        "automaticLocation"
+      } else {
+        "provider"
+      });
+    }
+    Ok(loc)
   }
   fn get(&mut self, kind: &str, location: &Value) -> io::Result<(Value, i64)> {
     active(self.stop)?;
@@ -264,7 +279,7 @@ impl Cache<'_> {
       });
     let time = if cached.is_some() { modified(&path) } else { 0 };
     let failed = fail.try_exists()?;
-    if kind == "location" && self.fixed.is_some() && !self.force {
+    if kind == "location" && self.fixed.is_some() && !self.force && !failed {
       if let Some(value) = cached.as_ref() {
         return Ok((value.clone(), now()));
       }
@@ -273,18 +288,30 @@ impl Cache<'_> {
     if matches && !failed && !self.force && now() - time < TTL {
       return Ok((cached.unwrap_or_default(), time));
     }
-    if !failed || now() - modified(&fail) >= RETRY {
-      if let Some(data) = self.request(kind, location) {
-        save(&path, &serde_json::to_vec(&data)?)?;
-        if failed {
-          fs::remove_file(fail)?;
-        }
-        return Ok((data, modified(&path)));
-      }
-      active(self.stop)?;
-      save(&fail, b"")?;
+    if kind == "current" && location.is_null() {
+      return Ok((cached.unwrap_or_default(), time));
     }
-    self.failed = true;
+    if failed && now() - modified(&fail) < RETRY {
+      self.failure = fs::read_to_string(&fail).unwrap_or_default();
+      if self.failure.is_empty() {
+        self.failure = "provider".into();
+      }
+    } else {
+      match self.request(kind, location) {
+        Ok(data) => {
+          save(&path, &serde_json::to_vec(&data)?)?;
+          if failed {
+            fs::remove_file(fail)?;
+          }
+          return Ok((data, modified(&path)));
+        }
+        Err(reason) => {
+          active(self.stop)?;
+          save(&fail, reason.as_bytes())?;
+          self.failure = reason.into();
+        }
+      }
+    }
     Ok((cached.unwrap_or_default(), time))
   }
 }
@@ -344,7 +371,7 @@ fn read_snapshot(force: bool, stop: Option<&UnixStream>) -> io::Result<String> {
     } else {
       None
     },
-    failed: false,
+    failure: String::new(),
   };
   let (location, located) = cache.get("location", &Value::Null)?;
   let (c, updated) = cache.get("current", &location)?;
@@ -366,7 +393,7 @@ fn read_snapshot(force: bool, stop: Option<&UnixStream>) -> io::Result<String> {
     .take(3)
     .collect();
   let mut errors = Vec::new();
-  if cache.failed {
+  if !cache.failure.is_empty() {
     errors.push("Weather refresh failed.");
   }
   if rows.len() < 3 {
@@ -374,6 +401,7 @@ fn read_snapshot(force: bool, stop: Option<&UnixStream>) -> io::Result<String> {
   }
   let w = &c["weather"][0];
   let snapshot = json!({
+    "failure":cache.failure,
     "available":!c.is_null(),"loading":false,"stale":!errors.is_empty() || time-located.min(updated)>=TTL,
     "error":errors.join(" "),"updatedAt":updated,"forecastUpdatedAt":updated,"locationUpdatedAt":located,
     "fetchedAt":time,"cacheTtl":TTL,"retryCooldown":RETRY,"units":units,"location":location,
