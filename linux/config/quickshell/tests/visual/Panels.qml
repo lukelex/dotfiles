@@ -516,6 +516,15 @@ TestCase {
       selected.forceActiveFocus()
       keyClick(Qt.Key_Return)
       verify(!output.Accessible.expanded && output.activeFocus)
+      keyClick(Qt.Key_Space)
+      keyClick(Qt.Key_Down)
+      verify(findChild(canvas, "audioDevice:hp").activeFocus)
+      keyClick(Qt.Key_Down)
+      verify(findChild(canvas, "audioDevice:usb").activeFocus)
+      keyClick(Qt.Key_Up)
+      verify(findChild(canvas, "audioDevice:hp").activeFocus)
+      keyClick(Qt.Key_Escape)
+      verify(popup.visible && !output.Accessible.expanded && output.activeFocus)
     }
     if (notices.longText) {
       const hint = findChild(canvas, "groupPreviewHint")

@@ -96,6 +96,10 @@ PinnableCenter {
 
     DeviceRow {
       id: summary
+      Keys.onDownPressed: event => {
+        event.accepted = picker.expanded && !popup.service.busy
+        if (event.accepted) options.itemAt(0)?.forceActiveFocus()
+      }
       owner: picker
       heading: true
       option: picker.device
@@ -105,9 +109,13 @@ PinnableCenter {
       }
     }
     Repeater {
+      id: options
       model: picker.expanded ? picker.choices : []
       delegate: DeviceRow {
         required property var modelData
+        required property int index
+        Keys.onUpPressed: (index ? options.itemAt(index - 1) : summary)?.forceActiveFocus()
+        Keys.onDownPressed: options.itemAt(index + 1)?.forceActiveFocus()
         owner: picker
         option: modelData
         onClicked: {
@@ -127,6 +135,10 @@ PinnableCenter {
       text: "Switching to " + (picker.choices.find(item => item.name === picker.pending)?.description || picker.label) + "…"
       wrapMode: Text.Wrap
       elide: Text.ElideNone
+    }
+    function collapse() {
+      summary.forceActiveFocus()
+      popup.expandedDevice = ""
     }
   }
 
@@ -329,7 +341,9 @@ PinnableCenter {
     height: popup.height
     focus: popup.pinned
     Keys.onEscapePressed: function(event) {
-      popup.requestClose()
+      if (outputPicker.expanded) outputPicker.collapse()
+      else if (inputPicker.expanded) inputPicker.collapse()
+      else popup.requestClose()
       event.accepted = true
     }
 
@@ -400,6 +414,7 @@ PinnableCenter {
               spacing: 8
 
               DevicePicker {
+                id: outputPicker
                 choices: popup.service.outputs
                 selected: popup.service.defaultSink
                 pending: popup.service.pendingSink
@@ -443,6 +458,7 @@ PinnableCenter {
               spacing: 8
 
               DevicePicker {
+                id: inputPicker
                 choices: popup.service.inputs
                 selected: popup.service.defaultSource
                 pending: popup.service.pendingSource
