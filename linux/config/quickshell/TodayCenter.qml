@@ -248,6 +248,14 @@ PinnableCenter {
     height: popup.height
     focus: popup.pinned
     Keys.onEscapePressed: popup.requestClose()
+    Keys.onPressed: event => {
+      if (!popup.pinned || event.modifiers !== Qt.NoModifier) return
+      if (event.key === Qt.Key_PageUp) popup.changeMonth(-1)
+      else if (event.key === Qt.Key_PageDown) popup.changeMonth(1)
+      else if (event.key === Qt.Key_Home) popup.goToday()
+      else return
+      event.accepted = true
+    }
     Keys.onLeftPressed: function (event) {
       event.accepted = popup.pinned
       if (popup.pinned)
@@ -337,10 +345,15 @@ PinnableCenter {
                 }
                 Action {
                   id: todayButton
+                  objectName: "calendarToday"
                   visible: !popup.currentMonth
                   text: "Today"
                   iconName: calendar.width < 285 ? "calendar" : ""
-                  onClicked: popup.goToday()
+                  onClicked: {
+                    const restoreFocus = activeFocus
+                    popup.goToday()
+                    if (restoreFocus) nextMonth.forceActiveFocus()
+                  }
                 }
                 Action {
                   text: "Previous month"
@@ -348,6 +361,8 @@ PinnableCenter {
                   onClicked: popup.changeMonth(-1)
                 }
                 Action {
+                  id: nextMonth
+                  objectName: "calendarNext"
                   text: "Next month"
                   iconName: "chevron-right"
                   onClicked: popup.changeMonth(1)

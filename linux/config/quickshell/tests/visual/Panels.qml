@@ -525,6 +525,17 @@ TestCase {
       verify(!month.truncated)
       popup.goToday()
       waitForRendering(canvas, 250)
+      const next = findChild(canvas, "calendarNext")
+      next.forceActiveFocus()
+      keyClick(Qt.Key_PageDown)
+      tryCompare(month.Accessible, "name", "January 2027")
+      keyClick(Qt.Key_Home)
+      verify(popup.currentMonth)
+      keyClick(Qt.Key_PageUp)
+      verify(!popup.currentMonth)
+      findChild(canvas, "calendarToday").forceActiveFocus()
+      keyClick(Qt.Key_Space)
+      verify(popup.currentMonth && next.activeFocus)
     }
     if (data.type === "Today" && !empty) {
       if (problem) {
