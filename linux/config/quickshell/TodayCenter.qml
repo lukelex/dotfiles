@@ -592,26 +592,30 @@ PinnableCenter {
                     }
                   }
                   Action {
+                    objectName: "weatherDetails"
                     text: popup.detailsExpanded ? "Hide details" : "Details"
-                    visible: popup.weather.available && (popup.weather.humidity !== null || popup.weather.wind !== null)
+                    Accessible.expanded: popup.detailsExpanded
+                    visible: popup.weather.available && (weatherFacts.hasHumidity || weatherFacts.hasWind)
                     onClicked: {
                       popup.requestOpen(true)
                       popup.detailsExpanded = !popup.detailsExpanded
                     }
                   }
                 }
-                Column {
+                Flow {
+                  id: weatherFacts
+                  readonly property bool hasHumidity: Number.isFinite(popup.weather.humidity)
+                    && popup.weather.humidity >= 0 && popup.weather.humidity <= 100
+                  readonly property bool hasWind: Number.isFinite(popup.weather.wind) && popup.weather.wind >= 0
                   width: parent.width
-                  spacing: 6
+                  spacing: Design.spacing.related
                   visible: popup.weather.available && popup.detailsExpanded
                   Label {
-                    width: parent.width
-                    visible: popup.weather.humidity !== null
+                    visible: weatherFacts.hasHumidity
                     text: "Humidity " + popup.weather.humidity + "%"
                   }
                   Label {
-                    width: parent.width
-                    visible: popup.weather.wind !== null
+                    visible: weatherFacts.hasWind
                     text: "Wind " + popup.weather.wind + (popup.weather.units === "imperial" ? " mph" : " m/s")
                   }
                 }

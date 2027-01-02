@@ -127,7 +127,7 @@ TestCase {
   readonly property var weather: ({
     units: problem ? "imperial" : "metric",
     available: !empty, stale: problem, city: "London", country: "UK", temperature: 14, feelsLike: 12,
-    humidity: 50, wind: 3, conditionIcon: "cloud-sun", description: "Partly cloudy", loading: false,
+    humidity: problem ? null : 50, wind: problem ? 0 : 3, conditionIcon: "cloud-sun", description: "Partly cloudy", loading: false,
     retryAfter: 0, error: problem ? "Refresh failed" : "", refresh: () => {},
     forecast: [28, 29, 30].map(day => ({ date: "2026-12-" + day, condition: "Cloudy", icon: "cloud-sun", low: 6, high: 14 }))
   })
@@ -547,6 +547,17 @@ TestCase {
       verify(popup.currentMonth && next.activeFocus)
     }
     if (data.type === "Today" && !empty) {
+      const details = findChild(canvas, "weatherDetails")
+      mouseClick(details)
+      verify(details.Accessible.expanded)
+      compare(labels(canvas, "Humidity 50%").length, problem ? 0 : 1)
+      compare(labels(canvas, problem ? "Wind 0 mph" : "Wind 3 m/s").length, 1)
+      waitForRendering(canvas, 250)
+      details.forceActiveFocus()
+      keyClick(Qt.Key_Space)
+      compare(popup.detailsExpanded, false)
+      compare(details.Accessible.expanded, false)
+      waitForRendering(canvas, 250)
       if (problem) {
         mouseClick(labels(canvas, "Control Browser")[0])
         compare(popup.activeMediaPlayer.identity, "Browser")

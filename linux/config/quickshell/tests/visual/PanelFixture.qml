@@ -15,7 +15,7 @@ QtObject {
   signal preparing(bool fresh)
   signal dismissing()
   signal focused()
-  function requestOpen(pin) { preparing(true); visible = true }
+  function requestOpen(pin) { preparing(!visible); visible = true }
   function requestClose() { visible = false }
   component Frame: QtObject {
     property real bodyLeft: 0
