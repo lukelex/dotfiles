@@ -136,6 +136,12 @@ PinnableCenter {
     required property var option
     property bool heading: false
     readonly property bool current: !!option && option.name === owner.selected
+    objectName: heading ? "audioPicker:" + owner.label : "audioDevice:" + option.name
+    Accessible.role: !heading ? Accessible.RadioButton : owner.selectable ? Accessible.Button : Accessible.StaticText
+    Accessible.expandable: heading && owner.selectable
+    Accessible.expanded: heading && owner.expanded
+    Accessible.checkable: !heading
+    Accessible.checked: !heading && current
     width: parent.width
     height: Math.max(40, identity.implicitHeight + 12)
     enabled: heading ? owner.selectable : !popup.service.busy
@@ -143,6 +149,8 @@ PinnableCenter {
     focusPolicy: popup.pinned ? Qt.StrongFocus : Qt.NoFocus
     Accessible.name: owner.label + ": " + deviceName.text + (current ? ", default" : "")
       + (heading && owner.muted ? ", muted" : "")
+    Accessible.description: deviceInfo.bus && !deviceName.text.toLowerCase().includes(deviceInfo.bus.toLowerCase())
+      ? deviceInfo.bus : ""
     Accessible.onPressAction: click()
     Keys.onReturnPressed: event => { if (!event.isAutoRepeat) click() }
     background: Rectangle {
@@ -175,6 +183,7 @@ PinnableCenter {
         text: row.option?.description || (popup.service.loading ? "Loading…" : "No default device")
       }
       Label {
+        id: deviceInfo
         width: parent.width
         readonly property string bus: row.option?.bus === "usb" ? "USB" : row.option?.bus === "bluetooth" ? "Bluetooth" : ""
         text: [row.heading ? row.owner.label : "", deviceName.text.toLowerCase().includes(bus.toLowerCase()) ? "" : bus,

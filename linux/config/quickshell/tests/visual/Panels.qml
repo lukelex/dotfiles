@@ -503,6 +503,20 @@ TestCase {
       if (problem) compare(labels(canvas, "Stale weather data · Refresh failed").length, 1)
     }
     grabImage(canvas).save(data.tag + ".png")
+    if (data.type === "Sound" && !empty) {
+      const output = findChild(canvas, "audioPicker:Output")
+      const mic = findChild(canvas, "audioPicker:Microphone")
+      verify(output.Accessible.expandable && !mic.Accessible.expandable)
+      compare(output.Accessible.description, "Bluetooth")
+      mouseClick(output)
+      verify(output.Accessible.expanded)
+      const selected = findChild(canvas, "audioDevice:hp")
+      verify(selected.Accessible.checked)
+      verify(!findChild(canvas, "audioDevice:usb").Accessible.checked)
+      selected.forceActiveFocus()
+      keyClick(Qt.Key_Return)
+      verify(!output.Accessible.expanded && output.activeFocus)
+    }
     if (notices.longText) {
       const hint = findChild(canvas, "groupPreviewHint")
       const app = labels(canvas, notices.history[1].appName)[0]
