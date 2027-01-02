@@ -19,7 +19,8 @@ def weather_fixture(root):
   daily = dict(time=[today+i*86400 for i in range(4)], weather_code=[0]*4,
                temperature_2m_min=[8]*4, temperature_2m_max=[15]*4,
                sunrise=[today+21600], sunset=[today+64800])
-  (root / 'forecast').write_text(json.dumps(dict(utc_offset_seconds=0, current=current, daily=daily)))
+  hourly = dict(time=[today+i*3600 for i in range(96)], precipitation_probability=[20]*96)
+  (root / 'forecast').write_text(json.dumps(dict(utc_offset_seconds=0, current=current, daily=daily, hourly=hourly)))
   return """case "$*" in
     *ipwho.is*) echo '{"success":true,"city":"Test","latitude":59,"longitude":10,"timezone":{"id":"Europe/Oslo"}}' ;;
     */forecast) /bin/cat "$HOME/forecast" ;;

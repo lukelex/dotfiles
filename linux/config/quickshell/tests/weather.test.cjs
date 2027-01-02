@@ -17,12 +17,15 @@ function fixture(t) {
   const offset = 19800;
   const today = Math.floor((now + offset) / 86400) * 86400 - offset;
   const data = { utc_offset_seconds: offset,
+    hourly: { time: Array.from({ length: 25 }, (_, i) => today + i * 3600),
+      precipitation_probability: Array(25).fill(0) },
     current: { time: now, weather_code: 0, is_day: 0, temperature_2m: 12.5, apparent_temperature: 10,
       relative_humidity_2m: 60, wind_speed_10m: 2.5 },
     daily: { time: [0, 1, 2, 3].map(i => today + i * 86400), weather_code: [0, 1, 61, 95],
       temperature_2m_min: [2, 3, 4, 5], temperature_2m_max: [8, 9, 10, 11],
       precipitation_probability_max: [20, 0, 65, 100],
       sunrise: [today + 21600], sunset: [today + 64800] } };
+  data.hourly.precipitation_probability[24] = 35;
   fs.writeFileSync(path.join(root, 'curl'), `#!/bin/sh
 echo "$*" >> "$HOME/log"
 if [ -f "$HOME/failure" ]; then
@@ -75,7 +78,10 @@ test('automatic location uses one keyless forecast request and shares a private 
   assert.equal(result.locationMode, 'automatic');
   assert.equal(result.temperature, 12.5);
   assert.deepEqual([result.low, result.high], [2, 8]);
-  assert.equal(result.precipitationProbability, 20);
+  assert.equal(result.precipitationProbability, 35);
+  assert.equal(result.precipitationHour, 23);
+  assert.equal(result.precipitationUntil, f.data.hourly.time[24]);
+  assert.match(f.log(), /hourly=precipitation_probability/);
   assert.deepEqual(result.forecast.map(r => r.precipitationProbability), [0, 65, 100]);
   assert.match(f.log(), /precipitation_probability_max/);
   assert.deepEqual(result.forecast.map(r => r.icon), ['cloud-sun', 'cloud-rain', 'cloud-lightning']);
@@ -95,8 +101,10 @@ test('automatic location uses one keyless forecast request and shares a private 
 test('missing or invalid precipitation never becomes zero or hides other readings', t => {
   const f = fixture(t);
   f.data.daily.precipitation_probability_max = [10, null, -1, 101];
+  delete f.data.hourly;
   const result = f.run();
   assert.equal(result.stale, false);
+  assert.equal(result.precipitationProbability, null);
   assert.deepEqual(result.forecast.map(r => r.precipitationProbability), [null, null, null]);
 });
 
@@ -105,6 +113,7 @@ test('a cached forecast after local midnight uses the new day’s range', t => {
   f.run();
   const file = path.join(f.cache, 'current.json');
   const cache = JSON.parse(fs.readFileSync(file));
+  cache.hourly.precipitation_probability.fill(0);
   for (const day of cache.forecast)
     day.date = new Date(Date.parse(day.date) - 86400000).toISOString().slice(0, 10);
   fs.writeFileSync(file, JSON.stringify(cache));
@@ -176,6 +185,19 @@ function serviceForTest() {
   }
   return service;
 }
+
+test('the peak hour ending triggers a cache read before the next network refresh', () => {
+  const s = serviceForTest();
+  s.stale = false;
+  s._now = now;
+  s.updatedAt = s._lastAttempt = now - 100;
+  s._snapshot = { forecastUpdatedAt: s.updatedAt, locationUpdatedAt: s.updatedAt, precipitationUntil: now + 90 };
+  assert.equal(s._refreshDelay(), 90000);
+  s.clock += 90000;
+  s._tick();
+  assert.equal(s._process.running, true);
+  assert.equal(s._force, false);
+});
 
 test('weather wakes at expiry even when the retry cooldown extends past it', () => {
   const s = serviceForTest();

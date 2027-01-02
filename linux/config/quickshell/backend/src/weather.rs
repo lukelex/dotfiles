@@ -94,6 +94,30 @@ fn local_day(time: i64, offset: i64) -> Option<chrono::NaiveDate> {
   Some(DateTime::from_timestamp(time.checked_add(offset)?, 0)?.date_naive())
 }
 
+// Open-Meteo labels precipitation with the end of the preceding hour.
+// Include the current interval and the one ending at city-local midnight.
+fn remaining_peak(hourly: &Value, time: i64, offset: i64) -> Option<(f64, i64)> {
+  let times = hourly["time"].as_array()?;
+  let next = time + 3600 - (time + offset).rem_euclid(3600);
+  let midnight = time + 86400 - (time + offset).rem_euclid(86400);
+  let first = times.iter().position(|t| t.as_i64() == Some(next))?;
+  let mut peak = None;
+  for (index, end) in (next..=midnight).step_by(3600).enumerate() {
+    let i = first + index;
+    if times.get(i)?.as_i64()? != end {
+      return None;
+    }
+    let probability = hourly["precipitation_probability"][i].as_f64()?;
+    if !(0.0..=100.0).contains(&probability) {
+      return None;
+    }
+    if peak.map_or(true, |(best, _)| probability > best) {
+      peak = Some((probability, end));
+    }
+  }
+  peak
+}
+
 fn normalize(data: &Value, location: &Value) -> Option<Value> {
   let offset = data["utc_offset_seconds"].as_i64()?;
   let c = &data["current"];
@@ -133,6 +157,7 @@ fn normalize(data: &Value, location: &Value) -> Option<Value> {
   // Keep the shared cache fields read by both session lockers and night mode.
   Some(json!({
     "location": location, "timezone": offset, "forecast": rows,
+    "hourly": data["hourly"],
     "main": {
       "temp": c["temperature_2m"], "feels_like": c["apparent_temperature"],
       "humidity": c["relative_humidity_2m"]
@@ -220,6 +245,7 @@ impl Cache<'_> {
       cmd.args([
         "--data", &format!("latitude={}&longitude={}", location["latitude"], location["longitude"]),
         "--data", "current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,wind_speed_10m",
+        "--data", "hourly=precipitation_probability",
         "--data", "daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_probability_max",
         "--data", "timezone=auto&timeformat=unixtime&forecast_days=4",
         "--data", units,
@@ -400,6 +426,8 @@ fn read_snapshot(force: bool, stop: Option<&UnixStream>) -> io::Result<String> {
     errors.push("Incomplete forecast.");
   }
   let w = &c["weather"][0];
+  let peak = remaining_peak(&c["hourly"], time, offset);
+  let peak_hour = peak.map(|(_, end)| (end + offset - 3600).rem_euclid(86400) / 3600);
   let snapshot = json!({
     "locationMode":p["locationMode"],
     "failure":cache.failure,
@@ -409,7 +437,8 @@ fn read_snapshot(force: bool, stop: Option<&UnixStream>) -> io::Result<String> {
     "city":location["city"].as_str().unwrap_or_default(),"country":location["country_code"].as_str().unwrap_or_default(),
     "timezoneOffset":offset,"temperature":c["main"]["temp"],
     "low":current_day["low"],"high":current_day["high"],
-    "precipitationProbability":current_day["precipitationProbability"],
+    "precipitationProbability":peak.map(|(probability, _)| probability),
+    "precipitationHour":peak_hour,"precipitationUntil":peak.map(|(_, end)| end),
     "feelsLike":c["main"]["feels_like"],"description":w["description"].as_str().unwrap_or_default(),
     "humidity":c["main"]["humidity"],"wind":c["wind"]["speed"],"conditionCode":w["id"],
     "icon":w["icon"].as_str().unwrap_or_default(),"isDay":c["isDay"],
@@ -421,6 +450,30 @@ fn read_snapshot(force: bool, stop: Option<&UnixStream>) -> io::Result<String> {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn remaining_precipitation_uses_city_hours_and_rechecks_cached_data() {
+    let offset = 19800;
+    let midnight = 86400 - offset;
+    let hourly = json!({
+      "time": [midnight-7200, midnight-3600, midnight, midnight+3600],
+      "precipitation_probability": [95, 40, 0, 100]
+    });
+    assert_eq!(
+      remaining_peak(&hourly, midnight - 5400, offset),
+      Some((40., midnight - 3600))
+    );
+    assert_eq!(
+      remaining_peak(&hourly, midnight - 3600, offset),
+      Some((0., midnight))
+    );
+    assert_eq!(remaining_peak(&hourly, midnight, offset), None);
+    for invalid in [Value::Null, json!(101), json!(-1)] {
+      let mut incomplete = hourly.clone();
+      incomplete["precipitation_probability"][2] = invalid;
+      assert_eq!(remaining_peak(&incomplete, midnight - 5400, offset), None);
+    }
+  }
 
   #[test]
   fn wmo_icons_distinguish_night_and_precipitation() {

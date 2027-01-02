@@ -144,6 +144,7 @@ TestCase {
     low: problem ? -12 : 8, high: problem ? 103 : 18,
     locationMode: problem ? "fixed" : "automatic",
     precipitationProbability: problem ? null : 40,
+    precipitationHour: problem ? null : 20,
     updatedAt: empty ? 0 : theme.currentDate.getTime() / 1000 - (problem ? 7200 : 240),
     humidity: problem ? null : 50, wind: problem ? 0 : 3, conditionIcon: "cloud-sun", description: "Partly cloudy", loading: false,
     retryAfter: 0, error: problem ? "Refresh failed" : "", refresh: () => {},
@@ -553,6 +554,8 @@ TestCase {
       compare(forecast.Accessible.name, "Monday, 28 December · Cloudy, low 6" + unit + ", high 14" + unit
         + ", Highest chance of precipitation: 0%")
       const todayRain = findChild(canvas, "todayPrecipitation")
+      compare(todayRain.Accessible.name, problem ? "Today, Remaining precipitation probability unavailable"
+        : "Today, Highest remaining chance of precipitation: 40% during the hour starting 20:00 in London")
       compare(findChild(todayRain, "forecastPrecipitation").text, problem ? "—" : "40%")
       verify(todayRain.x + todayRain.width <= todayRain.parent.width + 1)
       const todayRange = findChild(canvas, "todayRange")

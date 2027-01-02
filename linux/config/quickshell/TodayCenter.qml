@@ -656,14 +656,20 @@ PinnableCenter {
                         id: todayRain
                         objectName: "todayPrecipitation"
                         probability: popup.weather.precipitationProbability
+                        readonly property string remaining: available
+                          ? "Highest remaining chance of precipitation: " + Math.round(probability) + "%"
+                            + (probability > 0 && Number.isInteger(popup.weather.precipitationHour)
+                              ? " during the hour starting " + String(popup.weather.precipitationHour).padStart(2, "0")
+                                + ":00 in " + popup.weather.city : "")
+                          : "Remaining precipitation probability unavailable"
                         activeFocusOnTab: activeFocus || popup.pinned
                         Accessible.role: Accessible.StaticText
-                        Accessible.name: "Today, " + description
+                        Accessible.name: "Today, " + remaining
                         HoverHandler { id: rainHover }
                         SettingsHint {
                           controller: popup.controller
                           requested: rainHover.hovered || todayRain.activeFocus
-                          text: todayRain.description
+                          text: todayRain.remaining
                         }
                       }
                     }

@@ -44,7 +44,9 @@ QtObject {
   readonly property var temperature: _snapshot.temperature ?? null
   readonly property var low: _snapshot.low ?? null
   readonly property var high: _snapshot.high ?? null
-  readonly property var precipitationProbability: _snapshot.precipitationProbability ?? null
+  readonly property var precipitationProbability: _now < _snapshot.precipitationUntil
+    ? _snapshot.precipitationProbability : null
+  readonly property var precipitationHour: _snapshot.precipitationHour ?? null
   readonly property var feelsLike: _snapshot.feelsLike ?? null
   readonly property string description: _snapshot.description || ""
   readonly property var humidity: _snapshot.humidity ?? null
@@ -64,7 +66,8 @@ QtObject {
     service._now = now
     if (service.loading || now - service._lastAttempt < 60)
       return
-    if (!force && !service.stale && now - service._lastAttempt < 1200)
+    if (!force && !service.stale && now - service._lastAttempt < 1200
+        && now < (service._snapshot.precipitationUntil || Infinity))
       return
     service._lastAttempt = now
     service._force = force
@@ -139,14 +142,17 @@ QtObject {
     const oldest = Math.min(service.updatedAt, service._snapshot.forecastUpdatedAt || 0,
       service._snapshot.locationUpdatedAt || 0)
     if (service._lastAttempt > 0
-        && (service._now - oldest >= 1200 || service._now - service._lastAttempt >= 1200))
+        && (service._now - oldest >= 1200 || service._now - service._lastAttempt >= 1200
+          || service._now >= (service._snapshot.precipitationUntil || Infinity)))
       service.refresh()
   }
 
   function _refreshDelay() {
     const oldest = Math.min(service.updatedAt, service._snapshot.forecastUpdatedAt || 0,
       service._snapshot.locationUpdatedAt || 0)
-    const expiry = Math.min(oldest + 1200, service._lastAttempt + 1200)
+    // Recompute the remaining peak from cache when its hour ends, without forcing a fetch.
+    const expiry = Math.min(oldest + 1200, service._lastAttempt + 1200,
+      service._snapshot.precipitationUntil || Infinity)
     // Mark the snapshot stale at expiry even when another fetch must wait.
     const deadline = expiry > service._now ? expiry : service._lastAttempt + 60
     return Math.max(1, Math.ceil((deadline - service._now) * 1000))
