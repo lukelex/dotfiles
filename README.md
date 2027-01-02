@@ -157,11 +157,14 @@ Desktop profiles now include Cage and greetd for both i3 and Hyprland.
 If you use nwg-hello, keep it installed until you have tested the new
 greeter. Sync leaves existing `/etc/nwg-hello` files alone.
 This selects greetd for **next boot** and leaves the running desktop alone.
-The installer makes your username public and preselects it. Use `--manual-user`
-for a shared machine. Cage uses the US Mac layout. Only the primary display
+The greeter lists regular local accounts and selects the last one that
+successfully started a session. It initially selects the installing user
+when available. Use `--manual-user` to hide the list and skip account history.
+Cage uses the US Mac layout. Only the primary display
 shows the login form. Other displays show the public background and clock.
 
-- Type at the password prompt. Escape cancels and returns to username entry.
+- Type at the password prompt. Click an account or use Up/Down to switch.
+  **Other user** or Escape returns to manual username entry.
   Press Enter to retry the selected account after failure or a 60-second timeout.
   F2 cycles through installed sessions: i3, i3 with debug logging and
   Hyprland. Desktop sync refreshes this list. Hyprland uses `start-hyprland`
@@ -176,15 +179,15 @@ shows the login form. Other displays show the public background and clock.
   Restart and shutdown check for other sessions before confirmation.
   Confirm with Enter or cancel with Escape. Brightness keys adjust a single
   laptop backlight in 5% steps.
-- `--daylight` follows local time with a public Fuji scene updated every five
-  minutes. Four packaged backgrounds cover startup and renderer failure.
-  Alternatively, `--wallpaper ~/Pictures/landscape.jpg` publishes a static image.
+- Each time the login screen opens, it picks a random Dayridge landscape
+  for all displays. Lighting follows local time and updates every five minutes.
+  A random packaged Dayridge image covers startup and renderer failure.
 - `--fingerprint` opts into a single scan of up to five seconds **before**
   password entry. This changes the stock Arch greetd PAM policy. Enroll first;
   fingerprint login may leave password-backed keyrings locked. Use
   `--password-only` to restore the stock policy. Omitting both flags preserves PAM.
 
-For example, `./linux/install/greeter --daylight --fingerprint` enables both.
+For example, `./linux/install/greeter --fingerprint` enables fingerprint login.
 Keep your previous display manager installed for recovery. A regular sync
 leaves activation to the installer so a fresh host never enables greetd
 before its UI is installed.

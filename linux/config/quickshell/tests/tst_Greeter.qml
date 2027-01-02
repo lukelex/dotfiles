@@ -36,6 +36,7 @@ TestCase {
 
   function init() {
     login.reset("")
+    login.users = []
     login.defaultUser = ""
     login.actions = []
     login.capsLock = false
@@ -68,6 +69,31 @@ TestCase {
     compare(findChild(login, "loginInput").length, 0)
     compare(answered.count, 0)
     login.cancelled()
+  }
+  function test_accounts() {
+    login.reset("")
+    login.loadAccounts(["a", "b"], "b", "a")
+    compare(login.account, "b")
+    login.prompt("Password", true, false)
+    keyClick(Qt.Key_X)
+    keyClick(Qt.Key_Up)
+    compare(cancelled.count, 1)
+    compare(findChild(login, "loginInput").length, 0)
+    compare(login.account, "b")
+    login.cancelled()
+    compare(login.account, "a")
+    verify(findChild(login, "loginInput").activeFocus)
+    const list = findChild(login, "accounts")
+    tryVerify(() => !!list.itemAtIndex(2))
+    mouseClick(list.itemAtIndex(2))
+    verify(login.cancelling)
+    login.cancelled()
+    compare(login.account, "")
+    login.loadAccounts(["a", "b"], "removed", "b")
+    compare(login.account, "b")
+    login.reset("")
+    login.loadAccounts([], "b", "a")
+    compare(login.account, "")
   }
   function test_preselected() {
     login.reset("")

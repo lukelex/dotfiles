@@ -36,12 +36,8 @@ if [[ $# == 1 && $1 == --check-ui ]]; then
   echo current
   exit 0
 fi
-wallpaper=""
 refresh=false
-daylight=false
 settings=false
-solid=false
-scene=fuji
 account="$(id -un)"
 fingerprint=keep
 pam=/etc/pam.d/greetd
@@ -49,8 +45,10 @@ argc=$#
 while (( $# )); do
   case "$1" in
   --help|-h)
-    echo "Usage: ./linux/install/greeter [--wallpaper PUBLIC_IMAGE | --daylight] [--manual-user] [--fingerprint | --password-only]"
-    echo "By default preselect the installing user and leave PAM unchanged."
+    echo "Usage: ./linux/install/greeter [--manual-user] [--fingerprint | --password-only]"
+    echo "Each login screen uses a random Dayridge landscape."
+    echo "List local users and remember the last login by default. Use --manual-user to hide accounts."
+    echo "PAM is unchanged unless a fingerprint or password option is supplied."
     echo "--fingerprint enables one 5-second scan before the password prompt on stock Arch."
     echo "--refresh updates only an existing dotfiles greeter."
     echo "Install the Arch i3/Hyprland greeter for next boot. Run as your normal user."
@@ -60,23 +58,13 @@ while (( $# )); do
     refresh=true
     [[ -f "$dest/greeter.qml" ]] || exit 0
     grep -Fq "$dest/greeter.qml" "$config" || exit 0 ;;
-  --wallpaper)
-    [[ $# -ge 2 && -f "$2" && -r "$2" ]] || { echo "Expected a readable image" >&2; exit 2; }
-    wallpaper="$(realpath -- "$2")"
-    shift ;;
-  --daylight) daylight=true ;;
+  --daylight) ;; # Already enabled; accept older install commands.
   --settings)
     [[ $# -ge 2 && -f "$dest/greeter.qml" ]] && grep -Fq "$dest/greeter.qml" "$config" || {
       echo "Install the dotfiles greeter first." >&2; exit 1
     }
     settings=true
     draft=$2
-    shift ;;
-  --solid) solid=true ;;
-  --scene)
-    [[ ${2:-} =~ ^[a-z][a-z-]{0,39}$ ]] || exit 2
-    scene=$2
-    daylight=true
     shift ;;
   --manual-user) account="" ;;
   --fingerprint) fingerprint=enable ;;
@@ -85,7 +73,6 @@ while (( $# )); do
   esac
   shift
 done
-if $daylight && [[ -n "$wallpaper" ]]; then exit 2; fi
 if ! $refresh && [[ -n "$account" && ! "$account" =~ ^[a-z_][a-z0-9_-]*$ ]]; then
   echo "Cannot preselect this username; use --manual-user." >&2
   exit 2
@@ -109,13 +96,7 @@ fi
 stage="$(mktemp -d)"
 trap 'rm -rf -- "$stage"' EXIT
 umask 022
-targets=(native)
-if $daylight; then targets+=(daylight); fi
-if [[ -n "$wallpaper" ]]; then
-  cp -- "$wallpaper" "$stage/public-image"
-  wallpaper="$stage/public-image"
-fi
-make -s -C "$source_dir" "${targets[@]}" DESTDIR="$stage" WALLPAPER="$wallpaper" SCENE="$scene"
+make -s -C "$source_dir" native DESTDIR="$stage"
 if $settings; then
   jq -e -n --argjson draft "$draft" --slurpfile defaults "$source_dir/widgets.json" '
     $draft | select(type == "object" and (keys - ($defaults[0] | keys) - ["motion"] | length == 0)
@@ -142,6 +123,7 @@ if (( ! ${#sessions[@]} )); then echo "No supported session installed" >&2; exit
 choices=$(IFS=,; echo "${sessions[*]}")
 sed -i "s/^var available = .*/var available = [$choices]/" "$stage$dest/greeter/Sessions.js"
 files=(i3-session qs-greeter dayridge DesignTokens.js StatusProbe.qml quotes.txt greeter/Sessions.js greeter/native/qmldir
+  {fuji,alpine-lake,bora-bora}{,-blur}.jpg
   LucideIcon.qml icons/{battery,battery-warning,battery-charging,network,wifi,wifi-off}.svg
   greeter/native/keyboard.qmltypes greeter/native/libkeyboard.so greeter/Keyboard.qml
   lock/LockScreen.qml lock/LockBackdrop.qml greeter/widgets.json greeter/Login.qml greeter.qml)
@@ -165,21 +147,6 @@ if [[ -n "$account" ]]; then
 fi
 if jq -e '.switchLayout == true' "$stage$dest/greeter/widgets.json" >/dev/null; then
   sed -i 's/XKB_DEFAULT_LAYOUT=us XKB_DEFAULT_VARIANT=mac /XKB_DEFAULT_LAYOUT=us,us XKB_DEFAULT_VARIANT=mac, XKB_DEFAULT_OPTIONS=grp:win_space_toggle /' "$stage$config"
-fi
-if $daylight; then
-  files+=({dawn,day,dusk,night}-{sharp,blur}.jpg)
-elif $solid; then
-  sed -i 's|/usr/bin/env |&GREETER_WALLPAPER=solid |' "$stage$config"
-elif [[ -n "$wallpaper" ]]; then
-  files+=(sharp.jpg blur.jpg)
-elif [[ -r "$dest/day-sharp.jpg" ]] && grep -Fq 'GREETER_WALLPAPER=daylight ' "$config"; then
-  previous=$(sed -nE 's/.*GREETER_SCENE=([a-z-]+) .*/\1/p' "$config")
-  sed -i "s|/usr/bin/env |&GREETER_WALLPAPER=daylight GREETER_SCENE=${previous:-fuji} |" "$stage$config"
-elif grep -Fq 'GREETER_WALLPAPER=solid ' "$config"; then
-  sed -i 's|/usr/bin/env |&GREETER_WALLPAPER=solid |' "$stage$config"
-elif [[ -r "$dest/sharp.jpg" && -r "$dest/blur.jpg" ]]; then
-  # Keep the public pair already installed on this machine.
-  sed -i 's|/usr/bin/env |&GREETER_WALLPAPER=1 |' "$stage$config"
 fi
 
 if [[ $fingerprint != keep ]]; then

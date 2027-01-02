@@ -34,10 +34,6 @@ bash ../../scripts/tests/lock-launcher.test.sh
 bash ../../install/tests/greeter.test.sh
 make -s -C greeter native DESTDIR="$lab"
 stage="$lab/usr/share/dotfiles/greeter"
-for phase in dawn day dusk night; do
-  magick -size 320x180 xc:'#111820' "$stage/$phase-sharp.jpg"
-  cp "$stage/$phase-sharp.jpg" "$stage/$phase-blur.jpg"
-done
 xvfb-run -a node tests/greeter-session.cjs "$stage"
 xvfb-run -a node tests/greeter-session.cjs "$stage" --cage --layouts
 

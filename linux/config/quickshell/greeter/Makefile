@@ -1,8 +1,7 @@
 # Stage only the public login UI. Keep activation separate.
 dest := $(DESTDIR)/usr/share/dotfiles/greeter
-SCENE ?= fuji
 
-.PHONY: stage native daylight
+.PHONY: stage native
 stage:
 	@test -n "$(DESTDIR)" || { echo "Set DESTDIR to an empty staging directory"; exit 1; }
 	install -Dm644 ../greeter.qml ../DesignTokens.js ../StatusProbe.qml ../LucideIcon.qml -t "$(dest)"
@@ -14,28 +13,16 @@ stage:
 	install -Dm644 native/qmldir native/keyboard.qmltypes -t "$(dest)/greeter/native"
 	install -Dm644 ../lock/LockScreen.qml ../lock/LockBackdrop.qml -t "$(dest)/lock"
 	install -Dm644 config.toml "$(DESTDIR)/etc/greetd/config.toml"
-ifneq ($(WALLPAPER),)
-	magick "$(WALLPAPER)" -auto-orient -resize '3840x2160>' -strip "$(dest)/sharp.jpg"
-	magick "$(dest)/sharp.jpg" -resize '960x540>' -blur 0x12 "$(dest)/blur.jpg"
-	sed -i 's|/usr/bin/env |&GREETER_WALLPAPER=1 |' "$(DESTDIR)/etc/greetd/config.toml"
-endif
 
 native: stage
 	install -Dm755 "$(HOME)/.local/bin/dayridge" "$(dest)/dayridge"
+	set -eu; for scene in fuji alpine-lake bora-bora; do \
+		"$(dest)/dayridge" render "$$scene" "$(DESTDIR)/fallback.png" --size 1600x900 --location 35,0 --at 2026-03-20T17:50:00Z; \
+		magick "$(DESTDIR)/fallback.png" -strip "$(dest)/$$scene.jpg"; \
+		magick "$(dest)/$$scene.jpg" -resize '960x540>' -blur 0x12 "$(dest)/$$scene-blur.jpg"; \
+	done
 	cargo build --quiet --locked --release --manifest-path ../backend/Cargo.toml --bin qs-greeter
 	install -Dm755 ../backend/target/release/qs-greeter "$(dest)/qs-greeter"
 	$(shell pkg-config --variable=libexecdir Qt6Core)/moc $$(pkg-config --cflags Qt6Qml Qt6Gui) native/keyboard.cpp -o "$(DESTDIR)/keyboard.moc"
 	$(CXX) -std=c++17 -O2 -fPIC -shared -I"$(DESTDIR)" native/keyboard.cpp \
 		-o "$(dest)/greeter/native/libkeyboard.so" $$(pkg-config --libs --cflags Qt6Qml Qt6Gui wayland-client xkbcommon)
-
-# Public fallback frames while the runtime landscape is rendering.
-daylight: stage
-	cargo build --quiet --locked --release --manifest-path ../backend/Cargo.toml --bin qs-wallpaper
-	set -eu; for phase in dawn:06:30 day:12:00 dusk:17:50 night:23:00; do \
-		stamp=$$(date -u -d "2026-03-20 $${phase#*:}" +%s000); \
-		XDG_CACHE_HOME="$(DESTDIR)/cache" ../backend/target/release/qs-wallpaper daylight \
-		  "{\"source\":\"scene:$(SCENE)\",\"time\":$$stamp,\"preview\":false,\"latitude\":35,\"longitude\":0}" >/dev/null; \
-		magick "$(DESTDIR)/cache/qs-daylight/frame.png" -strip "$(dest)/$${phase%%:*}-sharp.jpg"; \
-		magick "$(dest)/$${phase%%:*}-sharp.jpg" -resize '960x540>' -blur 0x12 "$(dest)/$${phase%%:*}-blur.jpg"; \
-	done
-	sed -i 's|/usr/bin/env |&GREETER_WALLPAPER=daylight GREETER_SCENE=$(SCENE) |' "$(DESTDIR)/etc/greetd/config.toml"

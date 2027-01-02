@@ -17,7 +17,12 @@ assert.ok(process.env.XAUTHORITY && process.env.XAUTHORITY.includes('xvfb-run'),
 fs.cpSync(process.argv[2], directory, { recursive: true });
 const history = path.join(lab, 'desktop');
 const shell = path.join(directory, 'greeter.qml');
-fs.writeFileSync(shell, fs.readFileSync(shell, 'utf8').replace('/var/lib/dotfiles-greeter/desktop', history));
+const account = path.join(lab, 'account');
+const automatic = !cage && !audio;
+fs.writeFileSync(shell, fs.readFileSync(shell, 'utf8')
+  .replace('/var/lib/dotfiles-greeter/desktop', history)
+  .replace('/var/lib/dotfiles-greeter/account', account)
+  .replace('[window.helper, "accounts"]', '["printf", "demo\\\\nsecond\\\\n"]'));
 if (cage) fs.writeFileSync(history, 'i3');
 if (layouts) {
   fs.writeFileSync(shell, fs.readFileSync(shell, 'utf8').replace('id: login',
@@ -33,13 +38,14 @@ const choices = path.join(directory, 'greeter/Sessions.js');
 fs.writeFileSync(choices, fs.readFileSync(choices, 'utf8').replace(/^var available = .*$/m,
   'var available = ["i3","debug","start-hyprland"]'));
 const env = {
-  HOME: lab, XDG_RUNTIME_DIR: lab, GREETD_SOCK: socket, GREETER_WALLPAPER: 'daylight',
+  HOME: lab, XDG_RUNTIME_DIR: lab, GREETD_SOCK: socket,
   DISPLAY: process.env.DISPLAY, XAUTHORITY: process.env.XAUTHORITY, PATH: process.env.PATH,
   LD_LIBRARY_PATH: process.env.LD_LIBRARY_PATH || '', QT_QPA_PLATFORM: 'xcb',
   LANG: 'C.UTF-8', WLR_XWAYLAND: process.env.WLR_XWAYLAND || '/usr/bin/Xwayland',
   QT_QUICK_BACKEND: 'software', DBUS_SYSTEM_BUS_ADDRESS: 'unix:path=/nonexistent',
 };
 let child;
+if (automatic) env.GREETER_USER = 'demo';
 const services = [];
 let step = 0;
 function keys(...names) {
@@ -84,6 +90,7 @@ const server = net.createServer(stream => {
       } else {
         assert.equal(step, 2);
         assert.equal(request.type, 'start_session');
+        assert.ok(!fs.existsSync(account));
         if (cage) assert.equal(fs.readFileSync(history, 'utf8'), 'i3');
         else assert.ok(!fs.existsSync(history));
         assert.deepEqual(request.cmd, ['/usr/bin/start-hyprland']);
@@ -151,12 +158,16 @@ server.listen(socket, () => {
   child.on('exit', (code, signal) => {
     assert.equal(code, 0, `Unexpected exit: ${signal || code}`);
     assert.equal(step, 3);
+    for (const file of ['sharp.png', 'blur.jpg'])
+      assert.ok(fs.statSync(path.join(lab, 'qs-greeter', file)).size > 0);
     if (layouts) {
       // Nested X11 may restore its own group on release. This checks that
       // the greeter reports the compositor's change to the second group.
       assert.equal(fs.readFileSync(path.join(lab, 'switched'), 'utf8'), 'US');
     }
     assert.equal(fs.readFileSync(history, 'utf8'), 'hyprland');
+    if (automatic) assert.equal(fs.readFileSync(account, 'utf8'), 'demo');
+    else assert.ok(!fs.existsSync(account));
     console.log('Greeter cancellation, rejection, retry and Hyprland launch request passed');
   });
   setTimeout(() => {
@@ -173,7 +184,7 @@ server.listen(socket, () => {
           path.join(process.env.CAPTURE_DIR, `greeter-wayland-${index}.png`)], { env });
       });
     }
-    setTimeout(() => keys('d', 'e', 'm', 'o', 'Return'), audio ? 1300 : 0);
+    if (!automatic) setTimeout(() => keys('d', 'e', 'm', 'o', 'Return'), audio ? 1300 : 0);
   }, 1800);
   setTimeout(() => process.exit(1), 10000).unref();
 });

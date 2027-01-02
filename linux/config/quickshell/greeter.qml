@@ -28,7 +28,21 @@ ShellRoot {
       blockWrites: true
     }
     property string requestedDesktop: ""
-    readonly property string mode: Quickshell.env("GREETER_WALLPAPER") || ""
+    readonly property string installer: Quickshell.env("GREETER_USER") || ""
+    FileView {
+      id: lastAccount
+      path: window.installer ? "/var/lib/dotfiles-greeter/account" : ""
+      printErrors: false
+      blockLoading: true
+      atomicWrites: true
+      blockWrites: true
+    }
+    StatusProbe {
+      probeCommand: [window.helper, "accounts"]
+      running: !!window.installer
+      onSampled: text => login.loadAccounts(text.split("\n").filter(Boolean),
+        lastAccount.text().trim(), window.installer)
+    }
     FileView {
       id: config
       path: Quickshell.shellPath("greeter/widgets.json")
@@ -67,15 +81,27 @@ ShellRoot {
       interval: 50
       onTriggered: if (window.output) login.volumeLevel(window.volume, window.output.muted)
     }
-    readonly property int hour: login.now.getHours()
-    readonly property string frame: mode === "daylight"
-      ? (hour < 5 || hour >= 20 ? "night-" : hour < 8 ? "dawn-" : hour < 17 ? "day-" : "dusk-")
-      : ""
+    // Pick once for the whole greeter, including secondary displays.
+    property string scene: ""
+    readonly property string fallback: ["fuji", "alpine-lake", "bora-bora"][Math.floor(Math.random() * 3)]
+    StatusProbe {
+      probeCommand: [Quickshell.shellPath("dayridge"), "scenes", "--json"]
+      running: true
+      onSampled: text => {
+        let ids = []
+        try {
+          ids = JSON.parse(text).scenes.map(row => row.id)
+            .filter(id => typeof id === "string" && /^[a-z][a-z0-9-]*$/.test(id))
+        } catch (_) {}
+        window.scene = ids[Math.floor(Math.random() * ids.length)] || window.fallback
+        landscapeProbe.render()
+      }
+    }
     property var landscape: null
     // Reuse the scene clock. Five-minute slots keep the renderer asleep
     // between updates and provide a retry after a failed render.
     readonly property int slot: Math.floor(login.now.getTime() / 300000)
-    onSlotChanged: if (mode === "daylight" && landscapeProbe) landscapeProbe.render()
+    onSlotChanged: if (scene && landscapeProbe) landscapeProbe.render()
     StatusProbe {
       id: landscapeProbe
       property double stamp: 0
@@ -84,10 +110,7 @@ ShellRoot {
         stamp = window.slot * 300000 - login.now.getTimezoneOffset() * 60000
         running = true
       }
-      probeCommand: window.mode === "daylight" ? [window.helper, "daylight", String(stamp)] : [window.helper, "shade"]
-      Component.onCompleted: {
-        if (window.mode === "1" || window.mode === "daylight") render()
-      }
+      probeCommand: [window.helper, "daylight", String(stamp), window.scene]
       onSampled: text => {
         if (!text) return
         const data = JSON.parse(text)
@@ -185,9 +208,8 @@ ShellRoot {
       width: Math.min(window.width, window.primary?.width ?? window.width)
       height: Math.min(window.height, window.primary?.height ?? window.height)
       clip: true
-      available: Greetd.available
-      defaultUser: Quickshell.env("GREETER_USER") || ""
-      Component.onCompleted: Qt.callLater(() => login.begin(login.defaultUser))
+      available: Greetd.available && !loadingAccounts
+      loadingAccounts: !!window.installer
       show: window.show
       hostname: window.show.hostname === true ? hostFile.text().trim() : ""
       keyboardLayout: window.show.layout !== false || window.show.switchLayout === true
@@ -207,11 +229,11 @@ ShellRoot {
           + (window.device.state === UPowerDeviceState.Charging ? qsTr("Charging")
             : window.device.state === UPowerDeviceState.FullyCharged ? qsTr("Fully charged")
             : UPower.onBattery ? qsTr("On battery") : qsTr("Plugged in"))
-      wallpaper: window.landscape ?? (window.mode === "1" || window.mode === "daylight" ? {
-        sharp: "file://" + Quickshell.shellPath(window.frame + "sharp.jpg"),
-        blur: "file://" + Quickshell.shellPath(window.frame + "blur.jpg"),
+      wallpaper: window.landscape ?? ({
+        sharp: "file://" + Quickshell.shellPath(window.fallback + ".jpg"),
+        blur: "file://" + Quickshell.shellPath(window.fallback + "-blur.jpg"),
         options: { hideInstructions: false }
-      } : { options: { hideInstructions: false } })
+      })
       onIdentify: user => Greetd.createSession(user)
       onAnswer: response => Greetd.respond(response)
       onCancel: Greetd.cancelSession()
@@ -254,6 +276,8 @@ ShellRoot {
           Greetd.cancelSession()
       }
       function onLaunched() {
+        if (login.users.includes(login.account))
+          lastAccount.setText(login.account)
         if (window.requestedDesktop && window.requestedDesktop !== login.lastDesktop)
           history.setText(window.requestedDesktop)
         login.launching = true

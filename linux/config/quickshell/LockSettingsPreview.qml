@@ -21,11 +21,11 @@ SettingsSection {
   }
   readonly property string request: {
     if (daylight) return JSON.stringify(daylightLibrary.daylightCommand(sampleTime.getTime(), true))
-    if (!loginMode || !["Match", "Fuji"].includes(background)) return ""
+    if (!loginMode) return ""
     const command = daylightLibrary.daylightCommand(sampleTime.getTime(), true)
     command[command.length - 1] = JSON.stringify({ preview: true, latitude: 35, longitude: 0,
       time: sampleTime.getTime() - sampleTime.getTimezoneOffset() * 60000,
-      source: "scene:" + (background === "Match" ? landscape : "fuji") })
+      source: landscape })
     return JSON.stringify(command)
   }
   onRequestChanged: debounce.restart()
@@ -69,7 +69,10 @@ SettingsSection {
   readonly property bool managed: config.text().includes(publicPath + "greeter.qml")
   readonly property string user: Quickshell.env("USER") || ""
   readonly property string currentUser: /GREETER_USER=([^ ]+)/.exec(config.text())?.[1] ?? ""
-  readonly property string landscape: /^scene:[a-z][a-z-]*$/.test(daylightLibrary.scene ?? "") ? daylightLibrary.scene.slice(6) : ""
+  readonly property string landscape: {
+    const scenes = daylightLibrary.landscapeScenes ?? []
+    return scenes[Math.floor(Math.random() * scenes.length)] ?? "scene:fuji"
+  }
   readonly property var saved: {
     try { return JSON.parse(installed.text()) ?? ({}) } catch (_) { return {} }
   }
@@ -77,13 +80,12 @@ SettingsSection {
   readonly property var draft: Object.assign({ motion: "normal", hostname: false, switchLayout: false }, saved, edits)
   property string account: "Keep"
   property string reader: "Keep"
-  property string background: "Keep"
   readonly property bool dirty: Object.keys(edits).some(key => edits[key] !== (saved[key]
     ?? (key === "motion" ? "normal" : !["hostname", "switchLayout"].includes(key))))
-    || account !== "Keep" || reader !== "Keep" || background !== "Keep"
+    || account !== "Keep" || reader !== "Keep"
   function discard() {
     edits = {}
-    account = reader = background = "Keep"
+    account = reader = "Keep"
   }
   function applyDraft() {
     if (!managed || !dirty || apply.running) return
@@ -91,9 +93,6 @@ SettingsSection {
     if (account === "Manual" || (account === "Keep" && !currentUser)) args.push("--manual-user")
     if (account === "Keep" && currentUser && currentUser !== user) return
     if (reader !== "Keep") args.push(reader === "Scan first" ? "--fingerprint" : "--password-only")
-    if (background === "Solid") args.push("--solid")
-    if (background === "Fuji") args.push("--daylight")
-    if (background === "Match") args.push("--scene", landscape)
     apply.command = [installer, "--terminal", ...args]
     apply.result = ""
     apply.running = true
@@ -214,16 +213,8 @@ SettingsSection {
         rejected: preview.sampleStep === 1
         notice: rejected ? "Login failed. Try again." : ""
         wallpaper: {
-          const mode = preview.background
           const options = { hideInstructions: false }
-          if (mode === "Match" || mode === "Fuji")
-            return render.key === preview.request && render.result.toString() ? { options, sharp: render.result } : { options, solid: true }
-          if (mode === "Solid") return { options, solid: true }
-          const value = /GREETER_WALLPAPER=([^ ]+)/.exec(config.text())?.[1]
-          if (!["1", "daylight"].includes(value)) return { options, solid: true }
-          const h = now.getHours()
-          const phase = h < 5 || h >= 20 ? "night-" : h < 8 ? "dawn-" : h < 17 ? "day-" : "dusk-"
-          return { options, sharp: "file://" + preview.publicPath + (value === "1" ? "" : phase) + "sharp.jpg" }
+          return render.key === preview.request && render.result.toString() ? { options, sharp: render.result } : { options, solid: true }
         }
       }
     }
@@ -542,11 +533,7 @@ SettingsSection {
       key: "reader"
       options: ["Keep", "Scan first", "Password only"]
     }
-    Choice {
-      label: "Background" + (preview.landscape ? " · Match uses " + preview.landscape + " at local time" : "")
-      key: "background"
-      options: preview.landscape ? ["Keep", "Solid", "Fuji", "Match"] : ["Keep", "Solid", "Fuji"]
-    }
+    Caption { text: "The login screen picks a random Dayridge landscape each time it opens." }
     Choice { label: "Login motion"; key: "motion"; options: ["normal", "reduced", "off"] }
     GridLayout {
       Layout.fillWidth: true
@@ -605,7 +592,7 @@ SettingsSection {
         controller: preview.controller
         text: "Apply login settings"
         primary: true
-        enabled: preview.managed && preview.dirty && (preview.background !== "Match" || !!preview.landscape)
+        enabled: preview.managed && preview.dirty
           && !(preview.account === "Keep" && preview.currentUser && preview.currentUser !== preview.user)
         onClicked: preview.applyDraft()
       }

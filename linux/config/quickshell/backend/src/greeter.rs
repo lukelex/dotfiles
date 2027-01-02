@@ -62,17 +62,67 @@ fn paint_root() -> Result<(), Box<dyn std::error::Error>> {
   Ok(())
 }
 
+fn accounts(passwd: &str, limits: &str) -> String {
+  let bound = |key: &str, fallback: u32| {
+    limits
+      .lines()
+      .find_map(|line| {
+        let mut fields = line.split_whitespace();
+        if fields.next()? != key {
+          return None;
+        }
+        fields.next()?.parse().ok()
+      })
+      .unwrap_or(fallback)
+  };
+  let regular = bound("UID_MIN", 1000)..=bound("UID_MAX", 60000);
+  let mut names = Vec::new();
+  for line in passwd.lines() {
+    let fields = line.split(':').collect::<Vec<_>>();
+    let [name, _, uid, _, _, _, shell] = fields.as_slice() else {
+      continue;
+    };
+    let Ok(uid) = uid.parse::<u32>() else {
+      continue;
+    };
+    if regular.contains(&uid)
+      && !matches!(uid, 0 | 65534)
+      && !matches!(shell.rsplit('/').next(), Some("false" | "nologin"))
+      && !name.is_empty()
+      && !name.chars().any(char::is_control)
+    {
+      names.push(*name);
+    }
+  }
+  names.sort_unstable();
+  names.dedup();
+  names.join("\n")
+}
+
+#[test]
+fn lists_only_regular_local_login_accounts() {
+  let passwd = "root:x:0:0::/:/bin/sh\nsvc:x:999:1::/:/bin/sh\nzoe:x:1001:1::/:/bin/sh\n\
+    hidden:x:1002:1::/:/usr/bin/nologin\namy:x:1000:1::/:/bin/bash\nbot:x:1003:1::/:/bin/false";
+  assert_eq!(accounts(passwd, ""), "amy\nzoe");
+  assert_eq!(accounts(passwd, "UID_MIN 1001\nUID_MAX 1001"), "zoe");
+}
+
 pub fn run(args: &[String]) -> io::Result<String> {
   match args {
+    [cmd] if cmd == "accounts" => {
+      return Ok(accounts(
+        &fs::read_to_string("/etc/passwd")?,
+        &fs::read_to_string("/etc/login.defs").unwrap_or_default(),
+      ));
+    }
     [cmd] if cmd == "paint-root" => {
       return paint_root()
         .map(|_| String::new())
         .map_err(|e| io::Error::other(e.to_string()))
     }
-    [cmd] if cmd == "shade" => return frame::prepare(None),
-    [cmd, stamp] if cmd == "daylight" => {
+    [cmd, stamp, scene] if cmd == "daylight" => {
       let time = stamp.parse::<i64>().map_err(|_| invalid())?;
-      return frame::prepare(Some(time));
+      return frame::prepare(time, scene);
     }
     _ => (),
   }

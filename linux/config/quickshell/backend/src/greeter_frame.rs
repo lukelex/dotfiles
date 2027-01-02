@@ -3,62 +3,59 @@ use serde_json::{json, Value};
 use std::{env, fs, io, os::unix::fs::DirBuilderExt, path::PathBuf, process::Command};
 
 // The login screen uses only the staged public executable and images.
-pub(super) fn prepare(time: Option<i64>) -> io::Result<String> {
-  let exe = env::current_exe()?;
-  let (sharp, blur) = if let Some(time) = time {
-    let dir = env::var_os("XDG_RUNTIME_DIR")
-      .map(PathBuf::from)
-      .filter(|p| p.is_absolute())
-      .ok_or_else(super::invalid)?
-      .join("qs-greeter");
-    fs::DirBuilder::new()
-      .mode(0o700)
-      .recursive(true)
-      .create(&dir)?;
-    let sharp = dir.join("sharp.png");
-    let stamp = chrono::DateTime::from_timestamp_millis(time).ok_or_else(super::invalid)?;
-    let scene = env::var("GREETER_SCENE").unwrap_or_else(|_| "fuji".into());
-    let result = crate::query::run(
-      Command::new(exe.with_file_name("dayridge"))
-        .env_clear()
-        .env("HOME", &dir)
-        .args(["render", &scene])
-        .arg(&sharp)
-        .args([
-          "--size",
-          "1600x900",
-          "--location",
-          "35,0",
-          "--at",
-          &stamp.to_rfc3339(),
-        ]),
-      15,
-      None,
-    )?;
-    if !result.status.success() {
-      return Err(io::Error::other(
-        String::from_utf8_lossy(&result.stderr).into_owned(),
-      ));
-    }
-    (sharp, dir.join("blur.jpg"))
-  } else {
-    (
-      exe.with_file_name("sharp.jpg"),
-      exe.with_file_name("blur.jpg"),
-    )
-  };
-  let pix = Pixbuf::from_file_at_scale(&sharp, 640, 640, true).map_err(io::Error::other)?;
-  if time.is_some() {
-    let small = pix
-      .scale_simple(32, 18, InterpType::Bilinear)
-      .and_then(|p| p.scale_simple(640, 360, InterpType::Bilinear))
-      .ok_or_else(super::invalid)?;
-    let tmp = tempfile::NamedTempFile::new_in(blur.parent().unwrap())?;
-    small
-      .savev(tmp.path(), "jpeg", &[("quality", "92")])
-      .map_err(io::Error::other)?;
-    tmp.persist(&blur)?;
+pub(super) fn prepare(time: i64, scene: &str) -> io::Result<String> {
+  if !scene.starts_with(|c: char| c.is_ascii_lowercase())
+    || !scene
+      .bytes()
+      .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
+  {
+    return Err(super::invalid());
   }
+  let exe = env::current_exe()?;
+  let dir = env::var_os("XDG_RUNTIME_DIR")
+    .map(PathBuf::from)
+    .filter(|p| p.is_absolute())
+    .ok_or_else(super::invalid)?
+    .join("qs-greeter");
+  fs::DirBuilder::new()
+    .mode(0o700)
+    .recursive(true)
+    .create(&dir)?;
+  let sharp = dir.join("sharp.png");
+  let stamp = chrono::DateTime::from_timestamp_millis(time).ok_or_else(super::invalid)?;
+  let result = crate::query::run(
+    Command::new(exe.with_file_name("dayridge"))
+      .env_clear()
+      .env("HOME", &dir)
+      .args(["render", scene])
+      .arg(&sharp)
+      .args([
+        "--size",
+        "1600x900",
+        "--location",
+        "35,0",
+        "--at",
+        &stamp.to_rfc3339(),
+      ]),
+    15,
+    None,
+  )?;
+  if !result.status.success() {
+    return Err(io::Error::other(
+      String::from_utf8_lossy(&result.stderr).into_owned(),
+    ));
+  }
+  let blur = dir.join("blur.jpg");
+  let pix = Pixbuf::from_file_at_scale(&sharp, 640, 640, true).map_err(io::Error::other)?;
+  let small = pix
+    .scale_simple(32, 18, InterpType::Bilinear)
+    .and_then(|p| p.scale_simple(640, 360, InterpType::Bilinear))
+    .ok_or_else(super::invalid)?;
+  let tmp = tempfile::NamedTempFile::new_in(blur.parent().unwrap())?;
+  small
+    .savev(tmp.path(), "jpeg", &[("quality", "92")])
+    .map_err(io::Error::other)?;
+  tmp.persist(&blur)?;
   let mut frame = treatment(&pix);
   frame["sharp"] = json!(gdk_pixbuf::glib::filename_to_uri(sharp, None)
     .map_err(io::Error::other)?

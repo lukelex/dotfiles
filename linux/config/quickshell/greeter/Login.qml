@@ -21,13 +21,37 @@ FocusScope {
   property var show: ({})
   property list<string> quotes: []
   property string defaultUser: ""
+  property bool loadingAccounts: false
+  property list<string> users: []
+  property string pendingUser: ""
+  function loadAccounts(names, previous, installer) {
+    users = names
+    defaultUser = users.includes(previous) ? previous
+      : users.includes(installer) ? installer : users[0] || ""
+    loadingAccounts = false
+    if (!confirmation && !powerPending) {
+      selected = defaultUser
+      begin(defaultUser)
+    }
+  }
+
+  function choose(user: string): void {
+    if (!available || cancelling || launchRequested || confirmation || powerPending || (inSession && user === account)) return
+    if (inSession) {
+      pendingUser = user
+      abandon()
+    } else {
+      abandon()
+      begin(user)
+    }
+  }
   property string selected: ""
   property bool launching: false
   property bool launchRequested: false
   onLaunchRequestedChanged: if (launchRequested) input.clear()
   property bool submitted: false
   property bool rejected: false
-  readonly property bool canSwitch: sessions.length > 1 && !submitted && (!inSession || account === defaultUser)
+  readonly property bool canSwitch: sessions.length > 1 && !submitted && (!inSession || account === defaultUser || users.includes(account))
   property list<string> actions: []
   property string confirmation: ""
   readonly property bool checkSessions: confirmation === "Reboot" || confirmation === "PowerOff"
@@ -51,7 +75,7 @@ FocusScope {
   property string lastDesktop: ""
   readonly property int defaultIndex: Sessions.preferred(sessions, lastDesktop)
   property int sessionIndex: defaultIndex
-  readonly property string session: sessions[sessionIndex]
+  readonly property string session: sessions[sessionIndex] ?? ""
   readonly property bool debugSession: session === "debug"
   readonly property string sessionName: debugSession ? qsTr("i3 (debug log)") : session === "i3" ? "i3" : "Hyprland"
   readonly property bool inSession: account !== ""
@@ -105,11 +129,13 @@ FocusScope {
   }
 
   function cancelled(): void {
+    const next = pendingUser
     const pending = confirmation
     const user = selected
     reset("")
     selected = user
     confirmation = pending
+    if (next) begin(next)
   }
 
   function askPower(action: string): void {
@@ -154,6 +180,7 @@ FocusScope {
   }
 
   function reset(reason: string): void {
+    pendingUser = ""
     powerMenu = false
     rejected = false
     input.clear()
@@ -214,6 +241,7 @@ FocusScope {
       : login.powerPending ? qsTr("Please wait…")
       : login.confirmation ? (login.confirmation === "Suspend" ? qsTr("Suspend?")
         : login.confirmation === "Reboot" ? qsTr("Restart?") : qsTr("Shut down?"))
+      : login.loadingAccounts ? qsTr("Loading accounts…")
       : !login.available ? qsTr("Login unavailable")
       : login.rejected ? qsTr("Press Enter to retry")
       : !login.inSession ? input.text
@@ -231,7 +259,7 @@ FocusScope {
     rightPadding: 8
     implicitHeight: 32
     background: Rectangle {
-      color: Design.actionFill(Design.palette(true, ""), false, button.hovered, button.down, "#66000000")
+      color: Design.actionFill(Design.palette(true, ""), button.checked, button.hovered, button.down, "#66000000")
       radius: Design.radius.control
       Rectangle {
         visible: !!button.initial
@@ -299,6 +327,31 @@ FocusScope {
       visible: !login.confirmation && !!text
       text: login.notice
     }
+    ListView {
+      id: accounts
+      objectName: "accounts"
+      visible: !login.confirmation && login.users.length > 0
+      anchors.horizontalCenter: parent.horizontalCenter
+      orientation: ListView.Horizontal
+      clip: true
+      height: 32
+      spacing: Design.spacing.small
+      readonly property int cell: Math.min(160, parent.width)
+      width: Math.min(parent.width, count * (cell + spacing) - spacing)
+      model: [...login.users, ""]
+      currentIndex: login.users.includes(login.account || login.selected)
+        ? login.users.indexOf(login.account || login.selected) : login.users.length
+      onCurrentIndexChanged: positionViewAtIndex(currentIndex, ListView.Contain)
+      delegate: Action {
+        required property string modelData
+        required property int index
+        width: accounts.cell
+        checked: index === accounts.currentIndex
+        Accessible.role: Accessible.RadioButton
+        text: (checked ? "✓ " : "") + (modelData || qsTr("Other user"))
+        onClicked: login.choose(modelData)
+      }
+    }
     Grid {
       anchors.horizontalCenter: parent.horizontalCenter
       visible: !login.confirmation
@@ -307,7 +360,7 @@ FocusScope {
       Action {
         objectName: "changeUser"
         initial: Array.from(login.account || login.selected)[0]?.toUpperCase() ?? ""
-        visible: !!(login.account || login.selected)
+        visible: !!(login.account || login.selected) && !login.users.includes(login.account || login.selected)
         width: Math.min(implicitWidth, footer.width < 360 ? footer.width : footer.width - sessionButton.width - Design.spacing.small)
         text: qsTr("%1 · Esc to switch").arg(login.account || login.selected)
         onClicked: login.abandon()
@@ -414,6 +467,13 @@ FocusScope {
       if (enter && login.selected) {
         event.accepted = true
         login.begin(login.selected)
+        return
+      }
+      if (login.users.length && (event.key === Qt.Key_Up || event.key === Qt.Key_Down)) {
+        event.accepted = true
+        const delta = event.key === Qt.Key_Up ? -1 : 1
+        if (!event.isAutoRepeat)
+          login.choose(accounts.model[(accounts.currentIndex + delta + accounts.count) % accounts.count])
         return
       }
       if (event.text) login.powerMenu = false
