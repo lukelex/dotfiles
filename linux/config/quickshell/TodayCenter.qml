@@ -385,6 +385,14 @@ PinnableCenter {
               }
 
               Grid {
+                id: dates
+                property Item hoveredDate: null
+                SettingsHint {
+                  parent: dates.hoveredDate || dates
+                  controller: popup.controller
+                  requested: !!dates.hoveredDate
+                  text: dates.hoveredDate?.Accessible.name ?? ""
+                }
                 width: parent.width
                 columns: 7
                 rowSpacing: 4
@@ -397,6 +405,9 @@ PinnableCenter {
                     readonly property bool today: date.toDateString() === popup.todayKey
                     readonly property bool weekend: date.getDay() === 0 || date.getDay() === 6
                     readonly property bool inMonth: date.getMonth() === popup.displayedMonth.getMonth()
+                    objectName: "calendarDay:" + index
+                    Accessible.role: Accessible.StaticText
+                    Accessible.name: (today ? "Today, " : "") + Qt.formatDate(date, "dddd, d MMMM yyyy")
                     width: calendar.width / 7
                     height: 30
                     Rectangle {
@@ -408,12 +419,20 @@ PinnableCenter {
                     }
                     Label {
                       anchors.centerIn: parent
+                      Accessible.ignored: true
                       text: dayCell.date.getDate()
                       font.pixelSize: 12
                       font.bold: dayCell.today
                       opacity: dayCell.inMonth || dayCell.today ? 1 : 0.5
                       color: dayCell.today || (dayCell.inMonth && !dayCell.weekend)
                         ? popup.controller.controlPrimaryText : popup.controller.controlSecondaryText
+                    }
+                    HoverHandler {
+                      enabled: !dayCell.inMonth
+                      onHoveredChanged: {
+                        if (hovered) dates.hoveredDate = dayCell
+                        else if (dates.hoveredDate === dayCell) dates.hoveredDate = null
+                      }
                     }
                   }
                 }

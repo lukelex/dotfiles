@@ -518,7 +518,12 @@ TestCase {
       tryCompare(summary, "truncated", true)
     }
     if (data.type === "Today") {
+      const firstDay = findChild(canvas, "calendarDay:0")
+      compare(firstDay.Accessible.name, "Monday, 30 November 2026")
+      compare(findChild(canvas, "calendarDay:27").Accessible.name, "Today, Sunday, 27 December 2026")
+      compare(findChild(canvas, "calendarDay:41").Accessible.name, "Sunday, 10 January 2027")
       popup.changeMonth(-3)
+      compare(firstDay.Accessible.name, "Monday, 31 August 2026")
       const month = findChild(canvas, "calendarMonth")
       tryVerify(() => month.Accessible.name === "September 2026")
       waitForRendering(canvas, 250)
