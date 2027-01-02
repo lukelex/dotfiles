@@ -47,6 +47,10 @@ Column {
           delegate: Row {
             id: app
             required property var modelData
+            objectName: "audioRoute:" + route.modelData.key + ":" + modelData.name
+            Accessible.role: Accessible.StaticText
+            Accessible.name: appLabel.text + (routes.recording ? ", recording from " : ", playing through ")
+              + route.modelData.description
             spacing: Design.spacing.tight
             Item {
               width: Design.icon.header
@@ -61,11 +65,13 @@ Column {
               LucideIcon {
                 anchors.fill: parent
                 visible: !image.visible
-                source: routes.controller.icon(routes.recording ? "mic" : "volume-2")
+                source: routes.controller.icon(routes.recording ? (app.modelData.muted ? "mic-off" : "mic") : "volume-2")
                 color: routes.controller.controlSecondaryText
               }
             }
             Text {
+              id: appLabel
+              Accessible.ignored: true
               width: Math.max(1, Math.min(implicitWidth, route.width - Design.icon.header - app.spacing))
               text: app.modelData.name + (app.modelData.muted ? " (muted)" : "")
               textFormat: Text.PlainText

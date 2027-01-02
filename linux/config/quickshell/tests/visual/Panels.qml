@@ -76,7 +76,8 @@ TestCase {
     playbackApplications: empty ? [] : [{ name: "Browser", outputName: "hp", outputDescription: "Headphones" },
       { name: "Player", outputName: "hp", outputDescription: "Headphones" },
       { name: "Calls", outputName: "usb", outputDescription: "USB monitor" }],
-    recordingApplications: empty ? [] : [{ name: "Calls", inputName: "mic", inputDescription: "Built-in microphone" }],
+    recordingApplications: empty ? [] : [{ name: "Calls", inputName: "mic", inputDescription: "Built-in microphone",
+      muted: micState === "muted" }, ...(problem ? [{ name: "Calls", inputName: "desk", inputDescription: "Desk microphone", muted: true }] : [])],
     microphoneNodes: empty ? [] : [{}], allMicrophonesMuted: micState === "muted",
     allMicrophonesMuteRequested: !!micState,
     microphoneMuteError: micState === "mute-error" ? "Could not confirm that all microphones are muted." : "",
@@ -501,6 +502,13 @@ TestCase {
     if (data.type === "Sound") {
       compare(labels(canvas, "64%").length, empty ? 0 : 1)
       compare(labels(canvas, "Playing · USB monitor").length, empty ? 0 : 1)
+      if (!empty) {
+        compare(findChild(canvas, "audioRoute:usb:Calls").Accessible.name, "Calls, playing through USB monitor")
+        compare(findChild(canvas, "audioRoute:mic:Calls").Accessible.name,
+          (micState === "muted" ? "Calls (muted)" : "Calls") + ", recording from Built-in microphone")
+        if (problem) compare(findChild(canvas, "audioRoute:desk:Calls").Accessible.name,
+          "Calls (muted), recording from Desk microphone")
+      }
       if (problem) {
         const mic = labels(canvas, "Built-in microphone")[0]
         verify(labels(canvas, audio.error)[0].mapToItem(mic, 0, 0).y < 0)
