@@ -142,6 +142,7 @@ TestCase {
     units: problem ? "imperial" : "metric",
     available: !empty, stale: problem, city: "London", country: "UK", temperature: 14, feelsLike: 12,
     low: problem ? -12 : 8, high: problem ? 103 : 18,
+    locationMode: problem ? "fixed" : "automatic",
     precipitationProbability: problem ? null : 40,
     updatedAt: empty ? 0 : theme.currentDate.getTime() / 1000 - (problem ? 7200 : 240),
     humidity: problem ? null : 50, wind: problem ? 0 : 3, conditionIcon: "cloud-sun", description: "Partly cloudy", loading: false,
@@ -240,24 +241,6 @@ TestCase {
     const zone = findChild(prompt, "suggested")
     verify(zone.paintedWidth <= zone.width + 1 && !zone.truncated)
     grabImage(canvas).save(data.tag + ".png")
-    if (data.type === "Today" && empty) {
-      const edit = findChild(canvas, "weatherLocation")
-      verify(!edit.visible)
-      for (const [failure, message, target] of [
-        ["cityNotFound", "Location not found", "weather.city"],
-        ["automaticLocation", "Couldn't determine location", "weather.locationMode"],
-        ["provider", "Couldn't update weather", ""]
-      ]) {
-        popup.weather = Object.assign({}, weather, { failure })
-        waitForRendering(canvas, 250)
-        compare(labels(canvas, message).length, 1)
-        compare(edit.visible, !!target)
-        if (target) {
-          mouseClick(edit)
-          compare(quickRequest, target)
-        }
-      }
-    }
     const change = findChild(prompt, "change")
     mousePress(change)
     verify(change.pressed)
@@ -551,6 +534,7 @@ TestCase {
         const low = findChild(row, "forecastLow")
         const high = findChild(row, "forecastHigh")
         const chance = findChild(row, "forecastPrecipitation")
+        compare(low.mapToItem(row, 0, 0).y < high.mapToItem(row, 0, 0).y, data.size !== 432)
         compare(chance.text, ["0%", problem ? "—" : "30%", "80%"][day - 28])
         verify(chance.mapToItem(row, 0, 0).y > high.mapToItem(row, 0, 0).y)
         compare(row.y, forecast.y)
@@ -584,6 +568,33 @@ TestCase {
       compare(retry.text, "Retry")
     }
     grabImage(canvas).save(data.tag + ".png")
+    if (data.type === "Today" && empty) {
+      const edit = findChild(canvas, "weatherLocation")
+      verify(!edit.visible)
+      for (const [failure, message, target] of [
+        ["cityNotFound", "Location not found", "weather.city"],
+        ["automaticLocation", "Couldn't determine location", "weather.locationMode"],
+        ["provider", "Couldn't update weather", ""]
+      ]) {
+        popup.weather = Object.assign({}, weather, { failure })
+        waitForRendering(canvas, 250)
+        compare(labels(canvas, message).length, 1)
+        compare(edit.visible, !!target)
+        if (target) {
+          const retry = findChild(canvas, "weatherRetry")
+          const initial = edit.mapToItem(canvas, 0, 0)
+          const width = retry.width
+          for (const retryAfter of [60, 9, 0]) {
+            popup.weather = Object.assign({}, weather, { failure, retryAfter })
+            waitForRendering(canvas, 250)
+            compare(retry.width, width)
+            compare(edit.mapToItem(canvas, 0, 0), initial)
+          }
+          mouseClick(edit)
+          compare(quickRequest, target)
+        }
+      }
+    }
     if (data.type === "Sound" && !empty) {
       const all = findChild(canvas, "muteAllInputs")
       const canMute = !micState || micState === "mute-error"
@@ -688,7 +699,11 @@ TestCase {
     if (data.type === "Today" && !empty) {
       verify(!findChild(canvas, "weatherDetails"))
       const firstForecast = findChild(canvas, "forecast:2026-12-28")
-      findChild(canvas, "todayPrecipitation").forceActiveFocus()
+      const city = findChild(canvas, "weatherCity")
+      compare(city.Accessible.description, problem ? "Fixed location" : "Automatically detected from your IP address")
+      city.forceActiveFocus()
+      keyClick(Qt.Key_Tab)
+      verify(findChild(canvas, "todayPrecipitation").activeFocus)
       keyClick(Qt.Key_Tab)
       verify(firstForecast.activeFocus)
       keyClick(Qt.Key_Tab)

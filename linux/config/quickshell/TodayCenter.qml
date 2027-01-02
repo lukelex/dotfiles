@@ -198,7 +198,7 @@ PinnableCenter {
       width: 14
       height: 14
       source: popup.controller.icon("droplet")
-      color: popup.controller.controlSecondaryText
+      color: popup.controller.forecastLow
     }
     Label {
       objectName: "forecastPrecipitation"
@@ -611,6 +611,21 @@ PinnableCenter {
                       : conditions.width - currentReading.width - conditions.columnSpacing
                     spacing: 2
                     Label {
+                      id: weatherCity
+                      objectName: "weatherCity"
+                      readonly property string origin: popup.weather.locationMode === "fixed" ? "Fixed location"
+                        : popup.weather.locationMode === "automatic" ? "Automatically detected from your IP address" : ""
+                      activeFocusOnTab: activeFocus || (popup.pinned && origin !== "")
+                      Accessible.role: Accessible.StaticText
+                      Accessible.name: text
+                      Accessible.description: origin
+                      font.underline: activeFocus
+                      HoverHandler { id: cityHover }
+                      SettingsHint {
+                        controller: popup.controller
+                        requested: weatherCity.origin !== "" && (cityHover.hovered || weatherCity.activeFocus)
+                        text: weatherCity.origin
+                      }
                       width: parent.width
                       font.pixelSize: Design.typography.body
                       text: [popup.weather.city, popup.weather.country].filter(Boolean).join(", ")
@@ -695,16 +710,9 @@ PinnableCenter {
                   width: parent.width
                   visible: days.count > 0
                   readonly property real dayWidth: width / Math.max(1, days.count)
-                  function needsStacking(column: var): bool {
-                    return column?.pairWidth > dayWidth - Design.spacing.small
-                  }
-                  readonly property bool stackReadings: {
-                    for (let i = 0; i < days.count; ++i) {
-                      if (needsStacking(days.itemAt(i)))
-                        return true
-                    }
-                    return false
-                  }
+                  // Reserve room for two signed readings, their arrows and spacing.
+                  // A change in temperature should never reflow the panel.
+                  readonly property bool stackReadings: width / 3 < 112
 
                   Repeater {
                     id: days
@@ -715,7 +723,6 @@ PinnableCenter {
                       objectName: "forecast:" + modelData.date
                       readonly property string outlook: Qt.formatDate(popup.forecastDate(modelData.date), "dddd, d MMMM")
                         + " · " + modelData.condition
-                      readonly property real pairWidth: temperatures.pairWidth
                       width: forecastDays.dayWidth
                       spacing: 6
                       activeFocusOnTab: activeFocus || popup.pinned
@@ -757,7 +764,6 @@ PinnableCenter {
                         color: popup.controller.controlSecondaryText
                       }
                       TemperatureRange {
-                        id: temperatures
                         readings: day.modelData
                         anchors.horizontalCenter: parent.horizontalCenter
                         columns: forecastDays.stackReadings ? 1 : 2
@@ -836,6 +842,13 @@ PinnableCenter {
                   Action {
                     id: retry
                     objectName: "weatherRetry"
+                    TextMetrics {
+                      id: countdownWidth
+                      font.family: popup.controller.fontFamily
+                      font.pixelSize: Design.typography.caption
+                      text: "Retry in 60s"
+                    }
+                    width: Math.ceil(countdownWidth.advanceWidth) + 16
                     text: popup.weather.retryAfter > 0 ? "Retry in " + popup.weather.retryAfter + "s" : "Retry"
                     enabled: !(popup.weather.retryAfter > 0)
                     onClicked: {

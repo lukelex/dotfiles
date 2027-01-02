@@ -72,6 +72,7 @@ test('automatic location uses one keyless forecast request and shares a private 
   const result = f.run();
   assert.equal(result.stale, false);
   assert.equal(result.conditionIcon, 'moon');
+  assert.equal(result.locationMode, 'automatic');
   assert.equal(result.temperature, 12.5);
   assert.deepEqual([result.low, result.high], [2, 8]);
   assert.equal(result.precipitationProbability, 20);
@@ -116,7 +117,9 @@ test('a cached forecast after local midnight uses the new day’s range', t => {
 test('fixed city uses country-filtered geocoding without IP lookup and respects unit changes', t => {
   const f = fixture(t);
   f.prefs.weather.locationMode = 'fixed';
-  assert.equal(f.run().city, 'London');
+  const london = f.run();
+  assert.equal(london.city, 'London');
+  assert.equal(london.locationMode, 'fixed');
   f.prefs.weather.units = 'imperial';
   assert.equal(f.run().units, 'imperial');
   assert.match(f.log(), /name=London.*countryCode=GB/);

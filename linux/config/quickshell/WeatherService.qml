@@ -38,6 +38,7 @@ QtObject {
   readonly property string failure: _failed ? "unavailable" : (_snapshot.failure || "")
   readonly property real updatedAt: _snapshot.updatedAt || 0
   readonly property string city: _snapshot.city || ""
+  readonly property string locationMode: _snapshot.locationMode || ""
   readonly property string country: _snapshot.country || ""
   readonly property string units: _snapshot.units || "metric"
   readonly property var temperature: _snapshot.temperature ?? null

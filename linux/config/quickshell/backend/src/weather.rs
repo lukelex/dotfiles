@@ -401,6 +401,7 @@ fn read_snapshot(force: bool, stop: Option<&UnixStream>) -> io::Result<String> {
   }
   let w = &c["weather"][0];
   let snapshot = json!({
+    "locationMode":p["locationMode"],
     "failure":cache.failure,
     "available":!c.is_null(),"loading":false,"stale":!errors.is_empty() || time-located.min(updated)>=TTL,
     "error":errors.join(" "),"updatedAt":updated,"forecastUpdatedAt":updated,"locationUpdatedAt":located,
