@@ -121,6 +121,8 @@ function palette(dark, accent) {
       color => dark ? luminance(color) <= 0.04 : luminance(color) >= 0.88),
     controlPressed: dark ? "#202632" : "#D0D8E2",
     controlActiveIcon: iconColor,
+    forecastLow: dark ? "#83BFFF" : "#1767B5",
+    forecastHigh: dark ? "#FF8278" : "#B52D24",
     controlDownloadIcon: dark ? "#83E6B2" : "#167044",
     controlUploadIcon: dark ? "#D6B4FF" : "#7442AD",
     controlWarningText: dark ? warningYellow : "#805500",

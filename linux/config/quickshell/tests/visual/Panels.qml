@@ -140,9 +140,13 @@ TestCase {
   readonly property var weather: ({
     units: problem ? "imperial" : "metric",
     available: !empty, stale: problem, city: "London", country: "UK", temperature: 14, feelsLike: 12,
+    low: problem ? -12 : 8, high: problem ? 103 : 18,
+    updatedAt: empty ? 0 : theme.currentDate.getTime() / 1000 - (problem ? 7200 : 240),
     humidity: problem ? null : 50, wind: problem ? 0 : 3, conditionIcon: "cloud-sun", description: "Partly cloudy", loading: false,
     retryAfter: 0, error: problem ? "Refresh failed" : "", refresh: () => {},
-    forecast: [28, 29, 30].map(day => ({ date: "2026-12-" + day, condition: "Cloudy", icon: "cloud-sun", low: 6, high: 14 }))
+    forecast: [28, 29, 30].map(day => ({ date: "2026-12-" + day, condition: "Cloudy", icon: "cloud-sun",
+      precipitationProbability: [0, problem ? null : 30, 80][day - 28],
+      low: problem && day === 29 ? -12 : 6, high: problem && day === 30 ? 103 : 14 }))
   })
   QtObject {
     id: notices
@@ -519,10 +523,42 @@ TestCase {
     }
     if (data.type === "Today" && !empty) {
       const forecast = findChild(canvas, "forecast:2026-12-28")
+      compare(labels(canvas, "Forecast · low / high").length, 0)
+      for (const day of [28, 29, 30]) {
+        const row = findChild(canvas, "forecast:2026-12-" + day)
+        const weekday = findChild(row, "forecastWeekday")
+        const condition = findChild(row, "forecastCondition")
+        const low = findChild(row, "forecastLow")
+        const high = findChild(row, "forecastHigh")
+        const chance = findChild(row, "forecastPrecipitation")
+        compare(chance.text, ["0%", problem ? "—" : "30%", "80%"][day - 28])
+        verify(chance.mapToItem(row, 0, 0).y > high.mapToItem(row, 0, 0).y)
+        compare(row.y, forecast.y)
+        verify(Math.abs(row.x - forecast.x - (day - 28) * forecast.width) < 1)
+        verify(weekday.y + weekday.height <= condition.y)
+        verify(Math.abs(condition.x + condition.width / 2 - row.width / 2) < 1)
+        for (const arrow of [low, high]) {
+          const pos = arrow.parent.mapToItem(row, 0, 0)
+          verify(pos.y >= condition.y + condition.height)
+          verify(pos.x >= -1 && pos.x + arrow.parent.width <= row.width + 1)
+        }
+        verify(low.source.toString().endsWith("arrow-down.svg") && low.color.b > low.color.r)
+        verify(high.source.toString().endsWith("arrow-up.svg") && high.color.r > high.color.b)
+      }
       const unit = problem ? "°F" : "°C"
-      compare(forecast.Accessible.name, "Monday, 28 December · Cloudy, low 6" + unit + ", high 14" + unit)
+      compare(forecast.Accessible.name, "Monday, 28 December · Cloudy, low 6" + unit + ", high 14" + unit
+        + ", Maximum precipitation probability 0%")
+      const todayRange = findChild(canvas, "todayRange")
+      compare(todayRange.Accessible.name, "Today, low " + weather.low + unit + ", high " + weather.high + unit)
+      verify(todayRange.visible && todayRange.width <= todayRange.parent.width)
       compare(labels(canvas, "Evening playlist").length, problem ? 2 : 1)
-      if (problem) compare(labels(canvas, "Stale weather data · Refresh failed").length, 1)
+      compare(labels(canvas, problem ? "Last updated 2 h ago" : "Updated 4 min ago").length, 1)
+    }
+    if (data.type === "Today" && empty) {
+      compare(labels(canvas, "Weather unavailable").length, 1)
+      const retry = findChild(canvas, "weatherRetry")
+      verify(retry.visible && retry.enabled)
+      compare(retry.text, "Retry")
     }
     grabImage(canvas).save(data.tag + ".png")
     if (data.type === "Sound" && !empty) {
@@ -627,17 +663,14 @@ TestCase {
       verify(popup.currentMonth && next.activeFocus)
     }
     if (data.type === "Today" && !empty) {
-      const details = findChild(canvas, "weatherDetails")
-      mouseClick(details)
-      verify(details.Accessible.expanded)
-      compare(labels(canvas, "Humidity 50%").length, problem ? 0 : 1)
-      compare(labels(canvas, problem ? "Wind 0 mph" : "Wind 3 m/s").length, 1)
-      waitForRendering(canvas, 250)
-      details.forceActiveFocus()
-      keyClick(Qt.Key_Space)
-      compare(popup.detailsExpanded, false)
-      compare(details.Accessible.expanded, false)
-      waitForRendering(canvas, 250)
+      verify(!findChild(canvas, "weatherDetails"))
+      const firstForecast = findChild(canvas, "forecast:2026-12-28")
+      firstForecast.forceActiveFocus()
+      keyClick(Qt.Key_Tab)
+      verify(findChild(canvas, "forecast:2026-12-29").activeFocus)
+      compare(labels(canvas, "Humidity").length, problem ? 0 : 1)
+      compare(labels(canvas, "50%").length, problem ? 0 : 1)
+      compare(labels(canvas, problem ? "0 mph" : "3 m/s").length, 1)
       if (problem) {
         mouseClick(labels(canvas, "Control Browser")[0])
         compare(popup.activeMediaPlayer.identity, "Browser")

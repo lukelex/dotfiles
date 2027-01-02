@@ -414,6 +414,8 @@ Scope {
   readonly property color controlActivePressed: designPalette.controlActivePressed
   readonly property color controlPressed: designPalette.controlPressed
   readonly property color controlActiveIcon: designPalette.controlActiveIcon
+  readonly property color forecastLow: designPalette.forecastLow
+  readonly property color forecastHigh: designPalette.forecastHigh
   readonly property color controlDownloadIcon: designPalette.controlDownloadIcon
   readonly property color controlUploadIcon: designPalette.controlUploadIcon
   readonly property color controlWarningText: designPalette.controlWarningText

@@ -315,7 +315,24 @@ test('forecast city date is parsed at local noon and timestamp age follows the m
     assert.equal(dateParts(parsed).map((n, i) => i ? String(n).padStart(2, '0') : n).join('-'), day);
   }
   popup.weather.updatedAt = popup.today.getTime() / 1000 - 120;
+  popup.weather.available = true;
   assert.equal(popup.updatedText(), 'Updated 2 min ago');
   popup.today = new Date(popup.today.getTime() + 60000);
   assert.equal(popup.updatedText(), 'Updated 3 min ago');
+});
+
+test('weather status distinguishes loading, unavailable and cached readings without stacking errors', () => {
+  const { popup } = fixture();
+  const weather = popup.weather;
+  weather.loading = true;
+  assert.equal(popup.updatedText(), 'Loading weather…');
+  weather.loading = false;
+  weather.error = 'Weather refresh failed. Incomplete forecast.';
+  assert.equal(popup.updatedText(), 'Weather unavailable');
+  weather.available = true;
+  weather.stale = true;
+  weather.updatedAt = popup.today.getTime() / 1000 - 7200;
+  assert.equal(popup.updatedText(), 'Last updated 2 h ago');
+  weather.loading = true;
+  assert.equal(popup.updatedText(), 'Updating…');
 });

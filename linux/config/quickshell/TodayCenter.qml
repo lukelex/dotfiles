@@ -13,7 +13,6 @@ PinnableCenter {
   onPreparing: fresh => {
     if (!fresh) return
     popup.resetMonth()
-    popup.detailsExpanded = false
     scroll.contentY = 0
     popup.weather?.refresh()
     popup.quote?.refresh()
@@ -21,7 +20,6 @@ PinnableCenter {
 
   required property var weather
   required property var quote
-  property bool detailsExpanded: false
   property string selectedMediaPlayerKey: ""
   readonly property date today: controller.currentDate
   readonly property string todayKey: today.toDateString()
@@ -159,10 +157,19 @@ PinnableCenter {
   }
 
   function updatedText() {
-    if (!popup.weather.updatedAt)
-      return ""
-    const minutes = Math.max(0, Math.floor((popup.today.getTime() / 1000 - popup.weather.updatedAt) / 60))
-    return minutes < 1 ? "Updated just now" : minutes < 60 ? "Updated " + minutes + " min ago" : minutes < 1440 ? "Updated " + Math.floor(minutes / 60) + " h ago" : "Updated " + Math.floor(minutes / 1440) + " d ago"
+    const weather = popup.weather
+    if (weather.loading)
+      return weather.available ? "Updating…" : "Loading weather…"
+    if (!weather.available)
+      return "Weather unavailable"
+    if (!weather.updatedAt)
+      return weather.stale ? "Weather may be out of date" : ""
+    const minutes = Math.max(0, Math.floor((popup.today.getTime() / 1000 - weather.updatedAt) / 60))
+    const age = minutes < 1 ? "just now" : minutes < 60 ? minutes + " min ago"
+      : minutes < 1440 ? Math.floor(minutes / 60) + " h ago" : Math.floor(minutes / 1440) + " d ago"
+    if (weather.stale || weather.error)
+      return minutes < 1 ? "Couldn't refresh weather" : "Last updated " + age
+    return "Updated " + age
   }
 
   component Label: Text {
@@ -171,6 +178,84 @@ PinnableCenter {
     font.pixelSize: 11
     textFormat: Text.PlainText
     elide: Text.ElideRight
+  }
+
+  component TemperatureRange: Grid {
+    id: temperatures
+    required property var readings
+    readonly property real pairWidth: low.implicitWidth + high.implicitWidth + columnSpacing
+    columns: 2
+    horizontalItemAlignment: Grid.AlignHCenter
+    columnSpacing: Design.spacing.tight
+    rowSpacing: 2
+    Row {
+      id: low
+      spacing: 2
+      LucideIcon {
+        objectName: "forecastLow"
+        width: 14
+        height: 14
+        anchors.verticalCenter: parent.verticalCenter
+        source: popup.controller.icon("arrow-down")
+        color: popup.controller.forecastLow
+      }
+      Label {
+        text: Math.round(temperatures.readings.low) + "°"
+        font.pixelSize: Design.typography.body
+      }
+    }
+    Row {
+      id: high
+      spacing: 2
+      LucideIcon {
+        objectName: "forecastHigh"
+        width: 14
+        height: 14
+        anchors.verticalCenter: parent.verticalCenter
+        source: popup.controller.icon("arrow-up")
+        color: popup.controller.forecastHigh
+      }
+      Label {
+        font.pixelSize: Design.typography.body
+        text: Math.round(temperatures.readings.high) + "°"
+        color: popup.controller.controlPrimaryText
+        font.bold: true
+      }
+    }
+  }
+
+  component WeatherReading: Column {
+    id: reading
+    required property string symbol
+    required property string value
+    required property string caption
+    spacing: 3
+    Accessible.role: Accessible.StaticText
+    Accessible.name: caption + " " + value
+    LucideIcon {
+      width: 16
+      height: 16
+      anchors.horizontalCenter: parent.horizontalCenter
+      source: popup.controller.icon(reading.symbol)
+      color: popup.controller.controlSecondaryText
+    }
+    Label {
+      anchors.horizontalCenter: parent.horizontalCenter
+      text: reading.value
+      font.pixelSize: Design.typography.body
+      font.weight: Font.Medium
+      color: popup.controller.controlPrimaryText
+      Accessible.ignored: true
+    }
+    Label {
+      width: parent.width
+      horizontalAlignment: Text.AlignHCenter
+      text: reading.caption
+      font.pixelSize: Design.typography.metadata
+      wrapMode: Text.WordWrap
+      elide: Text.ElideNone
+      Accessible.ignored: true
+    }
   }
 
   component MediaLabel: Label {
@@ -455,179 +540,251 @@ PinnableCenter {
               model: popup.weather ? 1 : 0
               delegate: Column {
                 id: weatherColumn
+                readonly property string unit: popup.weather.units === "imperial" ? "°F" : "°C"
                 width: popup.stacked ? columns.width : columns.width - calendar.width - columns.columnSpacing
-                spacing: 8
+                spacing: Design.spacing.related
+                topPadding: !popup.stacked && !popup.weather.available ? Math.max(0, (calendar.height - 110) / 2) : 0
 
-                Label {
-                  text: "Weather"
-                  visible: !popup.weather.available
-                  font.pixelSize: Design.typography.section
+                LucideIcon {
+                  anchors.horizontalCenter: parent.horizontalCenter
+                  visible: !popup.weather.available && !popup.weather.loading
+                  width: 28
+                  height: 28
+                  source: popup.controller.icon("cloud-off")
+                  color: popup.controller.controlSecondaryText
                 }
 
-                Column {
+                Grid {
+                  id: conditions
                   width: parent.width
-                  spacing: 7
                   visible: popup.weather.available
+                  columns: width - currentReading.width - columnSpacing >= Math.max(100, todayRange.pairWidth) ? 2 : 1
+                  columnSpacing: Design.spacing.row
+                  rowSpacing: Design.spacing.tight
+                  verticalItemAlignment: Grid.AlignVCenter
                   Row {
-                    width: parent.width
-                    spacing: 10
+                    id: currentReading
+                    spacing: Design.spacing.small
                     LucideIcon {
-                      width: 30
-                      height: 30
+                      anchors.verticalCenter: parent.verticalCenter
+                      width: 32
+                      height: 32
                       source: popup.controller.icon(popup.weather.conditionIcon)
                       color: popup.controller.controlActiveIcon
                     }
                     Label {
-                      width: parent.width - 40
-                      text: Math.round(popup.weather.temperature) + (popup.weather.units === "imperial" ? "\u00b0F" : "\u00b0C")
+                      text: Math.round(popup.weather.temperature) + weatherColumn.unit
                       font.pixelSize: 28
                       font.bold: true
                       color: popup.controller.controlPrimaryText
                     }
                   }
-                  Label {
-                    width: parent.width
-                    text: [popup.weather.city, popup.weather.country].filter(value => value !== "").join(", ")
-                    color: popup.controller.controlPrimaryText
-                    wrapMode: Text.Wrap
-                    elide: Text.ElideNone
-                  }
-                  Label {
-                    width: parent.width
-                    text: popup.weather.description
-                    wrapMode: Text.Wrap
-                    elide: Text.ElideNone
-                  }
-                  Label {
-                    width: parent.width
-                    text: "Feels like " + Math.round(popup.weather.feelsLike) + (popup.weather.units === "imperial" ? "\u00b0F" : "\u00b0C")
+                  Column {
+                    width: conditions.columns === 1 ? conditions.width
+                      : conditions.width - currentReading.width - conditions.columnSpacing
+                    spacing: 2
+                    Label {
+                      width: parent.width
+                      font.pixelSize: Design.typography.body
+                      text: [popup.weather.city, popup.weather.country].filter(Boolean).join(", ")
+                      color: popup.controller.controlPrimaryText
+                      font.bold: true
+                      wrapMode: Text.Wrap
+                      elide: Text.ElideNone
+                    }
+                    Label {
+                      width: parent.width
+                      text: popup.weather.description
+                      wrapMode: Text.Wrap
+                      elide: Text.ElideNone
+                    }
+                    TemperatureRange {
+                      id: todayRange
+                      objectName: "todayRange"
+                      readings: popup.weather
+                      visible: Number.isFinite(popup.weather.low) && Number.isFinite(popup.weather.high)
+                      Accessible.role: Accessible.StaticText
+                      Accessible.name: "Today, low " + Math.round(popup.weather.low) + weatherColumn.unit
+                        + ", high " + Math.round(popup.weather.high) + weatherColumn.unit
+                    }
                   }
                 }
-
-                Column {
+                Row {
+                  id: weatherFacts
+                  readonly property bool hasHumidity: Number.isFinite(popup.weather.humidity)
+                    && popup.weather.humidity >= 0 && popup.weather.humidity <= 100
+                  readonly property bool hasWind: Number.isFinite(popup.weather.wind) && popup.weather.wind >= 0
+                  readonly property real cellWidth: width / (1 + Number(hasHumidity) + Number(hasWind))
                   width: parent.width
-                  spacing: 4
-                  visible: popup.weather.available && popup.weather.forecast.length > 0
-                  Label {
-                    text: "Forecast · low / high"
-                    font.pixelSize: 10
+                  visible: popup.weather.available
+                  WeatherReading {
+                    width: weatherFacts.cellWidth
+                    symbol: "thermometer"
+                    caption: "Feels like"
+                    value: Math.round(popup.weather.feelsLike) + weatherColumn.unit
                   }
-                  Grid {
-                    id: forecastGrid
-                    width: parent.width
-                    columns: width >= 288 ? Math.max(1, forecastDays.count) : 1
-                    spacing: Design.spacing.tight
-                    Repeater {
-                      id: forecastDays
-                      model: popup.weather.available ? popup.weather.forecast.slice(0, 3) : []
-                      delegate: Grid {
-                        id: forecastRow
-                        required property var modelData
-                        objectName: "forecast:" + modelData.date
-                        readonly property string unit: popup.weather.units === "imperial" ? "°F" : "°C"
-                        readonly property string outlook: Qt.formatDate(popup.forecastDate(modelData.date), "dddd, d MMMM")
-                          + " · " + modelData.condition
-                        readonly property bool stacked: forecastGrid.columns > 1
-                        width: (forecastGrid.width + forecastGrid.spacing) / forecastGrid.columns - forecastGrid.spacing
-                        columns: stacked ? 1 : 3
-                        horizontalItemAlignment: Grid.AlignHCenter
-                        verticalItemAlignment: Grid.AlignVCenter
-                        columnSpacing: Design.spacing.small
-                        rowSpacing: Design.spacing.tight
-                        Accessible.role: Accessible.StaticText
-                        Accessible.name: outlook + ", low " + Math.round(modelData.low) + unit
-                          + ", high " + Math.round(modelData.high) + unit
-                        HoverHandler { id: forecastHover }
-                        SettingsHint {
-                          controller: popup.controller
-                          requested: forecastHover.hovered
-                          text: forecastRow.outlook
+                  WeatherReading {
+                    visible: weatherFacts.hasHumidity
+                    width: weatherFacts.cellWidth
+                    symbol: "droplets"
+                    caption: "Humidity"
+                    value: popup.weather.humidity + "%"
+                  }
+                  WeatherReading {
+                    visible: weatherFacts.hasWind
+                    width: weatherFacts.cellWidth
+                    symbol: "wind"
+                    caption: "Wind"
+                    value: Math.round(popup.weather.wind * 10) / 10 + (popup.weather.units === "imperial" ? " mph" : " m/s")
+                  }
+                }
+                Rectangle {
+                  width: parent.width
+                  height: Design.stroke.outline
+                  color: popup.controller.controlSurfaceBorder
+                  visible: forecastDays.visible
+                }
+
+                Row {
+                  id: forecastDays
+                  width: parent.width
+                  visible: days.count > 0
+                  readonly property real dayWidth: width / Math.max(1, days.count)
+                  function needsStacking(column: var): bool {
+                    return column?.pairWidth > dayWidth - Design.spacing.small
+                  }
+                  readonly property bool stackReadings: {
+                    for (let i = 0; i < days.count; ++i) {
+                      if (needsStacking(days.itemAt(i)))
+                        return true
+                    }
+                    return false
+                  }
+
+                  Repeater {
+                    id: days
+                    model: popup.weather.available ? popup.weather.forecast.slice(0, 3) : []
+                    delegate: Column {
+                      id: day
+                      required property var modelData
+                      objectName: "forecast:" + modelData.date
+                      readonly property string outlook: Qt.formatDate(popup.forecastDate(modelData.date), "dddd, d MMMM")
+                        + " · " + modelData.condition
+                      readonly property real pairWidth: temperatures.pairWidth
+                      readonly property var probability: modelData.precipitationProbability
+                      readonly property bool hasProbability: Number.isFinite(probability) && probability >= 0 && probability <= 100
+                      readonly property string precipitation: hasProbability
+                        ? "Maximum precipitation probability " + Math.round(probability) + "%" : "Precipitation probability unavailable"
+                      width: forecastDays.dayWidth
+                      spacing: 6
+                      activeFocusOnTab: activeFocus || popup.pinned
+                      Accessible.role: Accessible.StaticText
+                      Accessible.name: outlook + ", low " + Math.round(modelData.low) + weatherColumn.unit
+                        + ", high " + Math.round(modelData.high) + weatherColumn.unit + ", " + precipitation
+                      HoverHandler { id: forecastHover }
+                      SettingsHint {
+                        controller: popup.controller
+                        requested: forecastHover.hovered || day.activeFocus
+                        text: day.outlook + " · " + day.precipitation
+                      }
+                      Label {
+                        objectName: "forecastWeekday"
+                        font.pixelSize: Design.typography.body
+                        Rectangle {
+                          visible: day.activeFocus
+                          x: 1
+                          y: -4
+                          width: day.width - 2
+                          height: day.height + 8
+                          radius: 8
+                          color: "transparent"
+                          border.width: Design.stroke.focus
+                          border.color: popup.controller.controlActiveIcon
                         }
-                        Label {
-                          width: forecastRow.stacked ? forecastRow.width : 32
-                          horizontalAlignment: forecastRow.stacked ? Text.AlignHCenter : Text.AlignLeft
-                          text: Qt.formatDate(popup.forecastDate(forecastRow.modelData.date), "ddd")
-                        }
+                        width: day.width
+                        horizontalAlignment: Text.AlignHCenter
+                        text: Qt.formatDate(popup.forecastDate(day.modelData.date), "ddd")
+                        color: popup.controller.controlPrimaryText
+                        font.bold: true
+                      }
+                      LucideIcon {
+                        objectName: "forecastCondition"
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: 24
+                        height: 24
+                        source: popup.controller.icon(day.modelData.icon)
+                        color: popup.controller.controlSecondaryText
+                      }
+                      TemperatureRange {
+                        id: temperatures
+                        readings: day.modelData
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        columns: forecastDays.stackReadings ? 1 : 2
+                      }
+                      Row {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        spacing: Design.spacing.tight
                         LucideIcon {
-                          width: 18
-                          height: 18
-                          source: popup.controller.icon(forecastRow.modelData.icon)
+                          width: 14
+                          height: 14
+                          source: popup.controller.icon("droplet")
                           color: popup.controller.controlSecondaryText
                         }
-                        Row {
-                          width: forecastRow.stacked ? forecastRow.width : forecastRow.width - 66
-                          Label {
-                            width: parent.width / 2
-                            horizontalAlignment: Text.AlignRight
-                            text: Math.round(forecastRow.modelData.low) + "\u00b0"
-                          }
-                          Label {
-                            width: parent.width / 2
-                            horizontalAlignment: Text.AlignRight
-                            text: Math.round(forecastRow.modelData.high) + "\u00b0"
-                            color: popup.controller.controlPrimaryText
-                            font.bold: true
-                          }
+                        Label {
+                          objectName: "forecastPrecipitation"
+                          text: day.hasProbability ? Math.round(day.probability) + "%" : "—"
                         }
                       }
                     }
                   }
                 }
 
+                Rectangle {
+                  width: parent.width
+                  height: Design.stroke.outline
+                  color: popup.controller.controlSurfaceBorder
+                  visible: forecastDays.visible
+                }
                 Label {
                   width: parent.width
-                  text: popup.weather.loading ? (popup.weather.available ? "Refreshing…" : "Loading weather…")
-                    : [!popup.weather.available ? "No weather data" : popup.weather.stale ? "Stale weather data" : "",
-                        popup.weather.error].filter(Boolean).join(" · ")
-                  color: popup.weather.stale || popup.weather.error ? popup.controller.controlWarningText : popup.controller.controlSecondaryText
-                  visible: text !== ""
+                  visible: popup.weather.available && !popup.weather.loading && popup.weather.forecast.length < 3
+                  text: "Forecast temporarily incomplete"
+                  color: popup.controller.controlWarningText
                   wrapMode: Text.Wrap
                   elide: Text.ElideNone
                 }
-                Label {
+                Row {
                   width: parent.width
-                  text: popup.updatedText()
-                  font.pixelSize: Design.typography.caption
-                  visible: text !== ""
-                }
-                Flow {
-                  width: parent.width
-                  spacing: Design.spacing.tight
-                  Action {
-                    text: popup.weather.retryAfter > 0 ? "Retry in " + popup.weather.retryAfter + "s" : "Retry"
-                    enabled: !(popup.weather.retryAfter > 0)
-                    visible: !popup.weather.loading && (!popup.weather.available || popup.weather.stale || popup.weather.error !== "")
-                    onClicked: {
-                      popup.requestOpen(true)
-                      popup.weather.refresh(true)
-                    }
-                  }
-                  Action {
-                    objectName: "weatherDetails"
-                    text: popup.detailsExpanded ? "Hide details" : "Details"
-                    Accessible.expanded: popup.detailsExpanded
-                    visible: popup.weather.available && (weatherFacts.hasHumidity || weatherFacts.hasWind)
-                    onClicked: {
-                      popup.requestOpen(true)
-                      popup.detailsExpanded = !popup.detailsExpanded
-                    }
-                  }
-                }
-                Flow {
-                  id: weatherFacts
-                  readonly property bool hasHumidity: Number.isFinite(popup.weather.humidity)
-                    && popup.weather.humidity >= 0 && popup.weather.humidity <= 100
-                  readonly property bool hasWind: Number.isFinite(popup.weather.wind) && popup.weather.wind >= 0
-                  width: parent.width
-                  spacing: Design.spacing.related
-                  visible: popup.weather.available && popup.detailsExpanded
+                  spacing: Design.spacing.small
                   Label {
-                    visible: weatherFacts.hasHumidity
-                    text: "Humidity " + popup.weather.humidity + "%"
+                    width: parent.width - (credit.visible ? credit.width + parent.spacing : 0)
+                    horizontalAlignment: popup.weather.available ? Text.AlignLeft : Text.AlignHCenter
+                    text: popup.updatedText()
+                    font.pixelSize: popup.weather.available ? Design.typography.caption : Design.typography.section
+                    color: !popup.weather.loading && (popup.weather.stale || popup.weather.error || !popup.weather.available)
+                      ? popup.controller.controlWarningText : popup.controller.controlSecondaryText
+                    wrapMode: Text.Wrap
+                    elide: Text.ElideNone
                   }
                   Label {
-                    visible: weatherFacts.hasWind
-                    text: "Wind " + popup.weather.wind + (popup.weather.units === "imperial" ? " mph" : " m/s")
+                    id: credit
+                    visible: popup.weather.available
+                    text: "<a href=\"https://open-meteo.com/\">Open-Meteo</a>"
+                    textFormat: Text.StyledText
+                    linkColor: popup.controller.controlSecondaryText
+                    onLinkActivated: link => Qt.openUrlExternally(link)
+                    font.pixelSize: Design.typography.caption
+                  }
+                }
+                Action {
+                  objectName: "weatherRetry"
+                  anchors.horizontalCenter: popup.weather.available ? undefined : parent.horizontalCenter
+                  text: popup.weather.retryAfter > 0 ? "Retry in " + popup.weather.retryAfter + "s" : "Retry"
+                  enabled: !(popup.weather.retryAfter > 0)
+                  visible: !popup.weather.loading && (!popup.weather.available || popup.weather.stale || popup.weather.error !== "")
+                  onClicked: {
+                    popup.requestOpen(true)
+                    popup.weather.refresh(true)
                   }
                 }
               }

@@ -12,6 +12,21 @@ from action_bench import bench
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def weather_fixture(root):
+  today = int(time.time()) // 86400 * 86400
+  current = dict(time=today, temperature_2m=12, apparent_temperature=10,
+                 relative_humidity_2m=50, wind_speed_10m=3, weather_code=0, is_day=1)
+  daily = dict(time=[today+i*86400 for i in range(4)], weather_code=[0]*4,
+               temperature_2m_min=[8]*4, temperature_2m_max=[15]*4,
+               sunrise=[today+21600], sunset=[today+64800])
+  (root / 'forecast').write_text(json.dumps(dict(utc_offset_seconds=0, current=current, daily=daily)))
+  return """case "$*" in
+    *ipwho.is*) echo '{"success":true,"city":"Test","latitude":59,"longitude":10,"timezone":{"id":"Europe/Oslo"}}' ;;
+    */forecast) /bin/cat "$HOME/forecast" ;;
+    *) exit 1 ;;
+  esac"""
+
+
 def main(binary, root):
   prefs = root / "preferences.json"
   settings = json.loads((ROOT.parents[1] / "system-settings/preferences.json").read_text())
@@ -20,29 +35,14 @@ def main(binary, root):
   env = dict(HOME=str(root), PATH=str(root), XDG_CACHE_HOME=str(root),
              XDG_RUNTIME_DIR=str(root), DOTFILES_PREFERENCES=str(prefs),
              DBUS_SYSTEM_BUS_ADDRESS=f"unix:path={root}/missing",
-             DBUS_SESSION_BUS_ADDRESS=f"unix:path={root}/missing",
-             OPEN_WEATHER_API_KEY="fixture")
-  today = int(time.time()) // 86400 * 86400
-  slot = dict(main=dict(temp=12, temp_min=8, temp_max=15, feels_like=10, humidity=50),
-              weather=[dict(id=800, icon="01d", description="clear", main="Clear")])
-  current = dict(slot, cod=200, dt=today, name="Test", sys=dict(country="XX"),
-                 timezone=0, wind=dict(speed=3))
-  forecast = dict(cod=200, city=dict(timezone=0),
-                  list=[dict(slot, dt=today+i*10800) for i in range(40)])
-  for name, value in [("current", current), ("forecast", forecast)]:
-    (root / name).write_text(json.dumps(value))
+             DBUS_SESSION_BUS_ADDRESS=f"unix:path={root}/missing")
 
   def stub(name, body):
     file = root / name
     file.write_text("#!/bin/sh\n" + body + "\n")
     file.chmod(0o700)
 
-  stub("curl", """case "$*" in
-    *ipwho.is*) echo '{"success":true,"city":"Test","timezone":{"id":"Europe/Oslo"}}' ;;
-    */weather) /bin/cat "$HOME/current" ;;
-    */forecast) /bin/cat "$HOME/forecast" ;;
-    *) exit 1 ;;
-  esac""")
+  stub("curl", weather_fixture(root))
   stub("nmcli", "echo ethernet")
   stub("timedatectl", """case "$1" in
     show) if test -f "$HOME/applied"; then /bin/rm "$HOME/applied"; echo Europe/Oslo; else echo UTC; fi ;;

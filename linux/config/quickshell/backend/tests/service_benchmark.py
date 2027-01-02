@@ -363,28 +363,14 @@ def widget_checks(root,args,addr):
 
 
 def weather(root,args):
-  linux=root/'dotfiles/linux'
-  linux.mkdir(parents=True)
-  (linux/'variables.env').touch()
+  from bench_weather import weather_fixture
   path=root/'preferences.json'
   data=json.loads((SETTINGS/'preferences.json').read_text())
   data['weather']=dict(locationMode='automatic',city='Test',units='metric')
   path.write_text(json.dumps(data))
-  env=dict(HOME=str(root),PATH=f'{root}:/usr/bin:/bin',OPEN_WEATHER_API_KEY='fixture',
+  env=dict(HOME=str(root),PATH=f'{root}:/usr/bin:/bin',
            DOTFILES_PREFERENCES=str(path))
-  today=int(time.time())//86400*86400
-  slot=dict(main=dict(temp=12,temp_min=8,temp_max=15,feels_like=10,humidity=50),
-            weather=[dict(id=800,icon='01d',description='clear',main='Clear')])
-  current=dict(slot,cod=200,dt=today,name='Test',sys=dict(country='XX'),timezone=0,wind=dict(speed=3))
-  forecast=dict(cod='200',city=dict(timezone=0),list=[dict(slot,dt=today+h*10800) for h in range(40)])
-  (root/'current').write_text(json.dumps(current))
-  (root/'forecast').write_text(json.dumps(forecast))
-  executable(root/'curl','''case "$*" in
-    *ipwho.is) echo '{"city":"Test"}' ;;
-    */weather) cat "$HOME/current" ;;
-    */forecast) cat "$HOME/forecast" ;;
-    *) exit 1 ;;
-  esac''')
+  executable(root/'curl', weather_fixture(root))
   for action,extra in [('refresh',['--refresh']),('cached',[])]:
     commands=dict(legacy=[ROOT.parent/'scripts/weather','snapshot',*extra],rust=[RUST,'weather','snapshot',*extra])
     def result(cmd):

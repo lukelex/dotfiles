@@ -1,5 +1,4 @@
-//! Share the shell helper's weather cache, expiry and failure cooldown. Only
-//! resolve credentials when a provider request is actually necessary.
+//! Open-Meteo snapshot shared with the lock screen and night mode.
 use chrono::DateTime;
 use qs_backend::query;
 use rustix::fs::{flock, FlockOperation};
@@ -11,7 +10,6 @@ use std::{
   os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt},
   path::{Path, PathBuf},
   process::Command,
-  sync::OnceLock,
   time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
@@ -59,67 +57,117 @@ pub fn action(args: &[&str], stop: &UnixStream) -> io::Result<String> {
   }
 }
 
-fn credential(stop: Option<&UnixStream>) -> Vec<u8> {
-  if let Ok(key) = env::var("OPEN_WEATHER_API_KEY") {
-    if !key.is_empty() {
-      return key.into_bytes();
-    }
-  }
-  let mut cmd = Command::new("/usr/bin/bash");
-  cmd.args(["-ec",r#"
-    source "${DOTFILES:-$HOME/dotfiles}/linux/config/oprefs/op-run-args.sh"
-    (( ${#OP_RUN_ARGS[@]} > 0 ))
-    exec op run "${OP_RUN_ARGS[@]}" --no-masking -- /usr/bin/bash -c 'printf "%s" "${OPEN_WEATHER_API_KEY:-}"'
-  "#]);
-  query::run(&mut cmd, 5, stop)
-    .ok()
-    .filter(|o| o.status.success())
-    .map(|o| o.stdout)
-    .unwrap_or_default()
+fn condition(code: &Value, day: bool) -> Option<(&'static str, &'static str)> {
+  Some(match code.as_i64()? {
+    0 => ("Clear sky", if day { "sun" } else { "moon" }),
+    1 | 2 => (
+      if code == 1 {
+        "Mainly clear"
+      } else {
+        "Partly cloudy"
+      },
+      if day { "cloud-sun" } else { "cloud-moon" },
+    ),
+    3 => ("Overcast", "cloud"),
+    45 | 48 => ("Fog", "cloud-fog"),
+    51 | 53 | 55 => ("Drizzle", "cloud-drizzle"),
+    56 | 57 => ("Freezing drizzle", "cloud-drizzle"),
+    61 | 63 | 65 => ("Rain", "cloud-rain"),
+    66 | 67 => ("Freezing rain", "cloud-rain"),
+    71 | 73 | 75 | 77 => ("Snow", "cloud-snow"),
+    80..=82 => ("Rain showers", "cloud-rain"),
+    85 | 86 => ("Snow showers", "cloud-snow"),
+    95 => ("Thunderstorm", "cloud-lightning"),
+    96 | 99 => ("Thunderstorm with hail", "cloud-lightning"),
+    _ => return None,
+  })
 }
 
-fn valid(kind: &str, v: &Value) -> bool {
-  let text = |s: &Value| s.as_str().is_some_and(|t| !t.is_empty());
-  if kind == "location" {
-    return v["success"] != false && text(&v["city"]);
-  }
-  if v["cod"] != 200 && v["cod"] != "200" {
-    return false;
-  }
-  let slot = |s: &Value| {
-    let w = &s["weather"][0];
-    s["dt"].as_i64().is_some()
-      && ["temp", "temp_min", "temp_max"]
-        .iter()
-        .all(|k| s["main"][k].is_number())
-      && w["id"].is_number()
-      && text(&w["main"])
-      && text(&w["description"])
-      && matches!(
-        w["icon"].as_str().unwrap_or("").as_bytes(),
-        [b'0', b'1'..=b'4' | b'9', b'd' | b'n']
-          | [b'1', b'0' | b'1' | b'3', b'd' | b'n']
-          | [b'5', b'0', b'd' | b'n']
-      )
+fn valid_location(v: &Value) -> bool {
+  v["success"] != false
+    && v["city"].as_str().is_some_and(|x| !x.trim().is_empty())
+    && v["latitude"].as_f64().is_some_and(|x| x.abs() <= 90.)
+    && v["longitude"].as_f64().is_some_and(|x| x.abs() <= 180.)
+}
+
+fn local_day(time: i64, offset: i64) -> Option<chrono::NaiveDate> {
+  Some(DateTime::from_timestamp(time.checked_add(offset)?, 0)?.date_naive())
+}
+
+fn normalize(data: &Value, location: &Value) -> Option<Value> {
+  let offset = data["utc_offset_seconds"].as_i64()?;
+  let c = &data["current"];
+  let d = &data["daily"];
+  let day = match c["is_day"].as_i64()? {
+    0 => false,
+    1 => true,
+    _ => return None,
   };
-  let zone = |n: &Value| n.as_i64().is_some_and(|t| (-86400..=86400).contains(&t));
-  if kind == "current" {
-    slot(v)
-      && text(&v["name"])
-      && text(&v["sys"]["country"])
-      && zone(&v["timezone"])
-      && v["main"]["feels_like"].is_number()
-      && v["main"]["humidity"].is_number()
-      && v["wind"]["speed"].is_number()
-  } else {
-    zone(&v["city"]["timezone"])
-      && v["list"].as_array().is_some_and(|list| {
-        !list.is_empty()
-          && list
-            .iter()
-            .all(|s| slot(s) && s["main"]["temp_min"].as_f64() <= s["main"]["temp_max"].as_f64())
-      })
+  let (description, icon) = condition(&c["weather_code"], day)?;
+  if !(-86400..=86400).contains(&offset)
+    || !c["temperature_2m"].is_number()
+    || !c["apparent_temperature"].is_number()
+    || !(0.0..=100.0).contains(&c["relative_humidity_2m"].as_f64()?)
+    || c["wind_speed_10m"].as_f64()? < 0.
+  {
+    return None;
   }
+  let today = local_day(c["time"].as_i64()?, offset)?;
+  let mut rows = Vec::new();
+  for i in 0usize..4 {
+    let date = local_day(d["time"][i].as_i64()?, offset)?;
+    let low = d["temperature_2m_min"][i].as_f64()?;
+    let high = d["temperature_2m_max"][i].as_f64()?;
+    if low > high || date != today.checked_add_days(chrono::Days::new(i as u64))? {
+      return None;
+    }
+    let (label, symbol) = condition(&d["weather_code"][i], true)?;
+    let precipitation = d["precipitation_probability_max"][i]
+      .as_f64()
+      .filter(|p| (0.0..=100.0).contains(p));
+    rows.push(json!({
+      "date": date.to_string(), "low": low, "high": high, "condition": label,
+      "icon": symbol, "precipitationProbability": precipitation
+    }));
+  }
+  // Keep the shared cache fields read by both session lockers and night mode.
+  Some(json!({
+    "location": location, "timezone": offset, "forecast": rows,
+    "main": {
+      "temp": c["temperature_2m"], "feels_like": c["apparent_temperature"],
+      "humidity": c["relative_humidity_2m"]
+    },
+    "sys": {"sunrise": d["sunrise"][0].as_i64(), "sunset": d["sunset"][0].as_i64()},
+    "weather": [{"description": description, "icon": icon, "id": c["weather_code"]}],
+    "isDay": day, "wind": {"speed": c["wind_speed_10m"]}
+  }))
+}
+
+fn valid_current(v: &Value) -> bool {
+  valid_location(&v["location"])
+    && v["timezone"]
+      .as_i64()
+      .is_some_and(|s| (-86400..=86400).contains(&s))
+    && v["main"]["temp"].is_number()
+    && v["main"]["feels_like"].is_number()
+    && v["main"]["humidity"].is_number()
+    && v["wind"]["speed"].is_number()
+    && v["weather"][0]["description"].is_string()
+    && v["weather"][0]["icon"].is_string()
+    && v["forecast"].as_array().is_some_and(|rows| {
+      rows.len() == 4
+        && rows.iter().all(|row| {
+          row["date"]
+            .as_str()
+            .is_some_and(|date| date.parse::<chrono::NaiveDate>().is_ok())
+            && row["low"]
+              .as_f64()
+              .zip(row["high"].as_f64())
+              .is_some_and(|(l, h)| l <= h)
+            && row["condition"].is_string()
+            && row["icon"].is_string()
+        })
+    })
 }
 
 struct Cache<'a> {
@@ -127,14 +175,13 @@ struct Cache<'a> {
   units: &'a str,
   stop: Option<&'a UnixStream>,
   force: bool,
-  key: OnceLock<Vec<u8>>,
-  missing: bool,
+  fixed: Option<&'a str>,
   failed: bool,
 }
 impl Cache<'_> {
-  fn request(&self, kind: &str, city: &str) -> Option<Value> {
+  fn request(&self, kind: &str, location: &Value) -> Option<Value> {
     let mut cmd = Command::new("curl");
-    cmd.env_remove("OPEN_WEATHER_API_KEY").args([
+    cmd.args([
       "--disable",
       "--fail",
       "--silent",
@@ -142,124 +189,104 @@ impl Cache<'_> {
       "5",
       "--max-time",
       "10",
+      "--get",
     ]);
-    let result = if kind == "location" {
-      query::run(cmd.arg("https://ipwho.is"), 11, self.stop)
+    if kind == "location" {
+      if let Some(city) = self.fixed {
+        let (name, country) = city.split_once(',').unwrap_or((city, ""));
+        cmd.args([
+          "--data-urlencode",
+          &format!("name={}", name.trim()),
+          "--data",
+          "count=1",
+        ]);
+        if !country.trim().is_empty() {
+          cmd.args([
+            "--data-urlencode",
+            &format!("countryCode={}", country.trim().to_uppercase()),
+          ]);
+        }
+        cmd.arg("https://geocoding-api.open-meteo.com/v1/search");
+      } else {
+        cmd.arg("https://ipwho.is");
+      }
     } else {
-      let key = self.key.get_or_init(|| credential(self.stop));
-      if key.is_empty() || active(self.stop).is_err() {
+      if !valid_location(location) {
         return None;
       }
-      let endpoint = if kind == "current" {
-        "weather"
+      let units = if self.units == "imperial" {
+        "temperature_unit=fahrenheit&wind_speed_unit=mph"
       } else {
-        "forecast"
+        "wind_speed_unit=ms"
       };
       cmd.args([
-        "--get",
-        "--data-urlencode",
-        &format!("q={city}"),
-        "--data-urlencode",
-        &format!("units={}", self.units),
-        "--data-urlencode",
-        "appid@-",
-        &format!("https://api.openweathermap.org/data/2.5/{endpoint}"),
+        "--data", &format!("latitude={}&longitude={}", location["latitude"], location["longitude"]),
+        "--data", "current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,wind_speed_10m",
+        "--data", "daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_probability_max",
+        "--data", "timezone=auto&timeformat=unixtime&forecast_days=4",
+        "--data", units,
+        "https://api.open-meteo.com/v1/forecast",
       ]);
-      query::with_input(&mut cmd, 11, key, self.stop)
     }
-    .ok()?;
+    let result = query::run(&mut cmd, 11, self.stop).ok()?;
     if !result.status.success() {
       return None;
     }
-    serde_json::from_slice(&result.stdout)
-      .ok()
-      .filter(|v| valid(kind, v))
+    let data: Value = serde_json::from_slice(&result.stdout).ok()?;
+    if kind != "location" {
+      return normalize(&data, location);
+    }
+    let v = if self.fixed.is_some() {
+      &data["results"][0]
+    } else {
+      &data
+    };
+    let name = if self.fixed.is_some() { "name" } else { "city" };
+    let loc = json!({
+      "city": v[name], "country_code": v["country_code"],
+      "latitude": v["latitude"], "longitude": v["longitude"]
+    });
+    (v["success"] != false && valid_location(&loc)).then_some(loc)
   }
-  fn get(&mut self, kind: &str, city: &str) -> io::Result<(Value, i64)> {
+  fn get(&mut self, kind: &str, location: &Value) -> io::Result<(Value, i64)> {
     active(self.stop)?;
     let path = self.dir.join(format!("{kind}.json"));
     let fail = path.with_extension("json.failed");
     let cached = fs::read(&path)
       .ok()
       .and_then(|s| serde_json::from_slice(&s).ok())
-      .filter(|v| valid(kind, v));
+      .filter(|v: &Value| {
+        if kind == "location" {
+          valid_location(v)
+        } else {
+          valid_current(v)
+        }
+      });
     let time = if cached.is_some() { modified(&path) } else { 0 };
     let failed = fail.try_exists()?;
-    if !failed && !self.force && now() - time < TTL {
+    if kind == "location" && self.fixed.is_some() && !self.force {
+      if let Some(value) = cached.as_ref() {
+        return Ok((value.clone(), now()));
+      }
+    }
+    let matches = kind == "location" || cached.as_ref().is_some_and(|v| v["location"] == *location);
+    if matches && !failed && !self.force && now() - time < TTL {
       return Ok((cached.unwrap_or_default(), time));
     }
-    if failed && now() - modified(&fail) < RETRY {
-      self.missing |= fs::read_to_string(&fail)?.trim() == "missing-key";
-    } else if let Some(data) = self.request(kind, city) {
-      save(&path, &serde_json::to_vec(&data)?)?;
-      if failed {
-        fs::remove_file(fail)?;
+    if !failed || now() - modified(&fail) >= RETRY {
+      if let Some(data) = self.request(kind, location) {
+        save(&path, &serde_json::to_vec(&data)?)?;
+        if failed {
+          fs::remove_file(fail)?;
+        }
+        return Ok((data, modified(&path)));
       }
-      return Ok((data, modified(&path)));
-    } else {
       active(self.stop)?;
-      let missing = kind != "location" && self.key.get().is_some_and(Vec::is_empty);
-      self.missing |= missing;
-      save(&fail, if missing { b"missing-key\n" } else { b"" })?;
+      save(&fail, b"")?;
     }
     self.failed = true;
     Ok((cached.unwrap_or_default(), time))
   }
-}
-fn icon(w: &Value) -> &'static str {
-  let night = w["icon"].as_str().is_some_and(|s| s.ends_with('n'));
-  match w["id"].as_i64() {
-    Some(200..=299) => "cloud-lightning",
-    Some(300..=399) => "cloud-drizzle",
-    Some(500..=599) => "cloud-rain",
-    Some(600..=699) => "cloud-snow",
-    Some(700..=799) => "cloud-fog",
-    Some(800) if night => "moon",
-    Some(800) => "sun",
-    Some(801) if night => "cloud-moon",
-    Some(801) => "cloud-sun",
-    _ => "cloud",
-  }
-}
-fn forecast(data: &Value, now: i64, offset: i64) -> Vec<Value> {
-  let today = (now + offset).div_euclid(86400) * 86400;
-  let mut rows = Vec::new();
-  for day in 1..=3 {
-    let start = today + day * 86400;
-    let mut slots: Vec<_> = data["list"]
-      .as_array()
-      .into_iter()
-      .flatten()
-      .filter_map(|s| {
-        let t = s["dt"].as_i64()?.checked_add(offset)?;
-        (start..start + 86400).contains(&t).then_some((t, s))
-      })
-      .collect();
-    slots.sort_unstable_by_key(|s| s.0);
-    if slots.len() != 8 || slots.windows(2).any(|s| s[1].0 - s[0].0 != 10800) {
-      continue;
-    }
-    let sample = slots
-      .iter()
-      .min_by_key(|s| (s.0 - start - 43200).abs())
-      .unwrap()
-      .1;
-    let w = &sample["weather"][0];
-    let low = slots
-      .iter()
-      .map(|s| s.1["main"]["temp_min"].as_f64().unwrap())
-      .reduce(f64::min);
-    let high = slots
-      .iter()
-      .map(|s| s.1["main"]["temp_max"].as_f64().unwrap())
-      .reduce(f64::max);
-    let date = DateTime::from_timestamp(start, 0)
-      .unwrap()
-      .date_naive()
-      .to_string();
-    rows.push(json!({"date":date,"low":low,"high":high,"condition":w["main"],"icon":icon(w)}));
-  }
-  rows
 }
 pub fn snapshot(force: bool) -> io::Result<()> {
   println!("{}", read_snapshot(force, None)?);
@@ -292,7 +319,7 @@ fn read_snapshot(force: bool, stop: Option<&UnixStream>) -> io::Result<String> {
   let prefs = crate::settings::load()?;
   let p = &prefs["weather"];
   let units = p["units"].as_str().unwrap();
-  let key = json!([p["locationMode"], p["city"], units]).to_string();
+  let key = json!([p["locationMode"], p["city"], units, "open-meteo"]).to_string();
   let file = dir.join("preferences");
   if fs::read_to_string(&file).unwrap_or_default().trim() != key {
     if file.try_exists()? {
@@ -312,43 +339,34 @@ fn read_snapshot(force: bool, stop: Option<&UnixStream>) -> io::Result<String> {
     units,
     stop,
     force,
-    key: OnceLock::new(),
-    missing: false,
+    fixed: if p["locationMode"] == "fixed" {
+      p["city"].as_str()
+    } else {
+      None
+    },
     failed: false,
   };
-  let (location, located) = if p["locationMode"] == "fixed" {
-    let data = json!({"success":true,"city":p["city"]});
-    let path = cache.dir.join("location.json");
-    let bytes = serde_json::to_vec(&data)?;
-    // Fixed cities are authoritative on every read. Avoid replacing an
-    // identical private cache file, but repair stale or unsafe entries.
-    if !fs::symlink_metadata(&path).is_ok_and(|m| {
-      m.is_file()
-        && m.uid() == rustix::process::getuid().as_raw()
-        && m.nlink() == 1
-        && m.mode() & 0o777 == 0o600
-        && m.len() == bytes.len() as u64
-        && fs::read(&path).is_ok_and(|old| old == bytes)
-    }) {
-      save(&path, &bytes)?;
-    }
-    (data, now())
+  let (location, located) = cache.get("location", &Value::Null)?;
+  let (c, updated) = cache.get("current", &location)?;
+  let location = if c.is_null() {
+    &location
   } else {
-    cache.get("location", "")?
+    &c["location"]
   };
-  let city = location["city"].as_str().unwrap_or_default();
-  let (c, updated) = cache.get("current", city)?;
-  let (daily, predicted) = cache.get("forecast", city)?;
   let time = now();
-  let offset = daily["city"]["timezone"]
-    .as_i64()
-    .or_else(|| c["timezone"].as_i64())
-    .unwrap_or_default();
-  let rows = forecast(&daily, time, offset);
+  let offset = c["timezone"].as_i64().unwrap_or_default();
+  let today = local_day(time, offset).unwrap().to_string();
+  let days = c["forecast"].as_array().into_iter().flatten();
+  let current_day = days
+    .clone()
+    .find(|r| r["date"] == today)
+    .unwrap_or(&Value::Null);
+  let rows: Vec<_> = days
+    .filter(|r| r["date"].as_str().is_some_and(|date| date > today.as_str()))
+    .take(3)
+    .collect();
   let mut errors = Vec::new();
-  if cache.missing {
-    errors.push("Weather API key is not configured.");
-  } else if cache.failed {
+  if cache.failed {
     errors.push("Weather refresh failed.");
   }
   if rows.len() < 3 {
@@ -356,15 +374,16 @@ fn read_snapshot(force: bool, stop: Option<&UnixStream>) -> io::Result<String> {
   }
   let w = &c["weather"][0];
   let snapshot = json!({
-    "available":!c.is_null(),"loading":false,"stale":!errors.is_empty() || time-located.min(updated).min(predicted)>=TTL,
-    "error":errors.join(" "),"updatedAt":updated,"forecastUpdatedAt":predicted,"locationUpdatedAt":located,
+    "available":!c.is_null(),"loading":false,"stale":!errors.is_empty() || time-located.min(updated)>=TTL,
+    "error":errors.join(" "),"updatedAt":updated,"forecastUpdatedAt":updated,"locationUpdatedAt":located,
     "fetchedAt":time,"cacheTtl":TTL,"retryCooldown":RETRY,"units":units,"location":location,
-    "city":c["name"].as_str().unwrap_or(city),"country":c["sys"]["country"].as_str().unwrap_or_default(),
-    "timezoneOffset":c["timezone"].as_i64().unwrap_or(offset),"temperature":c["main"]["temp"],
+    "city":location["city"].as_str().unwrap_or_default(),"country":location["country_code"].as_str().unwrap_or_default(),
+    "timezoneOffset":offset,"temperature":c["main"]["temp"],
+    "low":current_day["low"],"high":current_day["high"],
     "feelsLike":c["main"]["feels_like"],"description":w["description"].as_str().unwrap_or_default(),
     "humidity":c["main"]["humidity"],"wind":c["wind"]["speed"],"conditionCode":w["id"],
-    "icon":w["icon"].as_str().unwrap_or_default(),"isDay":w["icon"].as_str().map(|s|s.ends_with('d')),
-    "conditionIcon":icon(w),"forecast":rows
+    "icon":w["icon"].as_str().unwrap_or_default(),"isDay":c["isDay"],
+    "conditionIcon":w["icon"],"forecast":rows
   });
   Ok(snapshot.to_string())
 }
@@ -372,6 +391,24 @@ fn read_snapshot(force: bool, stop: Option<&UnixStream>) -> io::Result<String> {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn wmo_icons_distinguish_night_and_precipitation() {
+    for (code, day, expected) in [
+      (0, true, "sun"),
+      (0, false, "moon"),
+      (2, false, "cloud-moon"),
+      (3, true, "cloud"),
+      (48, true, "cloud-fog"),
+      (56, true, "cloud-drizzle"),
+      (67, true, "cloud-rain"),
+      (86, false, "cloud-snow"),
+      (99, false, "cloud-lightning"),
+    ] {
+      assert_eq!(condition(&json!(code), day).unwrap().1, expected);
+    }
+    assert!(condition(&json!(999), true).is_none());
+  }
 
   #[test]
   fn resident_requests_validate_arguments_and_stop_on_disconnect() {
